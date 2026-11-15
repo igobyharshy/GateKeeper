@@ -5,7 +5,9 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -29,7 +31,7 @@ import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
 class BlockOverlay(private val service: AccessibilityService, private val onHidden: () -> Unit) {
 
     private val wm = service.getSystemService(WindowManager::class.java)
-    private var view: ComposeView? = null
+    private var view: View? = null
     private var owner: OverlayOwner? = null
 
     val isShowing: Boolean get() = view != null
@@ -37,19 +39,22 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
     fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean) {
         if (view != null) return
         val o = OverlayOwner().also { it.start() }
-        val v = object : ComposeView(service) {
-            // Back does nothing while the block screen is up; Close is the only way out.
+        val compose = ComposeView(service).apply {
+            setContent {
+                GatekeeperTheme {
+                    BlockScreen(headline, reason, showWhy, seconds, onClose = this@BlockOverlay::hide)
+                }
+            }
+        }
+        // Back does nothing while the block screen is up; Close is the only way out.
+        val v = object : FrameLayout(service) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean =
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
         }.apply {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
-            setContent {
-                GatekeeperTheme {
-                    BlockScreen(headline, reason, showWhy, seconds, onClose = this@BlockOverlay::hide)
-                }
-            }
+            addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
