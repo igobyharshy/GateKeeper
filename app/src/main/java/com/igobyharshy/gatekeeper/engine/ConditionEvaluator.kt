@@ -47,7 +47,8 @@ class ConditionEvaluator(private val context: Context, private val usage: UsageT
 
     private fun inRange(r: TimeRange, now: LocalDateTime): Boolean {
         val m = now.hour * 60 + now.minute
-        return if (r.startMinute <= r.endMinute) m >= r.startMinute && m < r.endMinute
+        if (r.startMinute == r.endMinute) return true // all day
+        return if (r.startMinute < r.endMinute) m >= r.startMinute && m < r.endMinute
         else m >= r.startMinute || m < r.endMinute // overnight, e.g. 22:00–07:00
     }
 

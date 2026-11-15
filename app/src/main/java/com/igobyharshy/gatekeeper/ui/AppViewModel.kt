@@ -1,15 +1,21 @@
 package com.igobyharshy.gatekeeper.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.igobyharshy.gatekeeper.data.Store
+import com.igobyharshy.gatekeeper.engine.UsageTracker
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.util.Apps
 import com.igobyharshy.gatekeeper.util.InstalledApp
+import com.igobyharshy.gatekeeper.util.Permission
+import com.igobyharshy.gatekeeper.util.Permissions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +27,9 @@ import kotlinx.coroutines.withContext
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val store = Store.get(app)
+
+    /** Selected bottom tab; lives here so other screens can switch it ("Go to Strict Mode"). */
+    var tab by mutableStateOf(Tab.PROFILES)
     val state: StateFlow<AppState> = store.state
 
     private val _draft = MutableStateFlow<Profile?>(null)
@@ -33,10 +42,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _apps = MutableStateFlow<List<InstalledApp>>(emptyList())
     val installedApps: StateFlow<List<InstalledApp>> = _apps.asStateFlow()
 
+    private val _usage = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val usageToday: StateFlow<Map<String, Long>> = _usage.asStateFlow()
+
     fun loadApps() {
-        if (_apps.value.isNotEmpty()) return
-        viewModelScope.launch {
-            _apps.value = withContext(Dispatchers.IO) { Apps.launchable(getApplication<Application>()) }
+        val app = getApplication<Application>()
+        if (_apps.value.isEmpty()) {
+            viewModelScope.launch { _apps.value = withContext(Dispatchers.IO) { Apps.launchable(app) } }
+        }
+        if (Permissions.granted(app, Permission.USAGE_ACCESS)) {
+            viewModelScope.launch {
+                _usage.value = withContext(Dispatchers.IO) { runCatching { UsageTracker(app).foregroundMillis(false) }.getOrDefault(emptyMap()) }
+            }
         }
     }
 
@@ -73,14 +90,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun removeCondition(index: Int) = updateDraft { p -> p.copy(conditions = p.conditions.filterIndexed { i, _ -> i != index }) }
 
-    /** Saves the draft and returns its id. */
-    fun saveDraft(): String? {
+    /** Saves the draft (active right away) and returns it. */
+    fun saveDraft(): Profile? {
         val p = _draft.value ?: return null
-        val named = if (p.name.isBlank()) p.copy(name = defaultName()) else p
+        val named = if (p.name.isBlank()) p.copy(name = defaultName()) else p.copy(name = p.name.trim())
         store.upsertProfile(named)
         _draft.value = named
         draftIsNew = false
-        return named.id
+        return named
     }
 
     fun discardDraft() {

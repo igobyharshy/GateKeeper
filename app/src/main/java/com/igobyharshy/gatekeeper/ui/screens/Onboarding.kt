@@ -1,0 +1,232 @@
+package com.igobyharshy.gatekeeper.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.igobyharshy.gatekeeper.ui.components.BigButton
+import com.igobyharshy.gatekeeper.ui.components.BottomActions
+import com.igobyharshy.gatekeeper.ui.components.GkListItem
+import com.igobyharshy.gatekeeper.ui.components.GkScreen
+import com.igobyharshy.gatekeeper.ui.components.GkSheet
+import com.igobyharshy.gatekeeper.ui.components.IconCircle
+import com.igobyharshy.gatekeeper.ui.components.ListGroup
+import com.igobyharshy.gatekeeper.ui.components.PageTitle
+import com.igobyharshy.gatekeeper.ui.components.SectionLabel
+import com.igobyharshy.gatekeeper.ui.components.ShapeIcon
+import com.igobyharshy.gatekeeper.ui.components.SmallButton
+import com.igobyharshy.gatekeeper.util.Permission
+import com.igobyharshy.gatekeeper.util.Permissions
+
+/** Changes every time the screen resumes, so permission rows re-check after returning from Settings. */
+@Composable
+fun resumeKey(): Any {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val state by lifecycle.currentStateFlow.collectAsState()
+    return remember(state) { System.nanoTime() }
+}
+
+@Composable
+fun OnboardingFlow(onDone: () -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    BackHandler(enabled = page == 1) { page = 0 }
+    AnimatedContent(page, label = "onboarding") { p ->
+        if (p == 0) WelcomeScreen(onStart = { page = 1 })
+        else ChecklistScreen(
+            title = null,
+            heading = "Set up Gatekeeper",
+            subtitle = "Turn these on so blocking works everywhere.",
+            button = "Continue",
+            requireAll = true,
+            onBack = { page = 0 },
+            onDone = onDone,
+        )
+    }
+}
+
+/** 1a · Welcome. */
+@Composable
+fun WelcomeScreen(onStart: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
+        Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
+                ShapeIcon(
+                    icon = Icons.Rounded.Shield,
+                    size = 240.dp,
+                    container = MaterialTheme.colorScheme.primaryContainer,
+                    content = MaterialTheme.colorScheme.primary,
+                    polygon = MaterialShapes.Cookie12Sided,
+                    iconSize = 80.dp,
+                )
+            }
+            Text("Gatekeeper", style = MaterialTheme.typography.displayMedium)
+            Text(
+                "Block the keywords, creators, app sections and websites that pull you in. Keep everything else.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        BottomActions { BigButton("Get started", onStart) }
+    }
+}
+
+/** 1g · Setup, reached from "Finish setup" on Home. */
+@Composable
+fun SetupScreen(onBack: () -> Unit) {
+    ChecklistScreen(title = "Setup", heading = null, subtitle = null, button = "Done", requireAll = false, onBack = onBack, onDone = onBack)
+}
+
+private val ICONS = mapOf(
+    Permission.ACCESSIBILITY to Icons.Rounded.AccessibilityNew,
+    Permission.OVERLAY to Icons.Rounded.Layers,
+    Permission.BATTERY to Icons.Rounded.BatteryStd,
+    Permission.USAGE_ACCESS to Icons.Rounded.BarChart,
+    Permission.NOTIFICATION_ACCESS to Icons.Rounded.Notifications,
+)
+
+/** 1b / 1e / 1g: the permission checklist in three groups with a progress bar. */
+@Composable
+private fun ChecklistScreen(
+    title: String?,
+    heading: String?,
+    subtitle: String?,
+    button: String,
+    requireAll: Boolean,
+    onBack: () -> Unit,
+    onDone: () -> Unit,
+) {
+    val context = LocalContext.current
+    val key = resumeKey()
+    var refresh by remember { mutableIntStateOf(0) }
+    var attempts by rememberSaveable { mutableIntStateOf(0) }
+    var restrictedSheet by remember { mutableStateOf(false) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
+    val granted = remember(key, refresh) { Permissions.checklist.associateWith { Permissions.granted(context, it) } }
+    val done = granted.count { it.value }
+    val total = Permissions.checklist.size
+    val progress by animateFloatAsState(done / total.toFloat(), label = "progress")
+
+    fun open(p: Permission) {
+        if (p == Permission.ACCESSIBILITY) {
+            if (attempts > 0 && Permissions.mayBeRestricted(context)) { restrictedSheet = true; return }
+            attempts++
+        }
+        val runtime = Permissions.runtimePermission(p)
+        if (runtime != null) launcher.launch(runtime)
+        else Permissions.settingsIntent(context, p)?.let { runCatching { context.startActivity(it) } }
+    }
+
+    GkScreen(
+        title = title ?: "",
+        onNav = onBack,
+        bottom = {
+            BigButton(button, onDone, enabled = !requireAll || Permissions.required.all { granted[it] == true })
+        },
+    ) {
+        if (heading != null) PageTitle(heading, subtitle)
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(2.dp))) {
+                Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.01f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
+            }
+            Text("$done of $total on", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        listOf("Required" to Permissions.required, "Recommended" to Permissions.recommended, "Optional" to Permissions.optional).forEach { (label, list) ->
+            SectionLabel(label)
+            ListGroup {
+                list.forEach { p ->
+                    item {
+                        val on = granted[p] == true
+                        val required = p in Permissions.required
+                        GkListItem(
+                            Permissions.title(p),
+                            Permissions.subtitle(p),
+                            leading = {
+                                val c = MaterialTheme.colorScheme
+                                IconCircle(
+                                    ICONS.getValue(p),
+                                    if (required) c.primaryContainer else c.surfaceContainerHigh,
+                                    if (required) c.onPrimaryContainer else c.onSurfaceVariant,
+                                )
+                            },
+                            trailing = {
+                                if (on) Icon(Icons.Rounded.CheckCircle, "On", Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
+                                else SmallButton("Enable", { open(p) }, filled = required)
+                            },
+                            onClick = if (on) null else ({ open(p) }),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (restrictedSheet) {
+        GkSheet(
+            onDismiss = { restrictedSheet = false },
+            title = "Android blocked this setting",
+            subtitle = "This happens with apps installed outside the Play Store.",
+        ) {
+            listOf("Open Gatekeeper's App info", "Tap ⋮ › Allow restricted settings", "Come back and turn on Accessibility").forEachIndexed { i, s ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+                        Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Spacer(Modifier.size(16.dp))
+                    Text(s, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            BigButton("Open App info", { context.startActivity(Permissions.appInfoIntent(context)) })
+            TextButton(
+                onClick = {
+                    restrictedSheet = false
+                    Permissions.settingsIntent(context, Permission.ACCESSIBILITY)?.let { runCatching { context.startActivity(it) } }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("I've done this") }
+        }
+    }
+}

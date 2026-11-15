@@ -14,26 +14,31 @@ import android.os.Process
 import android.provider.Settings
 import com.igobyharshy.gatekeeper.admin.GatekeeperDeviceAdmin
 import com.igobyharshy.gatekeeper.service.GatekeeperAccessibilityService
+import com.igobyharshy.gatekeeper.service.GatekeeperNotificationListener
 
-/** One row of the setup checklist. */
-enum class Permission { ACCESSIBILITY, USAGE_ACCESS, OVERLAY, NOTIFICATIONS, BATTERY, LOCATION, DEVICE_ADMIN }
+enum class Permission {
+    ACCESSIBILITY, OVERLAY, BATTERY, USAGE_ACCESS, NOTIFICATION_ACCESS,
+
+    /** Asked for in context, not on the setup checklist. */
+    NOTIFICATIONS, LOCATION, DEVICE_ADMIN,
+}
 
 object Permissions {
 
-    /** Required before Gatekeeper can block anything. */
-    val required = listOf(Permission.ACCESSIBILITY, Permission.USAGE_ACCESS, Permission.OVERLAY)
-
-    /** Asked for when a feature needs them. */
-    val optional = listOf(Permission.NOTIFICATIONS, Permission.BATTERY, Permission.DEVICE_ADMIN, Permission.LOCATION)
+    val required = listOf(Permission.ACCESSIBILITY, Permission.OVERLAY)
+    val recommended = listOf(Permission.BATTERY)
+    val optional = listOf(Permission.USAGE_ACCESS, Permission.NOTIFICATION_ACCESS)
+    val checklist = required + recommended + optional
 
     fun granted(context: Context, p: Permission): Boolean = when (p) {
         Permission.ACCESSIBILITY -> accessibilityOn(context)
-        Permission.USAGE_ACCESS -> usageAccess(context)
         Permission.OVERLAY -> Settings.canDrawOverlays(context)
-        Permission.NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 ||
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         Permission.BATTERY -> (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .isIgnoringBatteryOptimizations(context.packageName)
+        Permission.USAGE_ACCESS -> usageAccess(context)
+        Permission.NOTIFICATION_ACCESS -> notificationAccess(context)
+        Permission.NOTIFICATIONS -> Build.VERSION.SDK_INT < 33 ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         Permission.LOCATION -> context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         Permission.DEVICE_ADMIN -> (context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager)
             .isAdminActive(adminComponent(context))
@@ -43,30 +48,33 @@ object Permissions {
 
     fun title(p: Permission) = when (p) {
         Permission.ACCESSIBILITY -> "Accessibility"
+        Permission.OVERLAY -> "Display over apps"
+        Permission.BATTERY -> "Ignore battery limits"
         Permission.USAGE_ACCESS -> "Usage access"
-        Permission.OVERLAY -> "Display over other apps"
+        Permission.NOTIFICATION_ACCESS -> "Notification access"
         Permission.NOTIFICATIONS -> "Notifications"
-        Permission.BATTERY -> "Run in background"
         Permission.LOCATION -> "Location"
-        Permission.DEVICE_ADMIN -> "Prevent uninstall"
+        Permission.DEVICE_ADMIN -> "Device admin"
     }
 
     fun subtitle(p: Permission) = when (p) {
-        Permission.ACCESSIBILITY -> "Sees what's on screen to block it"
-        Permission.USAGE_ACCESS -> "Counts time for usage limits"
+        Permission.ACCESSIBILITY -> "Finds what to block"
         Permission.OVERLAY -> "Shows the block screen"
-        Permission.NOTIFICATIONS -> "Warns before a limit ends"
-        Permission.BATTERY -> "Keeps blocking when the phone sleeps"
-        Permission.LOCATION -> "Needed to read the Wi‑Fi name"
-        Permission.DEVICE_ADMIN -> "Used by Strict Mode"
+        Permission.BATTERY -> "Keeps blocking running"
+        Permission.USAGE_ACCESS -> "Limits and stats"
+        Permission.NOTIFICATION_ACCESS -> "Mutes blocked apps"
+        Permission.NOTIFICATIONS -> "Warns before a limit"
+        Permission.LOCATION -> "Reads the Wi‑Fi name"
+        Permission.DEVICE_ADMIN -> "Prevents uninstall"
     }
 
-    /** Intent that opens the right system screen. Notifications and location are runtime requests instead. */
+    /** Screen that grants it. Notifications and location are runtime requests instead. */
     fun settingsIntent(context: Context, p: Permission): Intent? = when (p) {
         Permission.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-        Permission.USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
         Permission.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
         Permission.BATTERY -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+        Permission.USAGE_ACCESS -> Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+        Permission.NOTIFICATION_ACCESS -> Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
         Permission.DEVICE_ADMIN -> Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
             .putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent(context))
             .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Stops Gatekeeper from being uninstalled while Strict Mode is on.")
@@ -79,15 +87,30 @@ object Permissions {
         else -> null
     }
 
-    /** App info, where sideloaded installs must "Allow restricted settings" (Android 13+) before Accessibility. */
+    /** Sideloaded apps on Android 13+ must "Allow restricted settings" here before Accessibility. */
     fun appInfoIntent(context: Context) =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+
+    /** True when Android may grey out Accessibility for this install (not from the Play Store). */
+    fun mayBeRestricted(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < 33) return false
+        val installer = runCatching {
+            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName
+        }.getOrNull()
+        return installer != "com.android.vending"
+    }
 
     fun adminComponent(context: Context) = ComponentName(context, GatekeeperDeviceAdmin::class.java)
 
     private fun accessibilityOn(context: Context): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
         val me = ComponentName(context, GatekeeperAccessibilityService::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    private fun notificationAccess(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
+        val me = ComponentName(context, GatekeeperNotificationListener::class.java)
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 

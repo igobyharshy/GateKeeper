@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockActivity
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.data.Store
@@ -111,6 +112,10 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     /** Recents, power menu and the notification shade (Strict Mode › Advanced). */
     private fun handleSystemUi(event: AccessibilityEvent, pkg: String, strict: com.igobyharshy.gatekeeper.model.StrictMode): Boolean {
         val cls = event.className?.toString().orEmpty()
+        if (strict.blockSplitScreen && windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }) {
+            performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
+            return true
+        }
         val action = when {
             strict.blockRecents && ("Recents" in cls || "Overview" in cls) -> GLOBAL_ACTION_HOME
             strict.blockPowerMenu && pkg == SYSTEM_UI && "GlobalActions" in cls -> GLOBAL_ACTION_BACK

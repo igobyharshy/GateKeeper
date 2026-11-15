@@ -2,13 +2,16 @@ package com.igobyharshy.gatekeeper.util
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.provider.Settings
 import android.telecom.TelecomManager
 import java.util.concurrent.ConcurrentHashMap
 
-data class InstalledApp(val pkg: String, val label: String)
+data class InstalledApp(val pkg: String, val label: String, val category: AppCategory = AppCategory.OTHER)
+
+enum class AppCategory(val label: String) { GAMES("Games"), SOCIAL("Social"), VIDEO("Video"), NEWS("News"), OTHER("Other") }
 
 /** Package helpers shared by the service and the UI. */
 object Apps {
@@ -34,8 +37,19 @@ object Apps {
             .map { it.activityInfo.packageName }
             .distinct()
             .filter { it != context.packageName }
-            .map { InstalledApp(it, label(context, it)) }
+            .map { InstalledApp(it, label(context, it), category(context, it)) }
             .sortedBy { it.label.lowercase() }
+    }
+
+    fun category(context: Context, pkg: String): AppCategory {
+        val info = runCatching { context.packageManager.getApplicationInfo(pkg, 0) }.getOrNull() ?: return AppCategory.OTHER
+        return when (info.category) {
+            ApplicationInfo.CATEGORY_GAME -> AppCategory.GAMES
+            ApplicationInfo.CATEGORY_SOCIAL -> AppCategory.SOCIAL
+            ApplicationInfo.CATEGORY_VIDEO -> AppCategory.VIDEO
+            ApplicationInfo.CATEGORY_NEWS -> AppCategory.NEWS
+            else -> AppCategory.OTHER
+        }
     }
 
     /** Never blocked: Gatekeeper, the home screen, the keyboard, the phone app and system UI. */

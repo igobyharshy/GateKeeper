@@ -145,7 +145,7 @@ data class StrictMode(
 
     /** A Timer lock that has run out turns Strict Mode off by itself. */
     fun timerExpired(now: Long = System.currentTimeMillis()) =
-        enabled && method is UnlockMethod.Timer && method.lockedUntil <= now
+        enabled && method is UnlockMethod.Timer && method.lockedUntil in 1..now
 }
 
 @Serializable
@@ -164,9 +164,10 @@ sealed interface UnlockMethod {
     @SerialName("cooldown")
     data class Cooldown(val minutes: Int) : UnlockMethod
 
+    /** [minutes] is chosen while Strict Mode is off; [lockedUntil] is set when it turns on. */
     @Serializable
     @SerialName("timer")
-    data class Timer(val lockedUntil: Long) : UnlockMethod
+    data class Timer(val lockedUntil: Long = 0, val minutes: Int = 120) : UnlockMethod
 
     @Serializable
     @SerialName("pin")

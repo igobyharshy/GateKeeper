@@ -13,14 +13,15 @@ import java.security.MessageDigest
 
 /**
  * Strict Mode rules. The user always picks *what* they want first (unlock for a while, or turn
- * off), then the unlock method decides *when* it happens.
+ * off), then the unlock method decides *when* it happens. A cooldown only runs while its screen
+ * stays open: leaving cancels it.
  */
 object StrictModeManager {
 
     sealed interface Result {
         /** Done right away. */
         data object Applied : Result
-        /** A cooldown started; it applies by itself at [readyAt]. */
+        /** A cooldown started; the cooldown screen finishes it at [readyAt]. */
         data class Waiting(val readyAt: Long) : Result
         /** Timer method: nothing to do until the timer ends. */
         data class LockedUntil(val time: Long) : Result
@@ -28,9 +29,15 @@ object StrictModeManager {
         data object NeedsCharger : Result
     }
 
-    fun turnOn(store: Store, method: UnlockMethod) = store.updateStrict {
+    fun turnOn(store: Store) = store.updateStrict {
+        val method = when (val m = it.method) {
+            is UnlockMethod.Timer -> m.copy(lockedUntil = System.currentTimeMillis() + m.minutes * 60_000L)
+            else -> m
+        }
         it.copy(enabled = true, method = method, unlockedUntil = null, pending = null)
     }
+
+    fun setMethod(store: Store, method: UnlockMethod) = store.updateStrict { it.copy(method = method) }
 
     /** First step of every unlock. */
     fun request(context: Context, store: Store, action: UnlockAction): Result {
@@ -38,8 +45,6 @@ object StrictModeManager {
         val now = System.currentTimeMillis()
         return when (val m = strict.method) {
             is UnlockMethod.Cooldown -> {
-                val existing = strict.pending
-                if (existing != null && existing.action == action) return Result.Waiting(existing.readyAt)
                 val readyAt = now + m.minutes * 60_000L
                 store.updateStrict { it.copy(pending = PendingUnlock(action, readyAt)) }
                 Result.Waiting(readyAt)
@@ -71,7 +76,7 @@ object StrictModeManager {
         }
     }
 
-    /** Called often (every screen change and from the UI): finishes cooldowns and expired timers. */
+    /** Called often: ends expired timers and drops cooldowns whose screen was left. */
     fun tick(store: Store, state: AppState = store.current) {
         val s = state.strict
         if (!s.enabled) return
@@ -81,7 +86,7 @@ object StrictModeManager {
             return
         }
         val p = s.pending
-        if (p != null && p.readyAt <= now) apply(store, p.action)
+        if (p != null && now > p.readyAt + 60_000L) cancelPending(store)
     }
 
     fun hash(pin: String): String =

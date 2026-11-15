@@ -49,6 +49,21 @@ class RuleEngine(
         return null
     }
 
+    /** Whether a whole app is blocked right now (used to mute its notifications). */
+    fun isAppBlocked(pkg: String, state: AppState): Boolean {
+        if (pkg in essentials()) return false
+        val now = System.currentTimeMillis()
+        return state.profiles.any { p ->
+            if (p.isPaused(now)) return@any false
+            val apps = p.items.filterIsInstance<Item.Apps>().flatMap { it.packages }
+            val listed = pkg in apps
+            when (p.mode) {
+                Mode.ALLOW_ONLY -> !listed && conditions.evaluate(p, listOf(pkg), state.stats) != null
+                Mode.BLOCK -> listed && conditions.evaluate(p, apps, state.stats) != null
+            }
+        }
+    }
+
     private fun matchProfile(p: Profile, s: ScreenSnapshot, state: AppState): Decision? {
         val profileApps = p.items.filterIsInstance<Item.Apps>().flatMap { it.packages }
         val counted = profileApps.ifEmpty { listOf(s.pkg) }

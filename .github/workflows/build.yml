@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
+    paths-ignore: [".github/workflows/probe.yml", "README.md"]
   pull_request:
   workflow_dispatch:
 
@@ -30,33 +31,69 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Compile errors are copied into one annotation so they can be read without signing in.
       - name: Build debug APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          set +e
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            errs=$(grep -E "^e: |What went wrong|Could not (find|resolve)|> .*(error|failed)" build.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
+            msg=$(printf '%s' "$errs" | python3 -c 'import sys,urllib.parse; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+            echo "::error title=Build failed::$msg"
+          fi
+          exit $status
 
-      - name: Rename APK
+      - name: Render screenshots
+        id: shots
+        continue-on-error: true
+        run: |
+          set +e
+          ./gradlew recordRoborazziDebug --stacktrace 2>&1 | tee shots.log
+          status=${PIPESTATUS[0]}
+          if [ $status -ne 0 ]; then
+            errs=$(grep -E "^e: |FAILED|Exception|What went wrong|at com\.igobyharshy" shots.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
+            msg=$(printf '%s' "$errs" | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
+            echo "::warning title=Screenshots failed::$msg"
+          fi
+          mkdir -p dist
+          ls app/build/outputs/roborazzi/*.png >/dev/null 2>&1 && (cd app/build/outputs/roborazzi && zip -q -r ../../../../dist/screenshots.zip .)
+          echo "::notice title=Screenshots::$(ls app/build/outputs/roborazzi 2>/dev/null | wc -l) images"
+          exit 0
+
+      - name: Name APK
         run: |
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           SHORT=$(git rev-parse --short HEAD)
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk "dist/Gatekeeper-${VERSION}-${SHORT}.apk"
           echo "APK=dist/Gatekeeper-${VERSION}-${SHORT}.apk" >> "$GITHUB_ENV"
+          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Gatekeeper-debug-apk
-          path: dist/*.apk
+          name: Gatekeeper-debug
+          path: dist/*
 
-      # Keeps one "latest" pre-release with the newest APK, easy to open on the phone.
-      - name: Publish latest build
+      - name: Publish releases
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          SHORT=$(git rev-parse --short HEAD)
+          # Newest build, always at the same link.
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "$APK" \
-            --prerelease \
-            --title "Latest build ($(git rev-parse --short HEAD))" \
-            --notes "Debug build of ${GITHUB_SHA}. Install on Android, then allow Gatekeeper in Accessibility." \
-            --target "$GITHUB_SHA"
+          gh release create latest "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Latest build ($SHORT)" \
+            --notes "Debug build of ${GITHUB_SHA}. Install on Android, then allow Gatekeeper in Accessibility."
+          # One release per version (build 1 = 0.1.0, build 2 = 0.2.0, …), replaced by newer builds of the same version.
+          gh release delete "v$VERSION" --yes --cleanup-tag || true
+          gh release create "v$VERSION" "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Gatekeeper $VERSION" --notes-file RELEASE_NOTES.md
+          # Design-review screenshots.
+          if [ -f dist/screenshots.zip ]; then
+            gh release delete screenshots --yes --cleanup-tag || true
+            gh release create screenshots dist/screenshots.zip --prerelease --target "$GITHUB_SHA" \
+              --title "Screenshots ($SHORT)" --notes "Every screen rendered in light and dark."
+          fi

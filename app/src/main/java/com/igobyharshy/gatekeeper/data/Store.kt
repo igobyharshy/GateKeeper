@@ -55,6 +55,11 @@ class Store private constructor(private val context: Context) {
         }
     }
 
+    /** Replaces the whole state at once (used by screenshot tests and restore). */
+    fun replace(state: AppState) {
+        _state.value = state
+    }
+
     // Convenience helpers -----------------------------------------------------------------
 
     fun upsertProfile(profile: Profile) = update { s ->
