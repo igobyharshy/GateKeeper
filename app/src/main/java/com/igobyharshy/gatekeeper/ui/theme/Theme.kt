@@ -3,6 +3,7 @@ package com.igobyharshy.gatekeeper.ui.theme
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
@@ -225,7 +226,8 @@ fun GatekeeperTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable 
             motionScheme = MotionScheme.expressive(),
             shapes = GkShapes,
             typography = GkTypography,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+        }
     }
 }

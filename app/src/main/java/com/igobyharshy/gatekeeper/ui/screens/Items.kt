@@ -21,7 +21,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import com.igobyharshy.gatekeeper.ui.components.GkSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -204,7 +204,7 @@ fun WebsitesEditor(initial: Item.Websites?, onSave: (Item?) -> Unit, onBack: () 
                 GkListItem(
                     "Block every website",
                     "Browsers still open, pages don't",
-                    trailing = { Switch(checked = all, onCheckedChange = { all = it }) },
+                    trailing = { GkSwitch(all, { all = it }) },
                     onClick = { all = !all },
                 )
             }
@@ -257,6 +257,8 @@ fun SectionsEditor(initial: Item.Sections?, onSave: (Item?) -> Unit, onBack: () 
                         leading = { AppIcon(pkg, name) },
                         trailing = { Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                         supportingColor = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        headlineStyle = MaterialTheme.typography.titleMedium,
+                        supportingStyle = MaterialTheme.typography.labelMedium,
                         onClick = { expanded[pkg] = !open },
                     )
                 }

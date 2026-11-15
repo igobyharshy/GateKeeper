@@ -33,6 +33,19 @@ object Catalog {
         KnownApp("org.telegram.messenger", "Telegram"),
     )
 
+    /** Avatar colours for known apps that aren't installed (letter avatars). */
+    private val brands = mapOf(
+        "com.android.chrome" to 0xFF1A73E8, "org.mozilla.firefox" to 0xFFE66000, "com.microsoft.emmx" to 0xFF0C59A4,
+        "com.sec.android.app.sbrowser" to 0xFF7550D8, "com.brave.browser" to 0xFFFB542B, "com.opera.browser" to 0xFFD10019,
+        "com.duckduckgo.mobile.android" to 0xFFDE5833, "com.vivaldi.browser" to 0xFFEF3939,
+        "com.instagram.android" to 0xFFC13584, "com.google.android.youtube" to 0xFFE53935, "com.twitter.android" to 0xFF1F1F1F,
+        "com.reddit.frontpage" to 0xFFFF4500, "com.facebook.katana" to 0xFF1877F2, "com.zhiliaoapp.musically" to 0xFF1F1F1F,
+        "com.snapchat.android" to 0xFFE6C800, "com.instagram.barcelona" to 0xFF1F1F1F, "com.pinterest" to 0xFFE60023,
+        "com.linkedin.android" to 0xFF0A66C2, "org.telegram.messenger" to 0xFF2AABEE, "com.whatsapp" to 0xFF1EA952,
+    )
+
+    fun brandColor(pkg: String): Long? = brands[pkg]
+
     fun isKnownBrowser(pkg: String) = browsers.any { it.pkg == pkg }
 
     /** A section of another app that can be blocked on its own (Reels, Shorts, Status…). */

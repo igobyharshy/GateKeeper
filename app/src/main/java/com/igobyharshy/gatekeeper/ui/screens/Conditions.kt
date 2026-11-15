@@ -28,7 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import com.igobyharshy.gatekeeper.ui.components.GkSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
@@ -210,12 +210,12 @@ private fun LimitEditor(usage: Boolean, initial: Limit?, onBack: () -> Unit, onS
         onAction = { onSave(Limit(shown, perHour, days, warn)) },
     ) {
         GkCard(radius = 28.dp) {
-            Row(Modifier.fillMaxWidth().padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 FilledTonalIconButton(onClick = { value = (shown - step).coerceAtLeast(step) }, modifier = Modifier.size(56.dp)) {
                     Icon(Icons.Rounded.Remove, "Less")
                 }
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (usage) Describe.duration(shown) else Describe.count(shown, "open"), style = MaterialTheme.typography.displaySmall)
+                    Text(if (usage) Describe.duration(shown) else Describe.count(shown, "open"), style = MaterialTheme.typography.displayMedium)
                     Text("shared by all apps", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FilledTonalIconButton(onClick = { value = (shown + step).coerceAtMost(max) }, modifier = Modifier.size(56.dp)) {
@@ -240,7 +240,7 @@ private fun LimitEditor(usage: Boolean, initial: Limit?, onBack: () -> Unit, onS
                         "Warn me 5 min before",
                         leading = { PlainIcon(Icons.Rounded.Notifications) },
                         trailing = {
-                            Switch(checked = warn, onCheckedChange = { on ->
+                            GkSwitch(warn, { on ->
                                 warn = on
                                 val perm = Permissions.runtimePermission(Permission.NOTIFICATIONS)
                                 if (on && perm != null && !Permissions.granted(context, Permission.NOTIFICATIONS)) notify.launch(perm)

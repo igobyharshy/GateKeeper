@@ -163,6 +163,13 @@ object Describe {
         else -> "${minutes / 60} h ${minutes % 60} min"
     }
 
+    /** "15 minutes", "1 hour" — for sentences. */
+    fun durationLong(minutes: Int): String = when {
+        minutes < 60 -> count(minutes, "minute")
+        minutes % 60 == 0 -> count(minutes / 60, "hour")
+        else -> "${count(minutes / 60, "hour")} ${count(minutes % 60, "minute")}"
+    }
+
     fun usage(millis: Long): String {
         val m = millis / 60_000
         return if (m >= 60) "${m / 60} h ${m % 60} m today" else "$m m today"

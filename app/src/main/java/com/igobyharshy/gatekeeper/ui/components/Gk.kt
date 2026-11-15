@@ -141,7 +141,7 @@ fun GkScreen(
 @Composable
 fun BottomActions(content: @Composable ColumnScope.() -> Unit) {
     Column(
-        Modifier.fillMaxWidth().background(Gk.colors.background).navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -204,6 +204,7 @@ fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
             Surface(
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
                 color = color,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth(),
             ) { content() }
         }
@@ -213,7 +214,7 @@ fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
 /** Card with the same look as a single-row group. */
 @Composable
 fun GkCard(modifier: Modifier = Modifier, radius: Dp = 24.dp, color: Color = Gk.colors.card, content: @Composable ColumnScope.() -> Unit) {
-    Surface(shape = RoundedCornerShape(radius), color = color, modifier = modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(radius), color = color, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth()) {
         Column(content = content)
     }
 }
@@ -227,6 +228,8 @@ fun GkListItem(
     trailing: (@Composable () -> Unit)? = null,
     headlineColor: Color = MaterialTheme.colorScheme.onSurface,
     supportingColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    headlineStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyLarge,
+    supportingStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.bodyMedium,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
@@ -249,9 +252,9 @@ fun GkListItem(
     ) {
         leading?.invoke()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(headline, style = MaterialTheme.typography.bodyLarge, color = headlineColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(headline, style = headlineStyle, color = headlineColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (supporting != null) {
-                Text(supporting, style = MaterialTheme.typography.bodyMedium, color = supportingColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(supporting, style = supportingStyle, color = supportingColor.copy(alpha = alpha), maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         trailing?.invoke()
@@ -293,13 +296,13 @@ fun IconTile(icon: ImageVector, container: Color, content: Color, size: Dp = 48.
 
 /** An app's real icon; a coloured letter avatar when the app isn't installed. */
 @Composable
-fun AppIcon(pkg: String, name: String = pkg, size: Dp = 40.dp) {
+fun AppIcon(pkg: String, name: String = pkg, size: Dp = 40.dp, brand: Long? = com.igobyharshy.gatekeeper.catalog.Catalog.brandColor(pkg)) {
     val context = LocalContext.current
     val bitmap = remember(pkg) {
         Apps.icon(context, pkg)?.let { runCatching { it.toBitmap(128, 128).asImageBitmap() }.getOrNull() }
     }
     if (bitmap != null) Image(bitmap, null, Modifier.size(size).clip(CircleShape))
-    else LetterAvatar(name, size)
+    else LetterAvatar(name, size, brand)
 }
 
 private val avatarColors = listOf(
@@ -308,8 +311,8 @@ private val avatarColors = listOf(
 )
 
 @Composable
-fun LetterAvatar(name: String, size: Dp = 40.dp) {
-    val color = Color(avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size])
+fun LetterAvatar(name: String, size: Dp = 40.dp, brand: Long? = null) {
+    val color = Color(brand ?: avatarColors[(name.hashCode() and 0x7fffffff) % avatarColors.size])
     Box(Modifier.size(size).background(color, CircleShape), contentAlignment = Alignment.Center) {
         Text(name.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.titleMedium)
     }
@@ -383,6 +386,17 @@ fun SmallButton(text: String, onClick: () -> Unit, filled: Boolean, icon: ImageV
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
     }
+}
+
+/** M3 Expressive switch: a check in the thumb when on. */
+@Composable
+fun GkSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
+    androidx.compose.material3.Switch(
+        checked = checked,
+        onCheckedChange = onChange,
+        enabled = enabled,
+        thumbContent = if (checked) ({ Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }) else null,
+    )
 }
 
 // Chips -----------------------------------------------------------------------------------------------
@@ -484,6 +498,7 @@ fun GkSheet(onDismiss: () -> Unit, title: String, subtitle: String? = null, cont
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Gk.colors.sheet,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) {
         Column(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),

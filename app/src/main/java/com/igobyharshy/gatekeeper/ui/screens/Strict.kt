@@ -42,7 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.igobyharshy.gatekeeper.ui.components.GkSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -136,7 +136,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
         unlockSheet = false
         when (val r = StrictModeManager.request(context, vm.store, action)) {
             StrictModeManager.Result.Applied -> scope.launch {
-                snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.duration(state.settings.unlockAgainMinutes)}")
+                snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.durationLong(state.settings.unlockAgainMinutes)}")
             }
             is StrictModeManager.Result.Waiting -> nav.navigate(Routes.COOLDOWN)
             is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}. You can't end a timer early."
@@ -217,7 +217,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
                 else -> "Plug in your charger, then choose."
             },
         ) {
-            BigButton("Unlock for ${Describe.duration(minutes)}", { request(UnlockAction.UNLOCK_FOR_A_WHILE) })
+            BigButton("Unlock for ${Describe.durationLong(minutes)}", { request(UnlockAction.UNLOCK_FOR_A_WHILE) })
             TextButton(onClick = { request(UnlockAction.TURN_OFF) }, modifier = Modifier.fillMaxWidth()) { Text("Turn off Strict Mode") }
         }
     }
@@ -227,7 +227,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             val ok = StrictModeManager.verifyPin(vm.store, pin, action)
             if (ok) {
                 pinFor = null
-                scope.launch { snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.duration(state.settings.unlockAgainMinutes)}") }
+                scope.launch { snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.durationLong(state.settings.unlockAgainMinutes)}") }
             }
             ok
         }
@@ -458,7 +458,7 @@ fun SwitchItem(title: String, subtitle: String?, icon: ImageVector?, checked: Bo
         title,
         subtitle,
         leading = if (icon != null) ({ PlainIcon(icon) }) else null,
-        trailing = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
+        trailing = { GkSwitch(checked, onChange, enabled) },
         enabled = enabled,
         onClick = { onChange(!checked) },
     )
@@ -494,7 +494,7 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
             StrictModeManager.apply(vm.store, pending.action)
             onDone()
             scope.launch {
-                snackbar.showSnackbar(if (pending.action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.duration(state.settings.unlockAgainMinutes)}")
+                snackbar.showSnackbar(if (pending.action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.durationLong(state.settings.unlockAgainMinutes)}")
             }
         }
     }
@@ -532,7 +532,7 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
             }
             Spacer(Modifier.height(40.dp))
             Text(
-                if (pending.action == UnlockAction.TURN_OFF) "Turning off Strict Mode" else "Unlocking for ${Describe.duration(state.settings.unlockAgainMinutes)}",
+                if (pending.action == UnlockAction.TURN_OFF) "Turning off Strict Mode" else "Unlocking for ${Describe.durationLong(state.settings.unlockAgainMinutes)}",
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
