@@ -13,14 +13,10 @@ jobs:
         run: |
           g() { curl -s "https://dl.google.com/android/maven2/$1/maven-metadata.xml" | grep -oP '(?<=<version>)[^<]+' | tail -n ${2:-8} | tr '\n' ' '; }
           c() { curl -s "https://repo1.maven.org/maven2/$1/maven-metadata.xml" | grep -oP '(?<=<version>)[^<]+' | tail -n ${2:-8} | tr '\n' ' '; }
-          echo "::notice title=material3::$(g androidx/compose/material3/material3 14)"
-          echo "::notice title=compose-bom::$(g androidx/compose/compose-bom 8)"
-          echo "::notice title=graphics-shapes::$(g androidx/graphics/graphics-shapes 6)"
-          echo "::notice title=ui-text-google-fonts::$(g androidx/compose/ui/ui-text-google-fonts 6)"
-          echo "::notice title=agp::$(g com/android/tools/build/gradle 8)"
-          echo "::notice title=navigation::$(g androidx/navigation/navigation-compose 6)"
-          echo "::notice title=lifecycle::$(g androidx/lifecycle/lifecycle-runtime-compose 6)"
-          echo "::notice title=activity::$(g androidx/activity/activity-compose 6)"
-          echo "::notice title=robolectric::$(c org/robolectric/robolectric 8)"
-          echo "::notice title=roborazzi::$(c io/github/takahirom/roborazzi/roborazzi 8)"
-          echo "::notice title=kotlin::$(c org/jetbrains/kotlin/kotlin-gradle-plugin 10)"
+          echo "::notice title=kotlin::$(c org/jetbrains/kotlin/kotlin-gradle-plugin 12)"
+          echo "::notice title=compose-plugin::$(c org/jetbrains/kotlin/plugin/compose/org.jetbrains.kotlin.plugin.compose.gradle.plugin 6)"
+          echo "::notice title=serialization::$(c org/jetbrains/kotlinx/kotlinx-serialization-json 6)"
+          echo "::notice title=coroutines::$(c org/jetbrains/kotlinx/kotlinx-coroutines-android 6)"
+          echo "::notice title=datastore::$(g androidx/datastore/datastore-preferences 6)"
+          echo "::notice title=core-ktx::$(g androidx/core/core-ktx 6)"
+          echo "::notice title=bom-material3::$(curl -s https://dl.google.com/android/maven2/androidx/compose/compose-bom/2026.09.00/compose-bom-2026.09.00.pom | grep -A1 '<artifactId>material3</artifactId>' | grep -oP '(?<=<version>)[^<]+') ui=$(curl -s https://dl.google.com/android/maven2/androidx/compose/compose-bom/2026.09.00/compose-bom-2026.09.00.pom | grep -A1 '<artifactId>ui</artifactId>' | grep -oP '(?<=<version>)[^<]+')"
