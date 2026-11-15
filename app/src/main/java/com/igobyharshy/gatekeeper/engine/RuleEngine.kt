@@ -37,7 +37,7 @@ class RuleEngine(
     private val appLabel: (String) -> String,
 ) {
 
-    fun decide(s: ScreenSnapshot, state: AppState): Decision? {
+    fun decide(s: Screen, state: AppState): Decision? {
         guard.check(s, state.strict)?.let { return it }
         if (s.pkg in essentials()) return null
 
@@ -64,7 +64,7 @@ class RuleEngine(
         }
     }
 
-    private fun matchProfile(p: Profile, s: ScreenSnapshot, state: AppState): Decision? {
+    private fun matchProfile(p: Profile, s: Screen, state: AppState): Decision? {
         val profileApps = p.items.filterIsInstance<Item.Apps>().flatMap { it.packages }
         val counted = profileApps.ifEmpty { listOf(s.pkg) }
 
@@ -95,7 +95,7 @@ class RuleEngine(
         data class Redirect(val label: String, val tabs: List<String>) : Hit
     }
 
-    private fun firstHit(p: Profile, s: ScreenSnapshot, state: AppState): Hit? {
+    private fun firstHit(p: Profile, s: Screen, state: AppState): Hit? {
         val where = appLabel(s.pkg)
         for (item in p.items) {
             when (item) {
@@ -104,16 +104,17 @@ class RuleEngine(
                 }
 
                 is Item.Websites -> {
-                    val url = s.url?.lowercase() ?: continue
                     if (!isBrowser(s.pkg, state)) continue
+                    val url = s.url() ?: continue
                     val entry = item.entries.firstOrNull { matchesSite(it, url) }
                     if (entry != null) return Hit.Match(if (entry == "*") "All websites" else entry, where, BlockReason.Kind.WEBSITE, Decision.Action.BACK)
                 }
 
                 is Item.Keywords -> {
-                    if (!appliesTo(item.targets, s.pkg, state)) continue
-                    val word = item.words.firstOrNull { w -> containsWord(s, w) }
-                    if (word != null) return Hit.Match(word, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
+                    val scope = keywordScope(item.targets, s.pkg, state) ?: continue
+                    val word = item.words.firstOrNull { w -> keywordOnScreen(scope, s, w) } ?: continue
+                    val place = if (scope == Scope.SETTINGS_TITLE) "Settings" else where
+                    return Hit.Match(word, place, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
                 }
 
                 is Item.Sections -> for (rule in item.sections) {
@@ -138,18 +139,26 @@ class RuleEngine(
 
     private fun isBrowser(pkg: String, state: AppState) = Catalog.isKnownBrowser(pkg) || pkg in state.settings.addedBrowsers
 
-    private fun appliesTo(t: KeywordTargets, pkg: String, state: AppState): Boolean = when {
-        isBrowser(pkg, state) -> t.browsersOn && pkg !in t.disabledBrowsers
-        Catalog.social.any { it.pkg == pkg } -> t.socialOn && pkg !in t.disabledSocial
-        else -> pkg in t.customApps && pkg !in t.disabledCustomApps
+    /** Where keywords are looked for in this app, or null when the profile doesn't cover it. */
+    private enum class Scope { SETTINGS_TITLE, BROWSER, APP }
+
+    private fun keywordScope(t: KeywordTargets, pkg: String, state: AppState): Scope? = when {
+        pkg in SettingsGuard.SETTINGS -> if (t.settingsOn) Scope.SETTINGS_TITLE else null
+        isBrowser(pkg, state) -> if (t.browsersOn && pkg !in t.disabledBrowsers) Scope.BROWSER else null
+        Catalog.social.any { it.pkg == pkg } -> if (t.socialOn && pkg !in t.disabledSocial) Scope.APP else null
+        pkg in t.customApps && pkg !in t.disabledCustomApps -> Scope.APP
+        else -> null
     }
 
-    private fun containsWord(s: ScreenSnapshot, word: String): Boolean {
-        val w = word.trim().lowercase()
-        if (w.isEmpty()) return false
-        val re = Regex("(^|[^\\p{L}\\p{N}])" + Regex.escape(w) + "($|[^\\p{L}\\p{N}])")
-        if (s.url != null && w in s.url.lowercase()) return true
-        return s.texts.any { it.contains(w) && re.containsMatchIn(it) }
+    private fun keywordOnScreen(scope: Scope, s: Screen, word: String): Boolean = when (scope) {
+        // Title-based, like NopoX's "setting keywords": the page title must contain the keyword.
+        Scope.SETTINGS_TITLE -> s.title()?.let { containsPhrase(it, word) } == true ||
+            (s.windowChange && s.eventTexts.any { containsPhrase(it, word) })
+        // Address bar (any part of the URL), page title and visible page text.
+        Scope.BROWSER -> s.url()?.contains(word.trim().lowercase().replace(' ', '+')) == true ||
+            s.url()?.contains(word.trim().lowercase().replace(' ', '-')) == true ||
+            s.containsText(word)
+        Scope.APP -> s.containsText(word)
     }
 
     private fun matchesSite(entry: String, url: String): Boolean {
@@ -161,10 +170,7 @@ class RuleEngine(
         return if ('/' in e) bare.startsWith(e) else host == e || host.endsWith(".$e")
     }
 
-    private fun sectionVisible(def: Catalog.SectionDef, s: ScreenSnapshot): Boolean {
-        val byId = def.viewIdHints.any { hint -> s.viewIds.any { id -> id.endsWith(":id/$hint") || id.endsWith("/$hint") } }
-        if (byId) return true
-        // Labels are lower-cased; YouTube's selected tab reads e.g. "shorts" or "shorts, tab 2 of 5".
-        return def.selectedTabHints.any { hint -> s.selectedLabels.any { it.startsWith(hint.lowercase()) } }
-    }
+    private fun sectionVisible(def: Catalog.SectionDef, s: Screen): Boolean =
+        def.viewIdHints.any { s.hasViewId("${def.pkg}:id/$it") } ||
+            def.selectedTabHints.any { s.isTabSelected(it) }
 }

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ import com.igobyharshy.gatekeeper.ui.components.BigTonalButton
 import com.igobyharshy.gatekeeper.ui.components.Chevron
 import com.igobyharshy.gatekeeper.ui.components.GkListItem
 import com.igobyharshy.gatekeeper.ui.components.GkScreen
+import com.igobyharshy.gatekeeper.ui.components.GkSwitch
 import com.igobyharshy.gatekeeper.ui.components.Hint
 import com.igobyharshy.gatekeeper.ui.components.ListGroup
 import com.igobyharshy.gatekeeper.ui.components.NavIcon
@@ -185,6 +187,16 @@ private fun KeywordsEditor(vm: AppViewModel, initial: Item.Keywords?, onSave: (I
             }
             item {
                 GkListItem("Supported social media", if (socialOn == 0) "Off" else "$socialOn on", leading = { PlainIcon(Icons.Rounded.Person) }, trailing = { Chevron() }, onClick = { page = KwPage.SOCIAL })
+            }
+            item {
+                // Title-based, like NopoX: "admin" closes "Device admin apps".
+                GkListItem(
+                    "Settings pages",
+                    "Closes pages whose title has a keyword",
+                    leading = { PlainIcon(Icons.Rounded.Settings) },
+                    trailing = { GkSwitch(t.settingsOn, { t = t.copy(settingsOn = it) }) },
+                    onClick = { t = t.copy(settingsOn = !t.settingsOn) },
+                )
             }
             item {
                 if (t.customApps.isEmpty()) AddRow("Add your apps") { page = KwPage.ADD_YOUR_APPS }

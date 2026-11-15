@@ -9,7 +9,7 @@ data class KnownApp(val pkg: String, val name: String, val urlBarIds: List<Strin
 object Catalog {
 
     val browsers = listOf(
-        KnownApp("com.android.chrome", "Chrome", listOf("com.android.chrome:id/url_bar")),
+        KnownApp("com.android.chrome", "Chrome", listOf("com.android.chrome:id/url_bar", "com.android.chrome:id/title_bar")),
         KnownApp("org.mozilla.firefox", "Firefox", listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view")),
         KnownApp("com.microsoft.emmx", "Edge", listOf("com.microsoft.emmx:id/url_bar")),
         KnownApp("com.sec.android.app.sbrowser", "Samsung Internet", listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text")),
@@ -45,6 +45,19 @@ object Catalog {
     )
 
     fun brandColor(pkg: String): Long? = brands[pkg]
+
+    /** Address bar ids tried in any browser, including ones the user added. */
+    val genericUrlBarIds = listOf("url_bar", "url_field", "address_bar", "addressBar", "addressbarEdit", "location_bar_edit_text", "mozac_browser_toolbar_url_view", "url")
+
+    /** Where page titles live: Settings collapsing toolbars, dialogs and common app bars. */
+    fun titleIds(pkg: String) = listOf(
+        "$pkg:id/collapsing_appbar_extended_title",
+        "$pkg:id/collapsing_toolbar",
+        "$pkg:id/action_bar_title",
+        "$pkg:id/toolbar_title",
+        "android:id/alertTitle",
+        "$pkg:id/alertTitle",
+    )
 
     fun isKnownBrowser(pkg: String) = browsers.any { it.pkg == pkg }
 

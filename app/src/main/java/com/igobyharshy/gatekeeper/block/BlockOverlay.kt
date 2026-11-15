@@ -1,0 +1,100 @@
+package com.igobyharshy.gatekeeper.block
+
+import android.accessibilityservice.AccessibilityService
+import android.graphics.PixelFormat
+import android.os.Build
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.igobyharshy.gatekeeper.model.BlockReason
+import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
+
+/**
+ * Full-screen block screen drawn as an accessibility overlay (TYPE_ACCESSIBILITY_OVERLAY), the way
+ * NopoX does it. It appears instantly on top of everything, needs no extra permission, and isn't
+ * subject to Android's limits on starting activities from the background. Main thread only.
+ */
+class BlockOverlay(private val service: AccessibilityService, private val onHidden: () -> Unit) {
+
+    private val wm = service.getSystemService(WindowManager::class.java)
+    private var view: ComposeView? = null
+    private var owner: OverlayOwner? = null
+
+    val isShowing: Boolean get() = view != null
+
+    fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean) {
+        if (view != null) return
+        val o = OverlayOwner().also { it.start() }
+        val v = object : ComposeView(service) {
+            // Back does nothing while the block screen is up; Close is the only way out.
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
+        }.apply {
+            setViewTreeLifecycleOwner(o)
+            setViewTreeSavedStateRegistryOwner(o)
+            setViewTreeViewModelStoreOwner(o)
+            setContent {
+                GatekeeperTheme {
+                    BlockScreen(headline, reason, showWhy, seconds, onClose = this@BlockOverlay::hide)
+                }
+            }
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        runCatching { wm.addView(v, lp) }.onSuccess {
+            view = v
+            owner = o
+        }.onFailure { o.stop() }
+    }
+
+    fun hide() {
+        view?.let { runCatching { wm.removeView(it) } }
+        owner?.stop()
+        view = null
+        owner = null
+        onHidden()
+    }
+}
+
+/** Lifecycle, saved state and view models for Compose inside a window that has no activity. */
+private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+    private val registry = LifecycleRegistry(this)
+    private val saved = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = registry
+    override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+    override val viewModelStore = ViewModelStore()
+
+    fun start() {
+        saved.performAttach()
+        saved.performRestore(null)
+        registry.currentState = Lifecycle.State.RESUMED
+    }
+
+    fun stop() {
+        registry.currentState = Lifecycle.State.DESTROYED
+        viewModelStore.clear()
+    }
+}

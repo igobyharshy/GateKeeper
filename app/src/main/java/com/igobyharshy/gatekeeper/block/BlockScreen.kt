@@ -1,28 +1,29 @@
 package com.igobyharshy.gatekeeper.block
 
-import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
@@ -46,58 +47,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.model.BlockReason
-import com.igobyharshy.gatekeeper.ui.components.BottomActions
 import com.igobyharshy.gatekeeper.ui.components.GkListItem
-import com.igobyharshy.gatekeeper.ui.components.GkSheet
 import com.igobyharshy.gatekeeper.ui.components.ListGroup
 import com.igobyharshy.gatekeeper.ui.components.ShapeIcon
-import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
 import kotlinx.coroutines.delay
 
-/** Full-screen block screen. Close unlocks after the countdown set in Settings › Block screen. */
-class BlockActivity : ComponentActivity() {
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
-        val reason = intent.getStringExtra(EXTRA_REASON)
-            ?.let { runCatching { Store.json.decodeFromString(BlockReason.serializer(), it) }.getOrNull() }
-        val seconds = intent.getIntExtra(EXTRA_SECONDS, 10)
-        val settings = Store.get(this).current.settings
-
-        // Back does nothing; Close is the only way out.
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() = Unit
-        })
-
-        setContent {
-            GatekeeperTheme {
-                BlockScreen(settings.blockHeadline, reason, settings.showWhy, seconds, onClose = ::close)
-            }
-        }
-    }
-
-    private fun close() {
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        finishAndRemoveTask()
-    }
-
-    companion object {
-        private const val EXTRA_REASON = "reason"
-        private const val EXTRA_SECONDS = "seconds"
-
-        fun show(context: Context, reason: BlockReason, seconds: Int) {
-            val i = Intent(context, BlockActivity::class.java)
-                .putExtra(EXTRA_REASON, Store.json.encodeToString(BlockReason.serializer(), reason))
-                .putExtra(EXTRA_SECONDS, seconds)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
-            context.startActivity(i)
-        }
-    }
-}
-
+/**
+ * The block screen. It's drawn in an accessibility overlay (no activity), so it has no dialogs or
+ * sheets: "Why was this blocked?" expands in place.
+ */
 @Composable
 fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, seconds: Int, onClose: () -> Unit) {
     var left by remember { mutableIntStateOf(seconds.coerceAtLeast(0)) }
@@ -107,7 +66,13 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
     LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
     val c = MaterialTheme.colorScheme
 
-    Column(Modifier.fillMaxSize().background(c.surface).statusBarsPadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(c.surface)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(top = 24.dp),
+    ) {
         Column(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -120,13 +85,28 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
                 Spacer(Modifier.height(8.dp))
                 Text(reason.where, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
             }
+            AnimatedVisibility(whyOpen && reason != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                if (reason != null) {
+                    Column(Modifier.padding(top = 32.dp)) {
+                        ListGroup {
+                            item { GkListItem(reason.profileName, "Profile") }
+                            item { GkListItem(reason.matched, kindLabel(reason.kind)) }
+                            item { GkListItem(reason.where, "Where") }
+                        }
+                    }
+                }
+            }
         }
-        BottomActions {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             if (showWhy && reason != null) {
-                TextButton(onClick = { whyOpen = true }) {
+                TextButton(onClick = { whyOpen = !whyOpen }) {
                     Icon(Icons.Rounded.Info, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Why was this blocked?")
+                    Text(if (whyOpen) "Hide details" else "Why was this blocked?")
                 }
             }
             // Close fills up during the countdown, like "Edit profile".
@@ -134,32 +114,26 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
                 onClick = onClose,
                 enabled = left == 0,
                 shapes = ButtonDefaults.shapes(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                contentPadding = PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(disabledContainerColor = c.primaryContainer),
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (left > 0) Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(fill.value).fillMaxHeight().clip(CircleShape).background(c.primary.copy(alpha = 0.35f)))
-                    Text(if (left > 0) "Close in $left" else "Close", style = MaterialTheme.typography.titleMedium, color = if (left > 0) c.onPrimaryContainer else c.onPrimary)
+                    if (left > 0) {
+                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(fill.value).fillMaxHeight().clip(CircleShape).background(c.primary.copy(alpha = 0.35f)))
+                    }
+                    Text(
+                        if (left > 0) "Close in $left" else "Close",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (left > 0) c.onPrimaryContainer else c.onPrimary,
+                    )
                 }
             }
         }
     }
-
-    if (whyOpen && reason != null) {
-        // Info only: no actions here, by design.
-        GkSheet(onDismiss = { whyOpen = false }, title = "Why was this blocked?") {
-            ListGroup {
-                item { GkListItem(reason.profileName, "Profile") }
-                item { GkListItem(reason.matched, kindLabel(reason.kind)) }
-                item { GkListItem(reason.where, "Where") }
-            }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
 }
 
-private fun kindLabel(kind: BlockReason.Kind) = when (kind) {
+fun kindLabel(kind: BlockReason.Kind) = when (kind) {
     BlockReason.Kind.KEYWORD -> "Keyword"
     BlockReason.Kind.APP -> "App"
     BlockReason.Kind.WEBSITE -> "Website"

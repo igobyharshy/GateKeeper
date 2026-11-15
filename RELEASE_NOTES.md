@@ -1,21 +1,11 @@
-## Gatekeeper 0.2.0 · build 2
+## Gatekeeper 0.3.0 · build 3
 
-A full redesign that follows the Penpot hi-fi screens.
+Blocking rebuilt the way NopoX does it.
 
-- Material 3 Expressive: expressive motion, shape-morphing buttons, cookie shapes, segmented lists
-- Google Sans Flex for titles, the same way Google's Pixel apps load it
-- Full dark mode, including the window background, sheets, cards and the block screen
-- Onboarding: Welcome, plus a setup checklist split into Required, Recommended and Optional, with help for Android's restricted settings
-- Profiles: profile cards with a status chip, a ⋮ menu, Strict Mode and setup banners, and an empty state
-- Profile page: weekly stats and top items. "Edit profile" fills up over 10 s before editing opens
-- Editor: segmented Mode control, empty states, the Add item and Add condition sheets, and "Save and turn on"
-- Keywords: warnings for common words, chips, and supported browsers, social media and your own apps
-- Apps picker with search, categories and today's usage. New websites and app sections screens, including the Home feed redirect sheet
-- Conditions: time ranges, a usage limit with − / +, launch count and Wi‑Fi
-- Strict Mode:
-  - status card and unlock method sheets (cooldown, timer, PIN, charger)
-  - advanced options
-  - "Choose first" unlock sheet
-  - full-screen cooldown that cancels if you leave
-- New: notification access mutes notifications from blocked apps
-- New: blocks split screen while Strict Mode is on
+- **No more "Gatekeeper isn't responding".** Screen checks run on a background thread and ask Android for specific text or views. They no longer walk the whole screen on the main thread.
+- **The block screen with its countdown shows every time.** It's now an accessibility overlay drawn on top of everything, so Android can't hold it back the way it could hold back an activity. Back doesn't close it; Close unlocks after the countdown.
+- **Title-based keywords in Settings.** A keyword such as "admin" now closes Settings pages whose title contains it, like "Device admin apps" or "Activate device admin app?". You can turn this off in Keywords › Settings pages.
+- **Keywords match whole words.** "admin" no longer matches "badminton". Keywords are checked in the address bar, the page title and visible text in browsers, social apps and your own apps.
+- **The Apps picker stays smooth with hundreds of apps.** Icons load in the background and the list is lazy.
+- **"Warn me 5 min before" now sends a notification** before a usage limit blocks.
+- Unit tests for the rule engine (apps, keywords, Settings titles, websites, sections, allow-only, Strict Mode) run on every build.

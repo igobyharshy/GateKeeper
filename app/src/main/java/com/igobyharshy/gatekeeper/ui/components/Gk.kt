@@ -57,6 +57,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -64,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -105,24 +107,7 @@ fun GkScreen(
     Scaffold(
         containerColor = Gk.colors.background,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
-        topBar = {
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                when (navIcon) {
-                    NavIcon.BACK -> IconButton(onClick = onNav) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-                    NavIcon.CLOSE -> IconButton(onClick = onNav) { Icon(Icons.Rounded.Close, "Close") }
-                    NavIcon.NONE -> Spacer(Modifier.width(12.dp))
-                }
-                Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                topActions()
-                if (action != null) {
-                    TextButton(onClick = onAction, enabled = actionEnabled) { Text(action, style = MaterialTheme.typography.labelLarge) }
-                }
-            }
-        },
+        topBar = { GkTopBar(title, onNav, navIcon, action, actionEnabled, onAction, topActions) },
         bottomBar = { if (bottom != null) BottomActions(content = bottom) },
     ) { padding ->
         Column(
@@ -135,6 +120,42 @@ fun GkScreen(
             content = content,
         )
     }
+}
+
+/** 64dp top bar: icon button, Title Large, optional actions and a text action ("Save", "Done"). */
+@Composable
+fun GkTopBar(
+    title: String,
+    onNav: () -> Unit,
+    navIcon: NavIcon = NavIcon.BACK,
+    action: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: () -> Unit = {},
+    topActions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().height(64.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when (navIcon) {
+            NavIcon.BACK -> IconButton(onClick = onNav) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            NavIcon.CLOSE -> IconButton(onClick = onNav) { Icon(Icons.Rounded.Close, "Close") }
+            NavIcon.NONE -> Spacer(Modifier.width(12.dp))
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        topActions()
+        if (action != null) {
+            TextButton(onClick = onAction, enabled = actionEnabled) { Text(action, style = MaterialTheme.typography.labelLarge) }
+        }
+    }
+}
+
+/** Shape of row [i] of [n] in a segmented group: 20dp outside, 4dp between rows. */
+fun segmentShape(i: Int, n: Int): RoundedCornerShape {
+    val top = if (i == 0) 20.dp else 4.dp
+    val bottom = if (i == n - 1) 20.dp else 4.dp
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
 /** Bottom area: 8/24/16/24 padding, full-width 56dp buttons. */
@@ -294,15 +315,38 @@ fun IconTile(icon: ImageVector, container: Color, content: Color, size: Dp = 48.
     }
 }
 
-/** An app's real icon; a coloured letter avatar when the app isn't installed. */
+/** Decoded app icons, shared by every list. Loading happens off the main thread. */
+object IconCache {
+    private val cache = android.util.LruCache<String, ImageBitmap>(300)
+    private val missing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun peek(pkg: String): ImageBitmap? = cache.get(pkg)
+    fun isMissing(pkg: String) = pkg in missing
+
+    fun load(context: android.content.Context, pkg: String): ImageBitmap? {
+        cache.get(pkg)?.let { return it }
+        if (pkg in missing) return null
+        val bmp = Apps.icon(context, pkg)?.let { runCatching { it.toBitmap(96, 96).asImageBitmap() }.getOrNull() }
+        if (bmp != null) cache.put(pkg, bmp) else missing.add(pkg)
+        return bmp
+    }
+}
+
+/** An app's real icon (loaded in the background); a coloured letter avatar when it isn't installed. */
 @Composable
 fun AppIcon(pkg: String, name: String = pkg, size: Dp = 40.dp, brand: Long? = com.igobyharshy.gatekeeper.catalog.Catalog.brandColor(pkg)) {
     val context = LocalContext.current
-    val bitmap = remember(pkg) {
-        Apps.icon(context, pkg)?.let { runCatching { it.toBitmap(128, 128).asImageBitmap() }.getOrNull() }
+    val icon by produceState(IconCache.peek(pkg), pkg) {
+        if (value == null && !IconCache.isMissing(pkg)) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { IconCache.load(context, pkg) }
+        }
     }
-    if (bitmap != null) Image(bitmap, null, Modifier.size(size).clip(CircleShape))
-    else LetterAvatar(name, size, brand)
+    val bitmap = icon
+    when {
+        bitmap != null -> Image(bitmap, null, Modifier.size(size).clip(CircleShape))
+        IconCache.isMissing(pkg) -> LetterAvatar(name, size, brand)
+        else -> Box(Modifier.size(size).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape))
+    }
 }
 
 private val avatarColors = listOf(

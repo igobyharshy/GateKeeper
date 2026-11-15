@@ -1,126 +1,197 @@
 package com.igobyharshy.gatekeeper.service
 
 import android.accessibilityservice.AccessibilityService
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import com.igobyharshy.gatekeeper.block.BlockActivity
-import com.igobyharshy.gatekeeper.catalog.Catalog
+import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
+import com.igobyharshy.gatekeeper.engine.NodeScreen
 import com.igobyharshy.gatekeeper.engine.RuleEngine
-import com.igobyharshy.gatekeeper.engine.ScreenSnapshot
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
 import com.igobyharshy.gatekeeper.engine.UsageTracker
+import com.igobyharshy.gatekeeper.model.Condition
+import com.igobyharshy.gatekeeper.model.Item
+import com.igobyharshy.gatekeeper.model.StrictMode
 import com.igobyharshy.gatekeeper.strict.StrictModeManager
 import com.igobyharshy.gatekeeper.util.Apps
+import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * Reads the screen and closes what the user's profiles block. Everything stays on the device:
- * screen text is matched in memory and never stored.
+ * Reads the screen and closes what the user's profiles block.
+ *
+ * Built like NopoX: the main thread only copies a few fields from each event; every check runs on
+ * a background thread, asks Android for specific nodes (by text or view id) instead of walking the
+ * whole tree, and the block screen is an accessibility overlay. Screen text never leaves memory.
  */
 class GatekeeperAccessibilityService : AccessibilityService() {
 
     private lateinit var store: Store
     private lateinit var engine: RuleEngine
+    private lateinit var conditions: ConditionEvaluator
+    private lateinit var overlay: BlockOverlay
+    private lateinit var notifier: LimitNotifier
 
+    private val main = Handler(Looper.getMainLooper())
+    private val thread = HandlerThread("gatekeeper-rules").apply { start() }
+    private val worker = Handler(thread.looper)
+
+    /** The newest event waiting to be checked; older ones are dropped. */
+    private val latest = AtomicReference<Pending?>(null)
+    private val scheduled = AtomicBoolean(false)
+    private val checkNow = Runnable { scheduled.set(false); latest.getAndSet(null)?.let(::check) }
+
+    @Volatile private var overlayUp = false
+    @Volatile private var ready = false
+
+    // Worker-thread state.
     private var essentials: Set<String> = emptySet()
     private var essentialsAt = 0L
-
     private var lastForeground: String? = null
-    private var lastEvalAt = 0L
+    private val lastClass = HashMap<String, String>()
     private var lastActionAt = 0L
     private var lastActionKey: String? = null
+
+    private data class Pending(val pkg: String, val className: String?, val texts: List<String>, val windowChange: Boolean)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         store = Store.get(this)
         store.pruneStats()
-        val usage = UsageTracker(this)
+        conditions = ConditionEvaluator(this, UsageTracker(this))
         engine = RuleEngine(
-            conditions = ConditionEvaluator(this, usage),
+            conditions = conditions,
             guard = SettingsGuard(ownAppName = Apps.label(this, packageName)),
             essentials = ::currentEssentials,
             appLabel = { Apps.label(this, it) },
         )
+        overlay = BlockOverlay(this) { overlayUp = false }
+        notifier = LimitNotifier(this)
+        ready = true
     }
 
+    /** Main thread: copy what's needed and hand off. Must stay cheap. */
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (!::engine.isInitialized) return
+        if (!ready) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName) return
-
-        val isWindowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        if (isWindowChange) trackLaunch(pkg)
-
-        // Content changes fire constantly while scrolling; look at most a few times a second.
-        val now = SystemClock.uptimeMillis()
-        if (!isWindowChange && now - lastEvalAt < THROTTLE_MS) return
-        lastEvalAt = now
-
-        val state = store.current
-        StrictModeManager.tick(store, state)
-        if (state.profiles.isEmpty() && !state.strict.enabled) return
-
-        val strictChecks = state.strict.isLocked()
-        if (strictChecks && handleSystemUi(event, pkg, state.strict)) return
-
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != pkg) return
-        val snapshot = snapshot(root, pkg, event.className?.toString())
-        when (val d = engine.decide(snapshot, state)) {
-            is Decision.Block -> act(d, pkg)
-            is Decision.RedirectTab -> redirect(root, d)
-            null -> Unit
+        val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val texts = buildList {
+            event.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) } }
+            event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
+        }
+        latest.set(Pending(pkg, event.className?.toString(), texts, windowChange))
+        if (windowChange) {
+            // New screen: check right away.
+            worker.removeCallbacks(checkNow)
+            scheduled.set(true)
+            worker.post(checkNow)
+        } else if (scheduled.compareAndSet(false, true)) {
+            // Content changes arrive in bursts (scrolling, video): check at most ~4 times a second.
+            worker.postDelayed(checkNow, CONTENT_DELAY_MS)
         }
     }
 
     override fun onInterrupt() = Unit
 
-    // ---------------------------------------------------------------------------------------
+    override fun onDestroy() {
+        ready = false
+        main.post { if (::overlay.isInitialized) overlay.hide() }
+        thread.quitSafely()
+        super.onDestroy()
+    }
+
+    // Worker thread -------------------------------------------------------------------------------
+
+    private fun check(p: Pending) {
+        runCatching { checkUnsafe(p) }
+    }
+
+    private fun checkUnsafe(p: Pending) {
+        if (p.windowChange) {
+            p.className?.let { lastClass[p.pkg] = it }
+            trackLaunch(p.pkg)
+        }
+        val state = store.current
+        StrictModeManager.tick(store, state)
+        if (overlayUp) return
+        if (state.profiles.isEmpty() && !state.strict.enabled) return
+        if (state.strict.isLocked() && handleSystemUi(p, state.strict)) return
+
+        val root = rootInActiveWindow ?: return
+        val rootPkg = root.packageName?.toString() ?: return
+        if (rootPkg == packageName) return
+        // Events from a keyboard or a popup still mean "look at the app on screen".
+        val same = rootPkg == p.pkg
+        val screen = NodeScreen(
+            root = root,
+            pkg = rootPkg,
+            className = if (same) p.className ?: lastClass[rootPkg] else lastClass[rootPkg],
+            eventTexts = if (same) p.texts else emptyList(),
+            windowChange = same && p.windowChange,
+        )
+        when (val d = engine.decide(screen, state)) {
+            is Decision.Block -> act(d, rootPkg)
+            is Decision.RedirectTab -> redirect(root, d)
+            null -> warnIfNearLimit(rootPkg)
+        }
+    }
 
     private fun act(d: Decision.Block, pkg: String) {
         val key = "$pkg|${d.label}"
         val now = SystemClock.uptimeMillis()
         if (key == lastActionKey && now - lastActionAt < REPEAT_MS) return
-        lastActionKey = key; lastActionAt = now
+        lastActionKey = key
+        lastActionAt = now
+        overlayUp = true
 
+        val settings = store.current.settings
+        main.post {
+            overlay.show(d.reason, settings.blockCountdownSeconds, settings.blockHeadline, settings.showWhy)
+            if (!overlay.isShowing) overlayUp = false
+        }
+        // Leave the app (or page) underneath the block screen right away, so audio and video stop too.
         performGlobalAction(if (d.action == Decision.Action.HOME) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
         store.recordBlock(d.profileId, d.label)
-        // Settings protection is silent: going back is enough and avoids a loop of block screens.
-        if (d.profileId != SettingsGuard.PROFILE_ID) {
-            BlockActivity.show(this, d.reason, store.current.settings.blockCountdownSeconds)
-        }
     }
 
     private fun redirect(root: AccessibilityNodeInfo, d: Decision.RedirectTab) {
         val now = SystemClock.uptimeMillis()
         if (now - lastActionAt < REPEAT_MS) return
-        val target = findClickable(root) { node ->
-            val label = (node.contentDescription ?: node.text)?.toString()?.lowercase() ?: return@findClickable false
-            d.tabHints.any { label.startsWith(it.lowercase()) }
-        }
         lastActionAt = now
-        if (target != null) {
-            target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-            store.recordBlock(d.profileId, d.label)
+        for (hint in d.tabHints) {
+            val target = runCatching { root.findAccessibilityNodeInfosByText(hint) }.getOrNull().orEmpty()
+                .firstNotNullOfOrNull { n ->
+                    var c: AccessibilityNodeInfo? = n
+                    while (c != null && !c.isClickable) c = c.parent
+                    c
+                }
+            if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                store.recordBlock(d.profileId, d.label)
+                return
+            }
         }
     }
 
-    /** Recents, power menu and the notification shade (Strict Mode › Advanced). */
-    private fun handleSystemUi(event: AccessibilityEvent, pkg: String, strict: com.igobyharshy.gatekeeper.model.StrictMode): Boolean {
-        val cls = event.className?.toString().orEmpty()
-        if (strict.blockSplitScreen && windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER }) {
+    /** Recents, power menu, notification shade and split screen (Strict Mode › Advanced). */
+    private fun handleSystemUi(p: Pending, strict: StrictMode): Boolean {
+        if (strict.blockSplitScreen && runCatching { windows.any { it.type == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER } }.getOrDefault(false)) {
             performGlobalAction(GLOBAL_ACTION_TOGGLE_SPLIT_SCREEN)
             return true
         }
+        val cls = p.className.orEmpty()
         val action = when {
-            strict.blockRecents && ("Recents" in cls || "Overview" in cls) -> GLOBAL_ACTION_HOME
-            strict.blockPowerMenu && pkg == SYSTEM_UI && "GlobalActions" in cls -> GLOBAL_ACTION_BACK
-            strict.blockNotificationShade && pkg == SYSTEM_UI &&
-                event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && "Shade" in cls -> GLOBAL_ACTION_BACK
+            strict.blockRecents && p.windowChange && ("Recents" in cls || "Overview" in cls || "recents" in cls) -> GLOBAL_ACTION_HOME
+            strict.blockPowerMenu && p.pkg == SYSTEM_UI && "GlobalActions" in cls -> GLOBAL_ACTION_BACK
+            strict.blockNotificationShade && p.pkg == SYSTEM_UI && p.windowChange && p.texts.any { "notification" in it || "quick settings" in it } -> GLOBAL_ACTION_BACK
             else -> return false
         }
         performGlobalAction(action)
@@ -133,78 +204,33 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         store.recordLaunch(pkg)
     }
 
+    /** "Warn me 5 min before" for usage limits. */
+    private fun warnIfNearLimit(pkg: String) {
+        val now = LocalDateTime.now()
+        for (p in store.current.profiles) {
+            if (p.isPaused()) continue
+            val limit = p.conditions.filterIsInstance<Condition.UsageLimit>().firstOrNull() ?: continue
+            val warn = limit.warnMinutesBefore ?: continue
+            if (now.dayOfWeek.value !in limit.days) continue
+            val apps = p.items.filterIsInstance<Item.Apps>().flatMap { it.packages }
+            if (pkg !in apps) continue
+            val left = conditions.minutesLeft(p, apps) ?: continue
+            if (left in 1..warn) notifier.warn(p, left, perHour = limit.perHour)
+        }
+    }
+
     private fun currentEssentials(): Set<String> {
         val now = SystemClock.uptimeMillis()
         if (essentials.isEmpty() || now - essentialsAt > 60_000) {
-            essentials = Apps.essentials(this); essentialsAt = now
+            essentials = Apps.essentials(this)
+            essentialsAt = now
         }
         return essentials
     }
 
-    // Snapshot ------------------------------------------------------------------------------
-
-    private fun snapshot(root: AccessibilityNodeInfo, pkg: String, className: String?): ScreenSnapshot {
-        val texts = ArrayList<String>(128)
-        val ids = HashSet<String>(128)
-        val selected = HashSet<String>()
-        var visited = 0
-        var url: String? = null
-        var pageTitle: String? = null
-        var header: String? = null
-        val urlIds = Catalog.browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty()
-
-        fun walk(node: AccessibilityNodeInfo, depth: Int) {
-            if (visited >= MAX_NODES || depth > MAX_DEPTH) return
-            visited++
-            val id = node.viewIdResourceName
-            val text = node.text?.toString()
-            val desc = node.contentDescription?.toString()
-            if (id != null) {
-                ids += id
-                if (url == null && (id in urlIds || (urlIds.isEmpty() && URL_ID_HINTS.any { id.endsWith(it) }))) url = text
-                if (pageTitle == null && TITLE_IDS.any { id.endsWith(it) }) pageTitle = text ?: desc
-                if (header == null && id.endsWith(":id/entity_header_title")) header = text
-            }
-            if (!text.isNullOrBlank()) texts += text.lowercase()
-            if (!desc.isNullOrBlank()) texts += desc.lowercase()
-            if (node.isSelected) (desc ?: text)?.let { selected += it.lowercase() }
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
-                walk(child, depth + 1)
-            }
-        }
-        walk(root, 0)
-
-        // Window titles also count, e.g. a browser tab title or a video title in the task switcher.
-        windows.firstOrNull { it.isActive }?.title?.toString()?.takeIf { it.isNotBlank() }?.let { texts += it.lowercase() }
-
-        return ScreenSnapshot(pkg, className, texts, ids, selected, url, pageTitle, header)
-    }
-
-    private fun findClickable(root: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
-        val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
-        var seen = 0
-        while (queue.isNotEmpty() && seen < MAX_NODES) {
-            val n = queue.removeFirst()
-            seen++
-            if (predicate(n)) {
-                var c: AccessibilityNodeInfo? = n
-                while (c != null && !c.isClickable) c = c.parent
-                if (c != null) return c
-            }
-            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
-        }
-        return null
-    }
-
     private companion object {
-        const val THROTTLE_MS = 300L
-        const val REPEAT_MS = 1500L
-        const val MAX_NODES = 1500
-        const val MAX_DEPTH = 60
+        const val CONTENT_DELAY_MS = 250L
+        const val REPEAT_MS = 2000L
         const val SYSTEM_UI = "com.android.systemui"
-        val TITLE_IDS = listOf(":id/collapsing_toolbar", ":id/collapsing_appbar_extended_title", ":id/action_bar_title", ":id/toolbar_title")
-        val URL_ID_HINTS = listOf(":id/url_bar", ":id/url_field", ":id/address_bar", ":id/location_bar_edit_text")
     }
 }

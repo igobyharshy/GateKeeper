@@ -2,7 +2,17 @@ package com.igobyharshy.gatekeeper.ui.screens
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import com.igobyharshy.gatekeeper.ui.components.GkTopBar
+import com.igobyharshy.gatekeeper.ui.components.segmentShape
+import com.igobyharshy.gatekeeper.ui.theme.Gk
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -86,27 +96,33 @@ fun AppPicker(
         .filter { category == null || it.category == category }
         .sortedWith(compareBy<InstalledApp> { if (it.pkg in pinned) 0 else 1 }.thenByDescending { usage[it.pkg] ?: 0L })
 
-    GkScreen(
-        title = title,
-        onNav = onClose,
-        navIcon = NavIcon.CLOSE,
-        action = actionLabel(selected.size),
-        actionEnabled = allowEmpty || selected.isNotEmpty(),
-        onAction = { onConfirm(selected) },
-    ) {
-        SearchPill(query, { query = it })
-        if (showCategories && categories.isNotEmpty()) {
-            Spacer(Modifier.size(4.dp))
-            ChoiceChips(listOf<AppCategory?>(null) + categories, category, { it?.label ?: "All" }) { category = it }
-        }
-        if (hint != null) Hint(hint, Modifier.padding(top = 8.dp))
-        val inView = list.count { it.pkg in selected }
-        SectionLabel(listOfNotNull(category?.label, "$inView selected").joinToString(" · "), Modifier.padding(bottom = 0.dp))
-        if (apps.isEmpty()) Hint("Loading apps…")
-        ListGroup {
-            list.forEach { app ->
-                item {
-                    val on = app.pkg in selected
+    // Lazy list: only the rows on screen are built, so long app lists stay smooth.
+    Scaffold(
+        containerColor = Gk.colors.background,
+        topBar = {
+            GkTopBar(title, onClose, NavIcon.CLOSE, actionLabel(selected.size), allowEmpty || selected.isNotEmpty(), { onConfirm(selected) })
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.padding(padding).fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            item(key = "search") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    SearchPill(query, { query = it })
+                    if (showCategories && categories.isNotEmpty()) {
+                        ChoiceChips(listOf<AppCategory?>(null) + categories, category, { it?.label ?: "All" }) { category = it }
+                    }
+                    if (hint != null) Hint(hint)
+                    val inView = list.count { it.pkg in selected }
+                    SectionLabel(listOfNotNull(category?.label, "$inView selected").joinToString(" · "))
+                    if (apps.isEmpty()) Hint("Loading apps…")
+                }
+            }
+            itemsIndexed(list, key = { _, app -> app.pkg }) { i, app ->
+                val on = app.pkg in selected
+                Surface(shape = segmentShape(i, list.size), color = Gk.colors.card, contentColor = MaterialTheme.colorScheme.onSurface) {
                     GkListItem(
                         app.label,
                         usage[app.pkg]?.let { Describe.usage(it) },

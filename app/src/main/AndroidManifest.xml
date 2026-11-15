@@ -38,15 +38,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".block.BlockActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleInstance"
-            android:noHistory="true"
-            android:taskAffinity=""
-            android:theme="@style/Theme.Gatekeeper.Block" />
-
         <service
             android:name=".service.GatekeeperAccessibilityService"
             android:exported="false"

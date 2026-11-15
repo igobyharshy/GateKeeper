@@ -53,7 +53,7 @@ jobs:
           ./gradlew recordRoborazziDebug --stacktrace 2>&1 | tee shots.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
-            errs=$( (grep -E "^e: |FAILED|Exception|at com\.igobyharshy" shots.log | head -40; grep -A 12 "What went wrong" shots.log) | grep -v "^\s*$" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
+            errs=$( (grep -E "^e: |FAILED|Test.*>|AssertionError|Exception:|at com\.igobyharshy" shots.log | head -50; grep -A 12 "What went wrong" shots.log) | grep -v "^\s*$" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
             msg=$(printf '%s' "$errs" | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
             echo "::warning title=Screenshots failed::$msg"
           fi

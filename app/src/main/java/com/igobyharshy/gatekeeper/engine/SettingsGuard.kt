@@ -10,21 +10,20 @@ import com.igobyharshy.gatekeeper.model.StrictMode
  */
 class SettingsGuard(private val ownAppName: String) {
 
-    fun check(s: ScreenSnapshot, strict: StrictMode): Decision? {
+    fun check(s: Screen, strict: StrictMode): Decision? {
         if (!strict.isLocked()) return null
 
-        if (s.pkg in INSTALLERS && strict.preventUninstall && s.texts.any { ownAppName.lowercase() in it }) {
+        if (s.pkg in INSTALLERS && strict.preventUninstall && s.containsText(ownAppName)) {
             return block("Uninstall", "Package installer")
         }
         if (s.pkg !in SETTINGS) return null
 
         if (strict.settingsProtection == SettingsProtection.ALL_SETTINGS) return block("Settings", "Settings")
 
-        val title = s.pageTitle?.lowercase().orEmpty()
-        val mentionsUs = s.texts.any { ownAppName.lowercase() in it }
+        val title = s.title().orEmpty()
 
         // Gatekeeper's own App info page (Force stop, Uninstall, Permissions).
-        if (strict.blockOwnAppInfo && s.entityHeader?.equals(ownAppName, ignoreCase = true) == true) {
+        if (strict.blockOwnAppInfo && s.entityHeader()?.equals(ownAppName, ignoreCase = true) == true) {
             return block("App info", "Settings")
         }
         if (strict.settingsProtection == SettingsProtection.OFF) return null
@@ -32,11 +31,11 @@ class SettingsGuard(private val ownAppName: String) {
         val bypass = when {
             BYPASS_TITLES_ALWAYS.any { it in title } -> true
             // Lists that include Gatekeeper and can switch it off.
-            BYPASS_TITLES_IF_LISTED.any { it in title } && mentionsUs -> true
+            BYPASS_TITLES_IF_LISTED.any { it in title } && s.containsText(ownAppName) -> true
             s.className?.let { c -> BYPASS_CLASSES.any { it in c } } == true -> true
             else -> false
         }
-        return if (bypass) block(s.pageTitle ?: "Protected screen", "Settings") else null
+        return if (bypass) block(s.title()?.replaceFirstChar { it.uppercase() } ?: "Protected screen", "Settings") else null
     }
 
     private fun block(matched: String, where: String) = Decision.Block(
