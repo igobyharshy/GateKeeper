@@ -103,14 +103,8 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
     var left by remember { mutableIntStateOf(seconds.coerceAtLeast(0)) }
     var whyOpen by remember { mutableStateOf(false) }
     val fill = remember { Animatable(if (seconds > 0) 0f else 1f) }
-    LaunchedEffect(Unit) {
-        if (seconds > 0) {
-            kotlinx.coroutines.coroutineScope {
-                kotlinx.coroutines.launch { fill.animateTo(1f, tween(seconds * 1000, easing = LinearEasing)) }
-                while (left > 0) { delay(1000); left-- }
-            }
-        }
-    }
+    LaunchedEffect(Unit) { if (seconds > 0) fill.animateTo(1f, tween(seconds * 1000, easing = LinearEasing)) }
+    LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
     val c = MaterialTheme.colorScheme
 
     Column(Modifier.fillMaxSize().background(c.surface).statusBarsPadding()) {

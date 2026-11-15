@@ -325,7 +325,7 @@ fun ShapeIcon(
     polygon: RoundedPolygon = MaterialShapes.Cookie9Sided,
     iconSize: Dp = size * 0.36f,
 ) {
-    val shape = remember(polygon) { polygon.toShape() }
+    val shape = polygon.toShape()
     Box(Modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(iconSize), tint = content)
     }

@@ -163,9 +163,9 @@ object FontConfig {
 
 /** Falls back to the Pixel system Google Sans, then the default sans-serif. */
 private val GoogleSansFlex = FontFamily(
-    Font(googleFont = sansFlex, fontProvider = provider, weight = FontWeight.Normal),
-    Font(googleFont = sansFlex, fontProvider = provider, weight = FontWeight.Medium),
-    Font(googleFont = sansFlex, fontProvider = provider, weight = FontWeight.SemiBold),
+    Font(sansFlex, provider, FontWeight.Normal),
+    Font(sansFlex, provider, FontWeight.Medium),
+    Font(sansFlex, provider, FontWeight.SemiBold),
     Font(DeviceFontFamilyName("google-sans"), weight = FontWeight.Normal),
     Font(DeviceFontFamilyName("google-sans-medium"), weight = FontWeight.Medium),
 )
