@@ -39,7 +39,7 @@ jobs:
           ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
-            errs=$(grep -E "^e: |What went wrong|Could not (find|resolve)|> .*(error|failed)" build.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
+            errs=$( (grep -E "^e: " build.log; grep -A 12 "What went wrong" build.log) | grep -v "^\s*$" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
             msg=$(printf '%s' "$errs" | python3 -c 'import sys,urllib.parse; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
             echo "::error title=Build failed::$msg"
           fi
@@ -53,7 +53,7 @@ jobs:
           ./gradlew recordRoborazziDebug --stacktrace 2>&1 | tee shots.log
           status=${PIPESTATUS[0]}
           if [ $status -ne 0 ]; then
-            errs=$(grep -E "^e: |FAILED|Exception|What went wrong|at com\.igobyharshy" shots.log | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
+            errs=$( (grep -E "^e: |FAILED|Exception|at com\.igobyharshy" shots.log | head -40; grep -A 12 "What went wrong" shots.log) | grep -v "^\s*$" | sed 's#file:///home/runner/work/[^/]*/[^/]*/##' | head -60)
             msg=$(printf '%s' "$errs" | python3 -c 'import sys; print(sys.stdin.read().replace("%","%25").replace("\r","").replace("\n","%0A"))')
             echo "::warning title=Screenshots failed::$msg"
           fi
