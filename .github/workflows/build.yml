@@ -29,13 +29,6 @@ jobs:
         with:
           packages: "platforms;android-36 build-tools;36.0.0 platform-tools"
 
-      - name: Install compile SDK
-        run: |
-          list=$(sdkmanager --list 2>/dev/null | grep -oE "platforms;android-[0-9A-Za-z.\-]+" | sort -u | tail -8 | tr '\n' ' ')
-          echo "::notice title=Platforms::$list"
-          pkg=$(sdkmanager --list 2>/dev/null | grep -oE "platforms;android-37(\.[0-9]+)?" | sort -u | head -1)
-          [ -n "$pkg" ] && yes | sdkmanager "$pkg" >/dev/null || true
-
       - uses: gradle/actions/setup-gradle@v4
 
       # Compile errors are copied into one annotation so they can be read without signing in.
