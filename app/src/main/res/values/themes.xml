@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose draws everything; these only set the window. -->
+    <style name="Theme.Gatekeeper" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">@color/surface</item>
+    </style>
+
+    <style name="Theme.Gatekeeper.Block" parent="Theme.Gatekeeper">
+        <item name="android:windowBackground">@color/surface_lowest</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

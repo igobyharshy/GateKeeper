@@ -1,0 +1,224 @@
+package com.igobyharshy.gatekeeper.model
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import java.util.UUID
+
+/** A profile is a folder of rules: what it blocks + when it blocks. */
+@Serializable
+data class Profile(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val mode: Mode = Mode.BLOCK,
+    val icon: String = "folder",
+    val items: List<Item> = emptyList(),
+    /** All conditions must be true at the same time (a single entry = one condition). */
+    val conditions: List<Condition> = emptyList(),
+    /** null = active. A timestamp = paused until then. Long.MAX_VALUE = until resumed. */
+    val pausedUntil: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+) {
+    fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil != null && pausedUntil > now
+}
+
+@Serializable
+enum class Mode {
+    /** Block the listed items. */
+    BLOCK,
+
+    /** Allow only the listed apps; every other app is blocked. Not compatible with usage/launch limits. */
+    ALLOW_ONLY,
+}
+
+/** Things a profile can contain. */
+@Serializable
+sealed interface Item {
+    @Serializable
+    @SerialName("keywords")
+    data class Keywords(
+        val words: List<String>,
+        val targets: KeywordTargets = KeywordTargets(),
+    ) : Item
+
+    @Serializable
+    @SerialName("apps")
+    data class Apps(val packages: List<String>) : Item
+
+    @Serializable
+    @SerialName("websites")
+    data class Websites(val entries: List<String>) : Item
+
+    @Serializable
+    @SerialName("sections")
+    data class Sections(val sections: List<SectionRule>) : Item
+}
+
+/**
+ * Where keywords apply. Groups are on by default; individual apps inside a group
+ * can be switched off, and the user can add their own apps.
+ */
+@Serializable
+data class KeywordTargets(
+    val browsersOn: Boolean = true,
+    val disabledBrowsers: Set<String> = emptySet(),
+    val socialOn: Boolean = true,
+    val disabledSocial: Set<String> = emptySet(),
+    val customApps: Set<String> = emptySet(),
+    val disabledCustomApps: Set<String> = emptySet(),
+)
+
+@Serializable
+data class SectionRule(
+    val sectionId: String,
+    /** Only used by "home feed" sections: what to do instead of blocking. */
+    val redirect: Redirect = Redirect.BLOCK_SCREEN,
+)
+
+@Serializable
+enum class Redirect { BLOCK_SCREEN, OPEN_MESSAGES, OPEN_PROFILE }
+
+/** When a profile blocks. */
+@Serializable
+sealed interface Condition {
+    @Serializable
+    @SerialName("time")
+    data class Time(
+        val ranges: List<TimeRange>,
+        /** 1 = Monday … 7 = Sunday (java.time.DayOfWeek values). */
+        val days: Set<Int> = ALL_DAYS,
+    ) : Condition
+
+    @Serializable
+    @SerialName("usage_limit")
+    data class UsageLimit(
+        val minutes: Int,
+        val perHour: Boolean = false,
+        val days: Set<Int> = ALL_DAYS,
+        val warnMinutesBefore: Int? = 5,
+    ) : Condition
+
+    @Serializable
+    @SerialName("launch_count")
+    data class LaunchCount(
+        val opens: Int,
+        val perHour: Boolean = false,
+        val days: Set<Int> = ALL_DAYS,
+    ) : Condition
+
+    @Serializable
+    @SerialName("wifi")
+    data class Wifi(val ssids: Set<String>) : Condition
+}
+
+/** Minutes since midnight; end may be smaller than start for overnight ranges. */
+@Serializable
+data class TimeRange(val startMinute: Int, val endMinute: Int)
+
+val ALL_DAYS: Set<Int> = (1..7).toSet()
+val WEEKDAYS: Set<Int> = (1..5).toSet()
+val WEEKEND: Set<Int> = setOf(6, 7)
+
+/** App-wide Strict Mode, like an app lock. */
+@Serializable
+data class StrictMode(
+    val enabled: Boolean = false,
+    val method: UnlockMethod = UnlockMethod.Cooldown(15),
+    val settingsProtection: SettingsProtection = SettingsProtection.BYPASS_SCREENS,
+    val blockOwnAppInfo: Boolean = true,
+    val preventUninstall: Boolean = true,
+    val blockRecents: Boolean = false,
+    val blockSplitScreen: Boolean = false,
+    val blockFloatingWindows: Boolean = false,
+    val blockPowerMenu: Boolean = false,
+    val blockNotificationShade: Boolean = false,
+    /** While unlocked for a short time, rules can be edited; it locks again at this timestamp. */
+    val unlockedUntil: Long? = null,
+    /** An unlock the user asked for that is waiting on its method (cooldown running, etc.). */
+    val pending: PendingUnlock? = null,
+) {
+    fun isLocked(now: Long = System.currentTimeMillis()): Boolean {
+        if (!enabled) return false
+        val until = unlockedUntil
+        if (until != null && until > now) return false
+        return true
+    }
+
+    /** A Timer lock that has run out turns Strict Mode off by itself. */
+    fun timerExpired(now: Long = System.currentTimeMillis()) =
+        enabled && method is UnlockMethod.Timer && method.lockedUntil <= now
+}
+
+@Serializable
+data class PendingUnlock(val action: UnlockAction, val readyAt: Long)
+
+@Serializable
+enum class UnlockAction {
+    /** Unlock for AppSettings.unlockAgainMinutes, then lock again by itself. */
+    UNLOCK_FOR_A_WHILE,
+    TURN_OFF,
+}
+
+@Serializable
+sealed interface UnlockMethod {
+    @Serializable
+    @SerialName("cooldown")
+    data class Cooldown(val minutes: Int) : UnlockMethod
+
+    @Serializable
+    @SerialName("timer")
+    data class Timer(val lockedUntil: Long) : UnlockMethod
+
+    @Serializable
+    @SerialName("pin")
+    data class Pin(val pinHash: String) : UnlockMethod
+
+    @Serializable
+    @SerialName("charger")
+    data object Charger : UnlockMethod
+}
+
+@Serializable
+enum class SettingsProtection { OFF, BYPASS_SCREENS, ALL_SETTINGS }
+
+@Serializable
+data class AppSettings(
+    val onboardingDone: Boolean = false,
+    val blockCountdownSeconds: Int = 10,
+    val blockHeadline: String = "Gatekeeper kept this closed",
+    val showWhy: Boolean = true,
+    val mindfulEdits: Boolean = true,
+    val discreet: Boolean = true,
+    /** Browsers the user made "supported" (NopoX-style, beta). */
+    val addedBrowsers: Set<String> = emptySet(),
+    val unlockAgainMinutes: Int = 15,
+)
+
+/** Everything Gatekeeper persists, stored as one JSON document. */
+@Serializable
+data class AppState(
+    val profiles: List<Profile> = emptyList(),
+    val strict: StrictMode = StrictMode(),
+    val settings: AppSettings = AppSettings(),
+    val stats: Stats = Stats(),
+)
+
+/** Lightweight on-device stats (no content, only counts). */
+@Serializable
+data class Stats(
+    /** "yyyy-MM-dd|profileId|itemLabel" -> count */
+    val blocks: Map<String, Int> = emptyMap(),
+    /** "yyyy-MM-dd|HH|package" -> opens in that hour */
+    val launches: Map<String, Int> = emptyMap(),
+)
+
+/** Why the last block happened (shown under "Why was this blocked?"). */
+@Serializable
+data class BlockReason(
+    val profileName: String,
+    val matched: String,
+    val where: String,
+    val kind: Kind,
+) {
+    @Serializable
+    enum class Kind { KEYWORD, APP, WEBSITE, SECTION, USAGE_LIMIT, LAUNCH_COUNT, PROTECTED_SETTING, ALLOW_ONLY }
+}
