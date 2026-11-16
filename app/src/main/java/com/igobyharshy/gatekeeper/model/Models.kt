@@ -59,8 +59,6 @@ sealed interface Item {
  */
 @Serializable
 data class KeywordTargets(
-    /** Title-based: Settings pages whose title contains a keyword ("admin" closes "Device admin apps"). */
-    val settingsOn: Boolean = true,
     val browsersOn: Boolean = true,
     val disabledBrowsers: Set<String> = emptySet(),
     val socialOn: Boolean = true,

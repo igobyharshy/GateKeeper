@@ -4,6 +4,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TouchApp
@@ -11,9 +18,6 @@ import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -92,9 +96,6 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
         title = if (isNew) "New profile" else "Edit profile",
         onNav = ::close,
         navIcon = NavIcon.CLOSE,
-        action = "Save",
-        actionEnabled = canSave,
-        onAction = ::save,
         bottom = if (canSave) ({ BigButton(if (isNew) "Save and turn on" else "Save", ::save) }) else null,
     ) {
         OutlinedTextField(
@@ -107,21 +108,9 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
 
+        // Most profiles block things, so Mode is a quiet dropdown rather than a 50/50 switch.
         SectionLabel("Mode")
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            listOf(Mode.BLOCK, Mode.ALLOW_ONLY).forEachIndexed { i, mode ->
-                SegmentedButton(
-                    selected = p.mode == mode,
-                    onClick = { vm.updateDraft { it.copy(mode = mode) } },
-                    shape = SegmentedButtonDefaults.itemShape(i, 2),
-                    colors = SegmentedButtonDefaults.colors(
-                        activeContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        activeContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        inactiveContainerColor = Gk.colors.background,
-                    ),
-                ) { Text(Describe.modeLabel(mode), style = MaterialTheme.typography.labelLarge) }
-            }
-        }
+        ModePicker(p.mode) { mode -> vm.updateDraft { it.copy(mode = mode) } }
 
         SectionLabel(if (p.mode == Mode.ALLOW_ONLY) "Allowed apps" else "What it blocks")
         if (p.items.isEmpty()) {
@@ -148,7 +137,7 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
                         )
                     }
                 }
-                if (p.mode == Mode.BLOCK || p.items.none { it is Item.Apps }) {
+                if (missingTypes(p).isNotEmpty()) {
                     item { AddRow("Add item") { if (p.mode == Mode.ALLOW_ONLY) nav.navigate(Routes.item("apps")) else addItem = true } }
                 }
             }
@@ -191,12 +180,13 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
         AddSheet(
             title = "Add item",
             subtitle = null,
+            // Only types the profile doesn't have yet: to add more keywords, open Keywords.
             options = listOf(
                 Option("keywords", "Keywords", "Words, phrases, creator names", Describe.typeIcon("keywords")),
                 Option("apps", "Apps", "Whole apps", Describe.typeIcon("apps")),
                 Option("websites", "Websites", "Sites or pages", Describe.typeIcon("websites")),
                 Option("sections", "App sections", "Reels, Shorts, Status and more", Describe.typeIcon("sections")),
-            ),
+            ).filter { it.type in missingTypes(p) },
             tinted = true,
             onDismiss = { addItem = false },
         ) { type ->
@@ -232,6 +222,48 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
         )
     }
 }
+
+private fun missingTypes(p: com.igobyharshy.gatekeeper.model.Profile): Set<String> {
+    val all = if (p.mode == Mode.ALLOW_ONLY) setOf("apps") else setOf("keywords", "apps", "websites", "sections")
+    return all - p.items.map { Describe.itemType(it) }.toSet()
+}
+
+/** "Block these" by default; "Allow only these" one tap away. */
+@Composable
+private fun ModePicker(mode: Mode, onChange: (Mode) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        ListGroup {
+            item {
+                GkListItem(
+                    Describe.modeLabel(mode),
+                    modeLine(mode),
+                    leading = { ConditionCircle(modeIcon(mode)) },
+                    trailing = { Icon(Icons.Rounded.ArrowDropDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                    onClick = { open = true },
+                )
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+            listOf(Mode.BLOCK, Mode.ALLOW_ONLY).forEach { m ->
+                DropdownMenuItem(
+                    text = {
+                        androidx.compose.foundation.layout.Column {
+                            Text(Describe.modeLabel(m), style = MaterialTheme.typography.bodyLarge)
+                            Text(modeLine(m), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    leadingIcon = { Icon(modeIcon(m), null) },
+                    trailingIcon = { if (m == mode) Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                    onClick = { onChange(m); open = false },
+                )
+            }
+        }
+    }
+}
+
+private fun modeLine(m: Mode) = if (m == Mode.ALLOW_ONLY) "Only these apps open, nothing else" else "Blocks what you add below"
+private fun modeIcon(m: Mode) = if (m == Mode.ALLOW_ONLY) Icons.Rounded.CheckCircle else Icons.Rounded.Block
 
 private data class Option(val type: String, val title: String, val subtitle: String, val icon: ImageVector)
 

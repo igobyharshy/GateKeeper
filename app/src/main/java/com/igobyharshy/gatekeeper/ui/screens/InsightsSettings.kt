@@ -169,9 +169,12 @@ fun SettingsTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
 fun BlockScreenSettings(vm: AppViewModel, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val s = state.settings
+    // A shorter countdown would make blocks easier to skip, so Strict Mode locks this page.
+    val editable = !state.strict.isLocked()
     var headline by remember { mutableStateOf(s.blockHeadline) }
 
     GkScreen(title = "Block screen", onNav = onBack) {
+        if (!editable) Hint("Unlock Strict Mode to change these.", Modifier.padding(top = 4.dp))
         OutlinedTextField(
             value = headline,
             onValueChange = { v ->
@@ -180,20 +183,21 @@ fun BlockScreenSettings(vm: AppViewModel, onBack: () -> Unit) {
             },
             label = { Text("Headline") },
             singleLine = true,
+            enabled = editable,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
         SectionLabel("Close button unlocks after")
-        ChoiceChips(listOf(0, 5, 10, 15, 30), s.blockCountdownSeconds, { if (it == 0) "Right away" else "$it s" }) { sec ->
+        ChoiceChips(listOf(0, 5, 10, 15, 30), s.blockCountdownSeconds, { if (it == 0) "Right away" else "$it s" }, enabled = editable) { sec ->
             vm.store.updateSettings { it.copy(blockCountdownSeconds = sec) }
         }
         Spacer(Modifier.height(8.dp))
         ListGroup {
             item {
-                SwitchItem("Show “Why was this blocked?”", "The profile and what matched", null, s.showWhy) { v ->
+                SwitchItem("Show “Why was this blocked?”", "The profile and what matched", null, s.showWhy, editable) { v ->
                     vm.store.updateSettings { it.copy(showWhy = v) }
                 }
             }
         }
-        Hint("Settings screens close silently, without the block screen.", Modifier.padding(top = 8.dp))
+        Hint("The block screen opens on top, then the app goes to the background.", Modifier.padding(top = 8.dp))
     }
 }

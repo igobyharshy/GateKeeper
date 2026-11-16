@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -46,11 +45,9 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
                 }
             }
         }
-        // Back does nothing while the block screen is up; Close is the only way out.
-        val v = object : FrameLayout(service) {
-            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-                if (event.keyCode == KeyEvent.KEYCODE_BACK) true else super.dispatchKeyEvent(event)
-        }.apply {
+        // Not focusable: Gatekeeper's own Back press must reach the app underneath. Touches still
+        // land on the block screen, so Close is the only way out.
+        val v = FrameLayout(service).apply {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
@@ -60,7 +57,8 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START

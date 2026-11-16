@@ -137,7 +137,7 @@ object Describe {
 
     private fun daysSuffix(d: Set<Int>) = if (d == ALL_DAYS) "" else " · ${days(d)}"
 
-    fun ranges(r: List<TimeRange>) = r.joinToString(", ") { "${clock(it.startMinute)}–${clock(it.endMinute)}" }
+    fun ranges(r: List<TimeRange>) = r.joinToString(", ") { "${clock(it.startMinute)} – ${clock(it.endMinute)}" }
 
     // Strict Mode ----------------------------------------------------------------------------
 
@@ -150,7 +150,24 @@ object Describe {
 
     // Formatting -----------------------------------------------------------------------------
 
-    fun clock(minute: Int): String = "%02d:%02d".format((minute / 60) % 24, minute % 60)
+    /** 12-hour clock: "9:00 AM", "12:30 PM". */
+    fun clock(minute: Int): String {
+        val h = (minute / 60) % 24
+        val m = minute % 60
+        val h12 = if (h % 12 == 0) 12 else h % 12
+        return "%d:%02d %s".format(h12, m, if (h < 12) "AM" else "PM")
+    }
+
+    /** Minutes a day the ranges cover (overnight ranges wrap; equal start and end means all day). */
+    fun coveredMinutes(ranges: List<TimeRange>): Int {
+        val day = BooleanArray(24 * 60)
+        for (r in ranges) {
+            if (r.startMinute == r.endMinute) return 24 * 60
+            var m = r.startMinute
+            while (m != r.endMinute) { day[m] = true; m = (m + 1) % (24 * 60) }
+        }
+        return day.count { it }
+    }
 
     fun clockAt(millis: Long): String {
         val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis), java.time.ZoneId.systemDefault())

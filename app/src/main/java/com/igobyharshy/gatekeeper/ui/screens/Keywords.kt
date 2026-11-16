@@ -42,6 +42,7 @@ import com.igobyharshy.gatekeeper.catalog.KnownApp
 import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.KeywordTargets
 import com.igobyharshy.gatekeeper.ui.AppViewModel
+import com.igobyharshy.gatekeeper.ui.Describe
 import com.igobyharshy.gatekeeper.ui.components.AddRow
 import com.igobyharshy.gatekeeper.ui.components.AppIcon
 import com.igobyharshy.gatekeeper.ui.components.BigTonalButton
@@ -102,14 +103,14 @@ private fun KeywordsEditor(vm: AppViewModel, initial: Item.Keywords?, onSave: (I
             val known = (Catalog.browsers + Catalog.social).map { it.pkg }.toSet() + state.settings.addedBrowsers
             AppPicker(
                 title = "Add your apps",
-                hint = "Keywords will also be blocked in these apps.",
+                hint = "Keywords will also be blocked in these apps. Add Settings to block Settings pages by their title.",
                 apps = apps.filter { it.pkg !in known && it.pkg !in t.customApps },
                 usage = emptyMap(),
                 initial = emptySet(),
                 showCategories = false,
                 actionLabel = { n -> if (n == 0) "Add" else "Add $n" },
                 onClose = { page = if (t.customApps.isEmpty()) KwPage.MAIN else KwPage.YOUR_APPS },
-                onConfirm = { picked -> t = t.copy(customApps = t.customApps + picked); page = KwPage.YOUR_APPS },
+                onConfirm = { picked -> t = t.copy(customApps = t.customApps + picked); page = KwPage.MAIN },
             )
             return
         }
@@ -179,30 +180,25 @@ private fun KeywordsEditor(vm: AppViewModel, initial: Item.Keywords?, onSave: (I
         val browsers = Catalog.browsers.map { it.pkg } + state.settings.addedBrowsers
         val browsersOn = if (t.browsersOn) browsers.count { it !in t.disabledBrowsers } else 0
         val socialOn = if (t.socialOn) Catalog.social.count { it.pkg !in t.disabledSocial } else 0
+        fun coverage(on: Int, total: Int, noun: String) = when (on) {
+            0 -> "Off"
+            total -> "All $total $noun"
+            else -> "$on of $total $noun"
+        }
         val yours = t.customApps.filter { it !in t.disabledCustomApps }
         val context = LocalContext.current
         ListGroup {
             item {
-                GkListItem("Supported browsers", if (browsersOn == 0) "Off" else "$browsersOn on", leading = { PlainIcon(Icons.Rounded.Public) }, trailing = { Chevron() }, onClick = { page = KwPage.BROWSERS })
+                GkListItem("Supported browsers", coverage(browsersOn, browsers.size, "browsers"), leading = { PlainIcon(Icons.Rounded.Public) }, trailing = { Chevron() }, onClick = { page = KwPage.BROWSERS })
             }
             item {
-                GkListItem("Supported social media", if (socialOn == 0) "Off" else "$socialOn on", leading = { PlainIcon(Icons.Rounded.Person) }, trailing = { Chevron() }, onClick = { page = KwPage.SOCIAL })
-            }
-            item {
-                // Title-based, like NopoX: "admin" closes "Device admin apps".
-                GkListItem(
-                    "Settings pages",
-                    "Closes pages whose title has a keyword",
-                    leading = { PlainIcon(Icons.Rounded.Settings) },
-                    trailing = { GkSwitch(t.settingsOn, { t = t.copy(settingsOn = it) }) },
-                    onClick = { t = t.copy(settingsOn = !t.settingsOn) },
-                )
+                GkListItem("Supported social media", coverage(socialOn, Catalog.social.size, "apps"), leading = { PlainIcon(Icons.Rounded.Person) }, trailing = { Chevron() }, onClick = { page = KwPage.SOCIAL })
             }
             item {
                 if (t.customApps.isEmpty()) AddRow("Add your apps") { page = KwPage.ADD_YOUR_APPS }
                 else GkListItem(
                     "Your apps",
-                    "${yours.size} on · ${yours.joinToString(", ") { Apps.label(context, it) }}",
+                    Describe.names(yours.map { Apps.label(context, it) }).let { if (yours.isEmpty()) "All paused" else it },
                     leading = { PlainIcon(Icons.Rounded.Add) },
                     trailing = { Chevron() },
                     onClick = { page = KwPage.YOUR_APPS },

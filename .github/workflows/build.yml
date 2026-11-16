@@ -64,12 +64,13 @@ jobs:
 
       - name: Name APK
         run: |
-          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          # Builds are numbered: Build 4, Build 5, … (versionCode).
+          BUILD=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
           SHORT=$(git rev-parse --short HEAD)
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/Gatekeeper-${VERSION}-${SHORT}.apk"
-          echo "APK=dist/Gatekeeper-${VERSION}-${SHORT}.apk" >> "$GITHUB_ENV"
-          echo "VERSION=${VERSION}" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/Gatekeeper-build-${BUILD}-${SHORT}.apk"
+          echo "APK=dist/Gatekeeper-build-${BUILD}-${SHORT}.apk" >> "$GITHUB_ENV"
+          echo "BUILD=${BUILD}" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -87,10 +88,10 @@ jobs:
           gh release create latest "$APK" --prerelease --target "$GITHUB_SHA" \
             --title "Latest build ($SHORT)" \
             --notes "Debug build of ${GITHUB_SHA}. Install on Android, then allow Gatekeeper in Accessibility."
-          # One release per version (build 1 = 0.1.0, build 2 = 0.2.0, …), replaced by newer builds of the same version.
-          gh release delete "v$VERSION" --yes --cleanup-tag || true
-          gh release create "v$VERSION" "$APK" --prerelease --target "$GITHUB_SHA" \
-            --title "Gatekeeper $VERSION" --notes-file RELEASE_NOTES.md
+          # One release per build number, replaced by newer commits of the same build.
+          gh release delete "build-$BUILD" --yes --cleanup-tag || true
+          gh release create "build-$BUILD" "$APK" --prerelease --target "$GITHUB_SHA" \
+            --title "Gatekeeper Build $BUILD" --notes-file RELEASE_NOTES.md
           # Design-review screenshots.
           if [ -f dist/screenshots.zip ]; then
             gh release delete screenshots --yes --cleanup-tag || true

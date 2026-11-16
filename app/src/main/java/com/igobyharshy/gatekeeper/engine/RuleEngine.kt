@@ -143,7 +143,8 @@ class RuleEngine(
     private enum class Scope { SETTINGS_TITLE, BROWSER, APP }
 
     private fun keywordScope(t: KeywordTargets, pkg: String, state: AppState): Scope? = when {
-        pkg in SettingsGuard.SETTINGS -> if (t.settingsOn) Scope.SETTINGS_TITLE else null
+        // Settings added under "Your apps" is matched by page title, like NopoX's setting keywords.
+        pkg in SettingsGuard.SETTINGS -> if (pkg in t.customApps && pkg !in t.disabledCustomApps) Scope.SETTINGS_TITLE else null
         isBrowser(pkg, state) -> if (t.browsersOn && pkg !in t.disabledBrowsers) Scope.BROWSER else null
         Catalog.social.any { it.pkg == pkg } -> if (t.socialOn && pkg !in t.disabledSocial) Scope.APP else null
         pkg in t.customApps && pkg !in t.disabledCustomApps -> Scope.APP

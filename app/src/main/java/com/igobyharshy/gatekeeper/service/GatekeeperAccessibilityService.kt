@@ -153,13 +153,21 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         lastActionAt = now
         overlayUp = true
 
+        // 1. Block screen first, as fast as possible.
         val settings = store.current.settings
-        main.post {
+        main.postAtFrontOfQueue {
             overlay.show(d.reason, settings.blockCountdownSeconds, settings.blockHeadline, settings.showWhy)
             if (!overlay.isShowing) overlayUp = false
         }
-        // Leave the app (or page) underneath the block screen right away, so audio and video stop too.
-        performGlobalAction(if (d.action == Decision.Action.HOME) GLOBAL_ACTION_HOME else GLOBAL_ACTION_BACK)
+        // 2. One Back inside the app (closes the search or page that matched), then
+        // 3. the phone's home screen. The app keeps running and stays in Recents, and nothing
+        //    blocked is left behind the block screen, so closing it can't loop.
+        if (d.action == Decision.Action.BACK) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            worker.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, HOME_DELAY_MS)
+        } else {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
         store.recordBlock(d.profileId, d.label)
     }
 
@@ -231,6 +239,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private companion object {
         const val CONTENT_DELAY_MS = 250L
         const val REPEAT_MS = 2000L
+        const val HOME_DELAY_MS = 300L
         const val SYSTEM_UI = "com.android.systemui"
     }
 }

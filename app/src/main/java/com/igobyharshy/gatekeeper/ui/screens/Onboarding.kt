@@ -171,7 +171,7 @@ private fun ChecklistScreen(
             Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(2.dp))) {
                 Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.01f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
             }
-            Text("$done of $total on", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$done of $total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         listOf("Required" to Permissions.required, "Recommended" to Permissions.recommended, "Optional" to Permissions.optional).forEach { (label, list) ->
             SectionLabel(label)

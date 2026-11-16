@@ -76,8 +76,10 @@ class RuleEngineTest {
         assertNull(engine.decide(FakeScreen("com.whatsapp", visible = listOf("Chats")), state(p)))
     }
 
+    private val withSettings = KeywordTargets(customApps = setOf("com.android.settings"))
+
     @Test fun settings_keyword_blocks_the_page_by_title() {
-        val d = engine.decide(FakeScreen("com.android.settings", title = "Device admin apps"), state(keywords("admin")))
+        val d = engine.decide(FakeScreen("com.android.settings", title = "Device admin apps"), state(keywords("admin", targets = withSettings)))
         assertTrue(d is Decision.Block)
         d as Decision.Block
         assertEquals(BlockReason.Kind.KEYWORD, d.reason.kind)
@@ -87,17 +89,19 @@ class RuleEngineTest {
 
     @Test fun settings_keyword_matches_the_activate_dialog_title() {
         val screen = FakeScreen("com.android.settings", eventTexts = listOf("activate device admin app?"), windowChange = true)
-        assertTrue(engine.decide(screen, state(keywords("device admin"))) is Decision.Block)
+        assertTrue(engine.decide(screen, state(keywords("device admin", targets = withSettings))) is Decision.Block)
     }
 
     @Test fun settings_keyword_ignores_rows_that_are_not_the_title() {
         val screen = FakeScreen("com.android.settings", title = "Security & privacy", visible = listOf("Device admin apps"))
-        assertNull(engine.decide(screen, state(keywords("admin"))))
+        assertNull(engine.decide(screen, state(keywords("admin", targets = withSettings))))
     }
 
-    @Test fun settings_pages_can_be_turned_off() {
+    @Test fun settings_only_when_added_to_your_apps() {
         val screen = FakeScreen("com.android.settings", title = "Device admin apps")
-        assertNull(engine.decide(screen, state(keywords("admin", targets = KeywordTargets(settingsOn = false)))))
+        assertNull(engine.decide(screen, state(keywords("admin"))))
+        val paused = withSettings.copy(disabledCustomApps = setOf("com.android.settings"))
+        assertNull(engine.decide(screen, state(keywords("admin", targets = paused))))
     }
 
     @Test fun keywords_match_whole_words_only() {

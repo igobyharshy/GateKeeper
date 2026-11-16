@@ -134,9 +134,8 @@ fun ProfileDetailScreen(vm: AppViewModel, id: String, startEdit: Boolean, nav: N
         bottom = {
             MindfulEditButton(
                 mindful = state.settings.mindfulEdits,
-                autoStart = startEdit && !locked,
                 onBlocked = if (locked) ({ lockedDialog = true }) else null,
-                onReady = ::openEditor,
+                onEdit = ::openEditor,
             )
         },
     ) {
@@ -223,46 +222,43 @@ fun ConditionCircle(icon: ImageVector) {
     IconCircle(icon, c.surfaceContainerHigh, c.onSurfaceVariant)
 }
 
-/** "Edit profile": fills up over 10 s before the editor opens, so edits are on purpose. */
+/**
+ * "Edit profile": opening a profile starts a 10 s countdown inside the button (no cancel). When it
+ * fills up, the button becomes tappable. Strict Mode keeps it locked.
+ */
 @Composable
-fun MindfulEditButton(mindful: Boolean, autoStart: Boolean, onBlocked: (() -> Unit)?, onReady: () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    var running by rememberSaveable { mutableStateOf(false) }
-
-    fun start() {
-        if (onBlocked != null) { onBlocked(); return }
-        if (!mindful) { onReady(); return }
-        if (running) {
-            running = false
-            scope.launch { progress.snapTo(0f) }
-            return
-        }
-        running = true
-        scope.launch {
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(MINDFUL_SECONDS * 1000, easing = LinearEasing))
-            if (running) { running = false; progress.snapTo(0f); onReady() }
-        }
+fun MindfulEditButton(mindful: Boolean, onBlocked: (() -> Unit)?, onEdit: () -> Unit) {
+    val progress = remember { Animatable(if (mindful) 0f else 1f) }
+    LaunchedEffect(mindful, onBlocked == null) {
+        if (mindful && onBlocked == null) progress.animateTo(1f, tween(MINDFUL_SECONDS * 1000, easing = LinearEasing))
     }
-    LaunchedEffect(autoStart) { if (autoStart) start() }
-
+    val ready = onBlocked == null && progress.value >= 1f
     val c = MaterialTheme.colorScheme
+
+    if (onBlocked == null && !ready) {
+        Text(
+            "Making changes? Take a moment.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+    }
     Button(
-        onClick = ::start,
+        onClick = { if (onBlocked != null) onBlocked() else if (ready) onEdit() },
         shapes = ButtonDefaults.shapes(),
-        colors = ButtonDefaults.buttonColors(containerColor = if (running) c.primaryContainer else c.primary),
+        colors = ButtonDefaults.buttonColors(containerColor = if (ready) c.primary else c.primaryContainer),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
         modifier = Modifier.fillMaxWidth().height(56.dp),
     ) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
-            if (running) {
-                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(progress.value).fillMaxHeight().background(c.primary))
+            if (!ready && onBlocked == null) {
+                Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(progress.value).fillMaxHeight().background(c.primary.copy(alpha = 0.35f)))
             }
+            val fg = if (ready) c.onPrimary else c.onPrimaryContainer
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (onBlocked != null) Icons.Rounded.Lock else Icons.Rounded.Edit, null, Modifier.size(24.dp), tint = c.onPrimary)
+                Icon(if (onBlocked != null) Icons.Rounded.Lock else Icons.Rounded.Edit, null, Modifier.size(24.dp), tint = fg)
                 Spacer(Modifier.width(8.dp))
-                Text(if (running) "Getting ready · tap to cancel" else "Edit profile", style = MaterialTheme.typography.titleMedium, color = c.onPrimary)
+                Text(if (onBlocked != null) "Strict Mode is on" else "Edit profile", style = MaterialTheme.typography.titleMedium, color = fg)
             }
         }
     }

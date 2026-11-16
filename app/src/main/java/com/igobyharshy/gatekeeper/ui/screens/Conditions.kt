@@ -2,7 +2,12 @@ package com.igobyharshy.gatekeeper.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -122,36 +127,59 @@ private fun PerSwitch(perHour: Boolean, onChange: (Boolean) -> Unit) {
 
 // Time ------------------------------------------------------------------------------------------------
 
-/** 2g1 · Time: ranges and days. Same start and end means all day. */
+/** 2g1 · Time: an all-day switch, ranges in AM/PM with a timeline of the day, and days. */
 @Composable
 private fun TimeEditor(initial: Condition.Time?, onSave: (Condition) -> Unit, onBack: () -> Unit) {
-    var ranges by remember { mutableStateOf(initial?.ranges ?: listOf(TimeRange(9 * 60, 17 * 60))) }
+    val startAllDay = initial?.ranges?.any { it.startMinute == it.endMinute } == true
+    var allDay by remember { mutableStateOf(startAllDay) }
+    var ranges by remember { mutableStateOf(initial?.ranges?.filter { it.startMinute != it.endMinute }?.ifEmpty { null } ?: listOf(TimeRange(9 * 60, 17 * 60))) }
     var days by remember { mutableStateOf(initial?.days ?: WEEKDAYS) }
     // (range index, step: 0 = start, 1 = end)
     var picking by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    val shown = if (allDay) listOf(TimeRange(0, 0)) else ranges
 
-    GkScreen(title = "Time", onNav = onBack, action = "Done", actionEnabled = ranges.isNotEmpty(), onAction = { onSave(Condition.Time(ranges, days)) }) {
-        SectionLabel("Blocked between")
+    GkScreen(
+        title = "Time",
+        onNav = onBack,
+        action = "Done",
+        actionEnabled = allDay || ranges.isNotEmpty(),
+        onAction = { onSave(Condition.Time(shown, days)) },
+    ) {
+        DayTimeline(shown)
+        Spacer(Modifier.size(8.dp))
         ListGroup {
-            ranges.forEachIndexed { i, r ->
-                item {
-                    GkListItem(
-                        if (r.startMinute == r.endMinute) "All day" else "${Describe.clock(r.startMinute)} – ${Describe.clock(r.endMinute)}",
-                        if (r.endMinute < r.startMinute) "Ends the next day" else null,
-                        leading = { PlainIcon(Icons.Rounded.Schedule) },
-                        trailing = {
-                            if (ranges.size > 1) IconButton(onClick = { ranges = ranges.filterIndexed { j, _ -> j != i } }) {
-                                Icon(Icons.Rounded.Delete, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = { picking = i to 0 },
-                    )
-                }
-            }
             item {
-                AddRow("Add time range") {
-                    ranges = ranges + TimeRange(18 * 60, 21 * 60)
-                    picking = ranges.lastIndex to 0
+                GkListItem(
+                    "All day",
+                    leading = { PlainIcon(Icons.Rounded.Schedule) },
+                    trailing = { GkSwitch(allDay, { allDay = it }) },
+                    onClick = { allDay = !allDay },
+                )
+            }
+        }
+        if (!allDay) {
+            SectionLabel("Blocked between")
+            ListGroup {
+                ranges.forEachIndexed { i, r ->
+                    item {
+                        GkListItem(
+                            "${Describe.clock(r.startMinute)} – ${Describe.clock(r.endMinute)}",
+                            if (r.endMinute < r.startMinute) "Ends the next day" else null,
+                            leading = { PlainIcon(Icons.Rounded.Schedule) },
+                            trailing = {
+                                if (ranges.size > 1) IconButton(onClick = { ranges = ranges.filterIndexed { j, _ -> j != i } }) {
+                                    Icon(Icons.Rounded.Delete, "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = { picking = i to 0 },
+                        )
+                    }
+                }
+                item {
+                    AddRow("Add time range") {
+                        ranges = ranges + TimeRange(18 * 60, 21 * 60)
+                        picking = ranges.lastIndex to 0
+                    }
                 }
             }
         }
@@ -162,7 +190,7 @@ private fun TimeEditor(initial: Condition.Time?, onSave: (Condition) -> Unit, on
         key(i, step) {
             val r = ranges[i]
             val minute = if (step == 0) r.startMinute else r.endMinute
-            val pickerState = rememberTimePickerState(initialHour = minute / 60, initialMinute = minute % 60, is24Hour = true)
+            val pickerState = rememberTimePickerState(initialHour = minute / 60, initialMinute = minute % 60, is24Hour = false)
             AlertDialog(
                 onDismissRequest = { picking = null },
                 title = { Text(if (step == 0) "Starts at" else "Ends at", style = MaterialTheme.typography.labelLarge) },
@@ -176,6 +204,51 @@ private fun TimeEditor(initial: Condition.Time?, onSave: (Condition) -> Unit, on
                 },
                 dismissButton = { TextButton(onClick = { picking = null }) { Text("Cancel") } },
             )
+        }
+    }
+}
+
+/**
+ * The day as a line from 12 AM to 12 AM with the blocked parts filled in (like AppBlock's
+ * schedule view), plus how long that adds up to.
+ */
+@Composable
+private fun DayTimeline(ranges: List<TimeRange>) {
+    val c = MaterialTheme.colorScheme
+    val total = Describe.coveredMinutes(ranges)
+    GkCard(radius = 24.dp) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                if (total >= 24 * 60) "Blocks all day" else "Blocks for ${Describe.durationLong(total)} a day",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Canvas(Modifier.fillMaxWidth().height(16.dp)) {
+                val r = CornerRadius(size.height / 2, size.height / 2)
+                drawRoundRect(c.surfaceContainerHighest, cornerRadius = r)
+                val day = 24f * 60f
+                fun seg(from: Int, to: Int) {
+                    val x0 = size.width * from / day
+                    val x1 = size.width * to / day
+                    drawRoundRect(c.primary, topLeft = Offset(x0, 0f), size = Size((x1 - x0).coerceAtLeast(size.height), size.height), cornerRadius = r)
+                }
+                for (t in ranges) {
+                    when {
+                        t.startMinute == t.endMinute -> seg(0, 24 * 60)
+                        t.startMinute < t.endMinute -> seg(t.startMinute, t.endMinute)
+                        else -> { seg(t.startMinute, 24 * 60); seg(0, t.endMinute) }
+                    }
+                }
+                // Quarter-day ticks.
+                for (q in 1..3) {
+                    val x = size.width * q / 4f
+                    drawLine(c.surface.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, size.height), strokeWidth = 2f)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                listOf("12 AM", "6 AM", "12 PM", "6 PM", "12 AM").forEach {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = c.onSurfaceVariant)
+                }
+            }
         }
     }
 }

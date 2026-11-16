@@ -461,12 +461,13 @@ fun StatusChip(text: String, active: Boolean, icon: ImageVector? = null) {
 
 /** Single-select filter chips with a check on the selected one (e.g. "30 min · 45 min · 1 hour"). */
 @Composable
-fun <T> ChoiceChips(values: List<T>, selected: T?, label: (T) -> String, onPick: (T) -> Unit) {
+fun <T> ChoiceChips(values: List<T>, selected: T?, label: (T) -> String, enabled: Boolean = true, onPick: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         values.forEach { v ->
             val on = v == selected
             FilterChip(
                 selected = on,
+                enabled = enabled,
                 onClick = { onPick(v) },
                 label = { Text(label(v)) },
                 leadingIcon = if (on) ({ Icon(Icons.Rounded.Check, null, Modifier.size(18.dp)) }) else null,

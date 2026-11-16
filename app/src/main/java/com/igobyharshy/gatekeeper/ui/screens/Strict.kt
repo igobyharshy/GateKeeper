@@ -330,7 +330,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
         MethodKind.COOLDOWN -> {
             var minutes by remember { mutableStateOf((strict.method as? UnlockMethod.Cooldown)?.minutes ?: 15) }
             GkSheet({ sheet = null }, "Cooldown", "How long you wait before unlocking.") {
-                ChoiceChips(listOf(5, 10, 15, 30, 60), minutes, { "$it min" }) { minutes = it }
+                ChoiceChips(listOf(1, 2, 3, 5, 10, 15, 30), minutes, { "$it min" }) { minutes = it }
                 Spacer(Modifier.height(8.dp))
                 BigButton("Use cooldown", { StrictModeManager.setMethod(vm.store, UnlockMethod.Cooldown(minutes)); sheet = null })
             }
