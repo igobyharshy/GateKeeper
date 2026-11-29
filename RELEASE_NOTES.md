@@ -1,3 +1,20 @@
+## Gatekeeper Build 7
+
+**One set of tabs: Dashboard, Reports, Blocking, Categories, Settings**
+- No more second Dashboard or second Settings inside the Dashboard tab. The bottom bar is the only navigation, and the Dashboard no longer gets cut off.
+- Insights is gone: block counts now show on the Blocking tab and on each profile, and your screen time lives in Dashboard and Reports.
+- Profiles are now the **Blocking** tab, with Strict Mode and your browser block sets in the same place.
+
+**The phone looks like the dashboard**
+- Same Ontrack design as the web and the extension: 12 colour themes plus light, dark or system, picked in Settings › Appearance. Changing it here changes it everywhere you're signed in.
+- Calmer titles, rounded cards, pill buttons, smaller block screen and welcome badges.
+
+**Clearer to use**
+- Remove items, conditions and your own apps with a visible ✕ instead of a hidden long-press.
+- The button at the bottom of a profile no longer covers its last rows.
+- Strict Mode has its own screen, with how long an unlock lasts. The cooldown screen says what happens when it ends.
+- Usage access is now recommended during setup, because it powers your reports.
+
 ## Gatekeeper Build 6
 
 **Your phone time is counted like Your Hour does: only what you're actually using**
