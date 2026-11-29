@@ -37,6 +37,7 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 
     fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean) {
         if (view != null) return
+        com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
         val o = OverlayOwner().also { it.start() }
         val compose = ComposeView(service).apply {
             setContent {

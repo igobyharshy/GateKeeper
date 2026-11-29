@@ -2,14 +2,14 @@ package com.igobyharshy.gatekeeper.ui
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Category
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SpaceDashboard
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
@@ -41,10 +41,8 @@ import com.igobyharshy.gatekeeper.ui.components.LocalSnackbar
 import com.igobyharshy.gatekeeper.ui.screens.AdvancedOptionsScreen
 import com.igobyharshy.gatekeeper.ui.screens.BlockScreenSettings
 import com.igobyharshy.gatekeeper.ui.screens.ConditionEditor
-import com.igobyharshy.gatekeeper.ui.screens.DashboardTab
 import com.igobyharshy.gatekeeper.ui.screens.DashboardWeb
 import com.igobyharshy.gatekeeper.ui.screens.CooldownScreen
-import com.igobyharshy.gatekeeper.ui.screens.InsightsTab
 import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
 import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
@@ -52,7 +50,9 @@ import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfilesTab
 import com.igobyharshy.gatekeeper.ui.screens.SettingsTab
 import com.igobyharshy.gatekeeper.ui.screens.SetupScreen
-import com.igobyharshy.gatekeeper.ui.screens.StrictTab
+import com.igobyharshy.gatekeeper.ui.screens.StrictScreen
+import com.igobyharshy.gatekeeper.ui.screens.WebPane
+import com.igobyharshy.gatekeeper.ui.screens.WebScreen
 import com.igobyharshy.gatekeeper.ui.screens.SupportedAppsScreen
 import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
 import com.igobyharshy.gatekeeper.ui.theme.Gk
@@ -70,21 +70,29 @@ object Routes {
     const val COOLDOWN = "strict/cooldown"
     const val BLOCK_SCREEN = "settings/block-screen"
     const val BROWSERS = "settings/browsers"
+    const val STRICT = "strict"
+    const val WEB = "web?path={path}&title={title}"
 
     fun profile(id: String, edit: Boolean = false) = "profile/$id?edit=$edit"
     fun editor(id: String) = "editor/$id"
     fun item(type: String, index: Int = -1) = "item/$type/$index"
     fun condition(type: String, index: Int = -1) = "condition/$type/$index"
+    fun web(path: String, title: String) = "web?path=${android.net.Uri.encode(path)}&title=${android.net.Uri.encode(title)}"
 
     const val NEW = "new"
 }
 
-enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    DASHBOARD("Dashboard", Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard),
-    PROFILES("Profiles", Icons.Outlined.Folder, Icons.Rounded.Folder),
-    STRICT("Strict Mode", Icons.Outlined.Lock, Icons.Rounded.Lock),
-    INSIGHTS("Insights", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
-    SETTINGS("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings),
+/**
+ * The same five places as the web app's navigation. Dashboard, Reports and Categories are web
+ * pages (one shared WebView); Blocking (this phone's profiles and Strict Mode) and Settings are
+ * native.
+ */
+enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val path: String?) {
+    DASHBOARD("Dashboard", Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard, "/"),
+    REPORTS("Reports", Icons.Outlined.Insights, Icons.Rounded.Insights, "/reports"),
+    BLOCKING("Blocking", Icons.Outlined.Block, Icons.Rounded.Block, null),
+    CATEGORIES("Categories", Icons.Outlined.Category, Icons.Rounded.Category, "/categories"),
+    SETTINGS("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings, null),
 }
 
 @Composable
@@ -94,6 +102,10 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     val snackbar = remember { androidx.compose.material3.SnackbarHostState() }
     // Decided once: the store loads synchronously, so the first value is the saved one.
     val start = remember { if (state.settings.onboardingDone) Routes.MAIN else Routes.ONBOARDING }
+    // One WebView for the app's lifetime, shared by the web tabs and pushed web screens.
+    val context = LocalContext.current
+    val web = remember { DashboardWeb(context) }
+    DisposableEffect(web) { onDispose { web.destroy() } }
 
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         NavHost(navController = nav, startDestination = start) {
@@ -103,7 +115,14 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
                     nav.navigate(Routes.MAIN) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
                 })
             }
-            composable(Routes.MAIN) { MainTabs(vm, nav) }
+            composable(Routes.MAIN) { MainTabs(vm, nav, web) }
+            composable(Routes.STRICT) { StrictScreen(vm, nav) }
+            composable(
+                Routes.WEB,
+                arguments = listOf(navArgument("path") { type = NavType.StringType }, navArgument("title") { type = NavType.StringType; defaultValue = "" }),
+            ) { e ->
+                WebScreen(web, e.arguments?.getString("path") ?: "/", e.arguments?.getString("title").orEmpty(), onBack = { nav.popBackStack() })
+            }
             composable(Routes.SETUP) { SetupScreen(onBack = { nav.popBackStack() }) }
             composable(
                 Routes.PROFILE,
@@ -139,23 +158,19 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
 }
 
 @Composable
-private fun MainTabs(vm: AppViewModel, nav: NavHostController) {
+private fun MainTabs(vm: AppViewModel, nav: NavHostController, web: DashboardWeb) {
     val tab = vm.tab
-    // One WebView for the whole session, so switching tabs doesn't reload the dashboard.
-    val context = LocalContext.current
-    val web = remember { DashboardWeb(context) }
-    DisposableEffect(web) { onDispose { web.view.destroy() } }
     Scaffold(
         containerColor = Gk.colors.background,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
         bottomBar = {
-            NavigationBar(containerColor = Gk.colors.background, tonalElevation = 0.dp) {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
                         onClick = { vm.tab = t },
                         icon = { Icon(if (tab == t) t.selectedIcon else t.icon, null) },
-                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium) },
+                        label = { Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             indicatorColor = MaterialTheme.colorScheme.secondaryContainer,
                             selectedIconColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -169,12 +184,11 @@ private fun MainTabs(vm: AppViewModel, nav: NavHostController) {
         },
     ) { padding ->
         val m = Modifier.padding(padding)
-        when (tab) {
-            Tab.DASHBOARD -> DashboardTab(web, m)
-            Tab.PROFILES -> ProfilesTab(vm, nav, m)
-            Tab.STRICT -> StrictTab(vm, nav, m)
-            Tab.INSIGHTS -> InsightsTab(vm, m)
-            Tab.SETTINGS -> SettingsTab(vm, nav, m)
+        val path = tab.path
+        if (path != null) WebPane(web, path, m)
+        else when (tab) {
+            Tab.BLOCKING -> ProfilesTab(vm, nav, m)
+            else -> SettingsTab(vm, nav, m, web)
         }
     }
 }

@@ -21,7 +21,7 @@
 a.state, button.state { cursor: pointer; }
 
 /* ---------- Shell ---------- */
-.app { display: flex; height: 100vh; height: 100dvh; background: var(--surface); }
+.app { display: flex; height: 100%; background: var(--surface); }
 .side { --nav-w: 248px; height: 100%; }
 .brand-logo.big { width: 30px; height: 30px; border-radius: 9px; }
 .main { padding: 28px 32px 32px; }
@@ -53,6 +53,8 @@ a.state, button.state { cursor: pointer; }
 .embed .side, .embed .m-top, .embed .m-nav { display: none !important; }
 .embed .app { flex-direction: column; }
 .embed .main { padding: 4px 16px 24px; }
+/* Inside the Android app: pages scroll with the app's own bars, no web chrome at all. */
+.embed .page-head .actions .btn { height: 32px; }
 .embed-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 10px 16px; flex: none; background: var(--surface); }
 .embed-nav::-webkit-scrollbar { display: none; }
 .embed-nav .chip { text-decoration: none; }

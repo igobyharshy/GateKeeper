@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { host } from './supabase'
@@ -91,17 +92,25 @@ function BottomNav() {
   )
 }
 
-/** Inside the Android app: its own bar switches tabs, so web pages get a chip row. */
-function EmbedNav() {
-  return (
-    <nav className="embed-nav" aria-label="Pages">
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('chip state', isActive && 'sel', 'has-lead')}>
-          <Icon name={n.icon} />{n.short ?? n.label}
-        </NavLink>
-      ))}
-    </nav>
-  )
+/**
+ * Inside the Android app the native bar is the navigation: it switches pages through
+ * window.gkNavigate, and native Settings changes the theme through window.gkSetAppearance.
+ */
+function NativeBridge() {
+  const navigate = useNavigate()
+  const { appearance, saveSettings } = useStore()
+  useEffect(() => {
+    const w = window as any
+    w.gkNavigate = (path: string, replace = false) => navigate(path, { replace })
+    w.gkSetAppearance = (json: string) => {
+      try {
+        saveSettings({ appearance: { ...appearance, ...JSON.parse(json) } })
+      } catch {
+        /* bad input */
+      }
+    }
+  }, [navigate, appearance, saveSettings])
+  return null
 }
 
 function Shell() {
@@ -114,7 +123,7 @@ function Shell() {
     <div className={cx('app', embed && 'embed')}>
       <Sidebar />
       <MobileTop />
-      {embed && <EmbedNav />}
+      {embed && <NativeBridge />}
       <main className="main">
         <div className="content">
           <Routes>

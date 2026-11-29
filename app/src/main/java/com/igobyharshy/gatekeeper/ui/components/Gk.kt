@@ -146,15 +146,18 @@ fun GkTopBar(
         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         topActions()
         if (action != null) {
-            TextButton(onClick = onAction, enabled = actionEnabled) { Text(action, style = MaterialTheme.typography.labelLarge) }
+            // Ontrack's primary action: a small filled pill, not a lone text link.
+            Button(onClick = onAction, enabled = actionEnabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(end = 8.dp).height(36.dp)) {
+                Text(action, style = MaterialTheme.typography.labelLarge)
+            }
         }
     }
 }
 
 /** Shape of row [i] of [n] in a segmented group: 20dp outside, 4dp between rows. */
 fun segmentShape(i: Int, n: Int): RoundedCornerShape {
-    val top = if (i == 0) 20.dp else 4.dp
-    val bottom = if (i == n - 1) 20.dp else 4.dp
+    val top = if (i == 0) 12.dp else 4.dp
+    val bottom = if (i == n - 1) 12.dp else 4.dp
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
@@ -169,11 +172,11 @@ fun BottomActions(content: @Composable ColumnScope.() -> Unit) {
     )
 }
 
-/** Big tab title (Display Small, Google Sans Flex) with a one-line subtitle. */
+/** Tab title (Ontrack's page head: Headline Small) with a one-line subtitle. */
 @Composable
 fun TabHeader(title: String, subtitle: String?) {
-    Column(Modifier.padding(top = 40.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.displaySmall)
+    Column(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -181,7 +184,7 @@ fun TabHeader(title: String, subtitle: String?) {
 /** Page title inside a pushed screen, e.g. "Set up Gatekeeper". */
 @Composable
 fun PageTitle(title: String, subtitle: String? = null) {
-    Text(title, style = MaterialTheme.typography.headlineLarge)
+    Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
     if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -189,9 +192,9 @@ fun PageTitle(title: String, subtitle: String? = null) {
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(top = 16.dp),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(top = 16.dp, start = 4.dp),
     )
 }
 
@@ -211,7 +214,7 @@ class ListGroupScope {
     }
 }
 
-/** Rows separated by 2dp, outer corners 20dp, inner corners 4dp — the Expressive list style. */
+/** Rows separated by 2dp, outer corners 12dp, inner corners 4dp (Ontrack's list style). */
 @Composable
 fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
     val scope = ListGroupScope().apply(build)
@@ -219,8 +222,8 @@ fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
     if (n == 0) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         scope.items.forEachIndexed { i, (selected, content) ->
-            val top = if (i == 0) 20.dp else 4.dp
-            val bottom = if (i == n - 1) 20.dp else 4.dp
+            val top = if (i == 0) 12.dp else 4.dp
+            val bottom = if (i == n - 1) 12.dp else 4.dp
             val color by animateColorAsState(if (selected) Gk.colors.selected else Gk.colors.card, label = "row")
             Surface(
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
@@ -234,7 +237,7 @@ fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
 
 /** Card with the same look as a single-row group. */
 @Composable
-fun GkCard(modifier: Modifier = Modifier, radius: Dp = 24.dp, color: Color = Gk.colors.card, content: @Composable ColumnScope.() -> Unit) {
+fun GkCard(modifier: Modifier = Modifier, radius: Dp = 12.dp, color: Color = Gk.colors.card, content: @Composable ColumnScope.() -> Unit) {
     Surface(shape = RoundedCornerShape(radius), color = color, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth()) {
         Column(content = content)
     }
@@ -267,7 +270,7 @@ fun GkListItem(
                     else -> it.clickable(onClick = onClick!!)
                 }
             }
-            .padding(horizontal = 16.dp, vertical = if (supporting == null) 16.dp else 14.dp),
+            .padding(horizontal = 16.dp, vertical = if (supporting == null) 14.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -362,7 +365,7 @@ fun LetterAvatar(name: String, size: Dp = 40.dp, brand: Long? = null) {
     }
 }
 
-/** Material Expressive shape (cookie / burst) holding an icon, used on hero and status cards. */
+/** Rounded tile holding an icon (hero and status cards). [polygon] is ignored: kept for callers. */
 @Composable
 fun ShapeIcon(
     icon: ImageVector,
@@ -372,8 +375,8 @@ fun ShapeIcon(
     polygon: RoundedPolygon = MaterialShapes.Cookie9Sided,
     iconSize: Dp = size * 0.36f,
 ) {
-    val shape = polygon.toShape()
-    Box(Modifier.size(size).clip(shape).background(container), contentAlignment = Alignment.Center) {
+    @Suppress("UNUSED_VARIABLE") val unused = polygon
+    Box(Modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(container), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(iconSize), tint = content)
     }
 }
@@ -385,12 +388,12 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     Button(
         onClick = onClick,
         enabled = enabled,
-        shapes = ButtonDefaults.shapes(),
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        shape = CircleShape,
+        modifier = modifier.fillMaxWidth().height(48.dp),
         contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(24.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, style = MaterialTheme.typography.titleMedium)
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -399,19 +402,19 @@ fun BigTonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
     FilledTonalButton(
         onClick = onClick,
         enabled = enabled,
-        shapes = ButtonDefaults.shapes(),
-        modifier = modifier.fillMaxWidth().height(56.dp),
+        shape = CircleShape,
+        modifier = modifier.fillMaxWidth().height(48.dp),
         contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
-        if (icon != null) { Icon(icon, null, Modifier.size(24.dp)); Spacer(Modifier.width(8.dp)) }
-        Text(text, style = MaterialTheme.typography.titleMedium)
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
 fun BigOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, shapes = ButtonDefaults.shapes(), modifier = modifier.fillMaxWidth().height(56.dp)) {
-        Text(text, style = MaterialTheme.typography.titleMedium)
+    OutlinedButton(onClick = onClick, shape = CircleShape, modifier = modifier.fillMaxWidth().height(48.dp)) {
+        Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -420,12 +423,12 @@ fun BigOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 fun SmallButton(text: String, onClick: () -> Unit, filled: Boolean, icon: ImageVector? = null) {
     val padding = PaddingValues(horizontal = 16.dp)
     if (filled) {
-        Button(onClick = onClick, shapes = ButtonDefaults.shapes(), contentPadding = padding, modifier = Modifier.height(40.dp)) {
+        Button(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(36.dp)) {
             if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
     } else {
-        FilledTonalButton(onClick = onClick, shapes = ButtonDefaults.shapes(), contentPadding = padding, modifier = Modifier.height(40.dp)) {
+        FilledTonalButton(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(36.dp)) {
             if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
@@ -450,7 +453,7 @@ fun StatusChip(text: String, active: Boolean, icon: ImageVector? = null) {
     val bg = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.height(24.dp).background(bg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp),
+        Modifier.height(22.dp).background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -515,7 +518,7 @@ fun DayCircles(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
 @Composable
 fun SearchPill(query: String, onChange: (String) -> Unit, placeholder: String = "Search apps") {
     Row(
-        Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -549,7 +552,7 @@ fun GkSheet(onDismiss: () -> Unit, title: String, subtitle: String? = null, cont
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.titleLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
             content()
@@ -578,7 +581,7 @@ fun EmptyCard(title: String, body: String, button: String, icon: ImageVector, on
 @Composable
 fun BigNumber(value: String, label: String) {
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(value, style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
+        Text(value, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
         Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp))
     }
 }

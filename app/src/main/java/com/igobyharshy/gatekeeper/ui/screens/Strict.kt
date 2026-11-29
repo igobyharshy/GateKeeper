@@ -1,5 +1,8 @@
 package com.igobyharshy.gatekeeper.ui.screens
 
+import com.igobyharshy.gatekeeper.ui.components.GkTopBar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Scaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -118,7 +121,19 @@ fun methodIcon(m: UnlockMethod): ImageVector = when (m) {
 
 /** 5a · off, 5f · on, 6c · unlocked for a while. */
 @Composable
-fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
+fun StrictScreen(vm: AppViewModel, nav: NavHostController) {
+    Column(Modifier.fillMaxSize().background(Gk.colors.background)) {
+        GkTopBar("Strict Mode", onNav = { nav.popBackStack() })
+        Box(Modifier.weight(1f)) {
+            Scaffold(containerColor = Gk.colors.background, snackbarHost = { SnackbarHost(LocalSnackbar.current) }) { pad ->
+                StrictTab(vm, nav, Modifier.padding(pad), header = false)
+            }
+        }
+    }
+}
+
+@Composable
+fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, header: Boolean = true) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val strict = state.strict
@@ -131,6 +146,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
     var unlockSheet by remember { mutableStateOf(false) }
     var pinFor by remember { mutableStateOf<UnlockAction?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
+    var unlockLength by remember { mutableStateOf(false) }
 
     fun request(action: UnlockAction) {
         unlockSheet = false
@@ -150,12 +166,18 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TabHeader("Strict Mode", null)
+            if (header) TabHeader("Strict Mode", null)
             StrictStatusCard(strict, locked, now)
             SectionLabel("Settings")
             ListGroup {
                 item {
                     GkListItem("Unlock method", Describe.method(strict.method), leading = { PlainIcon(methodIcon(strict.method)) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.UNLOCK_METHOD) })
+                }
+                item {
+                    GkListItem(
+                        "Unlock length", "Unlocking lasts ${Describe.duration(state.settings.unlockAgainMinutes)}",
+                        leading = { PlainIcon(Icons.Rounded.Timer) }, trailing = { Chevron() }, enabled = !locked, onClick = { unlockLength = true },
+                    )
                 }
                 item {
                     GkListItem("Advanced options", "Settings, App info, uninstall", leading = { PlainIcon(Icons.Rounded.Tune) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.ADVANCED) })
@@ -185,6 +207,15 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
         }
     }
 
+    if (unlockLength) {
+        GkSheet({ unlockLength = false }, "Unlock length", "How long Strict Mode stays unlocked before it locks again.") {
+            ChoiceChips(listOf(5, 15, 30, 60), state.settings.unlockAgainMinutes, { Describe.duration(it) }) { m ->
+                vm.store.updateSettings { it.copy(unlockAgainMinutes = m) }
+            }
+            Spacer(Modifier.height(8.dp))
+            BigButton("Done", { unlockLength = false })
+        }
+    }
     if (confirmOn) {
         AlertDialog(
             onDismissRequest = { confirmOn = false },

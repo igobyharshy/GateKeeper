@@ -158,7 +158,7 @@ fun ProfileDetailScreen(vm: AppViewModel, id: String, startEdit: Boolean, nav: N
             icon = { Icon(Icons.Rounded.Lock, null) },
             title = { Text("Strict Mode is on") },
             text = { Text("Unlock Strict Mode to edit this profile.") },
-            confirmButton = { TextButton(onClick = { lockedDialog = false; vm.tab = Tab.STRICT; nav.popBackStack(Routes.MAIN, false) }) { Text("Go to Strict Mode") } },
+            confirmButton = { TextButton(onClick = { lockedDialog = false; nav.navigate(Routes.STRICT) }) { Text("Go to Strict Mode") } },
             dismissButton = { TextButton(onClick = { lockedDialog = false }) { Text("Cancel") } },
         )
     }

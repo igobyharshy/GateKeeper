@@ -57,6 +57,10 @@ import com.igobyharshy.gatekeeper.ui.Routes
 import com.igobyharshy.gatekeeper.ui.Tab
 import com.igobyharshy.gatekeeper.ui.components.GkListItem
 import com.igobyharshy.gatekeeper.ui.components.GkSheet
+import androidx.compose.material.icons.rounded.Public
+import com.igobyharshy.gatekeeper.ui.components.Chevron
+import com.igobyharshy.gatekeeper.ui.components.GkCard
+import com.igobyharshy.gatekeeper.ui.components.SectionLabel
 import com.igobyharshy.gatekeeper.ui.components.IconTile
 import com.igobyharshy.gatekeeper.ui.components.ListGroup
 import com.igobyharshy.gatekeeper.ui.components.LocalSnackbar
@@ -89,52 +93,62 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            TabHeader("Profiles", if (profiles.isEmpty()) "Nothing is blocked yet" else "$on of ${profiles.size} profiles on")
+            val weekStart = java.time.LocalDate.now().minusDays(6).toString()
+            val week = state.stats.blocks.filterKeys { it.substringBefore('|') >= weekStart }
+            val weekCount = week.values.sum()
+            val byProfile = week.entries.groupBy { it.key.split('|').getOrNull(1).orEmpty() }.mapValues { (_, v) -> v.sumOf { it.value } }
+            TabHeader("Blocking", "On this phone" + if (weekCount > 0) " · ${Describe.count(weekCount, "block")} this week" else "")
 
             if (settingsLeft > 0) {
                 Banner(
                     icon = { Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.primary) },
                     title = "${Describe.count(settingsLeft, "setting")} left",
-                    body = "For limits, stats and more",
-                    action = { TextButton(onClick = { nav.navigate(Routes.SETUP) }) { Text("Finish setup") } },
+                    body = "Blocking needs these to work everywhere",
+                    action = { SmallButton("Finish setup", { nav.navigate(Routes.SETUP) }, filled = true) },
                 )
             }
 
-            if (profiles.isEmpty()) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 72.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ShapeIcon(
-                        Icons.Rounded.Folder, 160.dp,
-                        MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer,
-                        polygon = MaterialShapes.Cookie9Sided, iconSize = 56.dp,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text("No profiles yet", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        "A profile groups what you want to block and when.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+            // Strict Mode is the phone's lock on all of this, so it lives here, not in its own tab.
+            ListGroup {
+                item {
+                    GkListItem(
+                        "Strict Mode",
+                        when {
+                            !state.strict.enabled -> "Off · profiles can be changed any time"
+                            locked -> "On · profiles are locked"
+                            else -> "Unlocked for now · locks again soon"
+                        },
+                        leading = { IconTile(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (state.strict.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, if (state.strict.enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, 40.dp) },
+                        trailing = { Chevron() },
+                        onClick = { nav.navigate(Routes.STRICT) },
                     )
                 }
+            }
+
+            SectionLabel(if (profiles.isEmpty()) "Profiles" else "Profiles · $on of ${profiles.size} on")
+            if (profiles.isEmpty()) {
+                GkCard {
+                    Column(
+                        Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconTile(Icons.Rounded.Folder, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 56.dp)
+                        Text("No profiles yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "A profile is what to block (apps, keywords, sites, Reels, Shorts…) and when.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
             } else {
-                Banner(
-                    icon = { PlainIcon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen) },
-                    title = if (state.strict.enabled) (if (locked) "Strict Mode is on" else "Strict Mode is unlocked") else "Strict Mode is off",
-                    body = if (locked) "Profiles are locked" else "Profiles can be changed",
-                    action = {
-                        if (!state.strict.enabled) SmallButton("Set up", { vm.tab = Tab.STRICT }, filled = false)
-                        else TextButton(onClick = { vm.tab = Tab.STRICT }) { Text("Open") }
-                    },
-                )
-                Spacer(Modifier.height(8.dp))
                 profiles.forEach { p ->
                     ProfileCard(
                         p = p,
                         locked = locked,
+                        blocks = byProfile[p.id] ?: 0,
                         onOpen = { nav.navigate(Routes.profile(p.id)) },
                         onEdit = { nav.navigate(Routes.profile(p.id, edit = true)) },
                         onDuplicate = {
@@ -150,14 +164,28 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
                     )
                 }
             }
+
+            SectionLabel("On your computers")
+            ListGroup {
+                item {
+                    GkListItem(
+                        "Browser block sets",
+                        "Sites and YouTube channels in Chrome, Edge and Firefox",
+                        leading = { PlainIcon(Icons.Rounded.Public) },
+                        trailing = { Chevron() },
+                        onClick = { nav.navigate(Routes.web("/blocking", "Browser block sets")) },
+                    )
+                }
+            }
         }
 
         ExtendedFloatingActionButton(
             onClick = { vm.newDraft(); nav.navigate(Routes.editor(Routes.NEW)) },
             icon = { Icon(Icons.Rounded.Add, null) },
-            text = { Text("New profile", style = MaterialTheme.typography.titleMedium) },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            text = { Text("New profile", style = MaterialTheme.typography.labelLarge) },
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            shape = RoundedCornerShape(16.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
     }
@@ -186,12 +214,12 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
 /** Rounded status banner used for "Strict Mode is off" and "3 settings left". */
 @Composable
 fun Banner(icon: @Composable () -> Unit, title: String, body: String, action: @Composable () -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             icon()
             Column(Modifier.weight(1f).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(body, style = MaterialTheme.typography.bodySmall)
             }
             action()
         }
@@ -209,6 +237,7 @@ fun ProfileTile(p: Profile, size: androidx.compose.ui.unit.Dp = 48.dp) {
 private fun ProfileCard(
     p: Profile,
     locked: Boolean,
+    blocks: Int,
     onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDuplicate: () -> Unit,
@@ -219,15 +248,18 @@ private fun ProfileCard(
     val context = LocalContext.current
     var menu by remember { mutableStateOf(false) }
     val paused = p.isPaused()
-    Surface(onClick = onOpen, shape = RoundedCornerShape(24.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp)) {
             ProfileTile(p)
             Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(p.name, style = MaterialTheme.typography.titleMedium)
                 Text(Describe.profileContents(context, p), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Spacer(Modifier.height(4.dp))
-                if (paused) StatusChip(if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}", active = false, icon = Icons.Rounded.Pause)
-                else StatusChip(Describe.whenChip(p), active = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (paused) StatusChip(if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}", active = false, icon = Icons.Rounded.Pause)
+                    else StatusChip(Describe.whenChip(p), active = true)
+                    if (blocks > 0) Text("${Describe.count(blocks, "block")} this week", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }

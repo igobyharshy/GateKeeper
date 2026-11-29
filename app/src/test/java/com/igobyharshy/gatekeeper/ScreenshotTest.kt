@@ -36,7 +36,6 @@ import com.igobyharshy.gatekeeper.ui.screens.AdvancedOptionsScreen
 import com.igobyharshy.gatekeeper.ui.screens.BlockScreenSettings
 import com.igobyharshy.gatekeeper.ui.screens.ConditionEditor
 import com.igobyharshy.gatekeeper.ui.screens.CooldownScreen
-import com.igobyharshy.gatekeeper.ui.screens.InsightsTab
 import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
 import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
@@ -49,6 +48,7 @@ import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
 import com.igobyharshy.gatekeeper.ui.screens.WelcomeScreen
 import com.igobyharshy.gatekeeper.ui.theme.FontConfig
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
+import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
 import com.igobyharshy.gatekeeper.ui.theme.Gk
 import org.junit.Before
 import org.junit.Rule
@@ -102,23 +102,25 @@ class ScreenshotTest {
         dark.value = false
     }
 
+    private fun strict() = @Composable {
+        StrictTab(vm, rememberNavController(), Modifier)
+    }
+
     private fun tabs(tab: Tab) = @Composable {
         vm.tab = tab
         val nav = rememberNavController()
         when (tab) {
-            Tab.DASHBOARD -> Unit // a WebView of the hosted web app
-            Tab.PROFILES -> ProfilesTab(vm, nav, Modifier)
-            Tab.STRICT -> StrictTab(vm, nav, Modifier)
-            Tab.INSIGHTS -> InsightsTab(vm, Modifier)
+            Tab.BLOCKING -> ProfilesTab(vm, nav, Modifier)
             Tab.SETTINGS -> SettingsTab(vm, nav, Modifier)
+            else -> Unit // web pages in a WebView
         }
     }
 
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })
 
-    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.PROFILES)) }
-    @Test fun b1_home() = shot("2a_home", tabs(Tab.PROFILES))
+    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.BLOCKING)) }
+    @Test fun b1_home() = shot("2a_home", tabs(Tab.BLOCKING))
 
     @Test fun b2_new_profile() {
         vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }
@@ -154,12 +156,12 @@ class ScreenshotTest {
 
     @Test fun d1_profile_detail() = shot("3b_profile", { ProfileDetailScreen(vm, CREATORS, false, rememberNavController()) })
 
-    @Test fun e1_strict_off() = shot("5a_strict_off", tabs(Tab.STRICT))
-    @Test fun e2_turn_on_dialog() = shot("5e_turn_on", tabs(Tab.STRICT), before = { compose.onNodeWithText("Turn on").performClick() })
+    @Test fun e1_strict_off() = shot("5a_strict_off", strict())
+    @Test fun e2_turn_on_dialog() = shot("5e_turn_on", strict(), before = { compose.onNodeWithText("Turn on").performClick() })
     @Test fun e3_unlock_method() = shot("5b_unlock_method", { UnlockMethodScreen(vm) {} })
     @Test fun e4_advanced() = shot("5c_advanced", { AdvancedOptionsScreen(vm) {} })
-    @Test fun e5_strict_on() { strictOn(); shot("5f_strict_on", tabs(Tab.STRICT)) }
-    @Test fun e6_unlock_sheet() { strictOn(); shot("6a_unlock_sheet", tabs(Tab.STRICT), before = { compose.onNodeWithText("Unlock").performClick() }) }
+    @Test fun e5_strict_on() { strictOn(); shot("5f_strict_on", strict()) }
+    @Test fun e6_unlock_sheet() { strictOn(); shot("6a_unlock_sheet", strict(), before = { compose.onNodeWithText("Unlock").performClick() }) }
 
     @Test fun e7_cooldown() {
         strictOn()
@@ -167,7 +169,7 @@ class ScreenshotTest {
         shot("6b_cooldown", { CooldownScreen(vm) {} })
     }
 
-    @Test fun f1_insights() = shot("insights", tabs(Tab.INSIGHTS))
+    @Test fun f1_settings_teal() { ThemePrefs.accent = "teal"; try { shot("settings_teal", tabs(Tab.SETTINGS)) } finally { ThemePrefs.accent = "purple" } }
     @Test fun f2_settings() = shot("settings", tabs(Tab.SETTINGS))
     @Test fun f3_block_settings() = shot("settings_block_screen", { BlockScreenSettings(vm) {} })
 

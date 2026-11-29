@@ -26,7 +26,7 @@ export function useApplyAppearance(a: Appearance) {
       )
       // The Android app colours its own bars to match.
       try {
-        ;(window as any).GatekeeperAndroid?.setTheme?.(JSON.stringify({ dark: el.dataset.theme === 'dark', accent: a.accent }))
+        ;(window as any).GatekeeperAndroid?.setTheme?.(JSON.stringify({ theme: a.theme, accent: a.accent, dark: el.dataset.theme === 'dark' }))
       } catch {
         /* older app */
       }

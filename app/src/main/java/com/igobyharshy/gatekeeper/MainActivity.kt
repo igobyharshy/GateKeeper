@@ -8,11 +8,13 @@ import androidx.lifecycle.lifecycleScope
 import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.ui.GatekeeperRoot
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
+import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemePrefs.load(this)
         enableEdgeToEdge()
         setContent {
             GatekeeperTheme { GatekeeperRoot() }
