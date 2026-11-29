@@ -55,6 +55,11 @@ class CloudStore(context: Context) {
         get() = prefs.getLong("syncFrom", 0)
         set(v) = prefs.edit().putLong("syncFrom", v).apply()
 
+    /** Which version of the counting rules last synced (newer rules recount the last week). */
+    var algo: Int
+        get() = prefs.getInt("algo", 1)
+        set(v) = prefs.edit().putInt("algo", v).apply()
+
     var lastSyncAt: Long
         get() = prefs.getLong("lastSyncAt", 0)
         set(v) = prefs.edit().putLong("lastSyncAt", v).apply()
@@ -95,6 +100,8 @@ object Rest {
 
     fun upsert(token: String, table: String, rowsJson: String) =
         call("POST", "/rest/v1/$table", token, rowsJson, "resolution=merge-duplicates,return=minimal")
+
+    fun delete(token: String, table: String, filter: String) = call("DELETE", "/rest/v1/$table?$filter", token, null, "return=minimal")
 
     fun patch(token: String, table: String, filter: String, json: String) =
         call("PATCH", "/rest/v1/$table?$filter", token, json, "return=minimal")

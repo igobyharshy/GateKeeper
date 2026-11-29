@@ -1,3 +1,15 @@
+## Gatekeeper Build 6
+
+**Your phone time is counted like Your Hour does: only what you're actually using**
+- Only apps with a home-screen icon count, and only while the screen is on and unlocked.
+- Pop-ups over an app (password autofill, photo picker, share sheet, permission dialogs) count toward the app underneath instead of showing up as apps you opened.
+- The last week is recounted with these rules the first time you open this build.
+
+**A new look for the Dashboard tab**
+- Same design as Ontrack, with 12 colour themes and light / dark mode (Settings › Appearance on the dashboard).
+- Usage reports: Daily, Weekly and Monthly with 5 stars, and Your Hour's levels from Addicted to Champion.
+- Categories you rate yourself from 0 (pure brain rot) to 10 (great use of time).
+
 ## Gatekeeper Build 5
 
 **Gatekeeper is now on all your devices**

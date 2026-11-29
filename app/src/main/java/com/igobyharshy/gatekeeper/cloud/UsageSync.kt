@@ -22,57 +22,113 @@ import java.util.UUID
 /** One stretch of an app in front. */
 data class AppSession(val pkg: String, val start: Long, val end: Long)
 
+/** What one pass over the usage events found. */
+data class Sessions(
+    val done: List<AppSession>,
+    /** The app in front right now, if any (still growing). */
+    val open: AppSession?,
+    /** Last time the screen went off or locked: sessions never cross it, so the next sync starts there. */
+    val boundary: Long?,
+)
+
 /**
- * Builds app sessions from Android's usage events and uploads them. Sessions get ids derived from
- * device + app + start, so re-reading overlapping time never duplicates anything: there's no local
- * queue to lose, Android keeps about a week of events and this catches up from there.
+ * Builds what you actually used from Android's usage events and uploads it. Only counts:
+ * - apps with a home-screen icon (no permission dialogs, pickers, share sheets…),
+ * - while the screen is on and unlocked (nothing behind the lock screen),
+ * - and a pop-up that briefly covers an app (autofill, a picker, a dialog) counts toward the app
+ *   underneath.
+ * Ids come from device + app + start, and each sync replaces this phone's rows from the last
+ * screen-off onwards, so recounting never duplicates anything.
  */
 object UsageSync {
     private const val WEEK = 7L * 24 * 3600_000
+    /** Bump to recount the last week with new rules. */
+    private const val ALGO = 2
     private val mutex = Mutex()
 
-    /** Pure: events (type, pkg, time) in order -> sessions, plus the start of one still open. */
-    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, ignore: Set<String>): Pair<List<AppSession>, AppSession?> {
-        val out = mutableListOf<AppSession>()
+    // UsageEvents.Event types (as numbers: several constants are newer than minSdk).
+    const val RESUMED = 1
+    const val PAUSED = 2
+    const val SCREEN_ON = 15
+    const val SCREEN_OFF = 16
+    const val KEYGUARD_SHOWN = 17
+    const val KEYGUARD_HIDDEN = 18
+    const val STOPPED = 23
+    const val SHUTDOWN = 26
+
+    /** Brief interruptions inside one app (A, X, A) shorter than this count toward A. */
+    private const val OVERLAY_MS = 20_000L
+    private const val MIN_MS = 2_000L
+
+    /**
+     * Pure: events (type, pkg, time) in order -> sessions. [counts] says whether a package is a
+     * real app (has a launcher icon and isn't the home screen).
+     */
+    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, counts: (String) -> Boolean): Sessions {
+        val raw = mutableListOf<AppSession>()
+        var interactive = true
+        var locked = false
+        var boundary: Long? = null
         var cur: String? = null
         var start = 0L
         var pausedAt = -1L
         fun close(at: Long) {
             val p = cur ?: return
-            if (p !in ignore && at - start >= 1000) out += AppSession(p, start, at)
+            if (at > start) raw += AppSession(p, start, at)
             cur = null
             pausedAt = -1
         }
         for ((type, pkg, t) in events) {
+            // A pause with no resume of the same app within 2 s ends it.
+            if (cur != null && pausedAt >= 0 && t - pausedAt > 2000) close(pausedAt)
             when (type) {
-                RESUMED -> {
-                    if (cur == pkg) {
-                        pausedAt = -1 // another screen of the same app
-                    } else {
+                RESUMED -> if (interactive && !locked) {
+                    if (cur == pkg) pausedAt = -1
+                    else {
                         close(if (pausedAt >= 0) pausedAt else t)
                         cur = pkg
                         start = t
                     }
                 }
                 PAUSED, STOPPED -> if (cur == pkg && pausedAt < 0) pausedAt = t
-                SCREEN_OFF, KEYGUARD_SHOWN, SHUTDOWN ->
-                    close(if (pausedAt >= 0) pausedAt else t)
+                SCREEN_OFF, SHUTDOWN -> { close(if (pausedAt >= 0) pausedAt else t); interactive = false; boundary = t }
+                KEYGUARD_SHOWN -> { close(if (pausedAt >= 0) pausedAt else t); locked = true; boundary = t }
+                SCREEN_ON -> interactive = true
+                KEYGUARD_HIDDEN -> locked = false
             }
-            // A pause with no resume of the same app within 2 s ends it.
-            if (cur != null && pausedAt >= 0 && t - pausedAt > 2000 && type != PAUSED) close(pausedAt)
         }
         if (cur != null && pausedAt >= 0) close(pausedAt)
-        val open = cur?.let { if (it in ignore) null else AppSession(it, start, now) }
-        return out to open
+        val open = cur?.let { AppSession(it, start, now) }
+        val all = clean(raw + listOfNotNull(open), counts)
+        val stillOpen = open != null && all.lastOrNull()?.end == now
+        return Sessions(if (stillOpen) all.dropLast(1) else all, if (stillOpen) all.last() else null, boundary)
     }
 
-    // UsageEvents.Event types (as numbers: several constants are newer than minSdk).
-    const val RESUMED = 1
-    const val PAUSED = 2
-    const val SCREEN_OFF = 16
-    const val KEYGUARD_SHOWN = 17
-    const val STOPPED = 23
-    const val SHUTDOWN = 26
+    /** Merges pop-ups into the app underneath, drops non-apps and flashes, joins touching pieces. */
+    fun clean(list: List<AppSession>, counts: (String) -> Boolean): List<AppSession> {
+        val out = mutableListOf<AppSession>()
+        var i = 0
+        while (i < list.size) {
+            var s = list[i]
+            // A, X (short), A  ->  one A
+            while (i + 2 < list.size) {
+                val x = list[i + 1]
+                val back = list[i + 2]
+                val short = x.end - x.start < (if (counts(x.pkg)) OVERLAY_MS else 3 * OVERLAY_MS)
+                if (back.pkg == s.pkg && x.pkg != s.pkg && short && x.start - s.end < 3000 && back.start - x.end < 3000) {
+                    s = s.copy(end = back.end)
+                    i += 2
+                } else break
+            }
+            if (counts(s.pkg)) {
+                val last = out.lastOrNull()
+                if (last != null && last.pkg == s.pkg && s.start - last.end < 3000) out[out.size - 1] = last.copy(end = s.end)
+                else out += s
+            }
+            i++
+        }
+        return out.filter { it.end - it.start >= MIN_MS }
+    }
 
     fun idFor(deviceId: String, s: AppSession): String = UUID.nameUUIDFromBytes("$deviceId|${s.pkg}|${s.start}".toByteArray()).toString()
 
@@ -86,7 +142,8 @@ object UsageSync {
             try {
                 register(context, store, s)
                 val now = System.currentTimeMillis()
-                val from = maxOf(store.syncFrom, now - WEEK)
+                // New rules: recount the whole week Android still remembers.
+                val from = if (store.algo < ALGO) now - WEEK else maxOf(store.syncFrom, now - WEEK)
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
                 val raw = mutableListOf<Triple<Int, String, Long>>()
                 val ev = usm.queryEvents(from, now)
@@ -95,13 +152,16 @@ object UsageSync {
                     ev.getNextEvent(e)
                     raw += Triple(e.eventType, e.packageName ?: "", e.timeStamp)
                 }
-                val (done, open) = sessions(raw, now, ignored(context))
-                val all = done + listOfNotNull(open)
+                val counts = appFilter(context)
+                val found = sessions(raw, now, counts)
+                val all = found.done + listOfNotNull(found.open)
                 val pm = context.packageManager
                 val labels = HashMap<String, String>()
                 fun label(pkg: String) = labels.getOrPut(pkg) {
                     runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
                 }
+                // This phone's rows from `from` on are replaced by what was just counted.
+                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&started_at=gte.${Instant.ofEpochMilli(from)}")
                 all.chunked(300).forEach { batch ->
                     val rows = JsonArray(
                         batch.map { a ->
@@ -124,8 +184,10 @@ object UsageSync {
                         throw x
                     }
                 }
-                // Next time, start where the open session began (it'll be re-sent, longer), else a bit back.
-                store.syncFrom = open?.let { it.start - 1000 } ?: (now - 60_000)
+                // Next time, start at the last screen-off: nothing before it can change any more.
+                found.boundary?.let { if (it > from) store.syncFrom = it }
+                if (store.syncFrom < from) store.syncFrom = from
+                store.algo = ALGO
                 store.lastSyncAt = now
                 store.lastError = null
                 all.size
@@ -167,10 +229,17 @@ object UsageSync {
     private fun version(context: Context): String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "Build"
 
-    /** The home screen and system UI aren't "apps you used". */
-    private fun ignored(context: Context): Set<String> {
+    /** Real apps: they have a home-screen icon and aren't the home screen itself. */
+    private fun appFilter(context: Context): (String) -> Boolean {
+        val pm = context.packageManager
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val launchers = context.packageManager.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }
-        return launchers.toSet() + setOf("com.android.systemui", "android")
+        val launchers = pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }.toSet()
+        val cache = HashMap<String, Boolean>()
+        return { pkg ->
+            cache.getOrPut(pkg) {
+                pkg.isNotEmpty() && pkg !in launchers && pkg != "com.android.systemui" && pkg != "android" &&
+                    runCatching { pm.getLaunchIntentForPackage(pkg) != null }.getOrDefault(false)
+            }
+        }
     }
 }
