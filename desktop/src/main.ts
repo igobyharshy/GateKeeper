@@ -319,7 +319,15 @@ ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 
 // ---- app lifecycle ---------------------------------------------------------------------------
 
-if (!app.requestSingleInstanceLock()) {
+// CI check of the packaged app: can it load the Win32 functions from inside the installer build?
+const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('--self-test='.length)
+if (selfTest) {
+  app.whenReady().then(() => {
+    const error = win32Error()
+    writeFileSync(selfTest, JSON.stringify({ error, sample: foreground(), version: VERSION }))
+    app.exit(error ? 1 : 0)
+  })
+} else if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', showWindow)
