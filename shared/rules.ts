@@ -1,0 +1,138 @@
+/**
+ * Rule matching shared by the web app (categories), the browser extension (block sets) and,
+ * in Kotlin form, the Android app. A rule is one condition plus optional "and" conditions:
+ * the meta-level AND ("site contains pinterest" AND "page contains anime").
+ */
+
+export type Field =
+  | 'app' // package name, exe or app name
+  | 'title' // window / tab / page title
+  | 'domain'
+  | 'url'
+  | 'page' // page text the extension reads: title, headings, search box, description
+  | 'ytChannel' // YouTube channel name or handle (read from the page)
+  | 'ytCategory' // YouTube video category, e.g. "Gaming"
+  | 'any' // any of the above
+
+export type Op = 'contains' | 'equals' | 'prefix' | 'suffix' | 'regex'
+
+export interface Cond {
+  field: Field
+  op: Op
+  value: string
+}
+
+export interface Rule extends Cond {
+  /** Extra conditions that must all match too (meta-level blocking). */
+  and?: Cond[]
+}
+
+/** Something to test: an app session, a window, a tab. Missing fields never match. */
+export interface Subject {
+  app?: string | null
+  appName?: string | null
+  title?: string | null
+  domain?: string | null
+  url?: string | null
+  page?: string | null
+  ytChannel?: string | null
+  ytCategory?: string | null
+}
+
+export const FIELD_LABELS: Record<Field, string> = {
+  app: 'App',
+  title: 'Title',
+  domain: 'Site',
+  url: 'URL',
+  page: 'Page text',
+  ytChannel: 'YouTube channel',
+  ytCategory: 'YouTube category',
+  any: 'Anything',
+}
+
+export const OP_LABELS: Record<Op, string> = {
+  contains: 'contains',
+  equals: 'is',
+  prefix: 'starts with',
+  suffix: 'ends with',
+  regex: 'matches regex',
+}
+
+const regexCache = new Map<string, RegExp | null>()
+
+function regex(source: string): RegExp | null {
+  if (regexCache.has(source)) return regexCache.get(source) ?? null
+  let re: RegExp | null = null
+  try {
+    re = new RegExp(source, 'i')
+  } catch {
+    re = null
+  }
+  regexCache.set(source, re)
+  return re
+}
+
+export function isValidRegex(source: string): boolean {
+  return regex(source) !== null
+}
+
+function values(s: Subject, field: Field): string[] {
+  const pick = (...v: (string | null | undefined)[]) => v.filter((x): x is string => !!x)
+  switch (field) {
+    case 'app': return pick(s.app, s.appName)
+    case 'title': return pick(s.title)
+    case 'domain': return pick(s.domain)
+    case 'url': return pick(s.url)
+    case 'page': return pick(s.page, s.title)
+    case 'ytChannel': return pick(s.ytChannel)
+    case 'ytCategory': return pick(s.ytCategory)
+    case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory)
+  }
+}
+
+export function testCond(c: Cond, s: Subject): boolean {
+  const needle = c.value.trim()
+  if (!needle) return false
+  const hay = values(s, c.field)
+  if (hay.length === 0) return false
+  if (c.op === 'regex') {
+    const re = regex(needle)
+    return !!re && hay.some((h) => re.test(h))
+  }
+  const n = needle.toLowerCase()
+  return hay.some((raw) => {
+    const h = raw.toLowerCase()
+    switch (c.op) {
+      case 'contains': return h.includes(n)
+      case 'equals': return h === n
+      case 'prefix': return h.startsWith(n)
+      case 'suffix': return h.endsWith(n)
+      default: return false
+    }
+  })
+}
+
+export function ruleMatches(r: Rule, s: Subject): boolean {
+  return testCond(r, s) && (r.and ?? []).every((c) => testCond(c, s))
+}
+
+export function anyRuleMatches(rules: Rule[] | undefined, s: Subject): Rule | undefined {
+  return (rules ?? []).find((r) => ruleMatches(r, s))
+}
+
+export function describeCond(c: Cond): string {
+  return `${FIELD_LABELS[c.field]} ${OP_LABELS[c.op]} “${c.value}”`
+}
+
+export function describeRule(r: Rule): string {
+  return [r, ...(r.and ?? [])].map(describeCond).join(' and ')
+}
+
+/** "https://www.reddit.com/r/x" -> "reddit.com" */
+export function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}

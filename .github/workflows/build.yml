@@ -3,7 +3,8 @@ name: Build APK
 on:
   push:
     branches: [main]
-    paths-ignore: [".github/workflows/probe.yml", "README.md"]
+    # Android only; the web app, extension and Windows app have their own pipelines.
+    paths: ["app/**", "gradle/**", "*.gradle.kts", "gradle.properties", ".github/workflows/build.yml", "RELEASE_NOTES.md"]
   pull_request:
   workflow_dispatch:
 
@@ -85,7 +86,8 @@ jobs:
           SHORT=$(git rev-parse --short HEAD)
           # Newest build, always at the same link.
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest "$APK" --prerelease --target "$GITHUB_SHA" \
+          cp "$APK" dist/Gatekeeper.apk
+          gh release create latest "$APK" dist/Gatekeeper.apk --prerelease --target "$GITHUB_SHA" \
             --title "Latest build ($SHORT)" \
             --notes "Debug build of ${GITHUB_SHA}. Install on Android, then allow Gatekeeper in Accessibility."
           # One release per build number, replaced by newer commits of the same build.

@@ -10,3 +10,9 @@
 .cxx/
 *.apk
 *.aab
+node_modules/
+web/dist/
+extension/dist/
+desktop/dist/
+desktop/out/
+web/tsconfig.tsbuildinfo
