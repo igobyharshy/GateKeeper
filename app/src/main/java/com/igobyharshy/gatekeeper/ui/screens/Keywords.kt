@@ -323,16 +323,19 @@ private fun YourAppsPage(t: KeywordTargets, onTargets: (KeywordTargets) -> Unit,
                         name,
                         leading = { AppIcon(pkg, name) },
                         trailing = {
-                            Checkbox(checked = on, onCheckedChange = { v ->
-                                onTargets(t.copy(disabledCustomApps = if (v) t.disabledCustomApps - pkg else t.disabledCustomApps + pkg))
-                            })
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = on, onCheckedChange = { v ->
+                                    onTargets(t.copy(disabledCustomApps = if (v) t.disabledCustomApps - pkg else t.disabledCustomApps + pkg))
+                                })
+                                androidx.compose.material3.IconButton(onClick = {
+                                    onTargets(t.copy(customApps = t.customApps - pkg, disabledCustomApps = t.disabledCustomApps - pkg))
+                                }) { Icon(androidx.compose.material.icons.Icons.Rounded.Close, "Remove $name", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            }
                         },
                         onClick = { onTargets(t.copy(disabledCustomApps = if (on) t.disabledCustomApps + pkg else t.disabledCustomApps - pkg)) },
-                        onLongClick = { onTargets(t.copy(customApps = t.customApps - pkg, disabledCustomApps = t.disabledCustomApps - pkg)) },
                     )
                 }
             }
         }
-        Hint("Long-press an app to remove it.", Modifier.padding(top = 8.dp))
     }
 }

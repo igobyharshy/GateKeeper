@@ -26,8 +26,8 @@ enum class Permission {
 object Permissions {
 
     val required = listOf(Permission.ACCESSIBILITY, Permission.OVERLAY)
-    val recommended = listOf(Permission.BATTERY)
-    val optional = listOf(Permission.USAGE_ACCESS, Permission.NOTIFICATION_ACCESS)
+    val recommended = listOf(Permission.USAGE_ACCESS, Permission.BATTERY)
+    val optional = listOf(Permission.NOTIFICATION_ACCESS)
     val checklist = required + recommended + optional
 
     fun granted(context: Context, p: Permission): Boolean = when (p) {
@@ -61,7 +61,7 @@ object Permissions {
         Permission.ACCESSIBILITY -> "Finds what to block"
         Permission.OVERLAY -> "Shows the block screen"
         Permission.BATTERY -> "Keeps blocking running"
-        Permission.USAGE_ACCESS -> "Limits and stats"
+        Permission.USAGE_ACCESS -> "Screen time reports and usage limits"
         Permission.NOTIFICATION_ACCESS -> "Mutes blocked apps"
         Permission.NOTIFICATIONS -> "Warns before a limit"
         Permission.LOCATION -> "Reads the Wi‑Fi name"

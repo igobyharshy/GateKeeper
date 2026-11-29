@@ -20,7 +20,14 @@ object Apps {
 
     fun label(context: Context, pkg: String): String = labels.getOrPut(pkg) {
         val pm = context.packageManager
-        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrElse { pretty(pkg) }
+    }
+
+    /** "com.supercell.clashroyale" → "Clashroyale", for apps that aren't installed: never show a package name. */
+    fun pretty(pkg: String): String {
+        val skip = setOf("com", "org", "net", "android", "app", "apps", "mobile", "free", "lite", "pro", "main")
+        val part = pkg.split('.').lastOrNull { it.lowercase() !in skip && it.isNotBlank() } ?: pkg
+        return part.replaceFirstChar { it.uppercase() }
     }
 
     fun icon(context: Context, pkg: String): Drawable? =

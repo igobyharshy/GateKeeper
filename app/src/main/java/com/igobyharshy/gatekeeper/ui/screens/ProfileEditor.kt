@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Check
@@ -131,9 +132,8 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
                             Describe.itemTitle(item),
                             Describe.itemSummary(context, item),
                             leading = { IconCircle(Describe.itemIcon(item), bg, fg) },
-                            trailing = { Chevron() },
+                            trailing = { RemoveButton(Describe.itemTitle(item)) { removing = Describe.itemTitle(item) to { vm.removeItem(i) } } },
                             onClick = { nav.navigate(Routes.item(type, i)) },
-                            onLongClick = { removing = Describe.itemTitle(item) to { vm.removeItem(i) } },
                         )
                     }
                 }
@@ -161,18 +161,14 @@ fun ProfileEditorScreen(vm: AppViewModel, id: String, nav: NavHostController) {
                             Describe.conditionTitle(c),
                             Describe.conditionSummary(c),
                             leading = { ConditionCircle(Describe.conditionIcon(c)) },
-                            trailing = { Chevron() },
+                            trailing = { RemoveButton(Describe.conditionTitle(c)) { removing = Describe.conditionTitle(c) to { vm.removeCondition(i) } } },
                             onClick = { nav.navigate(Routes.condition(conditionType(c), i)) },
-                            onLongClick = { removing = Describe.conditionTitle(c) to { vm.removeCondition(i) } },
                         )
                     }
                 }
                 item { AddRow("Add condition") { addCondition = true } }
             }
-            Hint(
-                if (p.conditions.size > 1) "Blocks only when all of these are true. Long-press to remove." else "Long-press to remove.",
-                Modifier.padding(horizontal = 16.dp),
-            )
+            if (p.conditions.size > 1) Hint("Blocks only when all of these are true.", Modifier.padding(horizontal = 16.dp))
         }
     }
 
@@ -296,4 +292,12 @@ fun conditionType(c: com.igobyharshy.gatekeeper.model.Condition) = when (c) {
     is com.igobyharshy.gatekeeper.model.Condition.UsageLimit -> "usage"
     is com.igobyharshy.gatekeeper.model.Condition.LaunchCount -> "launch"
     is com.igobyharshy.gatekeeper.model.Condition.Wifi -> "wifi"
+}
+
+/** Visible remove control instead of a hidden long-press. */
+@Composable
+private fun RemoveButton(what: String, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick = onClick) {
+        Icon(Icons.Rounded.Close, contentDescription = "Remove $what", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

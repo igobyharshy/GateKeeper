@@ -345,7 +345,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
                 item(selected = selected) {
                     GkListItem(
                         r.title,
-                        if (selected) "${Describe.method(strict.method).substringAfter(" · ", "").ifEmpty { r.line }} · Selected" else r.line,
+                        if (selected) "${Describe.method(strict.method).substringAfter(" · ", "").ifEmpty { r.line }}" else r.line,
                         leading = { PlainIcon(r.icon) },
                         trailing = { if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) else Chevron() },
                         headlineColor = if (selected) Gk.colors.onSelected else MaterialTheme.colorScheme.onSurface,
@@ -558,18 +558,18 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(Describe.countdown(left), style = MaterialTheme.typography.displayLarge)
-                    Text("left", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
+                    Text("cooldown", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(40.dp))
             Text(
-                if (pending.action == UnlockAction.TURN_OFF) "Turning off Strict Mode" else "Unlocking for ${Describe.durationLong(state.settings.unlockAgainMinutes)}",
+                if (pending.action == UnlockAction.TURN_OFF) "Then Strict Mode turns off" else "Then you get ${Describe.durationLong(state.settings.unlockAgainMinutes)} to make changes",
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(8.dp))
             Text("Stay on this screen. Leaving cancels it.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
         }
-        BottomActions { BigOutlinedButton("I don't want to", ::cancel) }
+        BottomActions(divider = false) { BigOutlinedButton("Cancel", ::cancel) }
     }
 }

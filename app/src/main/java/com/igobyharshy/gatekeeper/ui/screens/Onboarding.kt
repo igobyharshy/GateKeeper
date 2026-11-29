@@ -1,5 +1,10 @@
 package com.igobyharshy.gatekeeper.ui.screens
 
+import com.igobyharshy.gatekeeper.ui.components.PlainIcon
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Block
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,26 +95,35 @@ fun OnboardingFlow(onDone: () -> Unit) {
 /** 1a · Welcome. */
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
-        Column(Modifier.weight(1f).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.fillMaxWidth().height(320.dp), contentAlignment = Alignment.Center) {
-                ShapeIcon(
-                    icon = Icons.Rounded.Shield,
-                    size = 240.dp,
-                    container = MaterialTheme.colorScheme.primaryContainer,
-                    content = MaterialTheme.colorScheme.primary,
-                    polygon = MaterialShapes.Cookie12Sided,
-                    iconSize = 80.dp,
-                )
-            }
-            Text("Gatekeeper", style = MaterialTheme.typography.displayMedium)
+    val c = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxSize().background(c.surface).statusBarsPadding()) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(24.dp))
+            ShapeIcon(Icons.Rounded.Shield, 88.dp, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, 44.dp)
+            Text("Gatekeeper", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
             Text(
-                "Block the keywords, creators, app sections and websites that pull you in. Keep everything else.",
+                "See where your time goes and block what pulls you in.",
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = c.onSurfaceVariant,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
+            Spacer(Modifier.height(12.dp))
+            ListGroup {
+                listOf(
+                    Triple(Icons.Rounded.BarChart, "Usage reports", "Daily, weekly and monthly stars for your phone and PC"),
+                    Triple(Icons.Rounded.Block, "Blocking", "Keywords, creators, Reels and Shorts, apps and sites"),
+                    Triple(Icons.Rounded.Devices, "Everywhere", "Phone, Windows and browsers share one account"),
+                ).forEach { (icon, title, line) ->
+                    item { GkListItem(title, line, leading = { PlainIcon(icon) }) }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        BottomActions { BigButton("Get started", onStart) }
+        BottomActions(divider = false) { BigButton("Get started", onStart) }
     }
 }
 

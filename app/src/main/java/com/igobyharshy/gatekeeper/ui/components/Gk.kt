@@ -163,13 +163,17 @@ fun segmentShape(i: Int, n: Int): RoundedCornerShape {
 
 /** Bottom area: 8/24/16/24 padding, full-width 56dp buttons. */
 @Composable
-fun BottomActions(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        content = content,
-    )
+fun BottomActions(divider: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    // Opaque, with a hairline, so scrolled content never shows through behind the button.
+    Column(Modifier.fillMaxWidth().background(Gk.colors.background)) {
+        if (divider) androidx.compose.material3.HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content,
+        )
+    }
 }
 
 /** Tab title (Ontrack's page head: Headline Small) with a one-line subtitle. */

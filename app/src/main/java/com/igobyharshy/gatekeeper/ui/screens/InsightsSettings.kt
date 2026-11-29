@@ -152,7 +152,6 @@ fun SettingsTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, we
                     onClick = { nav.navigate(Routes.BROWSERS) },
                 )
             }
-            item { GkListItem("Strict Mode", if (state.strict.enabled) "On" else "Off", leading = { PlainIcon(Icons.Rounded.Lock) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.STRICT) }) }
         }
 
         SectionLabel("App")

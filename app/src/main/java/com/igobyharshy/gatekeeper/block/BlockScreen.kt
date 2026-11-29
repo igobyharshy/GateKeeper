@@ -78,8 +78,8 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            ShapeIcon(Icons.Rounded.Shield, 200.dp, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, 72.dp)
-            Spacer(Modifier.height(40.dp))
+            ShapeIcon(Icons.Rounded.Shield, 96.dp, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, 48.dp)
+            Spacer(Modifier.height(24.dp))
             Text(headline, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             if (reason != null) {
                 Spacer(Modifier.height(8.dp))

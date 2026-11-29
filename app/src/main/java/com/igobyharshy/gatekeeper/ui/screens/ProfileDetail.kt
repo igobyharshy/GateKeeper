@@ -245,10 +245,10 @@ fun MindfulEditButton(mindful: Boolean, onBlocked: (() -> Unit)?, onEdit: () -> 
     }
     Button(
         onClick = { if (onBlocked != null) onBlocked() else if (ready) onEdit() },
-        shapes = ButtonDefaults.shapes(),
+        shape = androidx.compose.foundation.shape.CircleShape,
         colors = ButtonDefaults.buttonColors(containerColor = if (ready) c.primary else c.primaryContainer),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-        modifier = Modifier.fillMaxWidth().height(56.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp),
     ) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
             if (!ready && onBlocked == null) {
