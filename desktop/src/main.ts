@@ -15,7 +15,7 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
 import { Tracker, type Ev } from './tracker'
-import { foreground, win32Error } from './win32'
+import { foreground, fullScreen, win32Error } from './win32'
 
 const POLL_MS = 2000
 const AFK_MS = 3 * 60_000
@@ -91,7 +91,8 @@ function poll() {
   if (config.paused) return
   const now = Date.now()
   const sample = locked ? null : foreground()
-  enqueue(tracker.beat(sample, now, powerMonitor.getSystemIdleTime() * 1000))
+  const idleMs = sample && fullScreen() ? 0 : powerMonitor.getSystemIdleTime() * 1000
+  enqueue(tracker.beat(sample, now, idleMs))
 }
 
 /** Saves the open event too (it keeps its id, so it's updated in place later). */

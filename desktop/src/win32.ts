@@ -13,6 +13,7 @@ function load() {
   const user32 = koffi.load('user32.dll')
   const kernel32 = koffi.load('kernel32.dll')
   const version = koffi.load('version.dll')
+  const shell32 = koffi.load('shell32.dll')
   const HANDLE = koffi.pointer('HANDLE', koffi.opaque())
   koffi.alias('HWND', HANDLE)
   return {
@@ -24,6 +25,7 @@ function load() {
       'int __stdcall QueryFullProcessImageNameW(HANDLE hProcess, uint32_t dwFlags, _Out_ uint8_t *lpExeName, _Inout_ uint32_t *lpdwSize)',
     ),
     CloseHandle: kernel32.func('int __stdcall CloseHandle(HANDLE hObject)'),
+    SHQueryUserNotificationState: shell32.func('int32_t __stdcall SHQueryUserNotificationState(_Out_ int32_t *pquns)'),
     GetFileVersionInfoSizeW: version.func('uint32_t __stdcall GetFileVersionInfoSizeW(const char16_t *lptstrFilename, _Out_ uint32_t *lpdwHandle)'),
     GetFileVersionInfoW: version.func(
       'int __stdcall GetFileVersionInfoW(const char16_t *lptstrFilename, uint32_t dwHandle, uint32_t dwLen, _Out_ uint8_t *lpData)',
@@ -108,5 +110,22 @@ export function foreground(): Sample | null {
     return { app, appName: friendlyName(a, path!), title }
   } catch {
     return null
+  }
+}
+
+/**
+ * True while something runs full screen (a video, a game, a presentation). Watching a film
+ * without touching the mouse is still screen time, so the away timer doesn't apply then.
+ */
+export function fullScreen(): boolean {
+  const a = getApi()
+  if (!a) return false
+  try {
+    const out = [0]
+    if (a.SHQueryUserNotificationState(out) !== 0) return false
+    // 2 busy (full-screen app), 3 Direct3D full screen, 4 presentation mode
+    return out[0] === 2 || out[0] === 3 || out[0] === 4
+  } catch {
+    return false
   }
 }

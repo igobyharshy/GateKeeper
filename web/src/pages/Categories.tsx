@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
+import { StrictBanner, useStrict } from '../strict'
 import { supabase } from '../supabase'
 import { addKey, dayData, todayKey, useDays } from '../data'
 import type { Category } from '../../../shared/model'
@@ -24,6 +25,7 @@ export default function Categories() {
   // Last 7 days of apps and sites, to preview what a category catches.
   const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap, goals), [days, catIndex, deviceMap, goals, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
+  const { locked } = useStrict()
 
   return (
     <>
@@ -32,8 +34,9 @@ export default function Categories() {
           <h1 className="t-hl">Categories</h1>
           <span className="t-bm c-muted">Group apps, sites and titles any way you like, then rate how you feel about time spent in each.</span>
         </div>
-        <div className="actions"><Btn icon="add" onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
+        <div className="actions"><Btn icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
       </div>
+      <StrictBanner what="Categories" />
       <div className="cat-layout">
         <div className="col gap-16">
           <div className="card">
@@ -138,6 +141,7 @@ function RatingPicker({ value, inherited, onChange }: { value: number | null; in
 
 function Editor({ id, items }: { id: string; items: Item[] }) {
   const { categories, catIndex, reload, toast } = useStore()
+  const { locked } = useStrict()
   const nav = useNavigate()
   const isNew = id === NEW
   const existing = categories.find((c) => c.id === id)
@@ -181,7 +185,8 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
   const remove = async () => {
     if (!existing) return
     if (!confirm(`Delete “${existing.name}”${descendants.size ? ' and everything inside it' : ''}?`)) return
-    await supabase.from('categories').delete().eq('id', existing.id)
+    const res = await supabase.from('categories').delete().eq('id', existing.id)
+    if (res.error) { toast(res.error.message); return }
     await reload()
     toast(`${existing.name} deleted`)
     nav('/categories')
@@ -191,8 +196,8 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
     <div className="card pad" style={{ gap: 18 }}>
       <div className="card-head">
         <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
-        {!isNew && <IBtn icon="trash" label="Delete" onClick={remove} />}
-        <Btn onClick={save} icon="check">Save</Btn>
+        {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={remove} />}
+        <Btn onClick={save} icon={locked ? 'lock' : 'check'} disabled={locked}>Save</Btn>
       </div>
       <div className="grid two" style={{ gap: 12 }}>
         <Field label="Name" value={c.name ?? ''} onChange={(name) => setC({ ...c, name })} placeholder="Bad YouTube, Design apps, Anime…" autoFocus={isNew} />
@@ -236,7 +241,8 @@ function UncategorizedPane({ items }: { items: Item[] }) {
     const cat = categories.find((c) => c.id === catId)
     if (!cat) return
     const rule: Rule = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain } : { field: 'app', op: 'equals', value: it.app }
-    await supabase.from('categories').update({ rules: [...cat.rules, rule] }).eq('id', cat.id)
+    const res = await supabase.from('categories').update({ rules: [...cat.rules, rule] }).eq('id', cat.id)
+    if (res.error) { toast(res.error.message); return }
     await reload()
     toast(`${it.label} → ${cat.name}`)
   }

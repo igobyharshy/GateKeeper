@@ -1,11 +1,12 @@
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { pausedLine, whenLine } from '../../../shared/phone'
 import { addKey, dayLabel, todayKey, useDays, useEvents, parseIso, type DayData } from '../data'
 import { average, fmtDuration, levelFor, LEVELS, streak } from '../../../shared/stats'
 import { Icon } from '../ui/Icon'
 import { Btn, Empty, Stars, cx } from '../ui/kit'
 import { HourChart } from '../report/charts'
-import { CategoryBreakdown, RatingSplit, Trend, UsageList, deviceIcon, shortDevice } from '../report/parts'
+import { CategoryBreakdown, RatingSplit, Trend, UsageList, deviceIcon, machineParts, machinesOf, shortDevice } from '../report/parts'
 
 function greeting() {
   const h = new Date().getHours()
@@ -13,7 +14,7 @@ function greeting() {
 }
 
 export default function Dashboard() {
-  const { settings, session, catIndex, deviceMap, devices, goals, blockSets } = useStore()
+  const { settings, session, catIndex, deviceMap, devices, goals, blockSets, phoneProfiles } = useStore()
   const nav = useNavigate()
   const dsm = settings?.day_start_minute ?? 0
   const today = todayKey(dsm)
@@ -49,49 +50,64 @@ export default function Dashboard() {
         </div>
       ) : (
         <>
-          <div className="grid dash">
-            <TodayCard t={t} level={level} avg={avg} streak={strk} yesterday={yesterday} loading={loading} />
-            <div className="grid stats">
-              <Stat icon="hourglass" label="Screen time" value={fmtDuration(t?.score ? t.score.screenMin * 60 : 0)} sub={`Goal ${fmtDuration(goals.screenMinutes * 60)} · rated 6+ doesn't count`} pct={(t?.score?.screenMin ?? 0) / goals.screenMinutes} />
-              <Stat icon="warn" label="Low-rated time" value={fmtDuration(t?.stats.lowS ?? 0)} sub={`Budget ${fmtDuration(goals.distractingMinutes * 60)} (weighted ${fmtDuration((t?.score?.lowMin ?? 0) * 60)})`} pct={(t?.score?.lowMin ?? 0) / goals.distractingMinutes} bad />
-              <Stat icon="trophy" label="Well spent" value={fmtDuration(t?.stats.goodS ?? 0)} sub="Categories you rated 6 or more" />
-              {devices.filter((d) => (t?.stats.byDevice.get(d.id) ?? 0) > 0).slice(0, 3).map((d) => (
-                <Stat key={d.id} icon={deviceIcon(d.kind)} label={shortDevice(d)} value={fmtDuration(t?.stats.byDevice.get(d.id) ?? 0)} sub={d.kind === 'android' ? 'Phone' : d.kind === 'windows' ? 'Apps and windows' : 'Websites'} />
-              ))}
+          <div className="dash-cols">
+            <div className="dash-col">
+              <div className="o1">
+                <TodayCard t={t} level={level} avg={avg} streak={strk} yesterday={yesterday} loading={loading} />
+              </div>
+              <div className="o3">
+                <div className="card pad">
+                  <div className="card-head"><span className="t-tm">Today, hour by hour</span><span className="t-bs c-muted">Coloured by your ratings</span></div>
+                  <HourChart events={events} idx={catIndex} devices={deviceMap} dayStart={dsm} nowHour={new Date(Date.now() - dsm * 60_000).getHours()} />
+                </div>
+              </div>
+              <div className="o5">
+                <WeekCard days={days} today={today} />
+              </div>
+              <div className="o7">
+                <div className="card pad">
+                  <div className="card-head"><span className="t-tm">Profiles</span><Btn kind="text" onClick={() => nav('/profiles')}>Manage</Btn></div>
+                  {blockSets.length + phoneProfiles.length === 0 ? (
+                    <div className="t-bm c-muted">Nothing blocked yet. Add a profile for your phone or your browsers.</div>
+                  ) : (
+                    <div className="rows flat">
+                      {[
+                        ...phoneProfiles.map((r) => ({ key: r.id, to: `/profiles/phone/${r.device_id}/${r.id}`, icon: 'phone' as const, name: r.data.name, on: !pausedLine(r.data), line: pausedLine(r.data) ?? whenLine(r.data) })),
+                        ...blockSets.map((b) => ({ key: b.id, to: `/profiles/browser/${b.id}`, icon: 'web' as const, name: b.name, on: b.enabled, line: b.enabled ? (b.config.allowanceMinutes ? `${b.config.allowanceMinutes} min a day` : 'Always blocked') : 'Off' })),
+                      ].slice(0, 6).map((x) => (
+                        <button key={x.key} className="r click" onClick={() => nav(x.to)}>
+                          <span className={cx('lead-icon sm', x.on && 'on')}><Icon name={x.icon} /></span>
+                          <span className="text"><span className="t-bl ellipsis">{x.name}</span><span className="t-bs c-muted ellipsis">{x.line}</span></span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-
-          <div className="grid report">
-            <div className="card pad">
-              <div className="card-head"><span className="t-tm">Today, hour by hour</span><span className="t-bs c-muted">Coloured by your ratings</span></div>
-              <HourChart events={events} idx={catIndex} dayStart={dsm} nowHour={new Date(Date.now() - dsm * 60_000).getHours()} />
-            </div>
-            <div className="card pad">
-              <div className="card-head"><span className="t-tm">Top apps and sites today</span><Btn kind="text" onClick={() => nav(`/reports/day/${today}`)}>See all</Btn></div>
-              <UsageList items={t?.stats.items ?? []} total={t?.stats.totalS ?? 0} devices={deviceMap} idx={catIndex} limit={6} />
-            </div>
-          </div>
-
-          <div className="grid three">
-            <WeekCard days={days} today={today} />
-            <div className="card pad">
-              <div className="card-head"><span className="t-tm">Categories today</span><Btn kind="text" onClick={() => nav('/categories')}>Edit</Btn></div>
-              {t && t.stats.totalS > 0 ? <CategoryBreakdown stats={t.stats} idx={catIndex} /> : <div className="t-bm c-muted">Nothing yet today.</div>}
-            </div>
-            <div className="card pad">
-              <div className="card-head"><span className="t-tm">Blocking</span><Btn kind="text" onClick={() => nav('/blocking')}>Manage</Btn></div>
-              {blockSets.length === 0 ? (
-                <div className="t-bm c-muted">No block sets yet. Block sites, YouTube channels or a keyword on one site.</div>
-              ) : (
-                <div className="rows flat">
-                  {blockSets.slice(0, 5).map((b) => (
-                    <button key={b.id} className="r click" onClick={() => nav(`/blocking/${b.id}`)}>
-                      <span className={cx('lead-icon sm')} style={b.enabled ? { background: 'var(--error-container)', color: 'var(--on-error-container)' } : undefined}><Icon name="block" /></span>
-                      <span className="text"><span className="t-bl ellipsis">{b.name}</span><span className="t-bs c-muted">{b.enabled ? (b.config.allowanceMinutes ? `${b.config.allowanceMinutes} min a day` : 'Always blocked') : 'Off'}</span></span>
-                    </button>
+            <div className="dash-col">
+              <div className="o2">
+                <div className="grid stats">
+                  <Stat icon="hourglass" label="Screen time" value={fmtDuration(t?.score ? t.score.screenMin * 60 : 0)} sub={`Goal ${fmtDuration(goals.screenMinutes * 60)} · rated 6+ doesn't count`} pct={(t?.score?.screenMin ?? 0) / goals.screenMinutes} />
+                  <Stat icon="warn" label="Low-rated time" value={fmtDuration(t?.stats.lowS ?? 0)} sub={`Budget ${fmtDuration(goals.distractingMinutes * 60)} (weighted ${fmtDuration((t?.score?.lowMin ?? 0) * 60)})`} pct={(t?.score?.lowMin ?? 0) / goals.distractingMinutes} bad />
+                  <Stat icon="trophy" label="Well spent" value={fmtDuration(t?.stats.goodS ?? 0)} sub="Categories you rated 6 or more" />
+                  {machinesOf(devices).filter((m) => (t?.stats.byMachine.get(m.machine.id) ?? 0) >= 60).slice(0, 3).map((m) => (
+                    <Stat key={m.machine.id} icon={deviceIcon(m.machine.kind)} label={shortDevice(m.machine)} value={fmtDuration(t?.stats.byMachine.get(m.machine.id) ?? 0)} sub={t ? machineParts(m, t.stats) : ''} />
                   ))}
                 </div>
-              )}
+              </div>
+              <div className="o4">
+                <div className="card pad">
+                  <div className="card-head"><span className="t-tm">Top apps and sites today</span><Btn kind="text" onClick={() => nav(`/reports/day/${today}`)}>See all</Btn></div>
+                  <UsageList items={t?.stats.items ?? []} total={t?.stats.totalS ?? 0} devices={deviceMap} idx={catIndex} limit={6} />
+                </div>
+              </div>
+              <div className="o6">
+                <div className="card pad">
+                  <div className="card-head"><span className="t-tm">Categories today</span><Btn kind="text" onClick={() => nav('/categories')}>Edit</Btn></div>
+                  {t && t.stats.totalS > 0 ? <CategoryBreakdown stats={t.stats} idx={catIndex} /> : <div className="t-bm c-muted">Nothing yet today.</div>}
+                </div>
+              </div>
             </div>
           </div>
         </>
@@ -158,10 +174,11 @@ function WeekCard({ days, today }: { days: DayData[]; today: string }) {
       <div className="days7">
         {last7.map((d) => (
           <button key={d.key} className={cx('day7 click', d.key === today && 'sel')} onClick={() => nav(`/reports/day/${d.key}`)}>
-            <span className="t-bs c-muted">{dayLabel(d.key, today).split(' ')[0].replace('Yesterday', 'Yest.')}</span>
+            <span className="t-bs c-muted">{d.key === today ? 'Today' : d.key === addKey(today, -1) ? 'Yest.' : parseIso(d.key).toLocaleDateString([], { weekday: 'short' })}</span>
             <span className="barbox"><i className={d.stats.totalS ? '' : 'none'} style={{ height: `${(d.stats.totalS / max) * 100}%` }} /></span>
             <span className="t-ls t-num">{d.stats.totalS ? fmtDuration(d.stats.totalS) : '–'}</span>
-            <Stars n={d.score ? d.score.stars : null} size={11} label={false} />
+            <span className="stars-full"><Stars n={d.score ? d.score.stars : null} size={11} label={false} /></span>
+            <span className="stars-short t-bs">{d.score ? <>{d.score.stars}<Icon name="star" size={12} /></> : ''}</span>
           </button>
         ))}
       </div>

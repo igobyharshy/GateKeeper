@@ -5,11 +5,13 @@ import { host } from './supabase'
 import { useApplyAppearance, effectiveDark } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { IBtn, TooltipLayer, cx } from './ui/kit'
-import { deviceIcon, shortDevice } from './report/parts'
+import { deviceIcon, machinesOf, shortDevice } from './report/parts'
 import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import { DayReport, MonthReport, WeekReport } from './pages/ReportDetail'
-import Blocking, { BlockSetEditor } from './pages/Blocking'
+import { BlockSetEditor } from './pages/Blocking'
+import Profiles, { PhoneProfileEditor } from './pages/Profiles'
+import { StrictChip } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
@@ -17,7 +19,7 @@ import Login from './pages/Login'
 const NAV: { to: string; icon: IconName; label: string; short?: string; end?: boolean }[] = [
   { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
   { to: '/reports', icon: 'insights', label: 'Usage reports', short: 'Reports' },
-  { to: '/blocking', icon: 'block', label: 'Blocking' },
+  { to: '/profiles', icon: 'block', label: 'Profiles' },
   { to: '/categories', icon: 'category', label: 'Categories' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
@@ -50,14 +52,15 @@ function Sidebar() {
       {devices.length > 0 && (
         <>
           <div className="side-section">Devices</div>
-          {devices.map((d) => (
-            <NavLink key={d.id} to="/settings/devices" className="side-device state" title={d.last_seen_at ? `Last synced ${new Date(d.last_seen_at).toLocaleString()}` : 'Not synced yet'}>
+          {machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => (
+            <NavLink key={d.id} to="/settings/devices" className={cx('side-device state', d.parent_id && devices.some((x) => x.id === d.parent_id) && 'sub')} title={d.last_seen_at ? `Last synced ${new Date(d.last_seen_at).toLocaleString()}` : 'Not synced yet'}>
               <Icon name={deviceIcon(d.kind)} /><span className="ellipsis">{shortDevice(d)}</span><span className={cx('live', !online(d.last_seen_at) && 'off')} />
             </NavLink>
           ))}
         </>
       )}
       <div className="grow" />
+      <StrictChip />
       <div className="side-foot">
         <button className="side-profile state" onClick={() => nav('/settings/account')} aria-label="Account">
           <span className="avatar sm">{name.charAt(0).toUpperCase()}</span>
@@ -132,8 +135,11 @@ function Shell() {
             <Route path="/reports/day/:key" element={<DayReport />} />
             <Route path="/reports/week/:key" element={<WeekReport />} />
             <Route path="/reports/month/:key" element={<MonthReport />} />
-            <Route path="/blocking" element={<Blocking />} />
-            <Route path="/blocking/:id" element={<BlockSetEditor />} />
+            <Route path="/profiles" element={<Profiles />} />
+            <Route path="/profiles/browser/:id" element={<BlockSetEditor />} />
+            <Route path="/profiles/phone/:device/:id" element={<PhoneProfileEditor />} />
+            <Route path="/blocking" element={<Navigate to="/profiles" replace />} />
+            <Route path="/blocking/:id" element={<LegacyBlockSet />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/categories/:id" element={<Categories />} />
             <Route path="/settings" element={<Settings />} />
@@ -159,4 +165,9 @@ export default function App() {
       </BrowserRouter>
     </StoreProvider>
   )
+}
+
+function LegacyBlockSet() {
+  const id = location.pathname.split('/').pop()
+  return <Navigate to={`/profiles/browser/${id}`} replace />
 }

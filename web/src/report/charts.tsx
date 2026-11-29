@@ -19,10 +19,10 @@ function eventRowCache(events: RawEvent[], i: number): UsageRow {
   return rows[i]
 }
 
-export function HourChart({ events, idx, dayStart = 0, nowHour }: { events: RawEvent[]; idx: CategoryIndex; dayStart?: number; nowHour?: number }) {
+export function HourChart({ events, idx, devices, dayStart = 0, nowHour }: { events: RawEvent[]; idx: CategoryIndex; devices: Map<string, Device>; dayStart?: number; nowHour?: number }) {
   const hours = useMemo(() => {
     const rows = events.map((_, i) => eventRowCache(events, i))
-    const kept = new Set(dedupeBrowsers(rows))
+    const kept = new Set(dedupeBrowsers(rows, devices))
     const cat = makeCategorizer(idx)
     const h = Array.from({ length: 24 }, () => Array(11).fill(0) as number[])
     events.forEach((e, i) => {
@@ -43,9 +43,10 @@ export function HourChart({ events, idx, dayStart = 0, nowHour }: { events: RawE
       }
     })
     return h
-  }, [events, idx, dayStart])
+  }, [events, idx, devices, dayStart])
   const max = Math.max(900, ...hours.map((r) => r.reduce((a, b) => a + b, 0)))
-  const scale = max > 3600 ? 3600 : max
+  // Phone and PC used in the same hour can add up to more than 60 minutes; the tallest bar sets the scale.
+  const scale = max
   return (
     <div className="col gap-8">
       <div className="hours">
@@ -124,7 +125,7 @@ export function Timeline({ events, idx, devices, dayStartMs }: { events: RawEven
       <div className="tl-axis">
         <span />
         <div className="ticks">
-          {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <span key={h} style={{ left: `${(h / 24) * 100}%` }}>{new Date(dayStartMs + h * 3600_000).toLocaleTimeString([], { hour: 'numeric' })}</span>)}
+          {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => <span key={h} className={h % 6 ? 'minor' : undefined} style={{ left: `${(h / 24) * 100}%` }}>{new Date(dayStartMs + h * 3600_000).toLocaleTimeString([], { hour: 'numeric' })}</span>)}
         </div>
       </div>
       {tip && createPortal(

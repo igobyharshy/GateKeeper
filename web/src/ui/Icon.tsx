@@ -9,7 +9,8 @@ import {
   MdOutlinePhoneAndroid, MdOutlineSchedule, MdOutlineSettings, MdOutlineSettingsBrightness, MdOutlineShield, MdOutlineTimer,
   MdOutlineToday, MdOutlineTune, MdOutlineViewTimeline, MdRefresh, MdRemove, MdSearch, MdStar, MdStarBorder, MdStarHalf,
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
-  MdOutlineScience, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel,
+  MdOutlineScience, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
+  MdOutlineTouchApp, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -29,7 +30,8 @@ const MAP = {
   refresh: MdRefresh, remove: MdRemove, search: MdSearch, star: MdStar, starO: MdStarBorder, starHalf: MdStarHalf,
   subdir: MdSubdirectoryArrowRight, down: MdTrendingDown, flat: MdTrendingFlat, up: MdTrendingUp, unfold: MdUnfoldMore,
   web: MdWeb, sync: MdOutlineSync, donut: MdOutlineDonutLarge, science: MdOutlineScience, warn: MdOutlineWarningAmber,
-  flag: MdOutlineFlag, label: MdOutlineLabel,
+  flag: MdOutlineFlag, label: MdOutlineLabel, apps: MdApps, globe: MdPublic, video: MdOutlineVideoLibrary,
+  touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline,
 } satisfies Record<string, IconType>
 
 export type IconName = keyof typeof MAP

@@ -77,15 +77,15 @@ async function render(refresh = false) {
     <div class="section">Block sets</div>
     ${st.sets.length
       ? `<div class="rows">${st.sets.map((s: any) => `<div class="r"><span class="grow t-bm ellipsis">${esc(s.name)}</span>${statusTag(s)}</div>`).join('')}</div>`
-      : `<div class="card pad t-bm muted">No block sets yet. Make one on the dashboard; it works here within seconds.</div>`}
+      : `<div class="card pad t-bm muted">No browser profiles yet. Make one on the dashboard; it works here within seconds.</div>`}
     <div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
-      <a class="btn tonal state" href="${st.web}/blocking" target="_blank">Block sets</a>
+      <a class="btn tonal state" href="${st.web}/profiles" target="_blank">Profiles</a>
     </div>
     <footer class="small muted">
       <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)}</span>
       <button class="ibtn state" id="sync" title="Sync now">${icon('sync')}</button>
-      <button class="btn text state" id="out">Sign out</button>
+      ${st.strictLocked ? `<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : '<button class="btn text state" id="out">Sign out</button>'}
     </footer>`
 
   document.getElementById('grant')?.addEventListener('click', async () => {
@@ -96,7 +96,8 @@ async function render(refresh = false) {
     await send({ t: 'sync' })
     render()
   }
-  document.getElementById('out')!.onclick = async () => {
+  const out = document.getElementById('out')
+  if (out) out.onclick = async () => {
     await send({ t: 'signOut' })
     render()
   }

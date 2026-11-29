@@ -19,10 +19,10 @@ export function browserOfWindow(app: string): string | null {
   const exe = (app.split(/[\\/]/).pop() ?? app).toLowerCase().replace(/\.exe$/, '')
   if (exe === 'chrome') return 'chrome'
   if (exe === 'msedge') return 'msedge'
-  if (exe === 'firefox') return 'firefox'
+  if (['firefox', 'librewolf', 'waterfox', 'floorp', 'zen', 'palemoon', 'mercury'].includes(exe)) return 'firefox'
   if (exe === 'brave') return 'brave'
   if (exe === 'opera' || exe === 'opera_gx') return 'opera'
-  if (['vivaldi', 'arc', 'zen', 'chromium', 'thorium', 'yandex'].includes(exe)) return 'chromium'
+  if (['vivaldi', 'arc', 'chromium', 'thorium', 'yandex', 'supermium'].includes(exe)) return 'chromium'
   return null
 }
 
@@ -34,14 +34,28 @@ export function isBrowserWindow(row: Pick<UsageRow, 'source' | 'app'>): boolean 
  * Browser windows on the PC are replaced by the extension's per-site detail for the same browser
  * and day. Older extension builds called every Chromium browser "chrome", so "chrome" covers them.
  */
-export function dedupeBrowsers(rows: UsageRow[]): UsageRow[] {
+/** The computer a device belongs to: a linked browser's PC, otherwise the device itself. */
+export function machineOf(id: string, devices?: Map<string, Device>): string {
+  const p = devices?.get(id)?.parent_id
+  return p && devices?.has(p) ? p : id
+}
+
+/**
+ * Browser time on a PC is reported twice: as the browser's window (Windows app) and as sites (extension).
+ * For browsers linked to their PC the server already split it exactly (usage_rows), so only unlinked
+ * browsers fall back to dropping the PC's window time for that browser on days the extension reported.
+ */
+export function dedupeBrowsers(rows: UsageRow[], devices?: Map<string, Device>): UsageRow[] {
+  const linked = new Set<string>()
+  if (devices) for (const d of devices.values()) if (d.parent_id && d.browser) linked.add(`${d.parent_id}|${d.browser.toLowerCase()}`)
   const web = new Set<string>()
-  for (const r of rows) if (r.source === 'web') web.add(`${r.day ?? ''}|${r.app}`)
+  for (const r of rows) if (r.source === 'web' && !devices?.get(r.device_id)?.parent_id) web.add(`${r.day ?? ''}|${r.app}`)
   if (web.size === 0) return rows
   return rows.filter((r) => {
     if (r.source !== 'window') return true
     const b = browserOfWindow(r.app)
     if (!b) return true
+    if (linked.has(`${r.device_id}|${r.app.toLowerCase()}`)) return true
     const d = r.day ?? ''
     return !(web.has(`${d}|${b}`) || (b === 'chromium' && web.has(`${d}|chrome`)))
   })
@@ -203,11 +217,13 @@ export interface DayStats {
   byRating: number[]
   byGroup: Record<DeviceGroup, number>
   byDevice: Map<string, number>
+  /** Seconds per computer or phone: a linked browser's time counts toward its PC. */
+  byMachine: Map<string, number>
   items: Item[]
 }
 
 export function emptyDay(): DayStats {
-  return { totalS: 0, lowWeightedS: 0, lowS: 0, goodS: 0, byCategory: new Map(), byRating: Array(11).fill(0), byGroup: { phone: 0, pc: 0 }, byDevice: new Map(), items: [] }
+  return { totalS: 0, lowWeightedS: 0, lowS: 0, goodS: 0, byCategory: new Map(), byRating: Array(11).fill(0), byGroup: { phone: 0, pc: 0 }, byDevice: new Map(), byMachine: new Map(), items: [] }
 }
 
 /** Categorize once per distinct subject; reports run this over thousands of rows. */
@@ -227,7 +243,7 @@ export function makeCategorizer(idx: CategoryIndex) {
 export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): DayStats {
   const d = emptyDay()
   const items = new Map<string, Item>()
-  for (const r of dedupeBrowsers(rows)) {
+  for (const r of dedupeBrowsers(rows, devices)) {
     const s = Number(r.seconds) || 0
     if (s <= 0) continue
     const c = cat(r)
@@ -242,6 +258,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     else for (const p of pathOf(c, idx)) d.byCategory.set(p.id, (d.byCategory.get(p.id) ?? 0) + s)
     d.byGroup[groupOf(devices.get(r.device_id)?.kind)] += s
     d.byDevice.set(r.device_id, (d.byDevice.get(r.device_id) ?? 0) + s)
+    const m = machineOf(r.device_id, devices)
+    d.byMachine.set(m, (d.byMachine.get(m) ?? 0) + s)
 
     // The same app on the phone and the PC (WhatsApp, Spotify…) is one line with both device tags.
     const label = r.source === 'web' ? (r.domain || 'Website') : prettyApp(r.app, r.app_name)
@@ -360,4 +378,80 @@ export function fmtDuration(seconds: number): string {
   const h = Math.floor(m / 60)
   const r = m % 60
   return h ? (r ? `${h}h ${r}m` : `${h}h`) : `${r}m`
+}
+
+// Browser time on linked computers, for raw events (hour chart, timeline) ---------------------
+
+export interface TimedEvent {
+  device_id: string
+  source: string
+  app: string
+  started_at: string
+  duration_s: number
+}
+
+type Span = [number, number]
+
+/** Removes the sorted, non-overlapping-or-not `holes` from `span`; walks only holes that can touch it. */
+function cut(span: Span, holes: Span[], starts: number[]): Span[] {
+  // First hole that could overlap: binary search on start, then step back over long holes.
+  let lo = 0, hi = starts.length
+  while (lo < hi) { const m = (lo + hi) >> 1; if (starts[m] < span[1]) lo = m + 1; else hi = m }
+  const out: Span[] = []
+  let cur = span[0]
+  const touching: Span[] = []
+  for (let i = lo - 1; i >= 0; i--) {
+    const h = holes[i]
+    if (h[1] > span[0]) touching.push(h)
+    else if (span[0] - h[0] > 12 * 3600_000) break // nothing lasts 12 h; stop looking back
+  }
+  touching.sort((x, y) => x[0] - y[0])
+  for (const [hs, he] of touching) {
+    if (hs > cur) out.push([cur, Math.min(hs, span[1])])
+    cur = Math.max(cur, he)
+    if (cur >= span[1]) break
+  }
+  if (cur < span[1]) out.push([cur, span[1]])
+  return out.filter(([s, e]) => e - s >= 1000)
+}
+
+/**
+ * The same split usage_rows makes on the server, on raw events: a linked browser's sites only count
+ * while no other window was in front on its computer, and the browser's own window time on that
+ * computer drops what the extension already counted as sites. Events may come back in pieces.
+ */
+export function clipEvents<E extends TimedEvent>(events: E[], devices: Map<string, Device>): E[] {
+  const links = [...devices.values()].filter((d) => d.parent_id && d.browser && devices.has(d.parent_id))
+  if (links.length === 0) return events
+  const spanOf = (e: TimedEvent): Span => {
+    const s = Date.parse(e.started_at)
+    return [s, s + e.duration_s * 1000]
+  }
+  const sorted = (l: Span[]) => {
+    l.sort((x, y) => x[0] - y[0])
+    return { holes: l, starts: l.map((h) => h[0]) }
+  }
+  // Holes for a linked browser's sites: its PC's windows of anything else.
+  const pcOther = new Map<string, { holes: Span[]; starts: number[] }>()
+  // Holes for a PC's browser window: that browser's site visits.
+  const sites = new Map<string, { holes: Span[]; starts: number[] }>()
+  for (const l of links) {
+    const b = l.browser!.toLowerCase()
+    pcOther.set(l.id, sorted(events.filter((w) => w.device_id === l.parent_id && w.source === 'window' && w.app.toLowerCase() !== b).map(spanOf)))
+    const key = `${l.parent_id}|${b}`
+    const mine = events.filter((x) => x.device_id === l.id && x.source === 'web').map(spanOf)
+    sites.set(key, sorted([...(sites.get(key)?.holes ?? []), ...mine]))
+  }
+  const out: E[] = []
+  for (const e of events) {
+    let h: { holes: Span[]; starts: number[] } | undefined
+    if (e.source === 'web') h = pcOther.get(e.device_id)
+    else if (e.source === 'window') h = sites.get(`${e.device_id}|${e.app.toLowerCase()}`)
+    if (!h || h.holes.length === 0) {
+      out.push(e)
+      continue
+    }
+    for (const [s, t] of cut(spanOf(e), h.holes, h.starts)) out.push({ ...e, started_at: new Date(s).toISOString(), duration_s: Math.round((t - s) / 1000) })
+  }
+  return out
 }

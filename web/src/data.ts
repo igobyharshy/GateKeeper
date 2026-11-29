@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { useStore } from './store'
 import type { Device, Goals, UsageRow } from '../../shared/model'
-import { computeDay, makeCategorizer, scoreDay, type CategoryIndex, type DayStats, type Stars } from '../../shared/stats'
+import { clipEvents, computeDay, machineOf, makeCategorizer, scoreDay, type CategoryIndex, type DayStats, type Stars } from '../../shared/stats'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -193,7 +193,7 @@ export function dayData(key: string, rows: UsageRow[], idx: CategoryIndex, devic
 /** Same day, only one device's rows. */
 export function forDevice(d: DayData, deviceId: string | null, idx: CategoryIndex, devices: Map<string, Device>, goals: Goals): DayData {
   if (!deviceId) return d
-  return dayData(d.key, d.rows.filter((r) => r.device_id === deviceId), idx, devices, goals)
+  return dayData(d.key, d.rows.filter((r) => machineOf(r.device_id, devices) === deviceId), idx, devices, goals)
 }
 
 export const starsOf = (d: DayData | undefined): Stars | null => (d?.score ? d.score.stars : null)
@@ -213,10 +213,11 @@ export interface RawEvent {
 }
 
 export function useEvents(key: string): { events: RawEvent[]; loading: boolean } {
-  const { session, settings } = useStore()
+  const { session, settings, deviceMap } = useStore()
   const dsm = settings?.day_start_minute ?? 0
   const tick = useLiveTick()
-  const [events, setEvents] = useState<RawEvent[]>([])
+  const [raw, setEvents] = useState<RawEvent[]>([])
+  const events = useMemo(() => clipEvents(raw, deviceMap), [raw, deviceMap])
   const [loading, setLoading] = useState(true)
   useEffect(() => {
     if (!session) return

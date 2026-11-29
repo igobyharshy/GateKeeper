@@ -11,6 +11,14 @@ export interface Device {
   app_version?: string | null
   last_seen_at?: string | null
   created_at?: string
+  /** A browser extension's computer (set automatically from matching window times, or by hand). */
+  parent_id?: string | null
+  /** The browser's window process on that computer, e.g. vivaldi.exe, and its name. */
+  browser?: string | null
+  browser_name?: string | null
+  link_manual?: boolean
+  /** What a phone reports about itself: its apps, Strict Mode, blocks per profile. */
+  meta?: import('./phone').PhoneMeta | null
 }
 
 export interface Category {
@@ -92,6 +100,8 @@ export interface Settings {
   day_start_minute: number
   goals: Goals
   protection: Protection
+  /** Strict Mode for computers and browsers (enforced by the database). */
+  strict?: StrictSettings
   appearance: Appearance
   uncategorized_rating: number
 }
@@ -135,4 +145,63 @@ export const DEFAULT_BLOCK_CONFIG: BlockSetConfig = {
 
 export function normalizeBlockConfig(c: Partial<BlockSetConfig> | null | undefined): BlockSetConfig {
   return { ...DEFAULT_BLOCK_CONFIG, ...(c ?? {}), days: c?.days?.length === 7 ? c.days : DEFAULT_BLOCK_CONFIG.days }
+}
+
+// Strict Mode for computers and browsers ------------------------------------------------------
+
+export type StrictMethod = 'cooldown' | 'pin' | 'typing' | 'timer'
+
+export interface StrictSchedule {
+  on: boolean
+  /** Monday..Sunday */
+  days: boolean[]
+  /** Minutes of the day; equal = all day; from > to runs overnight. */
+  from: number
+  to: number
+}
+
+export interface StrictSettings {
+  enabled: boolean
+  method?: StrictMethod
+  cooldownMinutes?: number
+  typingWords?: number
+  /** Timer: locked until this time (ms), can't end early. */
+  lockedUntil?: number
+  /** How long an unlock lasts before it locks again by itself. */
+  unlockMinutes?: number
+  unlockedUntil?: number
+  hasPin?: boolean
+  /** Only locked during these hours. Off = always locked while on. */
+  schedule?: StrictSchedule
+  pending?: { action: 'unlock' | 'off'; at: number; readyAt: number }
+}
+
+export const DEFAULT_STRICT: StrictSettings = { enabled: false, method: 'cooldown', cooldownMinutes: 15, typingWords: 30, unlockMinutes: 15 }
+
+function inSchedule(sch: StrictSchedule | undefined, now: Date): boolean {
+  if (!sch?.on) return true
+  const dow = (now.getDay() + 6) % 7 // Monday = 0
+  const m = now.getHours() * 60 + now.getMinutes()
+  const { from, to } = sch
+  if (!sch.days[dow]) return from > to && m < to && !!sch.days[(dow + 6) % 7]
+  if (from === to) return true
+  return from < to ? m >= from && m < to : m >= from || m < to
+}
+
+/** Same rule as public.strict_locked_for() on the server. */
+export function strictLocked(st: StrictSettings | null | undefined, now = new Date()): boolean {
+  if (!st?.enabled) return false
+  if (st.method === 'timer') return (st.lockedUntil ?? 0) > now.getTime()
+  if ((st.unlockedUntil ?? 0) > now.getTime()) return false
+  return inSchedule(st.schedule, now)
+}
+
+/** One line on the state: "Locked", "Unlocked for 12 more min", "Locks at 9:00 AM"… */
+export function strictLine(st: StrictSettings | null | undefined, now = new Date()): string {
+  if (!st?.enabled) return 'Off'
+  const t = now.getTime()
+  if (st.method === 'timer') return (st.lockedUntil ?? 0) > t ? `Locked until ${new Date(st.lockedUntil!).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Timer ended'
+  if ((st.unlockedUntil ?? 0) > t) return `Unlocked · locks again in ${Math.ceil((st.unlockedUntil! - t) / 60_000)} min`
+  if (!inSchedule(st.schedule, now)) return 'On, but outside its hours'
+  return 'Locked'
 }

@@ -1,14 +1,12 @@
-// Block sets for the browser extension (Chrome, Edge, Firefox).
+// Browser profiles (block sets) for the extension in Chrome, Edge, Firefox and other browsers.
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { RuleList } from '../components/RuleEditor'
-import { LockBanner, clock12, useLock } from '../components/Protection'
-import { DEFAULT_BLOCK_CONFIG, type BlockSet, type BlockSetConfig } from '../../../shared/model'
-import { describeRule } from '../../../shared/rules'
-import { Icon } from '../ui/Icon'
-import { Btn, Empty, Field, IBtn, Switch, cx } from '../ui/kit'
+import { StrictBanner, clock12, useStrict } from '../strict'
+import { DEFAULT_BLOCK_CONFIG, type BlockSetConfig } from '../../../shared/model'
+import { Btn, Field, IBtn, Switch, cx } from '../ui/kit'
 
 const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory'] as const
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -23,58 +21,11 @@ export function summary(c: BlockSetConfig): string {
   return parts.join(' · ')
 }
 
-export default function Blocking() {
-  const { blockSets, blockSetsChanged, toast } = useStore()
-  const lock = useLock()
-  const nav = useNavigate()
-  const toggle = async (b: BlockSet, on: boolean) => {
-    if (lock.locked && !on) { toast('Unlock first to turn a block set off'); return }
-    await supabase.from('block_sets').update({ enabled: on }).eq('id', b.id)
-    await blockSetsChanged()
-  }
-  return (
-    <>
-      <div className="page-head">
-        <div className="title">
-          <h1 className="t-hl">Blocking</h1>
-          <span className="t-bm c-muted">Block sets for the browser extension. Changes reach this browser in seconds and your other browsers within a minute.</span>
-        </div>
-        <div className="actions"><Btn icon="add" onClick={() => nav('/blocking/new')}>New block set</Btn></div>
-      </div>
-      <LockBanner lock={lock} />
-      {blockSets.length === 0 ? (
-        <div className="card pad">
-          <Empty icon="block" title="No block sets yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest."
-            action={<Btn icon="add" big style={{ marginTop: 12 }} onClick={() => nav('/blocking/new')}>New block set</Btn>} />
-        </div>
-      ) : (
-        <div className="rows">
-          {blockSets.map((b) => (
-            <div key={b.id} className="r click" onClick={() => nav(`/blocking/${b.id}`)} style={{ minHeight: 72 }}>
-              <span className="lead-icon" style={b.enabled ? { background: 'var(--error-container)', color: 'var(--on-error-container)' } : undefined}><Icon name="block" /></span>
-              <span className="text">
-                <span className="t-tm">{b.name}</span>
-                <span className="t-bm c-muted">{summary(b.config)}</span>
-                <span className="t-bs c-faint ellipsis">{b.config.block.length ? b.config.block.map(describeRule).join(' · ') : 'No rules yet'}</span>
-              </span>
-              <span className="end"><Switch on={b.enabled} label="On" onChange={(v) => toggle(b, v)} /></span>
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="notice">
-        <Icon name="extension" />
-        <span className="t-bm">Blocking needs the Gatekeeper extension in each browser, signed in with this account. <a href="/settings/devices">Get the extension</a></span>
-      </div>
-    </>
-  )
-}
-
 export function BlockSetEditor() {
   const { id } = useParams()
   const { blockSets, blockSetsChanged, toast } = useStore()
   const nav = useNavigate()
-  const lock = useLock()
+  const { locked } = useStrict()
   const existing = blockSets.find((b) => b.id === id)
   const isNew = id === 'new'
   const [name, setName] = useState(existing?.name ?? '')
@@ -85,38 +36,38 @@ export function BlockSetEditor() {
   }, [existing, dirty])
 
   // New block sets only add blocking, so they never need unlocking.
-  const readOnly = !isNew && lock.locked
+  const readOnly = !isNew && locked
   const set = (patch: Partial<BlockSetConfig>) => { setCfg({ ...cfg, ...patch }); setDirty(true) }
   const trim = (rs: BlockSetConfig['block']) => rs.map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) })).filter((r) => r.value)
 
   const save = async () => {
-    const row = { name: name.trim() || 'Block set', config: { ...cfg, block: trim(cfg.block), allow: trim(cfg.allow) } }
+    const row = { name: name.trim() || 'Browser profile', config: { ...cfg, block: trim(cfg.block), allow: trim(cfg.allow) } }
     const res = isNew ? await supabase.from('block_sets').insert({ ...row, position: blockSets.length }) : await supabase.from('block_sets').update(row).eq('id', id!)
     if (res.error) { toast(res.error.message); return }
     await blockSetsChanged()
     toast('Saved. Blocking now in this browser, within a minute in the others.')
-    nav('/blocking')
+    nav('/profiles')
   }
   const remove = async () => {
-    if (!confirm('Delete this block set?')) return
+    if (!confirm(`Delete “${name || 'this profile'}”?`)) return
     await supabase.from('block_sets').delete().eq('id', id!)
     await blockSetsChanged()
-    toast('Block set deleted')
-    nav('/blocking')
+    toast('Profile deleted')
+    nav('/profiles')
   }
   if (!isNew && !existing) return <div className="t-bm c-muted">Loading…</div>
 
   return (
     <>
       <div className="page-head" style={{ alignItems: 'center' }}>
-        <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
-        <div className="title"><h1 className="t-hl">{isNew ? 'New block set' : name || 'Block set'}</h1></div>
+        <IBtn icon="back" label="Back" onClick={() => nav('/profiles')} />
+        <div className="title"><h1 className="t-hl">{isNew ? 'New browser profile' : name || 'Browser profile'}</h1></div>
         <div className="actions">
           {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}
           <Btn icon="check" disabled={readOnly} onClick={save}>Save</Btn>
         </div>
       </div>
-      {!isNew && <LockBanner lock={lock} />}
+      {!isNew && <StrictBanner what="This profile" />}
       <div className="grid report">
         <div className="col gap-16">
           <div className="card pad">

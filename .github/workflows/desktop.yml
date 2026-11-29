@@ -46,5 +46,5 @@ jobs:
           ls -la desktop/out
           gh release delete desktop-latest --yes --cleanup-tag || true
           gh release create desktop-latest desktop/out/Gatekeeper-Setup.exe \
-            --prerelease --target "$GITHUB_SHA" --title "Windows app (Build 6)" \
+            --prerelease --target "$GITHUB_SHA" --title "Windows app (Build 8)" \
             --notes "Gatekeeper for Windows 10 and 11. Run Gatekeeper-Setup.exe; it installs for your user, starts with Windows and lives in the tray. Built from ${GITHUB_SHA::7}."

@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { addKey, dayData, dayLabel, daysInMonth, monthLabel, monthStart, parseIso, todayKey, useDays, useEvents, weekLabel, weekStart, iso, type DayData } from '../data'
-import { fmtDuration, groupOf, starsFor } from '../../../shared/stats'
+import { fmtDuration, groupOf, machineOf, starsFor } from '../../../shared/stats'
 import { Icon } from '../ui/Icon'
 import { IBtn, Stars, cx } from '../ui/kit'
 import { HourChart, Sunburst, Timeline } from '../report/charts'
@@ -33,7 +33,7 @@ function useDevice(): [string, (v: string) => void] {
 
 function filterDay(d: DayData | undefined, device: string, ctx: ReturnType<typeof useStore>): DayData | undefined {
   if (!d || device === 'all') return d
-  return dayData(d.key, d.rows.filter((r) => r.device_id === device), ctx.catIndex, ctx.deviceMap, ctx.goals)
+  return dayData(d.key, d.rows.filter((r) => machineOf(r.device_id, ctx.deviceMap) === device), ctx.catIndex, ctx.deviceMap, ctx.goals)
 }
 
 function SummaryStats({ d, prevTotal, showSplit, periodNote, per = 1 }: { d: DayData; prevTotal?: number; showSplit: boolean; periodNote?: string; per?: number }) {
@@ -80,7 +80,7 @@ function Body({ d, device }: { d: DayData; device: string }) {
     <div className="grid report">
       <div className="col gap-16">
         <div className="card pad">
-          <div className="card-head"><span className="t-tm">Top apps and sites</span><span className="t-bs c-muted">Tap one to see what was in it</span></div>
+          <div className="card-head"><span className="t-tm">Top apps and sites</span><span className="t-bs c-muted">Bars: share of all time · colour: your rating</span></div>
           <UsageList items={d.stats.items} total={d.stats.totalS} devices={deviceMap} idx={catIndex} limit={12} showDevices={device === 'all'} />
         </div>
         <div className="card pad">
@@ -117,7 +117,7 @@ export function DayReport() {
   const prevAll = days.find((d) => d.key === addKey(key, -1))
   const d = useMemo(() => filterDay(all, device, ctx), [all, device, ctx])
   const prev = useMemo(() => filterDay(prevAll, device, ctx), [prevAll, device, ctx])
-  const evs = device === 'all' ? events : events.filter((e) => e.device_id === device)
+  const evs = device === 'all' ? events : events.filter((e) => machineOf(e.device_id, deviceMap) === device)
   const dayStartMs = parseIso(key).getTime() + dsm * 60_000
 
   return (
@@ -132,7 +132,7 @@ export function DayReport() {
           <SummaryStats d={d} prevTotal={prev?.stats.totalS} showSplit={device === 'all'} />
           <div className="card pad">
             <div className="card-head"><span className="t-tm">Hour by hour</span><span className="t-bs c-muted">Coloured by your category ratings</span></div>
-            <HourChart events={evs} idx={catIndex} dayStart={dsm} />
+            <HourChart events={evs} idx={catIndex} devices={deviceMap} dayStart={dsm} />
           </div>
           <Body d={d} device={device} />
           <div className="card pad">
@@ -146,7 +146,7 @@ export function DayReport() {
 }
 
 function merge(days: DayData[], key: string, ctx: ReturnType<typeof useStore>, device: string): DayData {
-  const rows = days.flatMap((d) => d.rows).filter((r) => device === 'all' || r.device_id === device)
+  const rows = days.flatMap((d) => d.rows).filter((r) => device === 'all' || machineOf(r.device_id, ctx.deviceMap) === device)
   const m = dayData(key, rows, ctx.catIndex, ctx.deviceMap, ctx.goals)
   // A period's rating is the average of its days, not one giant day.
   const per = days.map((d) => (device === 'all' ? d : filterDay(d, device, ctx)!)).filter((d) => d.score)

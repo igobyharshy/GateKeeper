@@ -5,10 +5,10 @@
  * state lives in storage and every handler runs through one queue.
  */
 import * as sb from '../../shared/sbrest'
-import type { BlockSet } from '../../shared/model'
+import type { BlockSet, StrictSettings } from '../../shared/model'
 import { domainOf, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
-import { normalizeBlockConfig } from '../../shared/model'
+import { normalizeBlockConfig, strictLocked } from '../../shared/model'
 
 declare const chrome: any
 
@@ -58,6 +58,8 @@ interface State {
   last?: Ev | null
   seg?: Seg | null
   idle?: boolean
+  /** Screen locked: nothing counts, not even a playing video. */
+  locked?: boolean
   focusedWindow?: number
   lastTick?: number
   today?: { day: string; sites: Record<string, number> }
@@ -65,6 +67,8 @@ interface State {
   syncedAt?: number
   syncError?: string | null
   appearance?: { theme?: string; accent?: string } | null
+  /** The account's Strict Mode; while locked, this extension can't be signed out. */
+  strict?: StrictSettings | null
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -172,7 +176,7 @@ async function retrack(st: State, now = Date.now()) {
     credit(st, seg, seg.start, end, true)
     st.seg = null
   }
-  if (st.idle) return
+  if (st.locked) return
   let tab: any
   try {
     const win = await chrome.windows.getLastFocused({ populate: false })
@@ -182,6 +186,8 @@ async function retrack(st: State, now = Date.now()) {
     return
   }
   if (!tab || tab.incognito || !trackable(tab.url)) return
+  // No input for a while: still counts if the tab in front is playing (a video you're watching).
+  if (st.idle && !tab.audible) return
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
 }
 
@@ -273,8 +279,8 @@ async function sync(force = false) {
     if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
       const sets = await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position')
       st.sets = sets
-      const [prefs] = await sb.select<{ appearance: unknown }>(s.access_token, 'settings', 'select=appearance').catch(() => [])
-      await save({ sets, setsAt: Date.now(), ...(prefs?.appearance ? { appearance: prefs.appearance } : {}) })
+      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null }>(s.access_token, 'settings', 'select=appearance,strict').catch(() => [])
+      await save({ sets, setsAt: Date.now(), ...(prefs?.appearance ? { appearance: prefs.appearance } : {}), ...(prefs ? { strict: prefs.strict ?? null } : {}) })
       await enforceAll(st)
     }
     const evs = Object.values(st.queue ?? {})
@@ -320,14 +326,14 @@ async function tick() {
   const prev = st.lastTick ?? now
   // Checkpoint the current segment so a crash or sleep loses at most one tick.
   if (st.seg) {
-    if (now - st.seg.beat > TICK_MIN * 60_000 * 3) {
-      await retrack(st, now) // slept: close at the last beat and start over
+    if (now - st.seg.beat > TICK_MIN * 60_000 * 3 || st.idle) {
+      await retrack(st, now) // slept: close at the last beat and start over; idle: keep only while playing
     } else {
       credit(st, st.seg, st.seg.start, now, true)
       st.seg.start = now
       st.seg.beat = now
     }
-  } else if (!st.idle) {
+  } else if (!st.locked) {
     await retrack(st, now)
   }
   if (now - prev < 3 * 60_000) await creditPassive(st, prev, now)
@@ -385,8 +391,9 @@ chrome.idle.onStateChanged.addListener((state: string) =>
   serial(async () => {
     const st = await load()
     st.idle = state !== 'active'
+    st.locked = state === 'locked'
     await retrack(st)
-    await save({ idle: st.idle, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+    await save({ idle: st.idle, locked: st.locked, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
   }),
 )
 
@@ -434,6 +441,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           syncedAt: st.syncedAt ?? null,
           syncError: st.syncError ?? null,
           appearance: st.appearance ?? null,
+          strictLocked: strictLocked(st.strict),
           web: sb.WEB_APP_URL,
         }
       }
@@ -444,6 +452,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return { ok: true }
       }
       case 'signOut': {
+        await sync(true)
+        if (strictLocked((await load()).strict)) return { ok: false, error: 'Strict Mode is on' }
         await save({ session: null, sets: [], setsAt: 0, registered: false })
         return { ok: true }
       }

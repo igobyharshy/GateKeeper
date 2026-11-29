@@ -12,7 +12,22 @@ export function deviceIcon(kind?: string): IconName {
 
 export function shortDevice(d?: Device): string {
   if (!d) return 'Device'
-  return d.name.replace(/ on Windows$/, '').replace(/^[^ ]+'s /, '')
+  if (d.browser_name) return d.browser_name
+  return d.name.replace(/ on (Windows|Linux|macOS|Android)$/, '').replace(/^[^ ]+'s /, '')
+}
+
+/** Phones and computers; browsers linked to a computer are listed under it, not as devices. */
+export function machinesOf(devices: Device[]): { machine: Device; browsers: Device[] }[] {
+  const ids = new Set(devices.map((d) => d.id))
+  const top = devices.filter((d) => !(d.parent_id && ids.has(d.parent_id)))
+  return top.map((m) => ({ machine: m, browsers: devices.filter((d) => d.parent_id === m.id) }))
+}
+
+/** "Apps 2h 20m · Vivaldi 2h 12m · Chrome 1h 25m" for a computer with browsers. */
+export function machineParts(m: { machine: Device; browsers: Device[] }, stats: DayStats): string {
+  if (m.browsers.length === 0) return m.machine.kind === 'android' ? 'Phone' : m.machine.kind === 'windows' ? 'Apps and windows' : 'Websites'
+  const parts = [{ label: 'Apps', s: stats.byDevice.get(m.machine.id) ?? 0 }, ...m.browsers.map((b) => ({ label: shortDevice(b), s: stats.byDevice.get(b.id) ?? 0 }))]
+  return parts.filter((p) => p.s >= 60).map((p) => `${p.label} ${fmtDuration(p.s)}`).join(' · ')
 }
 
 /** Phone / PC tag next to an app, so "All devices" shows where time went. */
@@ -51,7 +66,6 @@ export function UsageList({ items, total, devices, idx, limit = 8, showDevices =
   const [all, setAll] = useState(false)
   if (!items.length) return <div className="t-bm c-muted" style={{ padding: 8 }}>{emptyText}</div>
   const shown = all ? items : items.slice(0, limit)
-  const max = items[0].seconds || 1
   return (
     <div className="col">
       {shown.map((it) => {
@@ -67,7 +81,7 @@ export function UsageList({ items, total, devices, idx, limit = 8, showDevices =
                 {showDevices && <DeviceTags item={it} devices={devices} />}
               </span>
               <span className="time">{fmtDuration(it.seconds)}<span className="c-faint t-bs"> · {Math.round((it.seconds / (total || 1)) * 100)}%</span></span>
-              <span className="bar"><i style={{ width: `${(it.seconds / max) * 100}%`, background: color }} /></span>
+              <span className="bar" title="Share of the time shown here"><i style={{ width: `${Math.max(1, (it.seconds / (total || 1)) * 100)}%`, background: color }} /></span>
             </button>
             {isOpen && (
               <div className="usage-sub">
@@ -90,6 +104,7 @@ export function UsageList({ items, total, devices, idx, limit = 8, showDevices =
 
 /** What exactly: the window and tab titles that took the most time (videos, threads, files). */
 export function TopTitles({ stats, idx, limit = 10 }: { stats: DayStats; idx: CategoryIndex; limit?: number }) {
+  const total = stats.totalS || 1
   const [all, setAll] = useState(false)
   const list = stats.items
     .flatMap((it) => [...it.titles.entries()].map(([t, s]) => ({ t, s, it })))
@@ -97,15 +112,14 @@ export function TopTitles({ stats, idx, limit = 10 }: { stats: DayStats; idx: Ca
     .sort((a, b) => b.s - a.s)
   if (!list.length) return <div className="t-bm c-muted" style={{ padding: 8 }}>No titles yet. The Windows app and the browser extension record window and tab titles.</div>
   const shown = all ? list.slice(0, 60) : list.slice(0, limit)
-  const max = list[0].s
   return (
     <div className="col">
       {shown.map((x, i) => (
         <div key={i} className="usage-row">
           <span className="lead-icon sm">{x.it.source === 'web' ? <Icon name="web" /> : initial(x.it.label)}</span>
-          <span className="name"><span className="t-bl" title={x.t}>{x.t}</span></span>
-          <span className="time">{fmtDuration(x.s)}</span>
-          <span className="bar"><i style={{ width: `${(x.s / max) * 100}%`, background: x.it.categoryId === UNCATEGORIZED ? 'var(--outline-variant)' : bandOf(ratingOf(x.it.categoryId, idx)).color }} /></span>
+          <span className="name"><span className="t-bl" title={x.t}>{x.t}</span>{x.it.label !== x.t && <span className="t-bs c-faint ellipsis">{x.it.label}</span>}</span>
+          <span className="time">{fmtDuration(x.s)}<span className="c-faint t-bs"> · {Math.round((x.s / total) * 100)}%</span></span>
+          <span className="bar" title="Share of the time shown here"><i style={{ width: `${Math.max(1, (x.s / total) * 100)}%`, background: x.it.categoryId === UNCATEGORIZED ? 'var(--outline-variant)' : bandOf(ratingOf(x.it.categoryId, idx)).color }} /></span>
         </div>
       ))}
       {list.length > limit && <button type="button" className="btn text" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(!all)}>{all ? 'Show less' : 'Show more'}</button>}
@@ -160,14 +174,14 @@ export function RatingSplit({ stats }: { stats: DayStats }) {
 }
 
 export function DeviceTabs({ devices, value, onChange, stats }: { devices: Device[]; value: string; onChange: (v: string) => void; stats?: DayStats }) {
-  const used = devices.filter((d) => !stats || (stats.byDevice.get(d.id) ?? 0) > 0)
+  const used = machinesOf(devices).map((m) => m.machine).filter((d) => !stats || (stats.byMachine.get(d.id) ?? 0) >= 60)
   return (
     <Tabs
       value={value}
       onChange={onChange}
       items={[
         { value: 'all', label: <span className="row gap-6"><Icon name="devices" size={18} />All devices</span> },
-        ...used.map((d) => ({ value: d.id, label: <span className="row gap-6"><Icon name={deviceIcon(d.kind)} size={18} />{shortDevice(d)}{stats && <span className="c-faint">{fmtDuration(stats.byDevice.get(d.id) ?? 0)}</span>}</span> })),
+        ...used.map((d) => ({ value: d.id, label: <span className="row gap-6"><Icon name={deviceIcon(d.kind)} size={18} />{shortDevice(d)}{stats && <span className="c-faint">{fmtDuration(stats.byMachine.get(d.id) ?? 0)}</span>}</span> })),
       ]}
     />
   )

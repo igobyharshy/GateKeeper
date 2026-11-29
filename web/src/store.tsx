@@ -4,6 +4,7 @@ import { supabase, shareSession } from './supabase'
 import type { Appearance, BlockSet, Category, Device, Goals, Protection, Settings } from '../../shared/model'
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
+import { normalizePhoneProfile, type PhoneProfileRow } from '../../shared/phone'
 
 const DEFAULT_GOALS: Goals = { screenMinutes: 300, distractingMinutes: 60 }
 const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
@@ -22,6 +23,11 @@ interface Store {
   appearance: Appearance
   reload: () => Promise<void>
   saveSettings: (patch: Partial<Settings>) => Promise<void>
+  /** Updates settings here only (after a server function already changed them). */
+  patchSettings: (patch: Partial<Settings>) => void
+  /** Phone profiles synced from phones, by device. */
+  phoneProfiles: PhoneProfileRow[]
+  reloadPhoneProfiles: () => Promise<void>
   /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
   blockSetsChanged: () => Promise<void>
   toast: (msg: string) => void
@@ -54,6 +60,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(async () => {
     if (!session) return
+    // Work out which computer each browser runs on, so its time isn't counted twice.
+    await supabase.rpc('link_browsers').then(() => {}, () => {})
     const [st, dv, ct, bs] = await Promise.all([
       supabase.from('settings').select('*').maybeSingle(),
       supabase.from('devices').select('*').order('created_at'),
@@ -80,6 +88,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     reload()
   }, [reload])
 
+  const [phoneProfiles, setPhoneProfiles] = useState<PhoneProfileRow[]>([])
+  const reloadPhoneProfiles = useCallback(async () => {
+    if (!session) return
+    const { data } = await supabase.from('phone_profiles').select('*').eq('deleted', false).order('position')
+    setPhoneProfiles(((data ?? []) as PhoneProfileRow[]).map((r) => ({ ...r, data: normalizePhoneProfile({ ...r.data, id: r.id }) })))
+  }, [session])
+  useEffect(() => { reloadPhoneProfiles() }, [reloadPhoneProfiles])
+  const patchSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...patch } : s)), [])
+
   const saveSettings = useCallback(
     async (patch: Partial<Settings>) => {
       if (!session) return
@@ -99,27 +116,32 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setMessage((m) => (m === msg ? null : m)), 3500)
   }, [])
 
+  const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices])
+  const uncatRating = settings?.uncategorized_rating ?? 5
+  const catIndex = useMemo(() => indexCategories(categories, uncatRating), [categories, uncatRating])
   const value = useMemo<Store>(() => {
-    const uncat = settings?.uncategorized_rating ?? 5
     return {
       session,
       ready,
       settings,
       devices,
-      deviceMap: new Map(devices.map((d) => [d.id, d])),
+      deviceMap,
       categories,
-      catIndex: indexCategories(categories, uncat),
+      catIndex,
       blockSets,
       goals: { ...DEFAULT_GOALS, ...(settings?.goals ?? {}) },
       protection: settings?.protection ?? { method: 'none' },
       appearance: { ...DEFAULT_APPEARANCE, ...(settings?.appearance ?? {}) },
       reload,
       saveSettings,
+      patchSettings,
+      phoneProfiles,
+      reloadPhoneProfiles,
       blockSetsChanged,
       toast,
       message,
     }
-  }, [session, ready, settings, devices, categories, blockSets, reload, saveSettings, blockSetsChanged, toast, message])
+  }, [session, ready, settings, devices, deviceMap, categories, catIndex, blockSets, reload, saveSettings, patchSettings, phoneProfiles, reloadPhoneProfiles, blockSetsChanged, toast, message])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

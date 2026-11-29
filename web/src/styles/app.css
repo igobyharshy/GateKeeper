@@ -32,6 +32,7 @@ a.state, button.state { cursor: pointer; }
 .side-device { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 12px 0 14px; border-radius: 10px; color: var(--on-surface-variant); font: 400 13px/18px var(--font); }
 .side-device .icon { width: 18px; height: 18px; }
 .side-device .live { width: 8px; height: 8px; border-radius: 4px; background: var(--r-good); margin-left: auto; }
+.side-device.sub { padding-left: 38px; }
 .side-device .live.off { background: var(--outline-variant); }
 
 /* Phones: top bar + bottom navigation bar (Ontrack's mobile shell). */
@@ -236,7 +237,7 @@ a.state, button.state { cursor: pointer; }
 .days button.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .time-input { height: 40px; border-radius: 8px; border: 1px solid var(--outline); background: transparent; padding: 0 10px; color: var(--on-surface); font: 400 14px/20px var(--font); color-scheme: inherit; }
 .lock-banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--card-r); background: var(--surface-container); }
-.lock-banner.locked { background: var(--error-container); color: var(--on-error-container); }
+.lock-banner.locked { background: var(--secondary-container); color: var(--on-secondary-container); }
 .lock-banner.locked .c-muted { color: inherit; opacity: 0.85; }
 
 /* ---------- Settings ---------- */
@@ -268,3 +269,86 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
 @keyframes shimmer { to { background-position: -200% 0; } }
 .notice { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-radius: var(--card-r); background: var(--surface-container); }
 .notice .icon { color: var(--primary); }
+.set-row.sub { padding-left: 40px; }
+
+/* Profiles ----------------------------------------------------------------------------------- */
+.section-head { display: flex; align-items: center; gap: 12px; padding: 8px 4px 0; }
+.section-head > .icon { width: 22px; height: 22px; color: var(--on-surface-variant); flex: none; }
+.section-head h2 { margin: 0; }
+.profile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.profile-card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--card-r); background: var(--surface-low); cursor: pointer; min-width: 0; }
+.profile-card.paused .t-tm { color: var(--on-surface-variant); }
+.lead-icon.on { background: var(--primary-container); color: var(--on-primary-container); }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 8px; background: var(--surface-high); color: var(--on-surface-variant); font: 500 12px/16px var(--font); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fab { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: inline-flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px 0 16px; border: 0; border-radius: 16px; background: var(--primary-container); color: var(--on-primary-container); font: 500 14px/20px var(--font); box-shadow: var(--elev-3, 0 4px 12px rgba(0,0,0,.18)); cursor: pointer; }
+.fab .icon { width: 24px; height: 24px; }
+.main:has(.fab) { padding-bottom: 96px; }
+.input-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 4px 0 12px; border-radius: 8px; border: 1px solid var(--outline-variant); font: 500 14px/20px var(--font); color: var(--on-surface); }
+.input-chip button { display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 12px; background: none; color: var(--on-surface-variant); cursor: pointer; }
+.input-chip button:hover { background: var(--surface-high); }
+.cond-card { display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 16px 16px; border-radius: 12px; background: var(--surface-container); }
+
+/* Strict Mode -------------------------------------------------------------------------------- */
+.strict-hero { gap: 16px; }
+.strict-hero .hero-icon { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--surface-high); color: var(--on-surface-variant); flex: none; }
+.strict-hero.on .hero-icon { background: var(--primary-container); color: var(--on-primary-container); }
+.strict-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.strict-list li { display: flex; align-items: center; gap: 10px; color: var(--on-surface-variant); }
+.strict-chip { display: flex; align-items: center; gap: 10px; margin: 0 12px 8px; min-height: 40px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--surface-container); color: var(--on-surface-variant); font: 500 13px/18px var(--font); cursor: pointer; text-align: left; }
+.strict-chip.locked { background: var(--secondary-container); color: var(--on-secondary-container); }
+.sticky-actions { position: sticky; bottom: 12px; padding: 12px; border-radius: var(--card-r); background: var(--surface-high); box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.rows .r.sel { background: var(--secondary-container); }
+@media (max-width: 720px) {
+  .profile-grid { grid-template-columns: 1fr; }
+  .fab { right: 16px; bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .embed .fab { bottom: 16px; }
+  .section-head .btn { display: none; }
+}
+
+/* Dashboard: two independent columns so cards of different heights never leave holes. */
+.dash-cols { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dash-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.dash-col > div { min-width: 0; }
+.dash-col > div > .card { height: 100%; }
+@media (max-width: 1000px) {
+  .dash-cols { display: flex; flex-direction: column; align-items: stretch; }
+  .dash-col { display: contents; }
+  .dash-col .o1 { order: 1; } .dash-col .o2 { order: 2; } .dash-col .o3 { order: 3; } .dash-col .o4 { order: 4; }
+  .dash-col .o5 { order: 5; } .dash-col .o6 { order: 6; } .dash-col .o7 { order: 7; }
+}
+
+/* Stat tiles: fixed columns, and the last tile widens so a row never ends in a hole. */
+.grid.stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.stats > :last-child:nth-child(3n + 1) { grid-column: 1 / -1; }
+.grid.stats > :last-child:nth-child(3n + 2) { grid-column: span 2; }
+@media (max-width: 1000px) {
+  .grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.stats > :last-child:nth-child(3n + 1), .grid.stats > :last-child:nth-child(3n + 2) { grid-column: auto; }
+  .grid.stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+.stars-short { display: none; align-items: center; gap: 1px; color: var(--on-surface-variant); }
+.stars-short .icon { color: #f4b400; }
+@media (max-width: 560px) {
+  .day7 .stars-full { display: none; }
+  .day7 .stars-short { display: inline-flex; }
+}
+
+/* Tabs never wrap their labels; they scroll sideways when there are many. */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { white-space: nowrap; flex: none; }
+@media (max-width: 560px) {
+  /* Card titles keep their line; the note moves under them. */
+  .card-head { flex-wrap: wrap; row-gap: 2px; }
+  .card-head > .t-bs { order: 3; flex-basis: 100%; }
+  .tl-axis .ticks .minor { display: none; }
+}
+
+@media (max-width: 560px) {
+  /* Sign-in: one surface, no card inside a padded page. */
+  .signin { align-items: flex-start; padding: 0; }
+  .signin-card { width: 100%; min-height: 100vh; border-radius: 0; padding: 48px 24px 24px; background: var(--surface); --label-bg: var(--surface); }
+  /* Settings sections wrap as chips instead of running off the edge. */
+  .set-nav { flex-wrap: wrap; overflow: visible; gap: 8px; }
+}
+.locked-form { opacity: 0.6; pointer-events: none; }
