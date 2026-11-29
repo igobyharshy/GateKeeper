@@ -1,0 +1,49 @@
+name: Extension
+
+on:
+  push:
+    branches: [main]
+    paths: ["extension/**", "shared/**", ".github/workflows/extension.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+      AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build
+        working-directory: extension
+        env:
+          BUILD_NUMBER: "5"
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      # Optional: sign the Firefox build on addons.mozilla.org (unlisted, self-hosted) so regular
+      # Firefox can install it permanently. Add AMO_JWT_ISSUER and AMO_JWT_SECRET repo secrets to enable.
+      - name: Sign for Firefox
+        if: ${{ env.AMO_JWT_ISSUER != '' }}
+        working-directory: extension
+        run: |
+          npx --yes web-ext@8 sign --channel unlisted --source-dir dist/firefox --artifacts-dir dist/signed \
+            --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET"
+          cp dist/signed/*.xpi dist/gatekeeper-firefox.xpi
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete extension-latest --yes --cleanup-tag || true
+          gh release create extension-latest extension/dist/gatekeeper-chrome.zip extension/dist/gatekeeper-firefox.xpi \
+            --prerelease --target "$GITHUB_SHA" --title "Browser extension (Build 5)" \
+            --notes "Gatekeeper for Chrome, Edge and other Chromium browsers (gatekeeper-chrome.zip) and Firefox (gatekeeper-firefox.xpi). Built from ${GITHUB_SHA::7}."

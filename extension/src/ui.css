@@ -1,0 +1,76 @@
+/* Same Material 3 tokens as the web app and the Android app. */
+:root {
+  --primary: #0B57D0; --on-primary: #FFFFFF; --primary-container: #D3E3FD; --on-primary-container: #041E49;
+  --secondary-container: #C2E7FF; --on-secondary-container: #001D35;
+  --error: #B3261E; --error-container: #F9DEDC; --on-error-container: #410E0B;
+  --tertiary-container: #C4EED0; --on-tertiary-container: #072711;
+  --warn-container: #FFE08A; --on-warn-container: #3A2A00;
+  --bg: #F0F4F9; --card: #FFFFFF; --high: #E9EEF6; --highest: #DDE3EA;
+  --on-surface: #1F1F1F; --on-surface-variant: #444746; --outline: #747775; --outline-variant: #C4C7C5;
+  --distracting: #E8453C;
+  --font-display: 'Google Sans Flex', 'Google Sans', 'Product Sans', Roboto, system-ui, sans-serif;
+  --font-body: Roboto, 'Google Sans Text', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --spring: cubic-bezier(0.34, 1.4, 0.64, 1); --ease: cubic-bezier(0.2, 0, 0, 1);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: #A8C7FA; --on-primary: #062E6F; --primary-container: #0842A0; --on-primary-container: #D3E3FD;
+    --secondary-container: #004A77; --on-secondary-container: #C2E7FF;
+    --error: #F2B8B5; --error-container: #8C1D18; --on-error-container: #F9DEDC;
+    --tertiary-container: #0F5223; --on-tertiary-container: #C4EED0;
+    --warn-container: #5C4300; --on-warn-container: #FFE08A;
+    --bg: #131314; --card: #1F2022; --high: #282A2C; --highest: #333537;
+    --on-surface: #E3E3E3; --on-surface-variant: #C4C7C5; --outline: #8E918F; --outline-variant: #444746;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--on-surface); font: 400 14px/20px var(--font-body); }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 400; margin: 0; }
+svg.i { width: 20px; height: 20px; fill: currentColor; flex: none; }
+.muted { color: var(--on-surface-variant); }
+.small { font-size: 12px; line-height: 16px; }
+.row { display: flex; align-items: center; gap: 12px; }
+.grow { flex: 1; min-width: 0; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 40px; padding: 0 20px; border-radius: 20px; border: 0; cursor: pointer;
+  font: 500 14px/20px var(--font-body); letter-spacing: 0.1px; white-space: nowrap; text-decoration: none;
+  transition: border-radius 220ms var(--spring), background 150ms var(--ease);
+}
+.btn:active { border-radius: 12px; }
+.btn.filled { background: var(--primary); color: var(--on-primary); }
+.btn.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.btn.text { background: transparent; color: var(--primary); padding: 0 12px; }
+.btn.big { height: 56px; border-radius: 28px; padding: 0 28px; font-size: 16px; }
+.btn.big:active { border-radius: 16px; }
+.btn.block { width: 100%; }
+.btn:disabled { opacity: 0.38; cursor: default; }
+
+.card { background: var(--card); border-radius: 24px; padding: 16px; }
+.group { display: flex; flex-direction: column; gap: 2px; }
+.group > .item { background: var(--card); border-radius: 4px; padding: 12px 16px; }
+.group > .item:first-child { border-top-left-radius: 20px; border-top-right-radius: 20px; }
+.group > .item:last-child { border-bottom-left-radius: 20px; border-bottom-right-radius: 20px; }
+.label { font: 500 14px/20px var(--font-body); color: var(--primary); margin: 16px 16px 8px; }
+
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 8px; font: 500 12px/16px var(--font-body); white-space: nowrap; }
+.chip.ok { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.chip.warn { background: var(--warn-container); color: var(--on-warn-container); }
+.chip.bad { background: var(--error-container); color: var(--on-error-container); }
+.chip.off { background: var(--high); color: var(--on-surface-variant); }
+
+.field { display: flex; flex-direction: column; gap: 4px; }
+.input {
+  height: 56px; border-radius: 16px; border: 1px solid var(--outline); background: transparent; color: inherit;
+  padding: 0 16px; font: 400 16px/24px var(--font-body); outline: none; width: 100%;
+}
+.input:focus { border: 2px solid var(--primary); padding: 0 15px; }
+.error { color: var(--error); }
+
+.bar { height: 6px; border-radius: 3px; background: var(--high); overflow: hidden; }
+.bar > i { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+
+.shape-cookie { clip-path: url(#cookie); }

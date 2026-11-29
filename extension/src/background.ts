@@ -1,0 +1,467 @@
+/**
+ * Gatekeeper extension background: tracks time on sites, enforces block sets, and syncs with
+ * Supabase. Works offline: everything is kept in storage.local and sent when back online.
+ * Runs as a service worker in Chrome and an event page in Firefox; neither keeps memory, so all
+ * state lives in storage and every handler runs through one queue.
+ */
+import * as sb from '../../shared/sbrest'
+import type { BlockSet } from '../../shared/model'
+import { domainOf, type Subject } from '../../shared/rules'
+import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
+import { normalizeBlockConfig } from '../../shared/model'
+
+declare const chrome: any
+
+const BROWSER = detectBrowser()
+const VERSION: string = chrome.runtime.getManifest().version_name ?? chrome.runtime.getManifest().version
+const BLOCK_PAGE = chrome.runtime.getURL('block.html')
+const TICK_MIN = 0.5
+const IDLE_S = 60
+const SETS_EVERY_MS = 5 * 60_000
+
+interface Seg {
+  tabId: number
+  url: string
+  domain: string
+  title: string
+  start: number
+  /** Last time this segment was known to be live, for sleep detection. */
+  beat: number
+}
+
+interface Ev {
+  id: string
+  domain: string
+  title: string
+  url: string
+  start: number
+  end: number
+}
+
+interface PageInfo {
+  url: string
+  title?: string
+  page?: string
+  ytChannel?: string
+  ytCategory?: string
+}
+
+interface State {
+  session?: sb.Session | null
+  deviceId?: string
+  registered?: boolean
+  sets?: BlockSet[]
+  setsAt?: number
+  usage?: Record<string, number>
+  queue?: Record<string, Ev>
+  last?: Ev | null
+  seg?: Seg | null
+  idle?: boolean
+  focusedWindow?: number
+  lastTick?: number
+  today?: { day: string; sites: Record<string, number> }
+  pages?: Record<string, PageInfo>
+  syncedAt?: number
+  syncError?: string | null
+}
+
+// ---- helpers ---------------------------------------------------------------------------------
+
+function detectBrowser(): { kind: 'chrome' | 'firefox' | 'edge'; app: string; name: string } {
+  const ua = navigator.userAgent
+  if (chrome.runtime.getURL('').startsWith('moz-extension:')) return { kind: 'firefox', app: 'firefox', name: 'Firefox' }
+  if (/Edg\//.test(ua)) return { kind: 'edge', app: 'msedge', name: 'Edge' }
+  return { kind: 'chrome', app: 'chrome', name: 'Chrome' }
+}
+
+function osName(): string {
+  const ua = navigator.userAgent
+  if (/Windows/.test(ua)) return 'Windows'
+  if (/Android/.test(ua)) return 'Android'
+  if (/CrOS/.test(ua)) return 'ChromeOS'
+  if (/Linux/.test(ua)) return 'Linux'
+  return 'computer'
+}
+
+function localDay(t = Date.now()): string {
+  const d = new Date(t)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+const trackable = (url?: string) => !!url && /^https?:\/\//.test(url)
+
+async function load(): Promise<State> {
+  return chrome.storage.local.get(null)
+}
+
+async function save(s: Partial<State>): Promise<void> {
+  await chrome.storage.local.set(s)
+}
+
+/** Runs tasks one at a time so storage read-modify-write never races. */
+let chain: Promise<unknown> = Promise.resolve()
+function serial<T>(fn: () => Promise<T>): Promise<T> {
+  const next = chain.then(fn, fn)
+  chain = next.catch(() => {})
+  return next
+}
+
+function subjectFor(url: string, title: string | undefined, info: PageInfo | undefined): Subject {
+  const same = info && info.url === url
+  return {
+    url,
+    domain: domainOf(url),
+    title: (same && info.title) || title || '',
+    page: same ? info.page : undefined,
+    ytChannel: same ? info.ytChannel : undefined,
+    ytCategory: same ? info.ytCategory : undefined,
+  }
+}
+
+// ---- time tracking ---------------------------------------------------------------------------
+
+/** Adds `seconds` on `seg` to the event log, the per-site totals and block-set allowances. */
+function credit(st: State, seg: Seg, from: number, to: number, countSets: boolean) {
+  const secs = Math.round((to - from) / 1000)
+  if (secs <= 0) return
+  const queue = (st.queue ??= {})
+  let last = st.last
+  if (last && last.domain === seg.domain && last.title === seg.title && from - last.end < 5000) {
+    last.end = to
+  } else {
+    last = { id: sb.uuid(), domain: seg.domain, title: seg.title, url: seg.url, start: from, end: to }
+  }
+  st.last = last
+  queue[last.id] = { ...last }
+
+  const day = localDay(from)
+  if (!st.today || st.today.day !== day) st.today = { day, sites: {} }
+  st.today.sites[seg.domain] = (st.today.sites[seg.domain] ?? 0) + secs
+
+  if (countSets) {
+    const s = subjectFor(seg.url, seg.title, st.pages?.[seg.tabId])
+    const now = new Date(to)
+    const usage = (st.usage ??= {})
+    for (const set of st.sets ?? []) {
+      if (!setMatches(set, s)) continue
+      const c = normalizeBlockConfig(set.config)
+      const k = usageKey(set.id, c.resetMinute, now)
+      usage[k] = (usage[k] ?? 0) + secs
+    }
+  }
+}
+
+/** Closes the current segment (crediting its time) and opens one for the focused active tab. */
+async function retrack(st: State, now = Date.now()) {
+  const seg = st.seg
+  if (seg) {
+    // If the computer slept, stop counting at the last heartbeat.
+    const end = now - seg.beat > TICK_MIN * 60_000 * 3 ? seg.beat : now
+    credit(st, seg, seg.start, end, true)
+    st.seg = null
+  }
+  if (st.idle) return
+  let tab: any
+  try {
+    const win = await chrome.windows.getLastFocused({ populate: false })
+    if (!win || !win.focused || win.type === 'devtools') return
+    ;[tab] = await chrome.tabs.query({ active: true, windowId: win.id })
+  } catch {
+    return
+  }
+  if (!tab || tab.incognito || !trackable(tab.url)) return
+  st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
+}
+
+async function track(now = Date.now()) {
+  const st = await load()
+  await retrack(st, now)
+  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+  if (st.seg) await enforceTab(st, st.seg.tabId, st.seg.url, st.seg.title)
+}
+
+/** Background tabs still count for block sets that don't require activity. */
+async function creditPassive(st: State, from: number, to: number) {
+  const passive = (st.sets ?? []).filter((s) => s.enabled && !normalizeBlockConfig(s.config).activeOnly)
+  if (passive.length === 0 || to <= from) return
+  const tabs = await chrome.tabs.query({}).catch(() => [])
+  const now = new Date(to)
+  const secs = Math.round((to - from) / 1000)
+  const counted = new Set<string>()
+  for (const tab of tabs) {
+    if (!(tab.active || tab.audible) || tab.incognito || !trackable(tab.url)) continue
+    if (!st.idle && st.seg?.tabId === tab.id) continue // already counted as active time
+    const s = subjectFor(tab.url, tab.title, st.pages?.[tab.id])
+    for (const set of passive) {
+      if (counted.has(set.id) || !setMatches(set, s)) continue
+      counted.add(set.id)
+      const k = usageKey(set.id, normalizeBlockConfig(set.config).resetMinute, now)
+      st.usage![k] = (st.usage![k] ?? 0) + secs
+    }
+  }
+}
+
+// ---- blocking --------------------------------------------------------------------------------
+
+async function enforceTab(st: State, tabId: number, url: string, title?: string) {
+  if (!trackable(url) || !st.sets?.length) return
+  const verdicts = evaluate(st.sets, subjectFor(url, title, st.pages?.[tabId]), st.usage ?? {}, new Date())
+  const hit = verdicts.find((v) => v.blocked)
+  if (!hit) return
+  const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}`
+  await chrome.tabs.update(tabId, { url: target }).catch(() => {})
+}
+
+async function enforceAll(st: State) {
+  const tabs = await chrome.tabs.query({}).catch(() => [])
+  for (const t of tabs) if (trackable(t.url)) await enforceTab(st, t.id, t.url, t.title)
+}
+
+// ---- sync ------------------------------------------------------------------------------------
+
+async function session(st: State): Promise<sb.Session | null> {
+  if (!st.session) return null
+  try {
+    const s = await sb.fresh(st.session)
+    if (s !== st.session) {
+      st.session = s
+      await save({ session: s })
+    }
+    return s
+  } catch (e) {
+    if (e instanceof sb.SbError && e.status >= 400 && e.status < 500) {
+      st.session = null
+      await save({ session: null })
+    }
+    return null
+  }
+}
+
+async function register(st: State, s: sb.Session) {
+  const id = st.deviceId!
+  if (!st.registered) {
+    const existing = await sb.select(s.access_token, 'devices', `select=id&id=eq.${id}`)
+    if (existing.length === 0) {
+      await sb.upsert(s.access_token, 'devices', [
+        { id, user_id: s.user.id, kind: BROWSER.kind, name: `${BROWSER.name} on ${osName()}`, platform: osName(), app_version: VERSION, last_seen_at: new Date().toISOString() },
+      ])
+    }
+    st.registered = true
+    await save({ registered: true })
+  }
+  await sb.patch(s.access_token, 'devices', `id=eq.${id}`, { last_seen_at: new Date().toISOString(), app_version: VERSION })
+}
+
+async function sync(force = false) {
+  const st = await load()
+  const s = await session(st)
+  if (!s) return
+  try {
+    await register(st, s)
+    if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
+      const sets = await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position')
+      st.sets = sets
+      await save({ sets, setsAt: Date.now() })
+      await enforceAll(st)
+    }
+    const evs = Object.values(st.queue ?? {})
+    for (let i = 0; i < evs.length; i += 200) {
+      const batch = evs.slice(i, i + 200)
+      const rows = batch.map((e) => ({
+        id: e.id,
+        user_id: s.user.id,
+        device_id: st.deviceId,
+        source: 'web',
+        app: BROWSER.app,
+        app_name: BROWSER.name,
+        domain: e.domain,
+        title: e.title.slice(0, 300),
+        url: e.url.split('#')[0].slice(0, 600),
+        started_at: new Date(e.start).toISOString(),
+        duration_s: Math.min(86400, Math.max(0, Math.round((e.end - e.start) / 1000))),
+      }))
+      try {
+        await sb.upsert(s.access_token, 'usage_events', rows)
+      } catch (e) {
+        // The device was removed on the web: register again next time.
+        if (e instanceof sb.SbError && e.status === 409) await save({ registered: false })
+        throw e
+      }
+      // Remove what was sent, unless it grew meanwhile.
+      const cur = await load()
+      const q = cur.queue ?? {}
+      for (const e of batch) if (q[e.id] && q[e.id].end === e.end) delete q[e.id]
+      await save({ queue: q })
+    }
+    await save({ syncedAt: Date.now(), syncError: null })
+  } catch (e: any) {
+    await save({ syncError: String(e?.message ?? e) })
+  }
+}
+
+// ---- tick ------------------------------------------------------------------------------------
+
+async function tick() {
+  const st = await load()
+  const now = Date.now()
+  const prev = st.lastTick ?? now
+  // Checkpoint the current segment so a crash or sleep loses at most one tick.
+  if (st.seg) {
+    if (now - st.seg.beat > TICK_MIN * 60_000 * 3) {
+      await retrack(st, now) // slept: close at the last beat and start over
+    } else {
+      credit(st, st.seg, st.seg.start, now, true)
+      st.seg.start = now
+      st.seg.beat = now
+    }
+  } else if (!st.idle) {
+    await retrack(st, now)
+  }
+  if (now - prev < 3 * 60_000) await creditPassive(st, prev, now)
+  st.usage = pruneUsage(st.usage ?? {}, now)
+  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage, lastTick: now })
+  await enforceAll(st)
+}
+
+// ---- setup and events ------------------------------------------------------------------------
+
+async function init() {
+  const st = await load()
+  const patch: Partial<State> = {}
+  if (!st.deviceId) patch.deviceId = sb.uuid()
+  if (!st.queue) patch.queue = {}
+  if (!st.usage) patch.usage = {}
+  if (Object.keys(patch).length) await save(patch)
+  chrome.idle.setDetectionInterval(IDLE_S)
+  const alarm = await chrome.alarms.get('tick')
+  if (!alarm) chrome.alarms.create('tick', { periodInMinutes: TICK_MIN })
+}
+
+chrome.runtime.onInstalled.addListener(() => serial(init))
+chrome.runtime.onStartup.addListener(() => serial(init))
+
+chrome.alarms.onAlarm.addListener((a: any) => {
+  if (a.name !== 'tick') return
+  serial(tick).then(() => serial(() => sync(false)))
+})
+
+chrome.tabs.onActivated.addListener(() => serial(() => track()))
+chrome.windows.onFocusChanged.addListener(() => serial(() => track()))
+chrome.tabs.onUpdated.addListener((tabId: number, change: any, tab: any) => {
+  if (!change.url && !change.title && change.status !== 'complete') return
+  serial(async () => {
+    const st = await load()
+    if (st.seg?.tabId === tabId && (tab.url !== st.seg.url || (tab.title ?? '') !== st.seg.title)) {
+      await retrack(st)
+      await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+    }
+    if (change.url || change.title) await enforceTab(st, tabId, tab.url, tab.title)
+  })
+})
+chrome.tabs.onRemoved.addListener((tabId: number) =>
+  serial(async () => {
+    const st = await load()
+    if (st.pages?.[tabId]) {
+      delete st.pages[tabId]
+      await save({ pages: st.pages })
+    }
+    if (st.seg?.tabId === tabId) await track()
+  }),
+)
+chrome.idle.onStateChanged.addListener((state: string) =>
+  serial(async () => {
+    const st = await load()
+    st.idle = state !== 'active'
+    await retrack(st)
+    await save({ idle: st.idle, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+  }),
+)
+
+// Block before the page even loads when the URL alone decides it.
+chrome.webNavigation.onBeforeNavigate.addListener((d: any) => {
+  if (d.frameId !== 0) return
+  serial(async () => enforceTab(await load(), d.tabId, d.url))
+})
+
+function needsYtCategory(sets: BlockSet[] | undefined): boolean {
+  const uses = (r: any): boolean => r.field === 'ytCategory' || r.field === 'any' || (r.and ?? []).some(uses)
+  return (sets ?? []).some((s) => s.enabled && [...(s.config?.block ?? []), ...(s.config?.allow ?? [])].some(uses))
+}
+
+chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => void) => {
+  const run = async () => {
+    switch (msg?.t) {
+      case 'page': {
+        const tabId = sender.tab?.id
+        if (tabId == null || sender.tab.incognito) return { needYtCategory: false }
+        const st = await load()
+        st.pages = { ...(st.pages ?? {}), [tabId]: { ...msg.info } }
+        await save({ pages: st.pages })
+        const seg = st.seg
+        if (seg && seg.tabId === tabId && msg.info.title && msg.info.title !== seg.title && msg.info.url === seg.url) {
+          await retrack(st)
+          await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+        }
+        await enforceTab(st, tabId, msg.info.url, msg.info.title)
+        return { needYtCategory: needsYtCategory(st.sets) }
+      }
+      case 'status': {
+        await track()
+        const st = await load()
+        const now = new Date()
+        const usage = st.usage ?? {}
+        return {
+          signedIn: !!st.session,
+          email: st.session?.user.email,
+          browser: BROWSER.name,
+          version: VERSION,
+          today: st.today?.day === localDay() ? st.today.sites : {},
+          sets: (st.sets ?? []).map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, ...setStatus(s, usage, now) })),
+          pending: Object.keys(st.queue ?? {}).length,
+          syncedAt: st.syncedAt ?? null,
+          syncError: st.syncError ?? null,
+          web: sb.WEB_APP_URL,
+        }
+      }
+      case 'signIn': {
+        const s = await sb.signIn(msg.email, msg.password)
+        await save({ session: s, registered: false, setsAt: 0 })
+        await sync(true)
+        return { ok: true }
+      }
+      case 'signOut': {
+        await save({ session: null, sets: [], setsAt: 0, registered: false })
+        return { ok: true }
+      }
+      case 'sync':
+        await sync(true)
+        return { ok: true }
+      case 'blockInfo': {
+        const st = await load()
+        const set = (st.sets ?? []).find((s) => s.id === msg.setId)
+        if (!set) return { found: false }
+        const url: string = msg.url
+        const v = evaluate([set], subjectFor(url, undefined, undefined), st.usage ?? {}, new Date())[0]
+        const c = normalizeBlockConfig(set.config)
+        return {
+          found: true,
+          name: set.name,
+          allowanceMinutes: c.allowanceMinutes,
+          usedS: v?.usedS ?? 0,
+          // Rules on page text can't be re-checked here, so assume it still applies.
+          blocked: v ? v.blocked : true,
+          until: v?.until ?? null,
+          web: sb.WEB_APP_URL,
+        }
+      }
+    }
+    return null
+  }
+  serial(run).then(
+    (r) => reply(r),
+    (e) => reply({ error: String(e?.message ?? e) }),
+  )
+  return true
+})
+
+serial(init)

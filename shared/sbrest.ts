@@ -5,7 +5,7 @@
 export const SUPABASE_URL = 'https://banaxfhwzjdjxojnxhnk.supabase.co'
 /** Publishable key: safe to ship in apps; row level security protects the data. */
 export const SUPABASE_KEY = 'sb_publishable_SQXlmZdMSareDGNtzzsObg_fQpYAnk-'
-export const WEB_APP_URL = 'https://gatekeeper-harshy.vercel.app'
+export const WEB_APP_URL = 'https://gatekeeper-ten-mocha.vercel.app'
 
 export interface Session {
   access_token: string
