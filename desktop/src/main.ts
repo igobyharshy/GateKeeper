@@ -1,0 +1,365 @@
+/**
+ * Gatekeeper for Windows. The window is the hosted web app (so it updates without reinstalling);
+ * this process adds what a web page can't do: tracking the foreground app and window title,
+ * storing it offline, and syncing it to Supabase.
+ *
+ * The web app owns the sign-in and refreshes the tokens; it hands the session over through the
+ * preload bridge on every change. This process never refreshes tokens itself, so the two never
+ * fight over Supabase's rotating refresh token. The window is hidden, not closed, so the web app
+ * keeps running in the tray.
+ */
+import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import os from 'node:os'
+import { randomUUID } from 'node:crypto'
+import * as sb from '../../shared/sbrest'
+import { Tracker, type Ev } from './tracker'
+import { foreground, win32Error } from './win32'
+
+const POLL_MS = 2000
+const AFK_MS = 3 * 60_000
+const SYNC_MS = 60_000
+const VERSION = `Build ${app.getVersion().split('.')[0]}`
+const WEB = process.env.GATEKEEPER_WEB_URL || sb.WEB_APP_URL
+
+// ---- storage ---------------------------------------------------------------------------------
+
+const dir = app.getPath('userData')
+mkdirSync(dir, { recursive: true })
+const file = (n: string) => join(dir, n)
+
+function readJson<T>(name: string, fallback: T): T {
+  try {
+    return JSON.parse(readFileSync(file(name), 'utf8'))
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(name: string, value: unknown) {
+  const tmp = file(name + '.tmp')
+  writeFileSync(tmp, JSON.stringify(value))
+  renameSync(tmp, file(name))
+}
+
+interface Config {
+  deviceId: string
+  registered: boolean
+  openAtLogin: boolean
+  paused: boolean
+}
+
+const config: Config = { deviceId: randomUUID(), registered: false, openAtLogin: true, paused: false, ...readJson<Partial<Config>>('config.json', {}) }
+const saveConfig = () => writeJson('config.json', config)
+saveConfig()
+
+let queue: Record<string, Ev> = readJson('queue.json', {})
+const saveQueue = () => writeJson('queue.json', queue)
+
+function loadSession(): sb.Session | null {
+  try {
+    if (!existsSync(file('session.bin'))) return null
+    const raw = readFileSync(file('session.bin'))
+    const text = safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(raw) : raw.toString('utf8')
+    return JSON.parse(text)
+  } catch {
+    return null
+  }
+}
+
+function saveSession(s: sb.Session | null) {
+  const text = JSON.stringify(s)
+  writeFileSync(file('session.bin'), safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(text) : Buffer.from(text))
+}
+
+let session: sb.Session | null = null
+let lastSync: { at: number; ok: boolean; message?: string } | null = null
+
+// ---- tracking --------------------------------------------------------------------------------
+
+const tracker = new Tracker({ pollMs: POLL_MS, afkMs: AFK_MS })
+let locked = false
+
+function enqueue(evs: Ev[]) {
+  if (!evs.length) return
+  for (const e of evs) queue[e.id] = { ...e }
+  saveQueue()
+}
+
+function poll() {
+  if (config.paused) return
+  const now = Date.now()
+  const sample = locked ? null : foreground()
+  enqueue(tracker.beat(sample, now, powerMonitor.getSystemIdleTime() * 1000))
+}
+
+/** Saves the open event too (it keeps its id, so it's updated in place later). */
+function checkpoint() {
+  const c = tracker.cur
+  if (c && c.end - c.start >= 1000) enqueue([c])
+}
+
+function stopTracking() {
+  enqueue(tracker.flush(Date.now()))
+}
+
+// ---- sync ------------------------------------------------------------------------------------
+
+let syncing = false
+async function sync() {
+  if (syncing) return
+  checkpoint()
+  const s = session
+  // The web app refreshes tokens; wait for it if this one is stale.
+  if (!s || s.expires_at - 30 < Date.now() / 1000 || !net.isOnline()) return
+  syncing = true
+  try {
+    if (!config.registered) {
+      const found = await sb.select(s.access_token, 'devices', `select=id&id=eq.${config.deviceId}`)
+      if (found.length === 0) {
+        await sb.upsert(s.access_token, 'devices', [
+          { id: config.deviceId, user_id: s.user.id, kind: 'windows', name: os.hostname(), platform: `Windows ${os.release()}`, app_version: VERSION },
+        ])
+      }
+      config.registered = true
+      saveConfig()
+    }
+    await sb.patch(s.access_token, 'devices', `id=eq.${config.deviceId}`, { last_seen_at: new Date().toISOString(), app_version: VERSION })
+    const evs = Object.values(queue)
+    for (let i = 0; i < evs.length; i += 300) {
+      const batch = evs.slice(i, i + 300)
+      try {
+        await sb.upsert(
+          s.access_token,
+          'usage_events',
+          batch.map((e) => ({
+            id: e.id,
+            user_id: s.user.id,
+            device_id: config.deviceId,
+            source: 'window',
+            app: e.app,
+            app_name: e.appName,
+            title: e.title,
+            started_at: new Date(e.start).toISOString(),
+            duration_s: Math.min(86400, Math.round((e.end - e.start) / 1000)),
+          })),
+        )
+      } catch (e) {
+        if (e instanceof sb.SbError && e.status === 409) {
+          config.registered = false // removed on the web; register again
+          saveConfig()
+        }
+        throw e
+      }
+      for (const e of batch) if (queue[e.id] && queue[e.id].end === e.end) delete queue[e.id]
+      saveQueue()
+    }
+    lastSync = { at: Date.now(), ok: true }
+  } catch (e: any) {
+    lastSync = { at: Date.now(), ok: false, message: String(e?.message ?? e) }
+  } finally {
+    syncing = false
+    updateTray()
+  }
+}
+
+// ---- window and tray -------------------------------------------------------------------------
+
+let win: BrowserWindow | null = null
+let tray: Tray | null = null
+let quitting = false
+
+const asset = (n: string) => join(__dirname, '..', 'assets', n)
+
+function createWindow(show: boolean) {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 860,
+    minWidth: 400,
+    minHeight: 560,
+    show: false,
+    title: 'Gatekeeper',
+    icon: asset('icon.ico'),
+    autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#131314' : '#F0F4F9',
+    backgroundMaterial: 'mica',
+    webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      sandbox: true,
+      backgroundThrottling: false,
+    },
+  })
+  win.once('ready-to-show', () => show && win?.show())
+  win.on('close', (e) => {
+    if (quitting) return
+    e.preventDefault()
+    win?.hide()
+  })
+  // Links to other sites open in the real browser.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!url.startsWith(WEB)) shell.openExternal(url)
+    return { action: 'deny' }
+  })
+  win.webContents.on('will-navigate', (e, url) => {
+    if (!url.startsWith(WEB) && !url.startsWith('file:')) {
+      e.preventDefault()
+      shell.openExternal(url)
+    }
+  })
+  win.webContents.on('did-fail-load', (_e, code, _desc, url, isMain) => {
+    if (isMain && code !== -3 && url.startsWith(WEB)) win?.loadFile(asset('offline.html'))
+  })
+  win.loadURL(WEB)
+}
+
+function showWindow() {
+  if (!win || win.isDestroyed()) createWindow(true)
+  else {
+    if (win.webContents.getURL().startsWith('file:') && net.isOnline()) win.loadURL(WEB)
+    win.show()
+    win.focus()
+  }
+}
+
+function updateTray() {
+  if (!tray) return
+  const pending = Object.keys(queue).length
+  const status = config.paused
+    ? 'Tracking paused'
+    : !session
+      ? 'Sign in to sync'
+      : lastSync && !lastSync.ok
+        ? `Offline · ${pending} waiting`
+        : lastSync
+          ? `Synced ${new Date(lastSync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+          : 'Tracking'
+  tray.setToolTip(`Gatekeeper · ${status}`)
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Gatekeeper', click: showWindow },
+      { label: status, enabled: false },
+      { type: 'separator' },
+      {
+        label: 'Pause tracking',
+        type: 'checkbox',
+        checked: config.paused,
+        click: (i) => {
+          if (i.checked) stopTracking()
+          config.paused = i.checked
+          saveConfig()
+          updateTray()
+        },
+      },
+      { label: 'Sync now', click: () => sync() },
+      {
+        label: 'Start with Windows',
+        type: 'checkbox',
+        checked: config.openAtLogin,
+        click: (i) => {
+          config.openAtLogin = i.checked
+          saveConfig()
+          applyLoginItem()
+        },
+      },
+      { type: 'separator' },
+      {
+        label: 'Quit Gatekeeper',
+        click: () => {
+          quitting = true
+          app.quit()
+        },
+      },
+    ]),
+  )
+}
+
+function applyLoginItem() {
+  if (!app.isPackaged) return
+  app.setLoginItemSettings({ openAtLogin: config.openAtLogin, args: ['--hidden'] })
+}
+
+// ---- bridge from the web app -----------------------------------------------------------------
+
+ipcMain.on('gk:setSession', (_e, json: string) => {
+  let next: sb.Session | null = null
+  try {
+    next = JSON.parse(json)
+  } catch {
+    return
+  }
+  if (next && !next.access_token) next = null
+  const signedOut = !!session && !next
+  const switched = !!session && !!next && session.user.id !== next.user.id
+  session = next
+  saveSession(next)
+  if (signedOut || switched) {
+    // Don't upload one account's history to another.
+    queue = {}
+    saveQueue()
+    config.registered = false
+    saveConfig()
+  }
+  updateTray()
+  if (next) sync()
+})
+
+ipcMain.on('gk:info', (e) => {
+  e.returnValue = JSON.stringify({
+    version: VERSION,
+    deviceId: config.deviceId,
+    pending: Object.keys(queue).length,
+    tracking: !config.paused && !win32Error(),
+    error: win32Error(),
+  })
+})
+
+ipcMain.on('gk:retry', () => win?.loadURL(WEB))
+
+// ---- app lifecycle ---------------------------------------------------------------------------
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', showWindow)
+  app.setAppUserModelId('app.gatekeeper.desktop')
+  Menu.setApplicationMenu(null)
+
+  app.whenReady().then(() => {
+    session = loadSession()
+    applyLoginItem()
+    const hidden = process.argv.includes('--hidden')
+    createWindow(!hidden)
+
+    const icon = nativeImage.createFromPath(asset('tray.png'))
+    tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
+    tray.on('click', showWindow)
+    updateTray()
+
+    setInterval(poll, POLL_MS)
+    setInterval(checkpoint, 60_000)
+    setInterval(sync, SYNC_MS)
+    setTimeout(sync, 5000)
+
+    powerMonitor.on('lock-screen', () => {
+      locked = true
+      stopTracking()
+    })
+    powerMonitor.on('unlock-screen', () => {
+      locked = false
+    })
+    powerMonitor.on('suspend', stopTracking)
+    powerMonitor.on('resume', () => setTimeout(sync, 10_000))
+    powerMonitor.on('shutdown', () => {
+      stopTracking()
+    })
+  })
+
+  app.on('before-quit', () => {
+    quitting = true
+    stopTracking()
+  })
+  // Keep running in the tray when the window is closed.
+  app.on('window-all-closed', () => {})
+}

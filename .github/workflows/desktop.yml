@@ -1,0 +1,42 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", "shared/sbrest.ts", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+      - name: Test
+        working-directory: desktop
+        run: |
+          npm test
+          node dist/smoke.cjs
+      - name: Build installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la desktop/out
+          gh release delete desktop-latest --yes --cleanup-tag || true
+          gh release create desktop-latest desktop/out/Gatekeeper-Setup.exe \
+            --prerelease --target "$GITHUB_SHA" --title "Windows app (Build 5)" \
+            --notes "Gatekeeper for Windows 10 and 11. Run Gatekeeper-Setup.exe; it installs for your user, starts with Windows and lives in the tray. Built from ${GITHUB_SHA::7}."
