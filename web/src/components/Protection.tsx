@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Protection } from '../../../shared/model'
 import { useStore } from '../store'
-import { Dialog, Icon, clock12 } from './ui'
+import { Icon } from '../ui/Icon'
+import { Btn, Dialog } from '../ui/kit'
+
+export function clock12(minutes: number): string {
+  const h = Math.floor(minutes / 60) % 24
+  const m = minutes % 60
+  const d = new Date(2000, 0, 1, h, m)
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+}
 
 const KEY = 'gk-unlocked-until'
 const UNLOCK_MS = 10 * 60_000
@@ -81,18 +89,14 @@ export function LockBanner({ lock }: { lock: ReturnType<typeof useLock> }) {
   if (lock.protection.method === 'none') return null
   return (
     <>
-      <div className={`card ${lock.locked ? 'tinted' : 'high'}`} style={{ marginBottom: 16, padding: 16 }}>
-        <div className="row">
-          <Icon name={lock.locked ? 'lock' : 'lock_open'} />
-          <div className="grow">
-            <div className="title-s">{lock.locked ? 'Locked' : 'Unlocked'}</div>
-            <div className="body-s" style={{ opacity: 0.8 }}>{lock.line}</div>
-          </div>
-          {lock.canUnlock && <button className="btn filled" onClick={() => setOpen(true)}>Unlock</button>}
-          {!lock.locked && lock.protection.method !== 'window' && lock.protection.method !== 'timer' && (
-            <button className="btn text" onClick={lock.relock}>Lock now</button>
-          )}
+      <div className={`lock-banner${lock.locked ? ' locked' : ''}`}>
+        <Icon name={lock.locked ? 'lock' : 'lockOpen'} />
+        <div className="col grow">
+          <span className="t-tm">{lock.locked ? 'Locked' : 'Unlocked'}</span>
+          <span className="t-bs c-muted">{lock.line}</span>
         </div>
+        {lock.canUnlock && <Btn onClick={() => setOpen(true)} icon="lockOpen">Unlock</Btn>}
+        {!lock.locked && lock.protection.method !== 'window' && lock.protection.method !== 'timer' && <Btn kind="text" onClick={lock.relock}>Lock now</Btn>}
       </div>
       {open && <UnlockDialog protection={lock.protection} onDone={() => { lock.grant(); setOpen(false) }} onClose={() => setOpen(false)} />}
     </>
@@ -132,16 +136,16 @@ function CooldownUnlock({ minutes, onDone, onClose }: { minutes: number; onDone:
   const R = 92
   const C = 2 * Math.PI * R
   return (
-    <Dialog title="Cooldown" onClose={onClose} actions={<button className="btn outlined" onClick={onClose}>I don't want to</button>}>
-      <div className="stack" style={{ alignItems: 'center', gap: 16 }}>
+    <Dialog title="Cooldown" onClose={onClose} actions={<Btn kind="outlined" onClick={onClose}>I don't want to</Btn>}>
+      <div className="col gap-16" style={{ alignItems: 'center' }}>
         <svg width="220" height="220" viewBox="0 0 220 220">
           <circle cx="110" cy="110" r={R} fill="none" stroke="var(--secondary-container)" strokeWidth="16" />
-          <circle className="ring" style={{ transformOrigin: 'center' }} cx="110" cy="110" r={R} fill="none" stroke="var(--primary)" strokeWidth="16" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
-          <text x="110" y="118" textAnchor="middle" fill="var(--on-surface)" style={{ font: '400 44px var(--font-display)' }}>
+          <circle style={{ transform: 'rotate(-90deg)', transformOrigin: 'center' }} cx="110" cy="110" r={R} fill="none" stroke="var(--primary)" strokeWidth="16" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+          <text x="110" y="118" textAnchor="middle" fill="var(--on-surface)" style={{ font: '400 44px var(--font)' }}>
             {Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}
           </text>
         </svg>
-        <div className="body-m muted">Stay on this page. Leaving cancels it.</div>
+        <div className="t-bm c-muted">Stay on this page. Leaving cancels it.</div>
       </div>
     </Dialog>
   )
@@ -155,9 +159,9 @@ function PinUnlock({ hash, onDone, onClose }: { hash: string; onDone: () => void
     else { setBad(true); setPin('') }
   }
   return (
-    <Dialog title="Enter PIN" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn filled" onClick={check}>Unlock</button></>}>
-      <input className="input" type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setBad(false) }} onKeyDown={(e) => e.key === 'Enter' && check()} />
-      {bad && <div className="body-s error-text" style={{ marginTop: 8 }}>Wrong PIN</div>}
+    <Dialog title="Enter PIN" onClose={onClose} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn onClick={check}>Unlock</Btn></>}>
+      <div className={`field${bad ? ' err' : ''}`}><input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, '')); setBad(false) }} onKeyDown={(e) => e.key === 'Enter' && check()} /></div>
+      {bad && <span className="field-help err">Wrong PIN</span>}
     </Dialog>
   )
 }
@@ -169,15 +173,14 @@ function TypingUnlock({ count, onDone, onClose }: { count: number; onDone: () =>
   const okUpTo = (() => { let i = 0; while (i < text.length && text[i] === target[i]) i++; return i })()
   const done = text === target
   return (
-    <Dialog title="Typing test" onClose={onClose} actions={<><button className="btn text" onClick={onClose}>Cancel</button><button className="btn filled" disabled={!done} onClick={onDone}>Unlock</button></>}>
-      <p className="body-m muted" style={{ marginTop: 0 }}>Type these words exactly. Pasting is off.</p>
-      <div className="code card high" style={{ lineHeight: '24px', userSelect: 'none' }}>
-        <span style={{ color: 'var(--productive)' }}>{target.slice(0, okUpTo)}</span>
+    <Dialog title="Typing test" onClose={onClose} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn disabled={!done} onClick={onDone}>Unlock</Btn></>}>
+      <span className="t-bm c-muted">Type these words exactly. Pasting is off.</span>
+      <div className="typing-target">
+        <span className="ok">{target.slice(0, okUpTo)}</span>
         <span>{target.slice(okUpTo)}</span>
       </div>
       <textarea
-        className="input code"
-        style={{ height: 120, padding: 12, marginTop: 12, resize: 'none' }}
+        className="typing"
         value={text}
         onPaste={(e) => e.preventDefault()}
         onChange={(e) => setText(e.target.value)}

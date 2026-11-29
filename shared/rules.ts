@@ -120,6 +120,16 @@ export function anyRuleMatches(rules: Rule[] | undefined, s: Subject): Rule | un
   return (rules ?? []).find((r) => ruleMatches(r, s))
 }
 
+/**
+ * How specific a rule is, so the most specific match wins: page text, titles, URLs and YouTube
+ * details beat a whole site, which beats a whole app. Extra "and" conditions add to it.
+ */
+const FIELD_WEIGHT: Record<Field, number> = { app: 1, domain: 2, any: 3, title: 3, url: 3, page: 3, ytChannel: 3, ytCategory: 3 }
+
+export function specificity(r: Rule): number {
+  return FIELD_WEIGHT[r.field] * 10 + (r.op === 'equals' ? 2 : 0) + (r.and ?? []).length * 5
+}
+
 export function describeCond(c: Cond): string {
   return `${FIELD_LABELS[c.field]} ${OP_LABELS[c.op]} “${c.value}”`
 }

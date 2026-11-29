@@ -1,79 +1,78 @@
+// Block sets for the browser extension (Chrome, Edge, Firefox).
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { DayCircles, Empty, Icon, Switch, TimeField, clock12 } from '../components/ui'
 import { RuleList } from '../components/RuleEditor'
-import { LockBanner, useLock } from '../components/Protection'
+import { LockBanner, clock12, useLock } from '../components/Protection'
 import { DEFAULT_BLOCK_CONFIG, type BlockSet, type BlockSetConfig } from '../../../shared/model'
 import { describeRule } from '../../../shared/rules'
+import { Icon } from '../ui/Icon'
+import { Btn, Empty, Field, IBtn, Switch, cx } from '../ui/kit'
 
 const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory'] as const
+const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 export function summary(c: BlockSetConfig): string {
   const parts: string[] = []
   parts.push(c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day, then blocked` : 'Always blocked')
   const allDays = c.days.every(Boolean)
   const weekdays = c.days.slice(0, 5).every(Boolean) && !c.days[5] && !c.days[6]
-  parts.push(allDays ? 'every day' : weekdays ? 'weekdays' : `${c.days.filter(Boolean).length} days`)
+  parts.push(allDays ? 'every day' : weekdays ? 'weekdays' : `${c.days.filter(Boolean).length} days a week`)
   if (c.from !== c.to) parts.push(`${clock12(c.from)}–${clock12(c.to)}`)
   return parts.join(' · ')
 }
 
-/** Browser block sets: what the Chrome and Firefox extension blocks. */
 export default function Blocking() {
-  const { blockSets, reload, toast } = useStore()
+  const { blockSets, blockSetsChanged, toast } = useStore()
   const lock = useLock()
   const nav = useNavigate()
-
   const toggle = async (b: BlockSet, on: boolean) => {
-    if (lock.locked && !on) { toast('Unlock to turn a block set off'); return }
+    if (lock.locked && !on) { toast('Unlock first to turn a block set off'); return }
     await supabase.from('block_sets').update({ enabled: on }).eq('id', b.id)
-    await reload()
+    await blockSetsChanged()
   }
-
   return (
-    <div className="page narrow">
-      <div className="tab-header">
-        <div>
-          <h1 className="display-s">Blocking</h1>
-          <p className="body-m muted">Block sets for Chrome and Firefox. Changes sync to every browser.</p>
+    <>
+      <div className="page-head">
+        <div className="title">
+          <h1 className="t-hl">Blocking</h1>
+          <span className="t-bm c-muted">Block sets for the browser extension. Changes reach this browser in seconds and your other browsers within a minute.</span>
         </div>
-        <button className="btn filled" onClick={() => nav('/blocking/new')}><Icon name="add" /> New block set</button>
+        <div className="actions"><Btn icon="add" onClick={() => nav('/blocking/new')}>New block set</Btn></div>
       </div>
       <LockBanner lock={lock} />
       {blockSets.length === 0 ? (
-        <div className="card big">
-          <Empty icon="block" title="No block sets yet" body="Block a site, a YouTube channel, or a keyword on just one site, like “anime” only on Pinterest.">
-            <button className="btn filled big" style={{ marginTop: 16 }} onClick={() => nav('/blocking/new')}><Icon name="add" /> New block set</button>
-          </Empty>
+        <div className="card pad">
+          <Empty icon="block" title="No block sets yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest."
+            action={<Btn icon="add" big style={{ marginTop: 12 }} onClick={() => nav('/blocking/new')}>New block set</Btn>} />
         </div>
       ) : (
-        <div className="stack">
+        <div className="rows">
           {blockSets.map((b) => (
-            <div key={b.id} className="card clickable" style={{ cursor: 'pointer', padding: 16 }} onClick={() => nav(`/blocking/${b.id}`)}>
-              <div className="row" style={{ alignItems: 'flex-start' }}>
-                <span className="tile c-error"><Icon name="block" /></span>
-                <div className="grow stack" style={{ gap: 4 }}>
-                  <div className="title-m">{b.name}</div>
-                  <div className="body-m muted">{summary(b.config)}</div>
-                  <div className="body-s muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {b.config.block.length ? b.config.block.map(describeRule).join(' · ') : 'No rules yet'}
-                  </div>
-                </div>
-                <Switch checked={b.enabled} onChange={(v) => toggle(b, v)} />
-              </div>
+            <div key={b.id} className="r click" onClick={() => nav(`/blocking/${b.id}`)} style={{ minHeight: 72 }}>
+              <span className="lead-icon" style={b.enabled ? { background: 'var(--error-container)', color: 'var(--on-error-container)' } : undefined}><Icon name="block" /></span>
+              <span className="text">
+                <span className="t-tm">{b.name}</span>
+                <span className="t-bm c-muted">{summary(b.config)}</span>
+                <span className="t-bs c-faint ellipsis">{b.config.block.length ? b.config.block.map(describeRule).join(' · ') : 'No rules yet'}</span>
+              </span>
+              <span className="end"><Switch on={b.enabled} label="On" onChange={(v) => toggle(b, v)} /></span>
             </div>
           ))}
         </div>
       )}
-    </div>
+      <div className="notice">
+        <Icon name="extension" />
+        <span className="t-bm">Blocking needs the Gatekeeper extension in each browser, signed in with this account. <a href="/settings/devices">Get the extension</a></span>
+      </div>
+    </>
   )
 }
 
 export function BlockSetEditor() {
   const { id } = useParams()
-  const { blockSets, reload, toast } = useStore()
+  const { blockSets, blockSetsChanged, toast } = useStore()
   const nav = useNavigate()
   const lock = useLock()
   const existing = blockSets.find((b) => b.id === id)
@@ -81,7 +80,6 @@ export function BlockSetEditor() {
   const [name, setName] = useState(existing?.name ?? '')
   const [cfg, setCfg] = useState<BlockSetConfig>(existing?.config ?? DEFAULT_BLOCK_CONFIG)
   const [dirty, setDirty] = useState(false)
-
   useEffect(() => {
     if (existing && !dirty) { setName(existing.name); setCfg(existing.config) }
   }, [existing, dirty])
@@ -89,98 +87,88 @@ export function BlockSetEditor() {
   // New block sets only add blocking, so they never need unlocking.
   const readOnly = !isNew && lock.locked
   const set = (patch: Partial<BlockSetConfig>) => { setCfg({ ...cfg, ...patch }); setDirty(true) }
+  const trim = (rs: BlockSetConfig['block']) => rs.map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) })).filter((r) => r.value)
 
   const save = async () => {
-    const clean = { ...cfg, block: cfg.block.filter((r) => r.value.trim()), allow: cfg.allow.filter((r) => r.value.trim()) }
-    const row = { name: name.trim() || 'Block set', config: clean }
-    const res = isNew
-      ? await supabase.from('block_sets').insert({ ...row, position: blockSets.length })
-      : await supabase.from('block_sets').update(row).eq('id', id!)
+    const row = { name: name.trim() || 'Block set', config: { ...cfg, block: trim(cfg.block), allow: trim(cfg.allow) } }
+    const res = isNew ? await supabase.from('block_sets').insert({ ...row, position: blockSets.length }) : await supabase.from('block_sets').update(row).eq('id', id!)
     if (res.error) { toast(res.error.message); return }
-    await reload()
-    toast('Saved · syncs to your browsers within a minute')
+    await blockSetsChanged()
+    toast('Saved. Blocking now in this browser, within a minute in the others.')
     nav('/blocking')
   }
   const remove = async () => {
+    if (!confirm('Delete this block set?')) return
     await supabase.from('block_sets').delete().eq('id', id!)
-    await reload()
+    await blockSetsChanged()
     toast('Block set deleted')
     nav('/blocking')
   }
-
-  if (!isNew && !existing) return <div className="page narrow"><div className="body-m muted">Loading…</div></div>
+  if (!isNew && !existing) return <div className="t-bm c-muted">Loading…</div>
 
   return (
-    <div className="page narrow">
-      <div className="top-bar">
-        <button className="icon-btn" onClick={() => nav('/blocking')} aria-label="Back"><Icon name="arrow_back" /></button>
-        <span className="title">{isNew ? 'New block set' : 'Edit block set'}</span>
-        {!isNew && !readOnly && <button className="icon-btn" onClick={remove} aria-label="Delete"><Icon name="delete" /></button>}
-        <button className="btn filled" disabled={readOnly} onClick={save}>Save</button>
+    <>
+      <div className="page-head" style={{ alignItems: 'center' }}>
+        <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
+        <div className="title"><h1 className="t-hl">{isNew ? 'New block set' : name || 'Block set'}</h1></div>
+        <div className="actions">
+          {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}
+          <Btn icon="check" disabled={readOnly} onClick={save}>Save</Btn>
+        </div>
       </div>
       {!isNew && <LockBanner lock={lock} />}
-
-      <div className="field" style={{ marginTop: 8 }}>
-        <label>Name</label>
-        <input className="input" value={name} disabled={readOnly} placeholder="Short videos, News, Anime on Pinterest…" onChange={(e) => { setName(e.target.value); setDirty(true) }} />
-      </div>
-
-      <div className="section-label">Block</div>
-      <div className="card">
-        <RuleList
-          rules={cfg.block}
-          disabled={readOnly}
-          onChange={(block) => set({ block })}
-          fields={[...BROWSER_FIELDS]}
-          addLabel="Add rule"
-          emptyText="Add what to block: a site, a URL, a YouTube channel, or a keyword."
-        />
-        <div className="body-s muted" style={{ marginTop: 12 }}>
-          Tip: <b>Site contains pinterest</b> + <b>And… Page text contains anime</b> blocks anime on Pinterest only.
-        </div>
-      </div>
-
-      <div className="section-label">Always allow</div>
-      <div className="card">
-        <RuleList
-          rules={cfg.allow}
-          disabled={readOnly}
-          onChange={(allow) => set({ allow })}
-          fields={[...BROWSER_FIELDS]}
-          addLabel="Add exception"
-          emptyText="Exceptions win over blocks, e.g. YouTube channel is @3blue1brown."
-        />
-      </div>
-
-      <div className="section-label">When</div>
-      <div className="card stack" style={{ gap: 16 }}>
-        <DayCircles days={cfg.days} disabled={readOnly} onChange={(days) => set({ days })} />
-        <div className="row wrap">
-          <div className="grow"><TimeField label="From" minutes={cfg.from} disabled={readOnly} onChange={(from) => set({ from })} /></div>
-          <div className="grow"><TimeField label="To" minutes={cfg.to} disabled={readOnly} onChange={(to) => set({ to })} /></div>
-        </div>
-        <div className="body-s muted">{cfg.from === cfg.to ? 'Same start and end: active all day.' : `Active ${clock12(cfg.from)} – ${clock12(cfg.to)}.`}</div>
-      </div>
-
-      <div className="section-label">Daily allowance</div>
-      <div className="card stack" style={{ gap: 16 }}>
-        <div className="row wrap">
-          <div className="field grow">
-            <label>Minutes allowed a day (0 = block right away)</label>
-            <input className="input" type="number" min={0} max={1440} disabled={readOnly} value={cfg.allowanceMinutes}
-              onChange={(e) => set({ allowanceMinutes: Math.max(0, Math.min(1440, Number(e.target.value) || 0)) })} />
+      <div className="grid report">
+        <div className="col gap-16">
+          <div className="card pad">
+            <Field label="Name" value={name} disabled={readOnly} placeholder="Short videos, News, Anime on Pinterest…" onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
           </div>
-          <div className="grow"><TimeField label="Resets at" minutes={cfg.resetMinute} disabled={readOnly} onChange={(resetMinute) => set({ resetMinute })} /></div>
-        </div>
-        <div className="row">
-          <div className="grow">
-            <div className="body-l">Count only active time</div>
-            <div className="body-s muted">Only while the tab is in front and you're using the computer</div>
+          <div className="card pad">
+            <span className="t-tm">Block</span>
+            <span className="t-bs c-muted">Blocked when any rule matches. “And also…” narrows one rule: <b>Site contains pinterest</b> and also <b>Page text contains anime</b> blocks anime on Pinterest only.</span>
+            <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]}
+              emptyText="Add a site, a URL, a YouTube channel or category, or a keyword." />
           </div>
-          <Switch checked={cfg.activeOnly} disabled={readOnly} onChange={(activeOnly) => set({ activeOnly })} />
+          <div className="card pad">
+            <span className="t-tm">Never block</span>
+            <span className="t-bs c-muted">Exceptions win over the rules above, like YouTube channel is @3blue1brown.</span>
+            <RuleList rules={cfg.allow} disabled={readOnly} onChange={(allow) => set({ allow })} fields={[...BROWSER_FIELDS]} addLabel="Add exception" emptyText="No exceptions." />
+          </div>
+        </div>
+        <div className="col gap-16">
+          <div className="card pad">
+            <span className="t-tm">When</span>
+            <div className="days">
+              {DAYS.map((d, i) => (
+                <button key={i} type="button" disabled={readOnly} className={cx(cfg.days[i] && 'on')} onClick={() => set({ days: cfg.days.map((x, j) => (j === i ? !x : x)) })}>{d}</button>
+              ))}
+            </div>
+            <div className="row gap-12 wrap">
+              <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.from)} onChange={(e) => set({ from: mins(e.target.value) })} /></label>
+              <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.to)} onChange={(e) => set({ to: mins(e.target.value) })} /></label>
+            </div>
+            <span className="t-bs c-muted">{cfg.from === cfg.to ? 'Same start and end: all day.' : `${clock12(cfg.from)} to ${clock12(cfg.to)}${cfg.from > cfg.to ? ' (overnight)' : ''}.`}</span>
+          </div>
+          <div className="card pad">
+            <span className="t-tm">Daily allowance</span>
+            <div className="row gap-12 wrap">
+              <div className="stepper">
+                <IBtn icon="remove" label="Less" kind="tonal" disabled={readOnly} onClick={() => set({ allowanceMinutes: Math.max(0, cfg.allowanceMinutes - 5) })} />
+                <span className="v">{cfg.allowanceMinutes ? `${cfg.allowanceMinutes} min` : 'None'}</span>
+                <IBtn icon="add" label="More" kind="tonal" disabled={readOnly} onClick={() => set({ allowanceMinutes: Math.min(1440, cfg.allowanceMinutes + 5) })} />
+              </div>
+              <label className="col gap-4 t-bs c-muted">Resets at<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.resetMinute)} onChange={(e) => set({ resetMinute: mins(e.target.value) })} /></label>
+            </div>
+            <span className="t-bs c-muted">{cfg.allowanceMinutes ? `Up to ${cfg.allowanceMinutes} minutes a day on matching pages, then blocked until ${clock12(cfg.resetMinute)}.` : 'No allowance: matching pages are blocked right away.'}</span>
+            <div className="row gap-12">
+              <div className="col grow"><span className="t-bl">Count only active time</span><span className="t-bs c-muted">Only while the tab is in front and you're using the computer</span></div>
+              <Switch on={cfg.activeOnly} disabled={readOnly} label="Count only active time" onChange={(activeOnly) => set({ activeOnly })} />
+            </div>
+          </div>
         </div>
       </div>
-      <div style={{ height: 32 }} />
-    </div>
+    </>
   )
 }
+
+const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const mins = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }

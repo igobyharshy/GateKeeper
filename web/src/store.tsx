@@ -1,24 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, shareSession } from './supabase'
-import type { BlockSet, Category, Device, Goals, Protection, Settings } from '../../shared/model'
+import type { Appearance, BlockSet, Category, Device, Goals, Protection, Settings } from '../../shared/model'
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
 
-const DEFAULT_GOALS: Goals = { screenMinutes: 300, distractingMinutes: 60, productiveMinutes: 240 }
+const DEFAULT_GOALS: Goals = { screenMinutes: 300, distractingMinutes: 60 }
+const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
 
 interface Store {
   session: Session | null
   ready: boolean
   settings: Settings | null
   devices: Device[]
+  deviceMap: Map<string, Device>
   categories: Category[]
   catIndex: CategoryIndex
   blockSets: BlockSet[]
   goals: Goals
   protection: Protection
+  appearance: Appearance
   reload: () => Promise<void>
   saveSettings: (patch: Partial<Settings>) => Promise<void>
+  /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
+  blockSetsChanged: () => Promise<void>
   toast: (msg: string) => void
   message: string | null
 }
@@ -61,13 +66,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const ins = await supabase.from('settings').upsert({ user_id: session.user.id, timezone: tz }).select('*').single()
       s = ins.data as Settings | null
     } else if (s.timezone !== tz) {
-      // Follow the browser's time zone so "today" means the same everywhere.
+      // Follow this device's time zone so "today" means the same everywhere.
       await supabase.from('settings').update({ timezone: tz }).eq('user_id', session.user.id)
       s = { ...s, timezone: tz }
     }
     setSettings(s)
     setDevices((dv.data ?? []) as Device[])
-    setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [] })))
+    setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [], rating: c.rating ?? null })))
     setBlockSets(((bs.data ?? []) as BlockSet[]).map((b) => ({ ...b, config: normalizeBlockConfig(b.config) })))
   }, [session])
 
@@ -84,29 +89,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [session],
   )
 
+  const blockSetsChanged = useCallback(async () => {
+    await reload()
+    window.postMessage({ type: 'gatekeeper:block-sets-changed' }, location.origin)
+  }, [reload])
+
   const toast = useCallback((msg: string) => {
     setMessage(msg)
-    window.setTimeout(() => setMessage((m) => (m === msg ? null : m)), 3200)
+    window.setTimeout(() => setMessage((m) => (m === msg ? null : m)), 3500)
   }, [])
 
-  const value = useMemo<Store>(
-    () => ({
+  const value = useMemo<Store>(() => {
+    const uncat = settings?.uncategorized_rating ?? 5
+    return {
       session,
       ready,
       settings,
       devices,
+      deviceMap: new Map(devices.map((d) => [d.id, d])),
       categories,
-      catIndex: indexCategories(categories),
+      catIndex: indexCategories(categories, uncat),
       blockSets,
       goals: { ...DEFAULT_GOALS, ...(settings?.goals ?? {}) },
       protection: settings?.protection ?? { method: 'none' },
+      appearance: { ...DEFAULT_APPEARANCE, ...(settings?.appearance ?? {}) },
       reload,
       saveSettings,
+      blockSetsChanged,
       toast,
       message,
-    }),
-    [session, ready, settings, devices, categories, blockSets, reload, saveSettings, toast, message],
-  )
+    }
+  }, [session, ready, settings, devices, categories, blockSets, reload, saveSettings, blockSetsChanged, toast, message])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

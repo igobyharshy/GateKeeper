@@ -17,10 +17,13 @@ export interface Category {
   id: string
   parent_id: string | null
   name: string
-  kind: CategoryKind
+  /** 0 = pure brain rot … 5 = neutral … 10 = great use of time; null = same as the parent. */
+  rating: number | null
   color?: string | null
   rules: Rule[]
   position: number
+  /** Old fixed groups; replaced by rating. */
+  kind?: CategoryKind | null
 }
 
 /** One row of usage_rollup / usage_hours. */
@@ -33,7 +36,10 @@ export interface UsageRow {
   app_name: string | null
   domain: string | null
   title: string | null
+  url?: string | null
   seconds: number
+  first_at?: string
+  last_at?: string
 }
 
 export interface UsageEvent {
@@ -50,9 +56,18 @@ export interface UsageEvent {
 }
 
 export interface Goals {
+  /** Screen time per day; time in categories rated 6+ doesn't count toward it. */
   screenMinutes: number
+  /** Budget for time in low-rated categories (below 5), weighted by how low. */
   distractingMinutes: number
-  productiveMinutes: number
+  productiveMinutes?: number
+}
+
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+export interface Appearance {
+  theme: ThemeMode
+  accent: string
 }
 
 /** Who may edit block sets and protection, and how unlocking works. */
@@ -77,6 +92,8 @@ export interface Settings {
   day_start_minute: number
   goals: Goals
   protection: Protection
+  appearance: Appearance
+  uncategorized_rating: number
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

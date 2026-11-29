@@ -1,326 +1,170 @@
-import { useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { addDays, iso, today, useUsage, type Usage } from '../usage'
-import { Cookie, Icon, KIND_COLOR, KIND_LABEL, Stars } from '../components/ui'
-import { UNCATEGORIZED, categorize, computeDay, fmtDuration, isBrowserWindow, subjectOf } from '../../../shared/stats'
-import type { CategoryKind, Device } from '../../../shared/model'
-import type { CategoryIndex, DayStats } from '../../../shared/stats'
-
-const KINDS: CategoryKind[] = ['productive', 'neutral', 'distracting']
-
-export function dayLabel(d: Date, dsm: number): string {
-  const t = today(dsm)
-  if (iso(d) === iso(t)) return 'Today'
-  if (iso(d) === iso(addDays(t, -1))) return 'Yesterday'
-  return d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })
-}
-
-export function DayPicker({ date, setDate, dsm }: { date: Date; setDate: (d: Date) => void; dsm: number }) {
-  const isToday = iso(date) === iso(today(dsm))
-  return (
-    <div className="row" style={{ gap: 4 }}>
-      <button className="icon-btn" aria-label="Previous day" onClick={() => setDate(addDays(date, -1))}><Icon name="chevron_left" /></button>
-      <span className="title-m" style={{ minWidth: 120, textAlign: 'center' }}>{dayLabel(date, dsm)}</span>
-      <button className="icon-btn" aria-label="Next day" disabled={isToday} style={{ opacity: isToday ? 0.3 : 1 }} onClick={() => setDate(addDays(date, 1))}><Icon name="chevron_right" /></button>
-    </div>
-  )
-}
-
-export default function Dashboard({ embed }: { embed?: boolean }) {
-  const { settings, devices, catIndex, goals, session } = useStore()
-  const dsm = settings?.day_start_minute ?? 0
-  const [date, setDate] = useState(() => today(dsm))
-  const u = useUsage(date)
-  const nav = useNavigate()
-  const name = settings?.display_name || session?.user.email?.split('@')[0] || ''
-  const hasData = u.week.some((w) => w.stats.totalS > 0)
-
-  return (
-    <div className="page">
-      <div className="tab-header">
-        <div>
-          <h1 className="display-s">{greeting()}{name ? `, ${name}` : ''}</h1>
-          <p className="body-m muted">{hasData ? 'Your time across every device' : 'Connect a device to start seeing your time'}</p>
-        </div>
-        <DayPicker date={date} setDate={setDate} dsm={dsm} />
-      </div>
-
-      {!hasData && !u.loading ? (
-        <NoData devices={devices} onConnect={() => nav('/devices')} />
-      ) : (
-        <div className="grid two" style={{ alignItems: 'start' }}>
-          <div className="grid">
-            <ScoreCard u={u} />
-            <TimeCard stats={u.day.stats} goals={goals} />
-            <DevicesCard stats={u.day.stats} devices={devices} />
-            <HoursCard u={u} idx={catIndex} />
-          </div>
-          <div className="grid">
-            <CategoryTreeCard stats={u.day.stats} idx={catIndex} />
-            <TopItemsCard stats={u.day.stats} idx={catIndex} embed={embed} />
-            <WeekCard u={u} date={date} setDate={setDate} />
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
+import { addKey, dayLabel, todayKey, useDays, useEvents, parseIso, type DayData } from '../data'
+import { average, fmtDuration, levelFor, LEVELS, streak } from '../../../shared/stats'
+import { Icon } from '../ui/Icon'
+import { Btn, Empty, Stars, cx } from '../ui/kit'
+import { HourChart } from '../report/charts'
+import { CategoryBreakdown, RatingSplit, Trend, UsageList, deviceIcon, shortDevice } from '../report/parts'
 
 function greeting() {
   const h = new Date().getHours()
   return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
-function NoData({ devices, onConnect }: { devices: Device[]; onConnect: () => void }) {
+export default function Dashboard() {
+  const { settings, session, catIndex, deviceMap, devices, goals, blockSets } = useStore()
+  const nav = useNavigate()
+  const dsm = settings?.day_start_minute ?? 0
+  const today = todayKey(dsm)
+  const { days, loading, error } = useDays(addKey(today, -7), addKey(today, 1))
+  const { events } = useEvents(today)
+  const name = settings?.display_name || session?.user.email?.split('@')[0] || ''
+
+  const t = days.find((d) => d.key === today)
+  const past = days.filter((d) => d.key < today && d.score)
+  const avg = average(past.map((d) => d.score!.score))
+  const level = past.length ? levelFor(avg) : null
+  const yesterday = days.find((d) => d.key === addKey(today, -1))
+  const strk = streak(days.map((d) => d.score?.stars ?? null), (t?.score?.stars ?? 0) >= 3)
+
   return (
-    <div className="card big">
-      <div className="empty">
-        <div className="blob"><Icon name="devices" /></div>
-        <div className="headline-s">{devices.length ? 'Waiting for your first sync' : 'No devices yet'}</div>
-        <div className="body-m muted" style={{ maxWidth: 420 }}>
-          Install Gatekeeper on your phone, your Windows PC or your browser. Your time shows up here a minute after each sync.
+    <>
+      <div className="page-head">
+        <div className="title">
+          <h1 className="t-hl">{greeting()}{name ? `, ${name}` : ''}</h1>
+          <span className="t-bm c-muted">{parseIso(today).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</span>
         </div>
-        <button className="btn filled big" style={{ marginTop: 16 }} onClick={onConnect}><Icon name="add" /> Connect a device</button>
-      </div>
-    </div>
-  )
-}
-
-function ScoreCard({ u }: { u: Usage }) {
-  const s = u.day.score
-  const word = s.stars === 3 ? 'Great day' : s.stars === 2 ? 'Good day' : s.stars === 1 ? 'Could be better' : 'Rough day'
-  return (
-    <div className="card big tinted">
-      <div className="row" style={{ alignItems: 'flex-start' }}>
-        <div className="grow stack" style={{ gap: 4 }}>
-          <Stars n={s.stars} />
-          <div className="headline-m">{word}</div>
-          <div className="body-m" style={{ opacity: 0.85 }}>Score {s.score} of 100</div>
+        <div className="actions">
+          <Btn kind="tonal" icon="insights" onClick={() => nav(`/reports/day/${today}`)}>Today's report</Btn>
         </div>
-        <Cookie size={88} icon={s.stars >= 2 ? 'sentiment_very_satisfied' : 'self_improvement'} bg="var(--primary)" fg="var(--on-primary)" />
       </div>
-      <div className="grid three" style={{ marginTop: 20, gap: 8 }}>
-        <Mini label="Level" value={u.level.name} sub={`${u.avgScore} avg · 7 days`} />
-        <Mini label="Streak" value={`${u.streak} ${u.streak === 1 ? 'day' : 'days'}`} sub="2+ stars in a row" />
-        <Mini label="Distracting" value={`${Math.round(s.parts.distracting * 2)}%`} sub="of the goal kept" />
-      </div>
-      <div className="body-s" style={{ marginTop: 12, opacity: 0.8 }}>{u.level.line}</div>
-    </div>
-  )
-}
 
-function Mini({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return (
-    <div style={{ background: 'color-mix(in srgb, var(--card) 55%, transparent)', borderRadius: 16, padding: '12px 14px' }}>
-      <div className="label-m" style={{ opacity: 0.8 }}>{label}</div>
-      <div className="title-l">{value}</div>
-      <div className="body-s" style={{ opacity: 0.75 }}>{sub}</div>
-    </div>
-  )
-}
+      {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
 
-function TimeCard({ stats, goals }: { stats: DayStats; goals: { screenMinutes: number; distractingMinutes: number; productiveMinutes: number } }) {
-  const total = stats.totalS || 1
-  return (
-    <div className="card">
-      <div className="label-m muted">Screen time</div>
-      <div className="row" style={{ alignItems: 'baseline', gap: 12 }}>
-        <span className="display-m">{fmtDuration(stats.totalS)}</span>
-        <span className="body-m muted">of {fmtDuration(goals.screenMinutes * 60)} goal</span>
-      </div>
-      <div className="split" style={{ marginTop: 16 }}>
-        {KINDS.map((k) => <div key={k} style={{ flexGrow: stats.byKind[k] / total, background: KIND_COLOR[k] }} />)}
-      </div>
-      <div className="stack" style={{ marginTop: 16, gap: 12 }}>
-        {KINDS.map((k) => {
-          const goal = k === 'distracting' ? goals.distractingMinutes : k === 'productive' ? goals.productiveMinutes : 0
-          const v = stats.byKind[k]
-          return (
-            <div key={k} className="row">
-              <span className="dot" style={{ background: KIND_COLOR[k] }} />
-              <span className="body-m grow">{KIND_LABEL[k]}</span>
-              <span className="title-s">{fmtDuration(v)}</span>
-              {goal > 0 && (
-                <span className={`status-chip ${k === 'distracting' ? (v / 60 > goal ? 'kind-distracting' : '') : v / 60 >= goal ? 'kind-productive' : ''}`}>
-                  {k === 'distracting' ? `limit ${fmtDuration(goal * 60)}` : `goal ${fmtDuration(goal * 60)}`}
-                </span>
+      {!loading && days.every((d) => !d.stats.totalS) ? (
+        <div className="card pad">
+          <Empty icon="devices" title="No usage yet" body="Install Gatekeeper on your phone, PC or browser and sign in with this account. Time shows up here within a minute."
+            action={<Btn icon="download" onClick={() => nav('/settings/devices')} style={{ marginTop: 12 }}>Get the apps</Btn>} />
+        </div>
+      ) : (
+        <>
+          <div className="grid dash">
+            <TodayCard t={t} level={level} avg={avg} streak={strk} yesterday={yesterday} loading={loading} />
+            <div className="grid stats">
+              <Stat icon="hourglass" label="Screen time" value={fmtDuration(t?.score ? t.score.screenMin * 60 : 0)} sub={`Goal ${fmtDuration(goals.screenMinutes * 60)} · rated 6+ doesn't count`} pct={(t?.score?.screenMin ?? 0) / goals.screenMinutes} />
+              <Stat icon="warn" label="Low-rated time" value={fmtDuration(t?.stats.lowS ?? 0)} sub={`Budget ${fmtDuration(goals.distractingMinutes * 60)} (weighted ${fmtDuration((t?.score?.lowMin ?? 0) * 60)})`} pct={(t?.score?.lowMin ?? 0) / goals.distractingMinutes} bad />
+              <Stat icon="trophy" label="Well spent" value={fmtDuration(t?.stats.goodS ?? 0)} sub="Categories you rated 6 or more" />
+              {devices.filter((d) => (t?.stats.byDevice.get(d.id) ?? 0) > 0).slice(0, 3).map((d) => (
+                <Stat key={d.id} icon={deviceIcon(d.kind)} label={shortDevice(d)} value={fmtDuration(t?.stats.byDevice.get(d.id) ?? 0)} sub={d.kind === 'android' ? 'Phone' : d.kind === 'windows' ? 'Apps and windows' : 'Websites'} />
+              ))}
+            </div>
+          </div>
+
+          <div className="grid report">
+            <div className="card pad">
+              <div className="card-head"><span className="t-tm">Today, hour by hour</span><span className="t-bs c-muted">Coloured by your ratings</span></div>
+              <HourChart events={events} idx={catIndex} dayStart={dsm} nowHour={new Date(Date.now() - dsm * 60_000).getHours()} />
+            </div>
+            <div className="card pad">
+              <div className="card-head"><span className="t-tm">Top apps and sites today</span><Btn kind="text" onClick={() => nav(`/reports/day/${today}`)}>See all</Btn></div>
+              <UsageList items={t?.stats.items ?? []} total={t?.stats.totalS ?? 0} devices={deviceMap} idx={catIndex} limit={6} />
+            </div>
+          </div>
+
+          <div className="grid three">
+            <WeekCard days={days} today={today} />
+            <div className="card pad">
+              <div className="card-head"><span className="t-tm">Categories today</span><Btn kind="text" onClick={() => nav('/categories')}>Edit</Btn></div>
+              {t && t.stats.totalS > 0 ? <CategoryBreakdown stats={t.stats} idx={catIndex} /> : <div className="t-bm c-muted">Nothing yet today.</div>}
+            </div>
+            <div className="card pad">
+              <div className="card-head"><span className="t-tm">Blocking</span><Btn kind="text" onClick={() => nav('/blocking')}>Manage</Btn></div>
+              {blockSets.length === 0 ? (
+                <div className="t-bm c-muted">No block sets yet. Block sites, YouTube channels or a keyword on one site.</div>
+              ) : (
+                <div className="rows flat">
+                  {blockSets.slice(0, 5).map((b) => (
+                    <button key={b.id} className="r click" onClick={() => nav(`/blocking/${b.id}`)}>
+                      <span className={cx('lead-icon sm')} style={b.enabled ? { background: 'var(--error-container)', color: 'var(--on-error-container)' } : undefined}><Icon name="block" /></span>
+                      <span className="text"><span className="t-bl ellipsis">{b.name}</span><span className="t-bs c-muted">{b.enabled ? (b.config.allowanceMinutes ? `${b.config.allowanceMinutes} min a day` : 'Always blocked') : 'Off'}</span></span>
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
-          )
-        })}
-      </div>
-    </div>
-  )
-}
-
-const DEVICE_ICON: Record<string, string> = { android: 'smartphone', windows: 'computer', chrome: 'public', firefox: 'public', edge: 'public', web: 'public', other: 'devices' }
-
-function DevicesCard({ stats, devices }: { stats: DayStats; devices: Device[] }) {
-  const used = devices.filter((d) => (stats.byDevice.get(d.id) ?? 0) > 0)
-  return (
-    <div className="card">
-      <div className="row between">
-        <div className="title-m">By device</div>
-        <Link to="/devices" className="label-l">Manage</Link>
-      </div>
-      <div className="grid three" style={{ marginTop: 12, gap: 8 }}>
-        <Big icon="smartphone" label="Phone" value={fmtDuration(stats.byGroup.phone)} cls="c-secondary" />
-        <Big icon="computer" label="PC" value={fmtDuration(stats.byGroup.pc)} cls="c-primary" />
-      </div>
-      {used.length > 0 && (
-        <div className="stack" style={{ marginTop: 12, gap: 4 }}>
-          {used.map((d) => (
-            <div key={d.id} className="row body-m">
-              <span className="icon muted" style={{ fontSize: 18 }}>{DEVICE_ICON[d.kind] ?? 'devices'}</span>
-              <span className="grow">{d.name}</span>
-              <span className="muted">{fmtDuration(stats.byDevice.get(d.id) ?? 0)}</span>
-            </div>
-          ))}
-        </div>
+          </div>
+        </>
       )}
-    </div>
+    </>
   )
 }
 
-function Big({ icon, label, value, cls }: { icon: string; label: string; value: string; cls: string }) {
+function TodayCard({ t, level, avg, streak, yesterday, loading }: { t?: DayData; level: ReturnType<typeof levelFor> | null; avg: number; streak: number; yesterday?: DayData; loading: boolean }) {
+  if (loading && !t) return <div className="card skeleton" style={{ minHeight: 260 }} />
+  const total = t?.stats.totalS ?? 0
   return (
-    <div className="row" style={{ background: 'var(--surface)', borderRadius: 16, padding: 12 }}>
-      <span className={`circle ${cls}`}><Icon name={icon} /></span>
-      <div>
-        <div className="label-m muted">{label}</div>
-        <div className="title-l">{value}</div>
+    <div className="card pad hi" style={{ gap: 16 }}>
+      <div className="row gap-16 wrap">
+        <div className="col grow">
+          <span className="t-bm c-muted">Today across all devices</span>
+          <span style={{ font: '400 44px/52px var(--font)', letterSpacing: -0.5 }} className="t-num">{fmtDuration(total)}</span>
+          <span className="row gap-8 t-bs">
+            {yesterday?.stats.totalS ? <><Trend now={total} before={yesterday.stats.totalS} /><span className="c-muted">vs yesterday ({fmtDuration(yesterday.stats.totalS)})</span></> : null}
+          </span>
+        </div>
+        <div className="col" style={{ alignItems: 'flex-end', gap: 4 }}>
+          <Stars n={t?.score ? t.score.stars : null} size={26} />
+          <span className="t-bs c-muted">{t?.score ? `${t.score.score} of 100 so far` : 'No time yet'}</span>
+          {streak > 0 && <span className="row gap-4 t-ll"><Icon name="flame" size={18} />{streak}-day streak</span>}
+        </div>
       </div>
-    </div>
-  )
-}
-
-function HoursCard({ u, idx }: { u: Usage; idx: CategoryIndex }) {
-  const { devices } = useStore()
-  const devMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices])
-  const perHour = u.hours.map((h) => computeDay(h.rows, idx, devMap))
-  const max = Math.max(1, ...perHour.map((p) => p.totalS))
-  return (
-    <div className="card">
-      <div className="title-m">Through the day</div>
-      <div className="hours" style={{ marginTop: 16 }}>
-        {perHour.map((p, h) => (
-          <div key={h} className="h" title={`${h}:00 · ${fmtDuration(p.totalS)}`} style={{ height: `${Math.max(3, (p.totalS / max) * 100)}%` }}>
-            {KINDS.map((k) => <div key={k} style={{ flexGrow: p.byKind[k], background: KIND_COLOR[k] }} />)}
-          </div>
-        ))}
-      </div>
-      <div className="row between body-s muted" style={{ marginTop: 6 }}>
-        <span>12 AM</span><span>6 AM</span><span>12 PM</span><span>6 PM</span><span>11 PM</span>
-      </div>
-    </div>
-  )
-}
-
-function CategoryTreeCard({ stats, idx }: { stats: DayStats; idx: CategoryIndex }) {
-  const [open, setOpen] = useState<Set<string>>(() => new Set((idx.children.get(null) ?? []).map((c) => c.id)))
-  const toggle = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const total = stats.totalS || 1
-  const rows: React.ReactElement[] = []
-  const walk = (parent: string | null, depth: number) => {
-    const kids = [...(idx.children.get(parent) ?? [])].sort((a, b) => (stats.byCategory.get(b.id) ?? 0) - (stats.byCategory.get(a.id) ?? 0))
-    for (const c of kids) {
-      const s = stats.byCategory.get(c.id) ?? 0
-      if (s === 0) continue
-      const hasKids = (idx.children.get(c.id) ?? []).some((k) => (stats.byCategory.get(k.id) ?? 0) > 0)
-      rows.push(
-        <div key={c.id} className="item clickable" style={{ ['--depth' as string]: depth } as React.CSSProperties} onClick={() => hasKids && toggle(c.id)}>
-          <span className={`icon twisty ${open.has(c.id) ? 'open' : ''}`} style={{ visibility: hasKids ? 'visible' : 'hidden' }}>chevron_right</span>
-          <span className="dot" style={{ background: c.color || KIND_COLOR[c.kind] }} />
-          <div className="text">
-            <span className="headline">{c.name}</span>
-            <div className="bar-track" style={{ marginTop: 4 }}><div style={{ width: `${(s / total) * 100}%`, background: c.color || KIND_COLOR[c.kind] }} /></div>
-          </div>
-          <span className="trail">{fmtDuration(s)}</span>
-        </div>,
-      )
-      if (open.has(c.id)) walk(c.id, depth + 1)
-    }
-  }
-  walk(null, 0)
-  const unc = stats.byCategory.get(UNCATEGORIZED) ?? 0
-  return (
-    <div className="card" style={{ padding: '20px 8px 12px' }}>
-      <div className="row between" style={{ padding: '0 12px 8px' }}>
-        <div className="title-m">Category tree</div>
-        <Link to="/categories" className="label-l">Edit</Link>
-      </div>
-      <div className="tree">
-        {unc > 0 && (
-          <Link to="/activity?filter=uncategorized" className="item clickable" style={{ color: 'inherit' }}>
-            <span className="icon twisty" style={{ visibility: 'hidden' }}>chevron_right</span>
-            <span className="dot" style={{ background: 'var(--uncategorized)' }} />
-            <div className="text">
-              <span className="headline">Uncategorized</span>
-              <div className="bar-track" style={{ marginTop: 4 }}><div style={{ width: `${(unc / total) * 100}%`, background: 'var(--uncategorized)' }} /></div>
-            </div>
-            <span className="trail">{fmtDuration(unc)}</span>
-          </Link>
-        )}
-        {rows}
-        {rows.length === 0 && unc === 0 && <div className="body-m muted" style={{ padding: 12 }}>Nothing yet today.</div>}
+      {t && total > 0 && <RatingSplit stats={t.stats} />}
+      <div className="col gap-8">
+        <div className="row gap-8">
+          <Icon name="trophy" size={20} />
+          <span className="t-tm grow">{level ? level.name : 'Your level'}</span>
+          {level && <span className="t-bs c-muted">7-day average {Math.round(avg)}/100</span>}
+        </div>
+        <div className="ladder" aria-label="Level">
+          {LEVELS.map((l) => <i key={l.n} className={cx(level && l.n < level.n && 'on', level && l.n === level.n && 'cur')} title={l.name} />)}
+        </div>
+        <div className="row t-bs c-muted" style={{ justifyContent: 'space-between' }}><span>{LEVELS[0].name}</span><span>{LEVELS[5].name}</span></div>
+        <span className="t-bm">{level ? level.line : 'Your level shows up after a full day of tracking.'}</span>
       </div>
     </div>
   )
 }
 
-function TopItemsCard({ stats, idx, embed }: { stats: DayStats; idx: CategoryIndex; embed?: boolean }) {
-  const top = stats.items.slice(0, 8)
-  const total = stats.totalS || 1
+function Stat({ icon, label, value, sub, pct, bad }: { icon: Parameters<typeof Icon>[0]['name']; label: string; value: string; sub?: string; pct?: number; bad?: boolean }) {
+  const over = pct != null && pct > 1
   return (
-    <div className="card" style={{ padding: '20px 8px 12px' }}>
-      <div className="row between" style={{ padding: '0 12px 8px' }}>
-        <div className="title-m">Top apps and sites</div>
-        <Link to={embed ? '/activity?embed=android' : '/activity'} className="label-l">See all</Link>
-      </div>
-      {top.map((it) => {
-        const c = idx.byId.get(it.categoryId)
-        const color = c ? c.color || KIND_COLOR[c.kind] : 'var(--uncategorized)'
-        return (
-          <div key={it.key} className="item">
-            <span className="circle sm c-high"><Icon name={it.source === 'web' ? 'public' : it.source === 'app' ? 'smartphone' : 'desktop_windows'} /></span>
-            <div className="text">
-              <span className="headline">{it.label}</span>
-              <span className="supporting">{c?.name ?? 'Uncategorized'}</span>
-            </div>
-            <div style={{ width: 64 }} className="hidden-sm"><div className="bar-track"><div style={{ width: `${(it.seconds / total) * 100}%`, background: color }} /></div></div>
-            <span className="trail">{fmtDuration(it.seconds)}</span>
-          </div>
-        )
-      })}
-      {top.length === 0 && <div className="body-m muted" style={{ padding: 12 }}>Nothing yet.</div>}
+    <div className="stat">
+      <span className="row gap-8 t-bs"><Icon name={icon} size={18} />{label}</span>
+      <span className="big" style={over && bad ? { color: 'var(--r-rot)' } : undefined}>{value}</span>
+      {pct != null && <div className="split" style={{ height: 6 }}><i style={{ width: `${Math.min(100, pct * 100)}%`, background: over ? 'var(--r-rot)' : 'var(--primary)' }} /></div>}
+      {sub && <span className="t-bs">{sub}</span>}
     </div>
   )
 }
 
-function WeekCard({ u, date, setDate }: { u: Usage; date: Date; setDate: (d: Date) => void }) {
-  const max = Math.max(1, ...u.week.map((w) => w.stats.totalS))
+function WeekCard({ days, today }: { days: DayData[]; today: string }) {
+  const nav = useNavigate()
+  const last7 = days.slice(-7)
+  const max = Math.max(3600, ...last7.map((d) => d.stats.totalS))
   return (
-    <div className="card">
-      <div className="row between">
-        <div className="title-m">Last 7 days</div>
-        <span className="body-s muted">{fmtDuration(u.week.reduce((a, w) => a + w.stats.totalS, 0) / 7)} a day</span>
-      </div>
-      <div className="week" style={{ marginTop: 16, height: 190 }}>
-        {u.week.map((w) => (
-          <div key={w.key} className={`col ${w.key === iso(date) ? 'sel' : ''}`} onClick={() => setDate(w.date)}>
-            <span className="body-s muted">{w.stats.totalS ? fmtDuration(w.stats.totalS) : ''}</span>
-            <div className="stack-bar" style={{ height: Math.max(6, (w.stats.totalS / max) * 110) }}>
-              {KINDS.map((k) => <div key={k} style={{ flexGrow: w.stats.byKind[k], background: KIND_COLOR[k] }} />)}
-            </div>
-            <Stars n={w.score.stars} small />
-            <span className="label-m muted">{w.date.toLocaleDateString([], { weekday: 'narrow' })}</span>
-          </div>
+    <div className="card pad">
+      <div className="card-head"><span className="t-tm">Last 7 days</span><Btn kind="text" onClick={() => nav('/reports?view=weekly')}>Weekly</Btn></div>
+      <div className="days7">
+        {last7.map((d) => (
+          <button key={d.key} className={cx('day7 click', d.key === today && 'sel')} onClick={() => nav(`/reports/day/${d.key}`)}>
+            <span className="t-bs c-muted">{dayLabel(d.key, today).split(' ')[0].replace('Yesterday', 'Yest.')}</span>
+            <span className="barbox"><i className={d.stats.totalS ? '' : 'none'} style={{ height: `${(d.stats.totalS / max) * 100}%` }} /></span>
+            <span className="t-ls t-num">{d.stats.totalS ? fmtDuration(d.stats.totalS) : '–'}</span>
+            <Stars n={d.score ? d.score.stars : null} size={11} label={false} />
+          </button>
         ))}
       </div>
     </div>
   )
 }
-
-/** Used by Activity to show which items are browser windows replaced by site detail. */
-export { categorize, subjectOf, isBrowserWindow }

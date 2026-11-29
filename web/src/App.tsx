@@ -1,78 +1,143 @@
-import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { host } from './supabase'
-import { Icon, ShapeDefs, Snackbar } from './components/ui'
-import Login from './pages/Login'
+import { useApplyAppearance, effectiveDark } from './theme'
+import { Icon, type IconName } from './ui/Icon'
+import { IBtn, TooltipLayer, cx } from './ui/kit'
+import { deviceIcon, shortDevice } from './report/parts'
 import Dashboard from './pages/Dashboard'
-import Activity from './pages/Activity'
-import Categories from './pages/Categories'
+import Reports from './pages/Reports'
+import { DayReport, MonthReport, WeekReport } from './pages/ReportDetail'
 import Blocking, { BlockSetEditor } from './pages/Blocking'
-import Devices from './pages/Devices'
+import Categories from './pages/Categories'
 import Settings from './pages/Settings'
+import Login from './pages/Login'
 
-const NAV = [
-  { to: '/', icon: 'space_dashboard', label: 'Dashboard', end: true },
-  { to: '/activity', icon: 'list_alt', label: 'Activity' },
-  { to: '/categories', icon: 'account_tree', label: 'Categories' },
+const NAV: { to: string; icon: IconName; label: string; short?: string; end?: boolean }[] = [
+  { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
+  { to: '/reports', icon: 'insights', label: 'Usage reports', short: 'Reports' },
   { to: '/blocking', icon: 'block', label: 'Blocking' },
+  { to: '/categories', icon: 'category', label: 'Categories' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
 
-/** Inside the Android app: the native bar switches between Dashboard and the app's own tabs, so the web pages get a chip row. */
-function EmbedNav() {
+function online(lastSeen?: string | null) {
+  return !!lastSeen && Date.now() - new Date(lastSeen).getTime() < 10 * 60_000
+}
+
+function Sidebar() {
+  const { devices, settings, session, appearance, saveSettings } = useStore()
+  const nav = useNavigate()
+  const dark = effectiveDark(appearance.theme)
+  const name = settings?.display_name || session?.user.email?.split('@')[0] || 'You'
   return (
-    <nav className="embed-nav" aria-label="Pages">
-      {[...NAV.slice(0, 4), { to: '/devices', icon: 'devices', label: 'Devices' }, NAV[4]].map((n) => (
-        <NavLink key={n.to} to={n.to} end={'end' in n} className={({ isActive }) => `chip filter ${isActive ? 'on' : ''}`}>
-          <Icon name={n.icon} />
-          {n.label}
+    <aside className="side" aria-label="Sidebar">
+      <div className="side-top">
+        <button className="side-brand state" onClick={() => nav('/')} aria-label="Gatekeeper home">
+          <span className="brand-logo big"><Icon name="shield" /></span><span className="t-ts">Gatekeeper</span>
+        </button>
+        <IBtn sm icon={dark ? 'light' : 'dark'} label={dark ? 'Light theme' : 'Dark theme'}
+          onClick={() => saveSettings({ appearance: { ...appearance, theme: dark ? 'light' : 'dark' } })} />
+      </div>
+      <nav className="nav" style={{ marginTop: 8 }}>
+        {NAV.map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('nav-item state', isActive && 'on')}>
+            <Icon name={n.icon} />{n.label}
+          </NavLink>
+        ))}
+      </nav>
+      {devices.length > 0 && (
+        <>
+          <div className="side-section">Devices</div>
+          {devices.map((d) => (
+            <NavLink key={d.id} to="/settings/devices" className="side-device state" title={d.last_seen_at ? `Last synced ${new Date(d.last_seen_at).toLocaleString()}` : 'Not synced yet'}>
+              <Icon name={deviceIcon(d.kind)} /><span className="ellipsis">{shortDevice(d)}</span><span className={cx('live', !online(d.last_seen_at) && 'off')} />
+            </NavLink>
+          ))}
+        </>
+      )}
+      <div className="grow" />
+      <div className="side-foot">
+        <button className="side-profile state" onClick={() => nav('/settings/account')} aria-label="Account">
+          <span className="avatar sm">{name.charAt(0).toUpperCase()}</span>
+          <span className="t-ts ellipsis grow">{name}</span>
+        </button>
+        <IBtn sm icon="settings" label="Settings" onClick={() => nav('/settings')} />
+      </div>
+    </aside>
+  )
+}
+
+function MobileTop() {
+  const nav = useNavigate()
+  return (
+    <header className="m-top">
+      <span className="brand"><span className="brand-logo big"><Icon name="shield" /></span>Gatekeeper</span>
+      <span className="spacer" />
+      <IBtn icon="settings" label="Settings" onClick={() => nav('/settings')} />
+    </header>
+  )
+}
+
+function BottomNav() {
+  return (
+    <nav className="m-nav" aria-label="Pages">
+      {NAV.filter((n) => n.to !== '/settings').map((n) => (
+        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx(isActive && 'on')}>
+          <span className="ind"><Icon name={n.icon} /></span>{n.short ?? n.label}
         </NavLink>
       ))}
     </nav>
   )
 }
 
-function NavItems() {
+/** Inside the Android app: its own bar switches tabs, so web pages get a chip row. */
+function EmbedNav() {
   return (
-    <>
+    <nav className="embed-nav" aria-label="Pages">
       {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}>
-          <span className="pill"><Icon name={n.icon} /></span>
-          <span className="label-m">{n.label}</span>
+        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('chip state', isActive && 'sel', 'has-lead')}>
+          <Icon name={n.icon} />{n.short ?? n.label}
         </NavLink>
       ))}
-    </>
+    </nav>
   )
 }
 
 function Shell() {
-  const { session, ready, message } = useStore()
-  const loc = useLocation()
-  // Inside the Android app the native bottom bar is used, so the web one is hidden.
-  const embed = host() === 'android' || new URLSearchParams(loc.search).get('embed') === 'android'
-  if (!ready) return null
+  const { session, ready, message, appearance } = useStore()
+  useApplyAppearance(appearance)
+  const embed = host() === 'android'
+  if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />
   return (
-    <div className={`shell ${embed ? 'embed' : ''}`}>
-      <nav className="rail">
-        <div className="rail-logo"><img src="/icon.svg" width={40} height={40} alt="" /></div>
-        <NavItems />
-      </nav>
+    <div className={cx('app', embed && 'embed')}>
+      <Sidebar />
+      <MobileTop />
+      {embed && <EmbedNav />}
       <main className="main">
-        {embed && <EmbedNav />}
-        <Routes>
-          <Route path="/" element={<Dashboard embed={embed} />} />
-          <Route path="/activity" element={<Activity />} />
-          <Route path="/categories" element={<Categories />} />
-          <Route path="/blocking" element={<Blocking />} />
-          <Route path="/blocking/:id" element={<BlockSetEditor />} />
-          <Route path="/devices" element={<Devices />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<Dashboard embed={embed} />} />
-        </Routes>
+        <div className="content">
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/reports" element={<Reports />} />
+            <Route path="/reports/day/:key" element={<DayReport />} />
+            <Route path="/reports/week/:key" element={<WeekReport />} />
+            <Route path="/reports/month/:key" element={<MonthReport />} />
+            <Route path="/blocking" element={<Blocking />} />
+            <Route path="/blocking/:id" element={<BlockSetEditor />} />
+            <Route path="/categories" element={<Categories />} />
+            <Route path="/categories/:id" element={<Categories />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/settings/:section" element={<Settings />} />
+            <Route path="/activity" element={<Navigate to="/reports" replace />} />
+            <Route path="/devices" element={<Navigate to="/settings/devices" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
       </main>
-      <nav className="bottom-nav"><NavItems /></nav>
-      <Snackbar message={message} />
+      <BottomNav />
+      {message && <div className="snackbar" role="status">{message}</div>}
+      <TooltipLayer />
     </div>
   )
 }
@@ -80,7 +145,6 @@ function Shell() {
 export default function App() {
   return (
     <StoreProvider>
-      <ShapeDefs />
       <BrowserRouter>
         <Shell />
       </BrowserRouter>

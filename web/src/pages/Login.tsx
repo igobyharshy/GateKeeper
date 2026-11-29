@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
-import { Cookie, Icon } from '../components/ui'
+import { Icon } from '../ui/Icon'
+import { Btn, Field, Seg } from '../ui/kit'
 
 export default function Login() {
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -17,26 +18,20 @@ export default function Login() {
       ? await supabase.auth.signInWithPassword({ email, password })
       : await supabase.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
     setBusy(false)
-    if (res.error) setMsg({ text: res.error.message, bad: true })
+    if (res.error) setMsg({ text: res.error.message === 'Invalid login credentials' ? 'Wrong email or password.' : res.error.message, bad: true })
     else if (mode === 'up' && !res.data.session) setMsg({ text: 'Check your email to confirm, then sign in.' })
   }
 
   return (
-    <div style={{ minHeight: '100%', display: 'grid', placeItems: 'center', padding: 24, background: 'var(--surface)' }}>
-      <form onSubmit={submit} className="stack" style={{ width: 'min(400px, 100%)', gap: 16 }}>
-        <div style={{ alignSelf: 'center', marginBottom: 16 }}>
-          <Cookie size={160} icon="shield" bg="var(--primary-container)" fg="var(--primary)" lobes={12} iconSize={56} />
-        </div>
-        <h1 className="display-s" style={{ margin: 0 }}>Gatekeeper</h1>
-        <p className="body-l muted" style={{ margin: 0 }}>Your time on every device, in one place.</p>
-        <div className="segmented" style={{ marginTop: 8 }}>
-          <button type="button" className={mode === 'in' ? 'on' : ''} onClick={() => setMode('in')}>{mode === 'in' && <Icon name="check" />}Sign in</button>
-          <button type="button" className={mode === 'up' ? 'on' : ''} onClick={() => setMode('up')}>{mode === 'up' && <Icon name="check" />}Create account</button>
-        </div>
-        <div className="field"><label>Email</label><input className="input" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} /></div>
-        <div className="field"><label>Password</label><input className="input" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={6} required value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-        {msg && <div className={`body-m ${msg.bad ? 'error-text' : 'primary-text'}`}>{msg.text}</div>}
-        <button className="btn filled big block" disabled={busy}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</button>
+    <div className="signin">
+      <form onSubmit={submit} className="signin-card">
+        <div className="row gap-12"><span className="brand-logo big" style={{ width: 40, height: 40, borderRadius: 12 }}><Icon name="shield" /></span><span className="t-hs">Gatekeeper</span></div>
+        <span className="t-bl c-muted">Your time on every device, in one place.</span>
+        <Seg value={mode} onChange={setMode} items={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }]} />
+        <Field label="Email" type="email" value={email} onChange={setEmail} autoFocus />
+        <Field label="Password" type="password" value={password} onChange={setPassword} />
+        {msg && <span className={`t-bm ${msg.bad ? 'c-error' : 'c-primary'}`}>{msg.text}</span>}
+        <Btn big disabled={busy || !email || password.length < 6} type="submit" style={{ width: '100%' }}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</Btn>
       </form>
     </div>
   )

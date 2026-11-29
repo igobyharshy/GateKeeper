@@ -1,135 +1,268 @@
-import { useState } from 'react'
+// Categories: sort time any way you like and rate how you feel about each one (0–10).
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { Dialog, Icon, KIND_COLOR, KIND_LABEL, KindChip } from '../components/ui'
+import { addKey, dayData, todayKey, useDays } from '../data'
+import type { Category } from '../../../shared/model'
+import { describeRule, ruleMatches, type Rule } from '../../../shared/rules'
+import { bandOf, categorize, fmtDuration, indexCategories, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
-import type { Category, CategoryKind } from '../../../shared/model'
-import { describeRule } from '../../../shared/rules'
+import { Icon } from '../ui/Icon'
+import { Btn, Field, IBtn, Select, cx } from '../ui/kit'
+import { RatingChip } from '../report/parts'
 
-const COLORS = ['#E8453C', '#F9AB00', '#1E8E3E', '#1A73E8', '#9334E6', '#E8710A', '#12B5CB', '#D01884', '#5F6368']
+const COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
+const NEW = 'new'
 
-/** ActivityWatch-style category tree: any depth, each with rules and a kind used for scoring. */
 export default function Categories() {
-  const { catIndex, reload, toast } = useStore()
-  const [editing, setEditing] = useState<Partial<Category> | null>(null)
+  const { id } = useParams()
+  const nav = useNavigate()
+  const { categories, catIndex, settings, deviceMap, goals } = useStore()
+  const today = todayKey(settings?.day_start_minute ?? 0)
+  const { days } = useDays(addKey(today, -6), addKey(today, 1))
+  // Last 7 days of apps and sites, to preview what a category catches.
+  const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap, goals), [days, catIndex, deviceMap, goals, today])
+  const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
 
-  const save = async (c: Partial<Category>) => {
-    const row = {
-      name: c.name?.trim() || 'Untitled',
-      kind: c.kind ?? 'neutral',
-      color: c.color ?? null,
-      parent_id: c.parent_id ?? null,
-      rules: (c.rules ?? []).filter((r) => r.value.trim()),
-      position: c.position ?? (catIndex.children.get(c.parent_id ?? null)?.length ?? 0),
-    }
-    const res = c.id ? await supabase.from('categories').update(row).eq('id', c.id) : await supabase.from('categories').insert(row)
-    if (res.error) { toast(res.error.message); return }
-    setEditing(null)
-    await reload()
-    toast('Saved')
-  }
-
-  const remove = async (c: Partial<Category>) => {
-    if (!c.id) return
-    await supabase.from('categories').delete().eq('id', c.id)
-    setEditing(null)
-    await reload()
-    toast(`${c.name} deleted`)
-  }
-
-  const render = (parent: string | null, depth: number): React.ReactElement[] =>
-    (catIndex.children.get(parent) ?? []).flatMap((c) => [
-      <div key={c.id} className="item clickable" style={{ paddingLeft: 16 + depth * 28 }} onClick={() => setEditing(c)}>
-        <span className="circle sm" style={{ background: `color-mix(in srgb, ${c.color || KIND_COLOR[c.kind]} 22%, transparent)`, color: c.color || KIND_COLOR[c.kind] }}>
-          <Icon name={depth === 0 ? 'folder' : 'label'} />
-        </span>
-        <div className="text">
-          <span className="headline">{c.name}</span>
-          <span className="supporting">{c.rules.length ? c.rules.map(describeRule).join(' · ') : 'No rules · collects its subcategories'}</span>
-        </div>
-        <span className="hidden-sm"><KindChip kind={c.kind} /></span>
-        <button className="icon-btn" aria-label="Add subcategory" onClick={(e) => { e.stopPropagation(); setEditing({ parent_id: c.id, kind: c.kind, rules: [] }) }}>
-          <Icon name="add" />
-        </button>
-      </div>,
-      ...render(c.id, depth + 1),
-    ])
-
-  const rows = render(null, 0)
   return (
-    <div className="page narrow">
-      <div className="tab-header">
-        <div>
-          <h1 className="display-s">Categories</h1>
-          <p className="body-m muted">Sort your time any way you like. The deepest matching category wins.</p>
+    <>
+      <div className="page-head">
+        <div className="title">
+          <h1 className="t-hl">Categories</h1>
+          <span className="t-bm c-muted">Group apps, sites and titles any way you like, then rate how you feel about time spent in each.</span>
         </div>
-        <button className="btn filled" onClick={() => setEditing({ parent_id: null, kind: 'neutral', rules: [] })}><Icon name="add" /> New category</button>
+        <div className="actions"><Btn icon="add" onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
       </div>
-      <div className="group">{rows}</div>
-      <div className="card high" style={{ marginTop: 16 }}>
-        <div className="row" style={{ alignItems: 'flex-start' }}>
-          <Icon name="info" className="muted" />
-          <div className="body-m muted">
-            <b>Productive</b> time raises your score, <b>brain rotting</b> time lowers it, and <b>pseudo productive</b> time counts toward screen time only.
-            Rules match the app (exe or Android package), window or tab title, site or URL. Add <b>And…</b> to make a rule stricter.
+      <div className="cat-layout">
+        <div className="col gap-16">
+          <div className="card">
+            <Tree selected={selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
           </div>
+          <Tester />
         </div>
+        {selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items.filter((i) => i.categoryId === UNCATEGORIZED)} /> : (
+          <Editor key={selected} id={selected} items={week.stats.items} />
+        )}
       </div>
-      {editing && <EditDialog value={editing} onClose={() => setEditing(null)} onSave={save} onDelete={remove} />}
+    </>
+  )
+}
+
+function Tree({ selected, week, onPick }: { selected: string; week: Map<string, number>; onPick: (id: string) => void }) {
+  const { catIndex, settings } = useStore()
+  const [closed, setClosed] = useState<Set<string>>(new Set())
+  const rows: ReactNode[] = []
+  const walk = (parent: string | null, depth: number) => {
+    for (const c of catIndex.children.get(parent) ?? []) {
+      const kids = (catIndex.children.get(c.id) ?? []).length > 0
+      const isClosed = closed.has(c.id)
+      rows.push(
+        <div key={c.id} className={cx('cat-node state', selected === c.id && 'sel')} style={{ paddingLeft: 8 + depth * 18 }} role="button" tabIndex={0}
+          onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
+          <span className="tw" onClick={(e) => {
+            if (!kids) return
+            e.stopPropagation()
+            const n = new Set(closed)
+            if (isClosed) n.delete(c.id)
+            else n.add(c.id)
+            setClosed(n)
+          }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>
+          <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
+          <span className="t-bm">{c.name}</span>
+          <RatingChip rating={ratingOf(c.id, catIndex)} label={String(ratingOf(c.id, catIndex))} />
+          <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
+        </div>,
+      )
+      if (!isClosed) walk(c.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  return (
+    <div className="cat-tree">
+      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow">Category</span><span>Rating · last 7 days</span></div>
+      {rows}
+      <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} style={{ marginTop: 6 }}>
+        <span className="tw" />
+        <span className="sw" style={{ background: 'var(--outline-variant)' }} />
+        <span className="t-bm">Uncategorized</span>
+        <RatingChip rating={settings?.uncategorized_rating ?? 5} label={String(settings?.uncategorized_rating ?? 5)} />
+        <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(UNCATEGORIZED) ? fmtDuration(week.get(UNCATEGORIZED)!) : ''}</span>
+      </div>
     </div>
   )
 }
 
-function EditDialog({ value, onClose, onSave, onDelete }: { value: Partial<Category>; onClose: () => void; onSave: (c: Partial<Category>) => void; onDelete: (c: Partial<Category>) => void }) {
+/** Type anything and see which category wins, and why. */
+function Tester() {
   const { catIndex } = useStore()
-  const [c, setC] = useState<Partial<Category>>(value)
-  const parent = c.parent_id ? catIndex.byId.get(c.parent_id) : null
+  const [q, setQ] = useState('')
+  const subject = { app: q, appName: q, title: q, domain: q.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0], url: q, page: q }
+  const id = q.trim() ? categorize(subject, catIndex) : null
+  const rule = id && id !== UNCATEGORIZED ? catIndex.byId.get(id)!.rules.find((r) => ruleMatches(r, subject)) : null
   return (
-    <Dialog
-      title={value.id ? 'Edit category' : parent ? `New category in ${parent.name}` : 'New category'}
-      onClose={onClose}
-      actions={
-        <>
-          {value.id && <button className="btn danger" onClick={() => onDelete(value)}><Icon name="delete" /> Delete</button>}
-          <span className="spacer" />
-          <button className="btn text" onClick={onClose}>Cancel</button>
-          <button className="btn filled" onClick={() => onSave(c)}>Save</button>
-        </>
-      }
-    >
-      <div className="stack" style={{ gap: 16 }}>
-        <div className="field">
-          <label>Name</label>
-          <input className="input" autoFocus value={c.name ?? ''} placeholder="Brain rotting, Design, Social…" onChange={(e) => setC({ ...c, name: e.target.value })} />
+    <div className="card pad tester">
+      <span className="t-tm">Which category is this?</span>
+      <Field value={q} onChange={setQ} placeholder="youtube.com, Asmongold TV, code.exe…" sm />
+      {id && (
+        <div className="result">
+          <Icon name={id === UNCATEGORIZED ? 'info' : 'checkCircle'} size={18} className={id === UNCATEGORIZED ? 'c-muted' : 'c-primary'} />
+          <span className="grow">{id === UNCATEGORIZED ? 'Uncategorized' : pathOf(id, catIndex).map((c) => c.name).join(' › ')}{rule && <span className="c-muted"> · {describeRule(rule)}</span>}</span>
+          {id !== UNCATEGORIZED && <RatingChip rating={ratingOf(id, catIndex)} />}
         </div>
-        <div className="field">
-          <label>Counts as</label>
-          <div className="segmented">
-            {(['productive', 'neutral', 'distracting'] as CategoryKind[]).map((k) => (
-              <button key={k} className={c.kind === k ? 'on' : ''} onClick={() => setC({ ...c, kind: k })}>{c.kind === k && <Icon name="check" />}{KIND_LABEL[k]}</button>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <label>Color</label>
-          <div className="row wrap">
-            <button className={`chip ${!c.color ? 'on' : ''}`} onClick={() => setC({ ...c, color: null })}>Auto</button>
-            {COLORS.map((col) => (
-              <button key={col} aria-label={col} onClick={() => setC({ ...c, color: col })}
-                style={{ width: 32, height: 32, borderRadius: 16, border: c.color === col ? '3px solid var(--on-surface)' : '0', background: col, cursor: 'pointer' }} />
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <label>Rules (any one matches)</label>
-          <RuleList
-            rules={c.rules ?? []}
-            onChange={(rules) => setC({ ...c, rules })}
-            fields={['app', 'title', 'domain', 'url', 'any']}
-            emptyText="No rules: this category only groups its subcategories."
-          />
+      )}
+      <span className="t-bs c-muted">When several categories match, the most specific rule wins: a title, URL or channel beats a whole site, and a site beats a whole app.</span>
+    </div>
+  )
+}
+
+function RatingPicker({ value, inherited, onChange }: { value: number | null; inherited: number; onChange: (v: number | null) => void }) {
+  const eff = value ?? inherited
+  return (
+    <div className="rating">
+      <div className="rating-scale">
+        {Array.from({ length: 11 }, (_, r) => (
+          <button key={r} type="button" className={cx(r === eff && 'on', r === eff && value == null && 'inherit')}
+            style={r === eff ? { background: bandOf(r).color } : undefined} onClick={() => onChange(r)} aria-pressed={r === eff}>{r}</button>
+        ))}
+      </div>
+      <div className="rating-ends"><span>0 · pure brain rot</span><span>5 · neutral</span><span>10 · great use of time</span></div>
+      <div className="row gap-8 t-bm">
+        <RatingChip rating={eff} />
+        <span className="c-muted grow">{value == null ? `Same as its parent (${inherited})` : eff < 5 ? 'Counts against your daily budget, more the lower it is.' : eff > 5 ? "Doesn't count as screen time." : 'Counts as normal screen time.'}</span>
+        {value != null && <Btn kind="text" onClick={() => onChange(null)}>Use parent's</Btn>}
+      </div>
+    </div>
+  )
+}
+
+function Editor({ id, items }: { id: string; items: Item[] }) {
+  const { categories, catIndex, reload, toast } = useStore()
+  const nav = useNavigate()
+  const isNew = id === NEW
+  const existing = categories.find((c) => c.id === id)
+  const [c, setC] = useState<Partial<Category>>(existing ?? { name: '', rating: 5, rules: [], parent_id: null, color: COLORS[6] })
+  useEffect(() => { if (existing) setC(existing) }, [existing])
+  const parentRating = c.parent_id ? ratingOf(c.parent_id, catIndex) : 5
+  const descendants = new Set<string>()
+  if (existing) {
+    const walk = (p: string) => (catIndex.children.get(p) ?? []).forEach((k) => { descendants.add(k.id); walk(k.id) })
+    walk(existing.id)
+  }
+  const parentOptions = [{ value: '', label: 'None (top level)' }, ...categories.filter((x) => x.id !== id && !descendants.has(x.id)).map((x) => ({ value: x.id, label: pathOf(x.id, catIndex).map((p) => p.name).join(' › ') }))]
+
+  // Preview with the rules being edited: what would land here.
+  const preview = useMemo(() => {
+    const draft = { ...(existing ?? {}), ...c, id: existing?.id ?? NEW, rules: (c.rules ?? []).filter((r) => r.value.trim()), position: c.position ?? 999 } as Category
+    const idx = indexCategories([...categories.filter((x) => x.id !== draft.id), draft], catIndex.uncategorizedRating)
+    return items.filter((it) => {
+      const titles = it.titles.size ? [...it.titles.keys()] : ['']
+      return titles.some((t) => categorize(subjectOf({ device_id: '', source: it.source, app: it.app, app_name: it.label, domain: it.domain, title: t, seconds: 0 }), idx) === draft.id)
+    })
+  }, [c, items, categories, catIndex, existing])
+
+  if (!isNew && !existing) return <div className="card pad"><span className="t-bm c-muted">Loading…</span></div>
+
+  const save = async () => {
+    const row = {
+      name: c.name?.trim() || 'Untitled',
+      rating: c.rating ?? null,
+      color: c.color ?? null,
+      parent_id: c.parent_id || null,
+      rules: (c.rules ?? []).map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) })).filter((r) => r.value),
+      position: c.position ?? (catIndex.children.get(c.parent_id ?? null)?.length ?? 0),
+    }
+    const res = isNew ? await supabase.from('categories').insert(row).select('id').single() : await supabase.from('categories').update(row).eq('id', id)
+    if (res.error) { toast(res.error.message); return }
+    await reload()
+    toast('Saved. Reports use it right away.')
+    if (isNew && res.data) nav(`/categories/${(res.data as { id: string }).id}`, { replace: true })
+  }
+  const remove = async () => {
+    if (!existing) return
+    if (!confirm(`Delete “${existing.name}”${descendants.size ? ' and everything inside it' : ''}?`)) return
+    await supabase.from('categories').delete().eq('id', existing.id)
+    await reload()
+    toast(`${existing.name} deleted`)
+    nav('/categories')
+  }
+
+  return (
+    <div className="card pad" style={{ gap: 18 }}>
+      <div className="card-head">
+        <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
+        {!isNew && <IBtn icon="trash" label="Delete" onClick={remove} />}
+        <Btn onClick={save} icon="check">Save</Btn>
+      </div>
+      <div className="grid two" style={{ gap: 12 }}>
+        <Field label="Name" value={c.name ?? ''} onChange={(name) => setC({ ...c, name })} placeholder="Bad YouTube, Design apps, Anime…" autoFocus={isNew} />
+        <Select value={c.parent_id ?? ''} onChange={(v) => setC({ ...c, parent_id: v || null })} options={parentOptions} label="Inside" />
+      </div>
+      <div className="col gap-8">
+        <span className="t-ts">Colour</span>
+        <div className="swatches">
+          {COLORS.map((col) => <button key={col} type="button" className={cx(c.color === col && 'on')} style={{ background: col }} onClick={() => setC({ ...c, color: col })} aria-label={col}>{c.color === col && <Icon name="check" />}</button>)}
         </div>
       </div>
-    </Dialog>
+      <div className="col gap-8">
+        <span className="t-ts">How do you feel about time here?</span>
+        <RatingPicker value={c.rating ?? null} inherited={parentRating} onChange={(rating) => setC({ ...c, rating })} />
+      </div>
+      <div className="col gap-8">
+        <span className="t-ts">Rules</span>
+        <span className="t-bs c-muted">Time matches this category when any rule matches. “And also…” narrows one rule, like <i>Site is youtube.com</i> and also <i>Title contains podcast</i>.</span>
+        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url']}
+          emptyText="No rules yet. Without rules, a category only collects what's in its sub-categories." addLabel="Add rule" />
+      </div>
+      <div className="col gap-8">
+        <span className="t-ts">Lands here (last 7 days, with these rules)</span>
+        {preview.length === 0 ? <span className="t-bm c-muted">Nothing yet. Check the spelling, or use “Anything contains”.</span> : (
+          <div className="rows flat">
+            {preview.slice(0, 8).map((it) => (
+              <div key={it.key} className="r"><Icon name={it.source === 'web' ? 'web' : it.source === 'app' ? 'phone' : 'pc'} size={18} className="c-muted" /><span className="text"><span className="t-bm ellipsis">{it.label}</span></span><span className="t-bs c-muted">{fmtDuration(it.seconds)}</span></div>
+            ))}
+            {preview.length > 8 && <span className="t-bs c-muted" style={{ padding: '4px 8px' }}>and {preview.length - 8} more</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** Time nobody categorized: rate it, or drop items into a category with one tap. */
+function UncategorizedPane({ items }: { items: Item[] }) {
+  const { settings, saveSettings, categories, catIndex, reload, toast } = useStore()
+  const assign = async (it: Item, catId: string) => {
+    const cat = categories.find((c) => c.id === catId)
+    if (!cat) return
+    const rule: Rule = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain } : { field: 'app', op: 'equals', value: it.app }
+    await supabase.from('categories').update({ rules: [...cat.rules, rule] }).eq('id', cat.id)
+    await reload()
+    toast(`${it.label} → ${cat.name}`)
+  }
+  const opts = [{ value: '', label: 'Add to…' }, ...categories.map((c) => ({ value: c.id, label: pathOf(c.id, catIndex).map((p) => p.name).join(' › ') }))]
+  return (
+    <div className="card pad" style={{ gap: 18 }}>
+      <div className="card-head"><span className="t-tl grow">Uncategorized</span></div>
+      <div className="col gap-8">
+        <span className="t-ts">How should uncategorized time count?</span>
+        <RatingPicker value={settings?.uncategorized_rating ?? 5} inherited={5} onChange={(v) => saveSettings({ uncategorized_rating: v ?? 5 })} />
+      </div>
+      <div className="col gap-8">
+        <span className="t-ts">Not in any category (last 7 days)</span>
+        {items.length === 0 ? <span className="t-bm c-muted">Everything is categorized.</span> : (
+          <div className="rows flat">
+            {items.slice(0, 40).map((it) => (
+              <div key={it.key} className="r">
+                <Icon name={it.source === 'web' ? 'web' : it.source === 'app' ? 'phone' : 'pc'} size={18} className="c-muted" />
+                <span className="text"><span className="t-bm ellipsis">{it.label}</span><span className="t-bs c-muted ellipsis">{it.source === 'web' ? it.domain : it.app}</span></span>
+                <span className="t-bs c-muted t-num">{fmtDuration(it.seconds)}</span>
+                <Select value="" onChange={(v) => v && assign(it, v)} options={opts} />
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
