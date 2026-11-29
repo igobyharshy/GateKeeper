@@ -1,8 +1,22 @@
 # Gatekeeper
 
-An Android blocker for apps, keywords, websites and in-app sections (Reels, Shorts, Status…), with profiles, conditions and Strict Mode. Everything runs on the phone. Screen text is matched in memory and never stored or sent anywhere.
+Screen time, stats and blocking across your Android phone, Windows PC and browsers, with one account and one dashboard.
 
-> Status: **0.1, first build.** The whole feature set is wired up end to end, but it hasn't been compiled or run on a device yet. Expect a round of fixes on the first build.
+| Part | Folder | What it does | Download |
+|---|---|---|---|
+| Web dashboard | `web/` | Stats across all devices (score, stars, level, streak, hours, category tree), categories, browser block sets, protection, devices, goals. Hosted on Vercel; the Android and Windows apps show it too, so it updates without reinstalling. | https://gatekeeper-ten-mocha.vercel.app |
+| Android app | `app/` | The blocker (profiles, keywords, app sections, Strict Mode) plus a Dashboard tab and app-time sync. | [Gatekeeper.apk](https://github.com/igobyharshy/GateKeeper/releases/download/latest/Gatekeeper.apk) |
+| Windows app | `desktop/` | Tracks apps and window titles (like ActivityWatch), works offline, syncs; shows the dashboard; lives in the tray. | [Gatekeeper-Setup.exe](https://github.com/igobyharshy/GateKeeper/releases/download/desktop-latest/Gatekeeper-Setup.exe) |
+| Browser extension | `extension/` | Tracks sites; block sets with allowances, schedules, URL/regex/YouTube channel/category rules and "And…" conditions. Chrome, Edge, Firefox. | [Chrome/Edge](https://github.com/igobyharshy/GateKeeper/releases/download/extension-latest/gatekeeper-chrome.zip) · [Firefox](https://github.com/igobyharshy/GateKeeper/releases/download/extension-latest/gatekeeper-firefox.xpi) |
+| Shared | `shared/` | Rule matching, categorizing, scoring and a tiny Supabase client used by the web app, extension and Windows app. | |
+
+Backend: Supabase project `gatekeeper` (Postgres with row level security per user, auth, rollup functions). Every device keeps its data locally while offline and uploads it when it's back online; uploads use ids made on the device, so sending twice never double counts.
+
+Each part builds on GitHub Actions when its folder changes: `build.yml` (Android), `desktop.yml` (Windows), `extension.yml` (extension). Vercel deploys `web/` on push.
+
+## Android blocker
+
+An Android blocker for apps, keywords, websites and in-app sections (Reels, Shorts, Status…), with profiles, conditions and Strict Mode. Everything runs on the phone. Screen text is matched in memory and never stored or sent anywhere.
 
 ## Features
 
