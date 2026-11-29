@@ -29,7 +29,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val store = Store.get(app)
 
     /** Selected bottom tab; lives here so other screens can switch it ("Go to Strict Mode"). */
-    var tab by mutableStateOf(Tab.PROFILES)
+    var tab by mutableStateOf(Tab.DASHBOARD)
     val state: StateFlow<AppState> = store.state
 
     private val _draft = MutableStateFlow<Profile?>(null)

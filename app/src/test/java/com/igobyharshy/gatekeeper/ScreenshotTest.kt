@@ -106,6 +106,7 @@ class ScreenshotTest {
         vm.tab = tab
         val nav = rememberNavController()
         when (tab) {
+            Tab.DASHBOARD -> Unit // a WebView of the hosted web app
             Tab.PROFILES -> ProfilesTab(vm, nav, Modifier)
             Tab.STRICT -> StrictTab(vm, nav, Modifier)
             Tab.INSIGHTS -> InsightsTab(vm, Modifier)

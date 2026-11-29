@@ -4,8 +4,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.lifecycleScope
+import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.ui.GatekeeperRoot
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -14,5 +17,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             GatekeeperTheme { GatekeeperRoot() }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Send this phone's app time to your account (if signed in on the Dashboard tab).
+        lifecycleScope.launch { UsageSync.sync(this@MainActivity) }
     }
 }

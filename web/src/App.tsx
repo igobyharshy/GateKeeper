@@ -18,6 +18,20 @@ const NAV = [
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
 
+/** Inside the Android app: the native bar switches between Dashboard and the app's own tabs, so the web pages get a chip row. */
+function EmbedNav() {
+  return (
+    <nav className="embed-nav" aria-label="Pages">
+      {[...NAV.slice(0, 4), { to: '/devices', icon: 'devices', label: 'Devices' }, NAV[4]].map((n) => (
+        <NavLink key={n.to} to={n.to} end={'end' in n} className={({ isActive }) => `chip filter ${isActive ? 'on' : ''}`}>
+          <Icon name={n.icon} />
+          {n.label}
+        </NavLink>
+      ))}
+    </nav>
+  )
+}
+
 function NavItems() {
   return (
     <>
@@ -45,6 +59,7 @@ function Shell() {
         <NavItems />
       </nav>
       <main className="main">
+        {embed && <EmbedNav />}
         <Routes>
           <Route path="/" element={<Dashboard embed={embed} />} />
           <Route path="/activity" element={<Activity />} />

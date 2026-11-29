@@ -156,6 +156,8 @@ async function sync() {
       saveQueue()
     }
     lastSync = { at: Date.now(), ok: true }
+    // Let the dashboard pick up the new numbers right away.
+    if (evs.length && win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
   } catch (e: any) {
     lastSync = { at: Date.now(), ok: false, message: String(e?.message ?? e) }
   } finally {

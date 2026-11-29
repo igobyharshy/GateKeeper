@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Your account: the cross-device dashboard and syncing this phone's app time -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Show the full-screen block screen over other apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Usage limits and stats -->

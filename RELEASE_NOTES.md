@@ -1,3 +1,14 @@
+## Gatekeeper Build 5
+
+**Gatekeeper is now on all your devices**
+- Sign in on the new **Dashboard** tab. It shows today's score and stars, your level and streak, time on your phone, PC and browsers together, every hour of the day, your category tree and the last 7 days.
+- This phone's app time syncs to your account whenever you open Gatekeeper. Android keeps about a week of history, so nothing is lost while you're offline.
+- The dashboard is the web app, so it gets new features without installing a new APK.
+- New companions: the Windows app (tracks apps and windows like ActivityWatch) and the browser extension for Chrome, Edge and Firefox (tracks sites and blocks them with allowances, schedules and "And…" rules like "anime, but only on Pinterest").
+
+**Everything else**
+- Profiles, Strict Mode, Insights and Settings work as before, offline, on this phone.
+
 ## Gatekeeper Build 4
 
 **Blocking**

@@ -6,10 +6,12 @@ import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -20,9 +22,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +41,8 @@ import com.igobyharshy.gatekeeper.ui.components.LocalSnackbar
 import com.igobyharshy.gatekeeper.ui.screens.AdvancedOptionsScreen
 import com.igobyharshy.gatekeeper.ui.screens.BlockScreenSettings
 import com.igobyharshy.gatekeeper.ui.screens.ConditionEditor
+import com.igobyharshy.gatekeeper.ui.screens.DashboardTab
+import com.igobyharshy.gatekeeper.ui.screens.DashboardWeb
 import com.igobyharshy.gatekeeper.ui.screens.CooldownScreen
 import com.igobyharshy.gatekeeper.ui.screens.InsightsTab
 import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
@@ -74,6 +80,7 @@ object Routes {
 }
 
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
+    DASHBOARD("Dashboard", Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard),
     PROFILES("Profiles", Icons.Outlined.Folder, Icons.Rounded.Folder),
     STRICT("Strict Mode", Icons.Outlined.Lock, Icons.Rounded.Lock),
     INSIGHTS("Insights", Icons.Outlined.BarChart, Icons.Rounded.BarChart),
@@ -134,6 +141,10 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
 @Composable
 private fun MainTabs(vm: AppViewModel, nav: NavHostController) {
     val tab = vm.tab
+    // One WebView for the whole session, so switching tabs doesn't reload the dashboard.
+    val context = LocalContext.current
+    val web = remember { DashboardWeb(context) }
+    DisposableEffect(web) { onDispose { web.view.destroy() } }
     Scaffold(
         containerColor = Gk.colors.background,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
@@ -159,6 +170,7 @@ private fun MainTabs(vm: AppViewModel, nav: NavHostController) {
     ) { padding ->
         val m = Modifier.padding(padding)
         when (tab) {
+            Tab.DASHBOARD -> DashboardTab(web, m)
             Tab.PROFILES -> ProfilesTab(vm, nav, m)
             Tab.STRICT -> StrictTab(vm, nav, m)
             Tab.INSIGHTS -> InsightsTab(vm, m)

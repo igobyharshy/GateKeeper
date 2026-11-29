@@ -74,10 +74,16 @@ export function useUsage(date: Date): Usage {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, key, dsm, n])
 
-  // Refresh every minute while open, so the PC and phone show up live.
+  // Refresh every minute while open, so the PC and phone show up live, and right after the
+  // Windows or Android app has synced.
   useEffect(() => {
-    const t = window.setInterval(() => setN((x) => x + 1), 60_000)
-    return () => window.clearInterval(t)
+    const bump = () => setN((x) => x + 1)
+    const t = window.setInterval(bump, 60_000)
+    window.addEventListener('gatekeeper:synced', bump)
+    return () => {
+      window.clearInterval(t)
+      window.removeEventListener('gatekeeper:synced', bump)
+    }
   }, [])
 
   return useMemo(() => {
