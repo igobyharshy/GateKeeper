@@ -1,9 +1,11 @@
 import { icon, LOGO, fmt, esc } from './icons'
+import { applyTheme, initTheme } from './theme'
 
 declare const chrome: any
 
 const app = document.getElementById('app')!
 const send = (msg: object): Promise<any> => chrome.runtime.sendMessage(msg)
+initTheme()
 
 async function hasHostAccess(): Promise<boolean> {
   try {
@@ -14,21 +16,21 @@ async function hasHostAccess(): Promise<boolean> {
 }
 
 function header(sub = '') {
-  return `<header class="row">${LOGO}<div class="grow"><h1>Gatekeeper</h1>${sub ? `<div class="muted small ellipsis">${esc(sub)}</div>` : ''}</div></header>`
+  return `<header>${LOGO}<div class="grow"><div class="name">Gatekeeper</div>${sub ? `<div class="small muted ellipsis">${esc(sub)}</div>` : ''}</div></header>`
 }
 
 function signedOut(web: string, error = '') {
   app.innerHTML = `${header()}
-    <div class="card hero">
-      <h2 style="font-size:24px;line-height:32px">Sign in</h2>
-      <p class="muted" style="margin:8px 0 20px">Use your Gatekeeper account to sync your time and block sets with your phone and PC.</p>
+    <div class="card pad">
+      <h2 class="t-hs">Sign in</h2>
+      <p class="t-bm muted">Use your Gatekeeper account to sync your time and block sets with your phone and PC.</p>
       <form id="f">
-        <input class="input" type="email" name="email" placeholder="Email" autocomplete="email" required />
-        <input class="input" type="password" name="password" placeholder="Password" autocomplete="current-password" required />
-        <div class="error small" id="err">${esc(error)}</div>
-        <button class="btn filled big block" id="go">Sign in</button>
+        <div class="field"><label>Email</label><input type="email" name="email" autocomplete="email" required /></div>
+        <div class="field"><label>Password</label><input type="password" name="password" autocomplete="current-password" required /></div>
+        <div class="error small">${esc(error)}</div>
+        <button class="btn filled big block state" id="go">Sign in</button>
       </form>
-      <a class="btn text block" style="margin-top:8px" href="${web}/login" target="_blank">Create an account</a>
+      <a class="btn text block state" href="${web}/" target="_blank">Create an account</a>
     </div>`
   const f = document.getElementById('f') as HTMLFormElement
   f.onsubmit = async (e) => {
@@ -39,21 +41,22 @@ function signedOut(web: string, error = '') {
     const data = new FormData(f)
     const r = await send({ t: 'signIn', email: String(data.get('email')).trim(), password: String(data.get('password')) })
     if (r?.error) signedOut(web, r.error === 'Invalid login credentials' ? 'Wrong email or password.' : r.error)
-    else render()
+    else render(true)
   }
 }
 
-function statusChip(s: any): string {
-  if (!s.enabled) return '<span class="chip off">Off</span>'
-  if (!s.on) return '<span class="chip off">Not now</span>'
-  if (s.allowS === 0) return '<span class="chip bad">Blocking</span>'
-  if (s.leftS === 0) return '<span class="chip bad">Used up</span>'
-  return `<span class="chip ${s.leftS < 300 ? 'warn' : 'ok'}">${fmt(s.leftS)} left</span>`
+function statusTag(s: any): string {
+  if (!s.enabled) return '<span class="tag off">Off</span>'
+  if (!s.on) return '<span class="tag off">Not now</span>'
+  if (s.allowS === 0) return '<span class="tag err">Blocking</span>'
+  if (s.leftS === 0) return '<span class="tag err">Used up</span>'
+  return `<span class="tag ${s.leftS < 300 ? 'warn' : 'ok'}">${fmt(s.leftS)} left</span>`
 }
 
-async function render() {
+async function render(refresh = false) {
   const st = await send({ t: 'status' })
   if (!st) return
+  applyTheme(st.appearance)
   if (!st.signedIn) return signedOut(st.web)
   const sites = Object.entries(st.today as Record<string, number>).sort((a, b) => b[1] - a[1])
   const total = sites.reduce((a, [, s]) => a + s, 0)
@@ -62,50 +65,27 @@ async function render() {
   const access = await hasHostAccess()
 
   app.innerHTML = `${header(st.email)}
-    ${
-      access
-        ? ''
-        : `<div class="card" style="margin-bottom:12px;background:var(--warn-container);color:var(--on-warn-container)">
-             <b>Allow Gatekeeper on all sites</b><p style="margin:4px 0 12px">Needed to track time and block sites.</p>
-             <button class="btn filled" id="grant">Allow</button></div>`
-    }
-    <div class="card hero">
-      <div class="muted">Today in ${esc(st.browser)}</div>
-      <div class="huge">${fmt(total)}</div>
-      <div class="muted small">${sites.length} site${sites.length === 1 ? '' : 's'}</div>
+    ${access ? '' : `<div class="card pad" style="margin-bottom:10px;background:var(--warning-container);color:var(--on-warning-container)">
+        <b>Allow Gatekeeper on all sites</b><span>Needed to track time and block sites.</span>
+        <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
+    <div class="card pad">
+      <span class="t-bm muted">Today in ${esc(st.browser)}</span>
+      <span class="huge">${fmt(total)}</span>
+      <span class="small muted">${sites.length} site${sites.length === 1 ? '' : 's'}</span>
     </div>
-    ${
-      top.length
-        ? `<div class="label">Top sites</div><div class="group">${top
-            .map(
-              ([d, s]) => `<div class="item site"><div class="ellipsis">${esc(d)}</div><div class="muted">${fmt(s)}</div>
-                 <div class="bar"><i style="width:${Math.max(4, (s / max) * 100)}%"></i></div></div>`,
-            )
-            .join('')}</div>`
-        : ''
-    }
-    <div class="label">Block sets</div>
-    ${
-      st.sets.length
-        ? `<div class="group">${st.sets
-            .map((s: any) => `<div class="item row"><div class="grow ellipsis">${esc(s.name)}</div>${statusChip(s)}</div>`)
-            .join('')}</div>`
-        : `<div class="card muted">No block sets yet. Make one on the web dashboard; it applies here within a few minutes.</div>`
-    }
+    ${top.length ? `<div class="section">Top sites</div><div class="rows">${top.map(([d, s]) => `<div class="r site"><span class="t-bm ellipsis">${esc(d)}</span><span class="t-ll">${fmt(s)}</span><div class="bar"><i style="width:${Math.max(4, (s / max) * 100)}%"></i></div></div>`).join('')}</div>` : ''}
+    <div class="section">Block sets</div>
+    ${st.sets.length
+      ? `<div class="rows">${st.sets.map((s: any) => `<div class="r"><span class="grow t-bm ellipsis">${esc(s.name)}</span>${statusTag(s)}</div>`).join('')}</div>`
+      : `<div class="card pad t-bm muted">No block sets yet. Make one on the dashboard; it works here within seconds.</div>`}
     <div class="actions">
-      <a class="btn filled" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
-      <a class="btn tonal" href="${st.web}/blocking" target="_blank">Block sets</a>
+      <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
+      <a class="btn tonal state" href="${st.web}/blocking" target="_blank">Block sets</a>
     </div>
-    <footer class="muted small">
-      <span class="grow">${
-        st.syncError && st.pending
-          ? `Offline · ${st.pending} waiting to sync`
-          : st.syncedAt
-            ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
-            : 'Not synced yet'
-      } · ${esc(/^\d/.test(st.version) ? "v" + st.version : st.version)}</span>
-      <button class="btn text" id="sync" title="Sync now">${icon('sync')}</button>
-      <button class="btn text" id="out">Sign out</button>
+    <footer class="small muted">
+      <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)}</span>
+      <button class="ibtn state" id="sync" title="Sync now">${icon('sync')}</button>
+      <button class="btn text state" id="out">Sign out</button>
     </footer>`
 
   document.getElementById('grant')?.addEventListener('click', async () => {
@@ -120,6 +100,8 @@ async function render() {
     await send({ t: 'signOut' })
     render()
   }
+  // Opening the popup also pulls the latest block sets.
+  if (refresh) send({ t: 'sync' }).then(() => render())
 }
 
-render()
+render(true)

@@ -23,7 +23,7 @@ jobs:
       - name: Build
         working-directory: extension
         env:
-          BUILD_NUMBER: "5"
+          BUILD_NUMBER: "6"
         run: |
           npm ci
           npm test
@@ -45,5 +45,5 @@ jobs:
         run: |
           gh release delete extension-latest --yes --cleanup-tag || true
           gh release create extension-latest extension/dist/gatekeeper-chrome.zip extension/dist/gatekeeper-firefox.xpi \
-            --prerelease --target "$GITHUB_SHA" --title "Browser extension (Build 5)" \
+            --prerelease --target "$GITHUB_SHA" --title "Browser extension (Build 6)" \
             --notes "Gatekeeper for Chrome, Edge and other Chromium browsers (gatekeeper-chrome.zip) and Firefox (gatekeeper-firefox.xpi). Built from ${GITHUB_SHA::7}."

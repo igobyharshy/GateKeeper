@@ -17,7 +17,8 @@ const VERSION: string = chrome.runtime.getManifest().version_name ?? chrome.runt
 const BLOCK_PAGE = chrome.runtime.getURL('block.html')
 const TICK_MIN = 0.5
 const IDLE_S = 60
-const SETS_EVERY_MS = 5 * 60_000
+// Block sets refresh every minute; the dashboard and the popup also ask for an immediate refresh.
+const SETS_EVERY_MS = 60_000
 
 interface Seg {
   tabId: number
@@ -63,15 +64,26 @@ interface State {
   pages?: Record<string, PageInfo>
   syncedAt?: number
   syncError?: string | null
+  appearance?: { theme?: string; accent?: string } | null
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
 
+/**
+ * Which browser this is. Chromium browsers share one extension build, so ask the browser's brand
+ * list: Chrome, Edge, Brave and Opera name themselves; others (Vivaldi, Arc…) show up as Chromium.
+ * The `app` value matches the PC window it belongs to, so reports don't count browser time twice.
+ */
 function detectBrowser(): { kind: 'chrome' | 'firefox' | 'edge'; app: string; name: string } {
-  const ua = navigator.userAgent
   if (chrome.runtime.getURL('').startsWith('moz-extension:')) return { kind: 'firefox', app: 'firefox', name: 'Firefox' }
-  if (/Edg\//.test(ua)) return { kind: 'edge', app: 'msedge', name: 'Edge' }
-  return { kind: 'chrome', app: 'chrome', name: 'Chrome' }
+  const nav = navigator as any
+  const brands: string[] = (nav.userAgentData?.brands ?? []).map((b: any) => String(b.brand))
+  const has = (s: string) => brands.some((b) => b.includes(s))
+  if (has('Microsoft Edge') || /Edg\//.test(navigator.userAgent)) return { kind: 'edge', app: 'msedge', name: 'Edge' }
+  if (has('Brave') || nav.brave) return { kind: 'chrome', app: 'brave', name: 'Brave' }
+  if (has('Opera') || /OPR\//.test(navigator.userAgent)) return { kind: 'chrome', app: 'opera', name: 'Opera' }
+  if (has('Google Chrome') || !brands.length) return { kind: 'chrome', app: 'chrome', name: 'Chrome' }
+  return { kind: 'chrome', app: 'chromium', name: 'Chromium browser' }
 }
 
 function osName(): string {
@@ -261,7 +273,8 @@ async function sync(force = false) {
     if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
       const sets = await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position')
       st.sets = sets
-      await save({ sets, setsAt: Date.now() })
+      const [prefs] = await sb.select<{ appearance: unknown }>(s.access_token, 'settings', 'select=appearance').catch(() => [])
+      await save({ sets, setsAt: Date.now(), ...(prefs?.appearance ? { appearance: prefs.appearance } : {}) })
       await enforceAll(st)
     }
     const evs = Object.values(st.queue ?? {})
@@ -420,6 +433,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           pending: Object.keys(st.queue ?? {}).length,
           syncedAt: st.syncedAt ?? null,
           syncError: st.syncError ?? null,
+          appearance: st.appearance ?? null,
           web: sb.WEB_APP_URL,
         }
       }
@@ -451,6 +465,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           // Rules on page text can't be re-checked here, so assume it still applies.
           blocked: v ? v.blocked : true,
           until: v?.until ?? null,
+          appearance: st.appearance ?? null,
           web: sb.WEB_APP_URL,
         }
       }

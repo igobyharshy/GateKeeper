@@ -28,7 +28,8 @@ async function call(path: string, init: RequestInit & { token?: string } = {}): 
     ...(init.headers as Record<string, string> | undefined),
   }
   if (init.token) headers.Authorization = `Bearer ${init.token}`
-  const res = await fetch(SUPABASE_URL + path, { ...init, headers })
+  // Never hang: the extension runs everything through one queue, so a stuck request would stall blocking.
+  const res = await fetch(SUPABASE_URL + path, { ...init, headers, signal: AbortSignal.timeout(20_000) })
   const text = await res.text()
   const body = text ? JSON.parse(text) : null
   if (!res.ok) {

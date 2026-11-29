@@ -3,7 +3,16 @@
  * what you searched for, and on YouTube the channel and video category (from the page itself,
  * no API key). Sends it to the background whenever it changes.
  */
+import { WEB_APP_URL } from '../../shared/sbrest'
+
 declare const chrome: any
+
+// On the Gatekeeper dashboard: when block sets change there, refresh them here right away.
+if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
+  window.addEventListener('message', (e) => {
+    if (e.source === window && e.data?.type === 'gatekeeper:block-sets-changed') chrome.runtime.sendMessage({ t: 'sync' }).catch(() => {})
+  })
+}
 
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
 let needYtCategory = false

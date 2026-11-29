@@ -56,8 +56,12 @@ for (const [target, manifest] of Object.entries(manifests)) {
     legalComments: 'none',
     logLevel: 'warning',
   })
-  for (const f of ['popup.html', 'block.html', 'ui.css']) cpSync(`src/${f}`, `${out}/${f}`)
+  for (const f of ['popup.html', 'block.html']) cpSync(`src/${f}`, `${out}/${f}`)
+  // One stylesheet: the dashboard's tokens, 12 colour themes and base components, plus the extension's own.
+  const css = ['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', 'src/ui.css'].map((f) => readFileSync(f, 'utf8')).join('\n')
+  writeFileSync(`${out}/styles.css`, css)
   cpSync('icons', `${out}/icons`, { recursive: true })
+  cpSync('fonts', `${out}/fonts`, { recursive: true })
   writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2))
   const file = target === 'firefox' ? 'gatekeeper-firefox.xpi' : 'gatekeeper-chrome.zip'
   execFileSync('zip', ['-qr', `../${file}`, '.'], { cwd: out })

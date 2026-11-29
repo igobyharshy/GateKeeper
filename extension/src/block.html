@@ -5,20 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Blocked · Gatekeeper</title>
   <link rel="icon" href="icons/icon32.png" />
-  <link rel="stylesheet" href="ui.css" />
+  <link rel="stylesheet" href="styles.css" />
   <style>
     body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
     main { width: min(560px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; }
-    .badge { width: 120px; height: 120px; display: grid; place-items: center; background: var(--error-container); color: var(--on-error-container);
-      animation: spin 18s linear infinite; }
-    .badge svg { width: 56px; height: 56px; animation: spin 18s linear infinite reverse; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .badge, .badge svg { animation: none; } }
-    h1 { font-size: 45px; line-height: 52px; margin: 32px 0 12px; }
-    .url { max-width: 100%; margin-top: 8px; padding: 6px 14px; border-radius: 12px; background: var(--high); color: var(--on-surface-variant); }
-    .card { margin-top: 32px; width: 100%; text-align: left; }
-    .actions { display: flex; gap: 12px; margin-top: 32px; flex-wrap: wrap; justify-content: center; }
-    .quote { margin-top: 32px; max-width: 440px; }
+    .badge { width: 112px; height: 112px; display: grid; place-items: center; background: var(--error-container); color: var(--on-error-container); }
+    .badge svg { width: 52px; height: 52px; }
+    h1 { font: 400 36px/44px var(--font); margin: 28px 0 10px; }
+    .why { font: 400 16px/24px var(--font); color: var(--on-surface-variant); }
+    .url { max-width: 100%; margin-top: 12px; }
+    .card { margin-top: 28px; width: 100%; text-align: left; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
+    .card .ic { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-high); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
+    .actions { display: flex; gap: 12px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
+    .quote { margin-top: 28px; max-width: 440px; color: var(--on-surface-variant); }
   </style>
 </head>
 <body>

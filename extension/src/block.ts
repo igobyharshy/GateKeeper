@@ -1,4 +1,5 @@
 import { icon, fmt, esc } from './icons'
+import { applyTheme, initTheme } from './theme'
 
 declare const chrome: any
 
@@ -29,6 +30,7 @@ function whenText(until: number | null): string {
 }
 
 async function main() {
+  await initTheme()
   document.getElementById('cookie-path')!.setAttribute('d', cookiePath(9, 0.04))
   const q = new URLSearchParams(location.search)
   const url = q.get('u') ?? ''
@@ -37,6 +39,7 @@ async function main() {
   try {
     info = await chrome.runtime.sendMessage({ t: 'blockInfo', setId, url })
   } catch {}
+  applyTheme(info?.appearance)
   let host = url
   try {
     host = new URL(url).hostname.replace(/^www\./, '')
@@ -49,20 +52,20 @@ async function main() {
       : ''
   const app = document.getElementById('app')!
   app.innerHTML = `
-    <div class="badge shape-cookie">${icon('shield')}</div>
+    <div class="badge cookie">${icon('shield')}</div>
     <h1>Not now</h1>
-    <div class="muted" style="font-size:16px;line-height:24px">${esc(why)} ${esc(whenText(info?.until ?? null))}</div>
-    <div class="url ellipsis small">${esc(host)}</div>
-    <div class="card row">
-      ${icon('timer')}
-      <div class="grow"><div>Blocked by <b>${esc(name)}</b></div>
+    <div class="why">${esc(why)} ${esc(whenText(info?.until ?? null))}</div>
+    <span class="tag url ellipsis">${esc(host)}</span>
+    <div class="card">
+      <span class="ic">${icon('timer')}</span>
+      <div class="grow"><div class="t-bl">Blocked by <b>${esc(name)}</b></div>
       <div class="muted small">${info?.found && info.allowanceMinutes > 0 ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)}` : 'No allowance on this one'}</div></div>
     </div>
     <div class="actions">
-      <button class="btn filled big" id="back">${icon('back')}Close tab</button>
-      ${info?.web ? `<a class="btn tonal big" href="${info.web}/blocking" target="_blank">Block sets</a>` : ''}
+      <button class="btn filled big state" id="back">${icon('back')}Close tab</button>
+      ${info?.web ? `<a class="btn tonal big state" href="${info.web}/blocking" target="_blank">Block sets</a>` : ''}
     </div>
-    <p class="quote muted">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
+    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
   document.getElementById('back')!.onclick = async () => {
     const t = await chrome.tabs.getCurrent()
     if (t) chrome.tabs.remove(t.id)
