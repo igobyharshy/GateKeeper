@@ -51,7 +51,7 @@ export function StrictBanner({ what }: { what: string }) {
         <Icon name={locked ? 'lock' : 'lockOpen'} />
         <div className="col grow">
           <span className="t-tm">{locked ? 'Strict Mode is on' : line}</span>
-          <span className="t-bs c-muted">{locked ? `${what} can't be changed until you unlock. Adding something new is fine.` : temp ? 'Changes are allowed until it locks again.' : 'Strict Mode starts at its set hours.'}</span>
+          <span className="t-bs c-muted">{locked ? `${what} can't be changed until you unlock. Adding something new is fine.` : temp ? 'Changes are allowed until it locks again.' : 'Outside its hours, so changes are allowed until then.'}</span>
         </div>
         {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
         {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav('/settings/strict')}>Details</Btn>}
@@ -364,7 +364,10 @@ export function StrictChip() {
   return (
     <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav('/settings/strict')}>
       <Icon name={locked ? 'lock' : 'lockOpen'} size={18} />
-      <span className="ellipsis">{locked ? 'Strict Mode on' : strictLine(st)}</span>
+      <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
+        <span className="ellipsis">Strict Mode</span>
+        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}</span>
+      </span>
     </button>
   )
 }

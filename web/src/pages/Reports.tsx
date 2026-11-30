@@ -47,6 +47,8 @@ function DailyList() {
   const { days, loading } = useDays(addKey(today, -n + 1), addKey(today, 1))
   if (loading) return <Loading />
   const list = [...days].reverse()
+  // Each bar is as long as its day (longest day = full width), split by how you rated the time.
+  const maxS = Math.max(1, ...list.map((d) => d.stats.totalS))
   return (
     <div className="col gap-8">
       <div className="rows">
@@ -59,7 +61,7 @@ function DailyList() {
               <span className="text">
                 <span className="row gap-8"><span className="t-tm">{dayLabel(d.key, today)}</span>{d.key !== today && dayLabel(d.key, today).length < 10 && <span className="t-bs c-faint">{parseIso(d.key).toLocaleDateString([], { day: 'numeric', month: 'short' })}</span>}</span>
                 <Stars n={d.score ? d.score.stars : null} size={16} />
-                {d.stats.totalS > 0 && <span style={{ maxWidth: 360 }}><RatingSplit stats={d.stats} /></span>}
+                {d.stats.totalS > 0 && <span style={{ display: 'block', width: `${Math.max(4, (d.stats.totalS / maxS) * 100)}%` }}><RatingSplit stats={d.stats} /></span>}
               </span>
               <span className="end">
                 <span className="col" style={{ alignItems: 'flex-end' }}>

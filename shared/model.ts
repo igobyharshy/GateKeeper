@@ -188,6 +188,24 @@ function inSchedule(sch: StrictSchedule | undefined, now: Date): boolean {
   return from < to ? m >= from && m < to : m >= from || m < to
 }
 
+/** When a schedule next starts locking, after [now]; null when it never does. */
+export function nextScheduleStart(sch: StrictSchedule | undefined, now: Date): Date | null {
+  if (!sch?.on || !sch.days.some(Boolean)) return null
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k, Math.floor(sch.from / 60), sch.from % 60)
+    if (sch.days[(d.getDay() + 6) % 7] && d.getTime() > now.getTime()) return d
+  }
+  return null
+}
+
+function whenLabel(d: Date, now: Date): string {
+  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86_400_000)
+  if (days === 0) return time
+  if (days === 1) return `tomorrow ${time}`
+  return `${d.toLocaleDateString([], { weekday: 'long' })} ${time}`
+}
+
 /** Same rule as public.strict_locked_for() on the server. */
 export function strictLocked(st: StrictSettings | null | undefined, now = new Date()): boolean {
   if (!st?.enabled) return false
@@ -202,6 +220,9 @@ export function strictLine(st: StrictSettings | null | undefined, now = new Date
   const t = now.getTime()
   if (st.method === 'timer') return (st.lockedUntil ?? 0) > t ? `Locked until ${new Date(st.lockedUntil!).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Timer ended'
   if ((st.unlockedUntil ?? 0) > t) return `Unlocked · locks again in ${Math.ceil((st.unlockedUntil! - t) / 60_000)} min`
-  if (!inSchedule(st.schedule, now)) return 'On, but outside its hours'
+  if (!inSchedule(st.schedule, now)) {
+    const next = nextScheduleStart(st.schedule, now)
+    return next ? `On · locks ${whenLabel(next, now)}` : 'On, but outside its hours'
+  }
   return 'Locked'
 }

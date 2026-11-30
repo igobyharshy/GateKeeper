@@ -146,7 +146,9 @@ export function Sunburst({ stats, idx, size = 220, onPick }: { stats: DayStats; 
     const out: { id: string; d: string; color: string; label: string; s: number }[] = []
     if (!total) return out
     const R = size / 2
-    const rings = [[R * 0.38, R * 0.68], [R * 0.7, R * 0.98]]
+    // Inner ring: top categories. Outer, thinner ring: subcategories, on a faint track so a small one
+    // reads as part of a ring rather than a stray mark.
+    const rings = [[R * 0.44, R * 0.78], [R * 0.82, R * 0.98]]
     const arc = (a0: number, a1: number, r0: number, r1: number) => {
       const p = (a: number, r: number) => `${R + r * Math.sin(a)},${R - r * Math.cos(a)}`
       const large = a1 - a0 > Math.PI ? 1 : 0
@@ -160,13 +162,13 @@ export function Sunburst({ stats, idx, size = 220, onPick }: { stats: DayStats; 
     for (const t of tops) {
       const span = (t.s / total) * Math.PI * 2
       const color = t.c ? (t.c.color ?? bandOf(ratingOf(t.id, idx)).color) : 'var(--outline-variant)'
-      out.push({ id: t.id, d: arc(a, a + span - 0.004, rings[0][0], rings[0][1]), color, label: t.c?.name ?? 'Uncategorized', s: t.s })
+      out.push({ id: t.id, d: arc(a, a + Math.max(span - 0.004, 0.004), rings[0][0], rings[0][1]), color, label: t.c?.name ?? 'Uncategorized', s: t.s })
       let b = a
       for (const ch of idx.children.get(t.id) ?? []) {
         const s = stats.byCategory.get(ch.id) ?? 0
         if (!s) continue
         const sp = (s / total) * Math.PI * 2
-        out.push({ id: ch.id, d: arc(b, b + sp - 0.004, rings[1][0], rings[1][1]), color: ch.color ?? color, label: ch.name, s })
+        if (sp > 0.012) out.push({ id: ch.id, d: arc(b, b + Math.max(sp - 0.004, 0.008), rings[1][0], rings[1][1]), color: ch.color ?? color, label: ch.name, s })
         b += sp
       }
       a += span
@@ -174,8 +176,10 @@ export function Sunburst({ stats, idx, size = 220, onPick }: { stats: DayStats; 
     return out
   }, [stats, idx, size, total])
   if (!total) return null
+  const outer = arcs.some((x) => idx.byId.get(x.id)?.parent_id)
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Category sunburst">
+      {outer && <circle cx={size / 2} cy={size / 2} r={size / 2 * 0.9} fill="none" stroke="var(--surface-high)" strokeWidth={size / 2 * 0.16} />}
       {arcs.map((x) => (
         <path key={x.id} d={x.d} fill={x.color} onClick={() => onPick?.(x.id)}>
           <title>{`${x.label} · ${fmtDuration(x.s)} (${Math.round((x.s / total) * 100)}%)`}</title>

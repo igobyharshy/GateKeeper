@@ -1,6 +1,6 @@
 // One day / week / month: device tabs, stars, top apps and titles, categories, hours, timeline.
 import { useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { addKey, dayData, dayLabel, daysInMonth, monthLabel, monthStart, parseIso, todayKey, useDays, useEvents, weekLabel, weekStart, iso, type DayData } from '../data'
 import { fmtDuration, groupOf, machineOf, starsFor } from '../../../shared/stats'
@@ -104,8 +104,7 @@ function Body({ d, device }: { d: DayData; device: string }) {
   )
 }
 
-export function DayReport() {
-  const { key = '' } = useParams()
+function DayReportBody({ dateKey: key }: { dateKey: string }) {
   const ctx = useStore()
   const { settings, catIndex, deviceMap, devices } = ctx
   const dsm = settings?.day_start_minute ?? 0
@@ -154,8 +153,7 @@ function merge(days: DayData[], key: string, ctx: ReturnType<typeof useStore>, d
   return { ...m, score: per.length ? { ...m.score!, score: Math.round(avg), stars: starsFor(avg) } : null }
 }
 
-export function WeekReport() {
-  const { key = '' } = useParams()
+function WeekReportBody({ dateKey: key }: { dateKey: string }) {
   const ctx = useStore()
   const nav = useNavigate()
   const today = todayKey(ctx.settings?.day_start_minute ?? 0)
@@ -187,7 +185,12 @@ export function WeekReport() {
                   <span className="t-bs c-muted">{parseIso(x.key).toLocaleDateString([], { weekday: 'short' })}</span>
                   <span className="barbox" style={{ height: 140 }}><i className={x.stats.totalS ? '' : 'none'} style={{ height: `${(x.stats.totalS / max) * 100}%` }} /></span>
                   <span className="t-ll t-num">{x.stats.totalS ? fmtDuration(x.stats.totalS) : '–'}</span>
-                  {x.score ? <Stars n={x.score.stars} size={12} label={false} /> : <span className="t-bs c-faint">–</span>}
+                  {x.score ? (
+                    <>
+                      <span className="stars-full"><Stars n={x.score.stars} size={12} label={false} /></span>
+                      <span className="stars-short t-bs">{x.score.stars}<Icon name="star" size={12} /></span>
+                    </>
+                  ) : <span className="t-bs c-faint">–</span>}
                 </button>
               ))}
             </div>
@@ -199,8 +202,7 @@ export function WeekReport() {
   )
 }
 
-export function MonthReport() {
-  const { key = '' } = useParams()
+function MonthReportBody({ dateKey: key }: { dateKey: string }) {
   const ctx = useStore()
   const nav = useNavigate()
   const today = todayKey(ctx.settings?.day_start_minute ?? 0)
@@ -251,3 +253,27 @@ export function MonthReport() {
   )
 }
 
+
+/** A report address with a broken date goes back to the list instead of showing "Invalid Date". */
+function useReportKey(month = false): string | null {
+  const { key: raw = '' } = useParams()
+  const key = month && /^\d{4}-\d{2}$/.test(raw) ? `${raw}-01` : raw
+  const [y, m, d] = key.split('-').map(Number)
+  const ok = /^\d{4}-\d{2}-\d{2}$/.test(key) && m >= 1 && m <= 12 && d >= 1 && d <= new Date(y, m, 0).getDate()
+  return ok ? key : null
+}
+
+export function DayReport() {
+  const key = useReportKey()
+  return key ? <DayReportBody dateKey={key} /> : <Navigate to="/reports" replace />
+}
+
+export function WeekReport() {
+  const key = useReportKey()
+  return key ? <WeekReportBody dateKey={key} /> : <Navigate to="/reports?view=weekly" replace />
+}
+
+export function MonthReport() {
+  const key = useReportKey(true)
+  return key ? <MonthReportBody dateKey={key} /> : <Navigate to="/reports?view=monthly" replace />
+}

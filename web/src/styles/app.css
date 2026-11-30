@@ -110,6 +110,9 @@ a.state, button.state { cursor: pointer; }
 .usage-row .lead-icon { grid-row: 1 / span 2; }
 .usage-row .name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .usage-row .name .t-bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The app or site after a title gives way first, so the title itself stays readable. */
+.usage-row .name .t-bl { flex: 0 1 auto; min-width: 0; }
+.usage-row .name > .t-bs { flex: 0 12 auto; min-width: 24px; }
 .usage-row .time { font: 500 13px/18px var(--font); font-variant-numeric: tabular-nums; }
 .usage-row .bar { grid-column: 2 / span 2; height: 6px; border-radius: 3px; background: var(--surface-high); overflow: hidden; }
 .usage-row .bar > i { display: block; height: 100%; border-radius: 3px; }
@@ -225,7 +228,9 @@ a.state, button.state { cursor: pointer; }
 .cond .field { min-height: 36px; }
 .cond .field input { padding: 7px 0; }
 .and-tag { align-self: flex-start; font: 600 11px/14px var(--font); letter-spacing: 0.6px; color: var(--primary); padding: 2px 8px; border-radius: 6px; background: var(--primary-container); color: var(--on-primary-container); margin-left: 4px; }
-@media (max-width: 700px) { .cond { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; } .cond .field { grid-column: 1 / span 2; grid-row: 2; } }
+/* A narrow editor (a phone, or the side panel next to the category list): the value gets its own full row. */
+.rule { container-type: inline-size; }
+@container (max-width: 520px) { .cond { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 32px; } .cond .field { grid-column: 1 / -1; grid-row: 2; } }
 .sel-native { position: relative; cursor: pointer; padding-right: 30px; min-width: 0; }
 .sel-native select { appearance: none; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; min-width: 0; width: 100%; }
 .sel-native .icon { position: absolute; right: 8px; pointer-events: none; }
@@ -235,8 +240,9 @@ a.state, button.state { cursor: pointer; }
 .tester .result { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 400 13px/18px var(--font); }
 
 /* ---------- Blocking ---------- */
-.days { display: flex; gap: 6px; flex-wrap: wrap; }
-.days button { width: 40px; height: 40px; border-radius: 20px; font: 500 13px/18px var(--font); border: 1px solid var(--outline-variant); color: var(--on-surface-variant); }
+.days { display: flex; gap: 6px; }
+/* Seven days always fit on one line: the circles shrink a little on a narrow phone. */
+.days button { flex: 0 1 40px; min-width: 0; aspect-ratio: 1; height: auto; border-radius: 50%; font: 500 13px/18px var(--font); border: 1px solid var(--outline-variant); color: var(--on-surface-variant); }
 .days button.on { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .time-input { height: 40px; border-radius: 8px; border: 1px solid var(--outline); background: transparent; padding: 0 10px; color: var(--on-surface); font: 400 14px/20px var(--font); color-scheme: inherit; }
 .lock-banner { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: var(--card-r); background: var(--surface-container); }
@@ -329,11 +335,22 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
   .grid.stats > :last-child:nth-child(3n + 1), .grid.stats > :last-child:nth-child(3n + 2) { grid-column: auto; }
   .grid.stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* The dashboard's side column is narrow on laptop screens: two tiles a row, so figures don't wrap. */
+.dash-col { container-type: inline-size; }
+@container (max-width: 500px) {
+  .grid.stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.stats > :last-child:nth-child(3n + 1), .grid.stats > :last-child:nth-child(3n + 2) { grid-column: auto; }
+  .grid.stats > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
 .stars-short { display: none; align-items: center; gap: 1px; color: var(--on-surface-variant); }
 .stars-short .icon { color: #f4b400; }
 @media (max-width: 560px) {
   .day7 .stars-full { display: none; }
   .day7 .stars-short { display: inline-flex; }
+  /* Seven columns on a phone: durations stay on one line ("11h 58m"), a touch smaller. */
+  .days7 { gap: 2px; }
+  .day7 { padding: 8px 0; }
+  .day7 .t-num { white-space: nowrap; font-size: 10px; letter-spacing: 0; }
 }
 
 /* Tabs never wrap their labels; they scroll sideways when there are many. */
