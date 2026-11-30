@@ -23,7 +23,7 @@ export default function Settings() {
   const { section: raw = 'general' } = useParams()
   const section = raw === 'protection' ? 'strict' : raw
   return (
-    <>
+    <div className="set-page" style={{ display: "contents" }}>
       <div className="page-head"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
       <div className="set-layout">
         <nav className="set-nav">
@@ -37,7 +37,7 @@ export default function Settings() {
           {section === 'account' && <Account />}
         </div>
       </div>
-    </>
+    </div>
   )
 }
 

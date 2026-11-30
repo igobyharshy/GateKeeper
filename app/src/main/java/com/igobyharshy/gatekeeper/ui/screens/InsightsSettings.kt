@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -78,6 +78,15 @@ import com.igobyharshy.gatekeeper.ui.components.TabHeader
 import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDate
 
+/** Settings, pushed from the gear in the top bar. */
+@Composable
+fun SettingsScreen(vm: AppViewModel, nav: NavHostController, web: DashboardWeb? = null) {
+    Column(Modifier.fillMaxSize().background(com.igobyharshy.gatekeeper.ui.theme.Gk.colors.background)) {
+        com.igobyharshy.gatekeeper.ui.components.GkTopBar("Settings", onNav = { nav.popBackStack() })
+        SettingsTab(vm, nav, Modifier.weight(1f), web)
+    }
+}
+
 /**
  * One Settings for the whole app. Your account and dashboard settings (the same as on the web)
  * open the web pages; theme and colour are native so they apply instantly; the rest is this
@@ -100,10 +109,10 @@ fun SettingsTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, we
     }
 
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        TabHeader("Settings", if (editable) null else "Some phone settings are locked by Strict Mode")
+        if (!editable) Hint("Some phone settings are locked by Strict Mode.", Modifier.padding(start = 4.dp))
 
         SectionLabel("Account")
         ListGroup {
@@ -113,7 +122,7 @@ fun SettingsTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, we
                         onClick = { nav.navigate(Routes.web("/settings/account", "Account")) })
                 } else {
                     GkListItem("Sign in", "To see your phone, PC and browsers together", leading = { PlainIcon(Icons.Rounded.AccountCircle) }, trailing = { Chevron() },
-                        onClick = { vm.tab = Tab.DASHBOARD })
+                        onClick = { vm.tab = Tab.DASHBOARD; nav.popBackStack() })
                 }
             }
             item { GkListItem("Goals and day", "Screen time goal, budget for low-rated time, when your day starts", leading = { PlainIcon(Icons.Rounded.Flag) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.web("/settings/general", "Goals and day")) }) }

@@ -95,6 +95,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setPhoneProfiles(((data ?? []) as PhoneProfileRow[]).map((r) => ({ ...r, data: normalizePhoneProfile({ ...r.data, id: r.id }) })))
   }, [session])
   useEffect(() => { reloadPhoneProfiles() }, [reloadPhoneProfiles])
+  // The Android app synced (usage, its profiles, its status): show the new state.
+  useEffect(() => {
+    const on = () => { reloadPhoneProfiles(); reload() }
+    window.addEventListener('gatekeeper:synced', on)
+    return () => window.removeEventListener('gatekeeper:synced', on)
+  }, [reloadPhoneProfiles, reload])
   const patchSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...patch } : s)), [])
 
   const saveSettings = useCallback(

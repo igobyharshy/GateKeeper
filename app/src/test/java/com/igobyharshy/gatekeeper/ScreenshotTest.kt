@@ -41,7 +41,17 @@ import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfilesTab
-import com.igobyharshy.gatekeeper.ui.screens.SettingsTab
+import com.igobyharshy.gatekeeper.ui.screens.SettingsScreen
+import com.igobyharshy.gatekeeper.ui.MainShell
+import com.igobyharshy.gatekeeper.cloud.BrowserConfig
+import com.igobyharshy.gatekeeper.cloud.BrowserProfile
+import com.igobyharshy.gatekeeper.cloud.BrowserRule
+import com.igobyharshy.gatekeeper.cloud.CloudSession
+import com.igobyharshy.gatekeeper.cloud.CloudStore
+import com.igobyharshy.gatekeeper.cloud.CloudUser
+import com.igobyharshy.gatekeeper.cloud.PcStrict
+import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.cloud.Remote
 import com.igobyharshy.gatekeeper.ui.screens.StrictTab
 import com.igobyharshy.gatekeeper.ui.screens.SupportedAppsScreen
 import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
@@ -79,6 +89,8 @@ class ScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as Application
         vm = AppViewModel(app)
         vm.store.replace(sample())
+        CloudStore(app).session = null
+        ProfileSync.showForTest(app, Remote())
     }
 
     private fun shot(name: String, content: @Composable () -> Unit, before: () -> Unit = {}) {
@@ -110,17 +122,44 @@ class ScreenshotTest {
         vm.tab = tab
         val nav = rememberNavController()
         when (tab) {
-            Tab.BLOCKING -> ProfilesTab(vm, nav, Modifier)
-            Tab.SETTINGS -> SettingsTab(vm, nav, Modifier)
+            Tab.PROFILES -> ProfilesTab(vm, nav, Modifier)
             else -> Unit // web pages in a WebView
         }
+    }
+
+    /** The whole shell: logo top bar, the Profiles tab, the bottom bar. */
+    private fun shell() = @Composable {
+        val nav = rememberNavController()
+        MainShell(Tab.PROFILES, onTab = {}, onSettings = {}) { m -> ProfilesTab(vm, nav, m) }
+    }
+
+    private fun settings() = @Composable { SettingsScreen(vm, rememberNavController()) }
+
+    /** Signed in (an expired token, so nothing syncs in tests) with two browser profiles and the PC locked. */
+    private fun signedIn(pcLocked: Boolean = false) {
+        val app = RuntimeEnvironment.getApplication()
+        CloudStore(app).session = CloudSession("t", "r", 0, CloudUser("u", "harshy@example.com"))
+        ProfileSync.showForTest(
+            app,
+            Remote(
+                browserProfiles = listOf(
+                    BrowserProfile("b1", "YouTube rabbit holes", true, 0, BrowserConfig(allowanceMinutes = 30, block = listOf(BrowserRule("ytChannel", "equals", "@AsmonTV"), BrowserRule("domain", "contains", "youtube.com", and = listOf(BrowserRule("page", "contains", "corridor")))))),
+                    BrowserProfile("b2", "Anime on Pinterest", false, 1, BrowserConfig(from = 9 * 60, to = 18 * 60, days = listOf(true, true, true, true, true, false, false), block = listOf(BrowserRule("domain", "contains", "pinterest.com", and = listOf(BrowserRule("page", "contains", "anime")))))),
+                ),
+                pcStrict = PcStrict(enabled = true, method = "cooldown", locked = pcLocked),
+                at = 1,
+            ),
+        )
     }
 
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })
 
-    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.BLOCKING)) }
-    @Test fun b1_home() = shot("2a_home", tabs(Tab.BLOCKING))
+    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.PROFILES)) }
+    @Test fun b1_home() = shot("2a_home", tabs(Tab.PROFILES))
+    @Test fun b1a_shell() { signedIn(); shot("0a_shell_profiles", shell()) }
+    @Test fun b1b_profiles_signed_in() { signedIn(pcLocked = true); strictOn(); shot("2a2_profiles_signed_in", tabs(Tab.PROFILES)) }
+    @Test fun b1c_new_profile_sheet() { signedIn(); shot("2a3_new_profile_sheet", tabs(Tab.PROFILES), before = { compose.onNodeWithText("New profile").performClick() }) }
 
     @Test fun b2_new_profile() {
         vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }
@@ -169,8 +208,9 @@ class ScreenshotTest {
         shot("6b_cooldown", { CooldownScreen(vm) {} })
     }
 
-    @Test fun f1_settings_teal() { ThemePrefs.accent = "teal"; try { shot("settings_teal", tabs(Tab.SETTINGS)) } finally { ThemePrefs.accent = "purple" } }
-    @Test fun f2_settings() = shot("settings", tabs(Tab.SETTINGS))
+    @Test fun f1_settings_teal() { ThemePrefs.accent = "teal"; try { shot("settings_teal", settings()) } finally { ThemePrefs.accent = "purple" } }
+    @Test fun f2_settings() = shot("settings", settings())
+    @Test fun e8_strict_pc() { signedIn(pcLocked = true); shot("5g_strict_with_pc", strict()) }
     @Test fun f3_block_settings() = shot("settings_block_screen", { BlockScreenSettings(vm) {} })
 
     @Test fun g1_block_screen() = shot("7a_block_screen", {

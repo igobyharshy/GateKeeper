@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -137,6 +138,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val strict = state.strict
+    val remote by remember { com.igobyharshy.gatekeeper.cloud.ProfileSync.remote(context) }.collectAsStateWithLifecycle()
     val now = rememberNow()
     LaunchedEffect(now) { StrictModeManager.tick(vm.store) }
     val locked = strict.isLocked(now)
@@ -181,6 +183,26 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                 }
                 item {
                     GkListItem("Advanced options", "Settings, App info, uninstall", leading = { PlainIcon(Icons.Rounded.Tune) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.ADVANCED) })
+                }
+            }
+            // Computers have their own Strict Mode (set on the web); the phone shows how it stands.
+            val pc = remote.pcStrict
+            SectionLabel("Your computers")
+            ListGroup {
+                item {
+                    GkListItem(
+                        "Strict Mode on your computers",
+                        when {
+                            pc == null -> "Sign in to see it"
+                            !pc.enabled -> "Off"
+                            pc.locked -> "On · locked"
+                            (pc.unlockedUntil ?: 0) > now -> "On · unlocked until ${Describe.clockAt(pc.unlockedUntil ?: 0)}"
+                            else -> "On · not locked right now"
+                        } + " · separate from this phone",
+                        leading = { PlainIcon(if (pc?.locked == true) Icons.Rounded.Lock else Icons.Outlined.Computer) },
+                        trailing = { Chevron() },
+                        onClick = { nav.navigate(Routes.web("/settings/strict", "Strict Mode on computers")) },
+                    )
                 }
             }
             if (!strict.enabled) {

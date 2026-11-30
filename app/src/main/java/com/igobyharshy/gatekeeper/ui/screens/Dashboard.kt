@@ -9,6 +9,8 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -23,11 +25,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,6 +45,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.igobyharshy.gatekeeper.cloud.Cloud
 import com.igobyharshy.gatekeeper.cloud.CloudSession
 import com.igobyharshy.gatekeeper.cloud.CloudStore
+import com.igobyharshy.gatekeeper.cloud.ProfileSync
 import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.ui.components.BigButton
 import com.igobyharshy.gatekeeper.ui.components.GkTopBar
@@ -63,6 +67,8 @@ import org.json.JSONObject
 class DashboardWeb(context: Context) {
     var offline by mutableStateOf(false)
     var canGoBack by mutableStateOf(false)
+    /** A confirm() or alert() from the page, shown as the app's own dialog. */
+    var dialog by mutableStateOf<JsDialog?>(null)
     /** Signed in on the web side (the account). */
     var signedIn by mutableStateOf(CloudStore(context).session != null)
     private val app = context.applicationContext
@@ -80,6 +86,18 @@ class DashboardWeb(context: Context) {
         settings.setSupportMultipleWindows(false)
         settings.userAgentString = settings.userAgentString + " GatekeeperAndroid"
         addJavascriptInterface(Bridge(), "GatekeeperAndroid")
+        // Without this, the page's confirm() quietly returns false, so "Delete" did nothing on the phone.
+        webChromeClient = object : WebChromeClient() {
+            override fun onJsConfirm(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                dialog = JsDialog(message.orEmpty(), confirm = true, result = result)
+                return true
+            }
+
+            override fun onJsAlert(view: WebView, url: String?, message: String?, result: JsResult): Boolean {
+                dialog = JsDialog(message.orEmpty(), confirm = false, result = result)
+                return true
+            }
+        }
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url
@@ -138,12 +156,23 @@ class DashboardWeb(context: Context) {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    /** Syncs this phone's usage and tells the page to refresh when something was sent. */
+    /** Syncs this phone's usage and profiles, and tells the page to refresh when something changed. */
     fun sync() {
         scope.launch {
             val sent = UsageSync.sync(app)
-            if (sent != null && sent > 0) view.evaluateJavascript("window.dispatchEvent(new Event('gatekeeper:synced'))", null)
+            val profiles = ProfileSync.sync(app)
+            if ((sent != null && sent > 0) || profiles) refreshPage()
         }
+    }
+
+    /** After a profile or Strict Mode change on the phone. */
+    fun syncProfiles() {
+        scope.launch { if (ProfileSync.sync(app)) refreshPage() }
+    }
+
+    /** The page reloads its data (usage, phone profiles, devices). */
+    fun refreshPage() {
+        view.evaluateJavascript("window.dispatchEvent(new Event('gatekeeper:synced'))", null)
     }
 
     fun destroy() = view.destroy()
@@ -159,6 +188,7 @@ class DashboardWeb(context: Context) {
                 // Signed out or another account: start over for that account.
                 store.registered = false
                 store.syncFrom = 0
+                store.profileSync = null
                 store.algo = 0
             }
             store.session = next
@@ -184,18 +214,37 @@ class DashboardWeb(context: Context) {
     }
 }
 
+class JsDialog(val message: String, val confirm: Boolean, val result: JsResult)
+
+/** The page's confirm()/alert(), in the app's dialog style. */
+@Composable
+private fun JsDialogHost(web: DashboardWeb) {
+    val d = web.dialog ?: return
+    fun close(ok: Boolean) {
+        web.dialog = null
+        if (ok) d.result.confirm() else d.result.cancel()
+    }
+    AlertDialog(
+        onDismissRequest = { close(false) },
+        text = { Text(d.message, style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { TextButton(onClick = { close(true) }) { Text(if (d.confirm) (if (d.message.startsWith("Delete")) "Delete" else "OK") else "OK") } },
+        dismissButton = if (d.confirm) ({ TextButton(onClick = { close(false) }) { Text("Cancel") } }) else null,
+    )
+}
+
 /** A web page as a tab (Dashboard, Reports, Categories). */
 @Composable
 fun WebPane(web: DashboardWeb, path: String, modifier: Modifier) {
     LaunchedEffect(path) { web.go(path) }
     BackHandler(enabled = web.canGoBack && !web.offline) { web.view.goBack() }
-    Box(modifier.fillMaxSize().background(Gk.colors.background).statusBarsPadding()) {
+    Box(modifier.fillMaxSize().background(Gk.colors.background)) {
         AndroidView(
             factory = { (web.view.parent as? ViewGroup)?.removeView(web.view); web.view },
             modifier = Modifier.fillMaxSize(),
         )
         if (web.offline) OfflinePane(onRetry = { web.retry(path) })
     }
+    JsDialogHost(web)
 }
 
 /** A web page pushed as its own screen (account settings, browser block sets). */
@@ -209,6 +258,7 @@ fun WebScreen(web: DashboardWeb, path: String, title: String, onBack: () -> Unit
             if (web.offline) OfflinePane(onRetry = { web.retry(path) })
         }
     }
+    JsDialogHost(web)
 }
 
 @Composable

@@ -1,6 +1,28 @@
 package com.igobyharshy.gatekeeper.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Category
@@ -10,7 +32,6 @@ import androidx.compose.material.icons.outlined.SpaceDashboard
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SpaceDashboard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,7 +69,7 @@ import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfilesTab
-import com.igobyharshy.gatekeeper.ui.screens.SettingsTab
+import com.igobyharshy.gatekeeper.ui.screens.SettingsScreen
 import com.igobyharshy.gatekeeper.ui.screens.SetupScreen
 import com.igobyharshy.gatekeeper.ui.screens.StrictScreen
 import com.igobyharshy.gatekeeper.ui.screens.WebPane
@@ -71,6 +92,7 @@ object Routes {
     const val BLOCK_SCREEN = "settings/block-screen"
     const val BROWSERS = "settings/browsers"
     const val STRICT = "strict"
+    const val SETTINGS = "settings"
     const val WEB = "web?path={path}&title={title}"
 
     fun profile(id: String, edit: Boolean = false) = "profile/$id?edit=$edit"
@@ -83,16 +105,14 @@ object Routes {
 }
 
 /**
- * The same five places as the web app's navigation. Dashboard, Reports and Categories are web
- * pages (one shared WebView); Blocking (this phone's profiles and Strict Mode) and Settings are
- * native.
+ * The same four tabs as the web app on a phone. Dashboard, Reports and Categories are web pages
+ * (one shared WebView); Profiles is native. Settings opens from the gear in the top bar.
  */
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val path: String?) {
     DASHBOARD("Dashboard", Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard, "/"),
     REPORTS("Reports", Icons.Outlined.Insights, Icons.Rounded.Insights, "/reports"),
-    BLOCKING("Blocking", Icons.Outlined.Block, Icons.Rounded.Block, null),
+    PROFILES("Profiles", Icons.Outlined.Block, Icons.Rounded.Block, null),
     CATEGORIES("Categories", Icons.Outlined.Category, Icons.Rounded.Category, "/categories"),
-    SETTINGS("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings, null),
 }
 
 @Composable
@@ -107,6 +127,14 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     val web = remember { DashboardWeb(context) }
     DisposableEffect(web) { onDispose { web.destroy() } }
 
+    // Profile and Strict Mode changes reach the dashboard a moment after they're made.
+    LaunchedEffect(web) {
+        vm.store.state.map { it.profiles to it.strict }.distinctUntilChanged().drop(1).collectLatest {
+            delay(2_000)
+            web.syncProfiles()
+        }
+    }
+
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
         NavHost(navController = nav, startDestination = start) {
             composable(Routes.ONBOARDING) {
@@ -117,6 +145,7 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
             }
             composable(Routes.MAIN) { MainTabs(vm, nav, web) }
             composable(Routes.STRICT) { StrictScreen(vm, nav) }
+            composable(Routes.SETTINGS) { SettingsScreen(vm, nav, web) }
             composable(
                 Routes.WEB,
                 arguments = listOf(navArgument("path") { type = NavType.StringType }, navArgument("title") { type = NavType.StringType; defaultValue = "" }),
@@ -159,16 +188,25 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
 
 @Composable
 private fun MainTabs(vm: AppViewModel, nav: NavHostController, web: DashboardWeb) {
-    val tab = vm.tab
+    MainShell(vm.tab, onTab = { vm.tab = it }, onSettings = { nav.navigate(Routes.SETTINGS) }) { m ->
+        val path = vm.tab.path
+        if (path != null) WebPane(web, path, m) else ProfilesTab(vm, nav, m)
+    }
+}
+
+/** Top bar, the four tabs at the bottom, and the selected tab in between. */
+@Composable
+fun MainShell(tab: Tab, onTab: (Tab) -> Unit, onSettings: () -> Unit, content: @Composable (Modifier) -> Unit) {
     Scaffold(
         containerColor = Gk.colors.background,
         snackbarHost = { SnackbarHost(LocalSnackbar.current) },
+        topBar = { AppTopBar(onSettings = onSettings) },
         bottomBar = {
             NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t,
-                        onClick = { vm.tab = t },
+                        onClick = { onTab(t) },
                         icon = { Icon(if (tab == t) t.selectedIcon else t.icon, null) },
                         label = { Text(t.label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
@@ -182,13 +220,21 @@ private fun MainTabs(vm: AppViewModel, nav: NavHostController, web: DashboardWeb
                 }
             }
         },
-    ) { padding ->
-        val m = Modifier.padding(padding)
-        val path = tab.path
-        if (path != null) WebPane(web, path, m)
-        else when (tab) {
-            Tab.BLOCKING -> ProfilesTab(vm, nav, m)
-            else -> SettingsTab(vm, nav, m, web)
+    ) { padding -> content(Modifier.padding(padding)) }
+}
+
+/** Like the web app's phone header: the Gatekeeper mark and name, Settings on the right. */
+@Composable
+fun AppTopBar(onSettings: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Gk.colors.background).statusBarsPadding().height(56.dp).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(30.dp).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Shield, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
+        Spacer(Modifier.width(10.dp))
+        Text("Gatekeeper", style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f))
+        IconButton(onClick = onSettings) { Icon(Icons.Outlined.Settings, "Settings", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }

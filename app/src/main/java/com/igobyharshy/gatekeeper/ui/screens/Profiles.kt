@@ -1,5 +1,23 @@
 package com.igobyharshy.gatekeeper.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import com.igobyharshy.gatekeeper.cloud.BrowserConfig
+import com.igobyharshy.gatekeeper.cloud.BrowserRule
+import com.igobyharshy.gatekeeper.cloud.CloudStore
+import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.ui.components.GkSwitch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,27 +95,33 @@ import kotlinx.coroutines.launch
 fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
+    val remote by remember { ProfileSync.remote(context) }.collectAsStateWithLifecycle()
     val locked = state.strict.isLocked()
     val snackbar = LocalSnackbar.current
     val scope = rememberCoroutineScope()
     val key = resumeKey()
     val settingsLeft = remember(key) { Permissions.checklist.count { !Permissions.granted(context, it) } }
+    val signedIn = remember(key) { CloudStore(context).session != null }
     var pausing by remember { mutableStateOf<Profile?>(null) }
-    var deleting by remember { mutableStateOf<Profile?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    // Coming back here (e.g. from the web editor) picks up changes from the other devices.
+    LaunchedEffect(Unit) { ProfileSync.sync(context) }
 
     val profiles = state.profiles
     val on = profiles.count { !it.isPaused() }
+    val pc = remote.pcStrict
+    val pcLocked = pc?.locked == true
 
     Box(modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val weekStart = java.time.LocalDate.now().minusDays(6).toString()
             val week = state.stats.blocks.filterKeys { it.substringBefore('|') >= weekStart }
             val weekCount = week.values.sum()
             val byProfile = week.entries.groupBy { it.key.split('|').getOrNull(1).orEmpty() }.mapValues { (_, v) -> v.sumOf { it.value } }
-            TabHeader("Blocking", "On this phone" + if (weekCount > 0) " · ${Describe.count(weekCount, "block")} this week" else "")
+            TabHeader("Profiles", "What Gatekeeper blocks on this phone and in your browsers")
 
             if (settingsLeft > 0) {
                 Banner(
@@ -115,7 +139,7 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
                         "Strict Mode",
                         when {
                             !state.strict.enabled -> "Off · profiles can be changed any time"
-                            locked -> "On · profiles are locked"
+                            locked -> "On · this phone's profiles are locked"
                             else -> "Unlocked for now · locks again soon"
                         },
                         leading = { IconTile(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (state.strict.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, if (state.strict.enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, 40.dp) },
@@ -125,69 +149,117 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
                 }
             }
 
-            SectionLabel(if (profiles.isEmpty()) "Profiles" else "Profiles · $on of ${profiles.size} on")
+            SectionHead(
+                Icons.Outlined.PhoneAndroid,
+                "On this phone",
+                if (profiles.isEmpty()) "Apps, keywords, sites, Reels and Shorts"
+                else "$on of ${profiles.size} on" + if (weekCount > 0) " · ${Describe.count(weekCount, "block")} this week" else "",
+            )
             if (profiles.isEmpty()) {
-                GkCard {
-                    Column(
-                        Modifier.fillMaxWidth().padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconTile(Icons.Rounded.Folder, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 56.dp)
-                        Text("No profiles yet", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "A profile is what to block (apps, keywords, sites, Reels, Shorts…) and when.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
+                EmptyState(Icons.Outlined.PhoneAndroid, "No phone profiles yet", "A profile is what to block (apps, keywords, sites, Reels, Shorts…) and when.")
             } else {
                 profiles.forEach { p ->
+                    val paused = p.isPaused()
                     ProfileCard(
-                        p = p,
-                        locked = locked,
+                        icon = Describe.typeIcon(Describe.profileType(p)),
+                        title = p.name,
+                        body = Describe.profileContents(context, p),
+                        on = !paused,
+                        chip = if (paused) (if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}") else Describe.whenChip(p),
+                        chipIcon = if (paused) Icons.Rounded.Pause else Icons.Outlined.Schedule,
                         blocks = byProfile[p.id] ?: 0,
-                        onOpen = { nav.navigate(Routes.profile(p.id)) },
-                        onEdit = { nav.navigate(Routes.profile(p.id, edit = true)) },
-                        onDuplicate = {
-                            vm.store.duplicateProfile(p.id)
-                            scope.launch { snackbar.showSnackbar("Copy of ${p.name} added, paused") }
+                        // Strict Mode never stops more blocking, only less.
+                        switchEnabled = paused || !locked,
+                        onClick = { nav.navigate(Routes.profile(p.id)) },
+                        onSwitch = { v ->
+                            if (v) {
+                                vm.store.pauseProfile(p.id, null)
+                                scope.launch { snackbar.showSnackbar("${p.name} is on") }
+                            } else {
+                                pausing = p
+                            }
                         },
-                        onPause = { pausing = p },
-                        onResume = {
-                            vm.store.pauseProfile(p.id, null)
-                            scope.launch { snackbar.showSnackbar("${p.name} is on") }
-                        },
-                        onDelete = { deleting = p },
                     )
                 }
             }
 
-            SectionLabel("On your computers")
-            ListGroup {
-                item {
-                    GkListItem(
-                        "Browser block sets",
-                        "Sites and YouTube channels in Chrome, Edge and Firefox",
-                        leading = { PlainIcon(Icons.Rounded.Public) },
-                        trailing = { Chevron() },
-                        onClick = { nav.navigate(Routes.web("/blocking", "Browser block sets")) },
+            SectionHead(Icons.Outlined.Computer, "On your computers", "In every browser with the Gatekeeper extension")
+            if (pcLocked) Notice(Icons.Rounded.Lock, "Strict Mode is on on your computers, so these can't be turned off from here. New ones are fine.")
+            when {
+                !signedIn -> EmptyState(
+                    Icons.Outlined.Language, "Sign in to see them", "Sites, YouTube channels and keywords blocked in Chrome, Edge and Firefox.",
+                    button = "Sign in", onButton = { vm.tab = Tab.DASHBOARD },
+                )
+                remote.browserProfiles.isEmpty() -> EmptyState(
+                    Icons.Outlined.Language, "No browser profiles yet", "Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest.",
+                )
+                else -> remote.browserProfiles.forEach { b ->
+                    ProfileCard(
+                        icon = Icons.Outlined.Language,
+                        title = b.name.ifBlank { "Browser profile" },
+                        body = BrowserText.rules(b.cfg),
+                        on = b.enabled,
+                        chip = if (b.enabled) BrowserText.summary(b.cfg) else "Off",
+                        chipIcon = Icons.Outlined.Schedule,
+                        blocks = 0,
+                        switchEnabled = !b.enabled || !pcLocked,
+                        onClick = { nav.navigate(Routes.web("/profiles/browser/${b.id}", b.name.ifBlank { "Browser profile" })) },
+                        onSwitch = { v ->
+                            scope.launch {
+                                val ok = ProfileSync.setBrowserProfile(context, b.id, v)
+                                snackbar.showSnackbar(
+                                    when {
+                                        !ok && !v && pcLocked -> "Strict Mode is on on your computers"
+                                        !ok -> "Couldn't change it. Check your connection."
+                                        v -> "${b.name} is on. Browsers pick it up within a minute."
+                                        else -> "${b.name} is off. Browsers pick it up within a minute."
+                                    },
+                                )
+                            }
+                        },
                     )
                 }
             }
         }
 
+        // The same big button as on the web: one place to add any profile.
         ExtendedFloatingActionButton(
-            onClick = { vm.newDraft(); nav.navigate(Routes.editor(Routes.NEW)) },
+            onClick = { adding = true },
             icon = { Icon(Icons.Rounded.Add, null) },
             text = { Text("New profile", style = MaterialTheme.typography.labelLarge) },
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
         )
+    }
+
+    if (adding) {
+        GkSheet(onDismiss = { adding = false }, title = "New profile", subtitle = "Where should it block?") {
+            ListGroup {
+                item {
+                    GkListItem(
+                        "On this phone",
+                        "Apps, keywords, sites, Reels and Shorts",
+                        leading = { IconTile(Icons.Outlined.PhoneAndroid, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 40.dp) },
+                        trailing = { Chevron() },
+                        onClick = { adding = false; vm.newDraft(); nav.navigate(Routes.editor(Routes.NEW)) },
+                    )
+                }
+                item {
+                    GkListItem(
+                        "In your browsers",
+                        if (signedIn) "Sites, YouTube channels and keywords on your computers" else "Sign in first to block in your browsers",
+                        leading = { IconTile(Icons.Outlined.Language, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 40.dp) },
+                        trailing = { Chevron() },
+                        onClick = {
+                            adding = false
+                            if (signedIn) nav.navigate(Routes.web("/profiles/browser/new", "New browser profile")) else { vm.tab = Tab.DASHBOARD }
+                        },
+                    )
+                }
+            }
+        }
     }
 
     pausing?.let { p ->
@@ -200,14 +272,45 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             }
         }
     }
-    deleting?.let { p ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            title = { Text("Delete ${p.name}?") },
-            text = { Text("Its items and conditions are deleted too.") },
-            confirmButton = { TextButton(onClick = { vm.store.deleteProfile(p.id); deleting = null }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
-        )
+}
+
+/** Like the web's `.section-head`: icon, title and one muted line. */
+@Composable
+fun SectionHead(icon: ImageVector, title: String, subtitle: String?) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = WebType.titleMedium)
+            if (subtitle != null) Text(subtitle, style = WebType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** The web's `.notice`: a quiet line with an icon. */
+@Composable
+fun Notice(icon: ImageVector, text: String) {
+    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(text, style = WebType.bodyMedium)
+        }
+    }
+}
+
+/** An empty section: centred icon, title, one line and an optional button (the web's `Empty`). */
+@Composable
+private fun EmptyState(icon: ImageVector, title: String, body: String, button: String? = null, onButton: () -> Unit = {}) {
+    GkCard {
+        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            IconTile(icon, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 48.dp)
+            Spacer(Modifier.height(2.dp))
+            Text(title, style = WebType.titleMedium)
+            Text(body, style = WebType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+            if (button != null) {
+                Spacer(Modifier.height(4.dp))
+                SmallButton(button, onButton, filled = false)
+            }
+        }
     }
 }
 
@@ -233,58 +336,84 @@ fun ProfileTile(p: Profile, size: androidx.compose.ui.unit.Dp = 48.dp) {
     IconTile(Describe.typeIcon(type), bg, fg, size)
 }
 
+/** The web's `.profile-card`: icon, name, contents and a switch; when it blocks underneath. */
 @Composable
 private fun ProfileCard(
-    p: Profile,
-    locked: Boolean,
+    icon: ImageVector,
+    title: String,
+    body: String,
+    on: Boolean,
+    chip: String,
+    chipIcon: ImageVector,
     blocks: Int,
-    onOpen: () -> Unit,
-    onEdit: () -> Unit,
-    onDuplicate: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onDelete: () -> Unit,
+    switchEnabled: Boolean,
+    onClick: () -> Unit,
+    onSwitch: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
-    val paused = p.isPaused()
-    Surface(onClick = onOpen, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 4.dp)) {
-            ProfileTile(p)
-            Column(Modifier.weight(1f).padding(start = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(p.name, style = MaterialTheme.typography.titleMedium)
-                Text(Describe.profileContents(context, p), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (paused) StatusChip(if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}", active = false, icon = Icons.Rounded.Pause)
-                    else StatusChip(Describe.whenChip(p), active = true)
-                    if (blocks > 0) Text("${Describe.count(blocks, "block")} this week", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.size(36.dp).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = WebType.titleMedium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(body, style = WebType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                GkSwitch(on, onSwitch, enabled = switchEnabled)
             }
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(16.dp)) {
-                    DropdownMenuItem(text = { Text("Edit") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) }, onClick = { menu = false; onEdit() })
-                    DropdownMenuItem(text = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Rounded.ContentCopy, null) }, onClick = { menu = false; onDuplicate() })
-                    if (paused) {
-                        DropdownMenuItem(text = { Text("Resume") }, leadingIcon = { Icon(Icons.Rounded.PlayArrow, null) }, onClick = { menu = false; onResume() })
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text("Pause") },
-                            leadingIcon = { Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.Pause, null) },
-                            enabled = !locked,
-                            onClick = { menu = false; onPause() },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text("Delete") },
-                        leadingIcon = { Icon(if (locked) Icons.Rounded.Lock else Icons.Rounded.Delete, null) },
-                        enabled = !locked,
-                        onClick = { menu = false; onDelete() },
-                    )
-                }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WebChip(chip, chipIcon)
+                if (blocks > 0) WebChip("${Describe.count(blocks, "block")} this week", Icons.Outlined.Block)
             }
         }
+    }
+}
+
+/** The web's `.status-chip`: 26dp, surface-high, 12/16 Medium with a 14dp icon. */
+@Composable
+fun WebChip(text: String, icon: ImageVector?) {
+    Row(
+        Modifier.height(26.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, style = WebType.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The web app's type scale (`.t-tm`, `.t-bm`, `.t-bs`, `.t-lm`), for screens that sit next to web tabs. */
+object WebType {
+    val titleMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.1.sp)
+    val bodyMedium = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp)
+    val bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.2.sp)
+    val labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
+}
+
+/** Browser profiles in words, the same as the web (shared/rules.ts describeRule, Blocking.tsx summary). */
+object BrowserText {
+    private val fields = mapOf("app" to "App", "title" to "Title", "domain" to "Site", "url" to "URL", "page" to "Page text", "ytChannel" to "YouTube channel", "ytCategory" to "YouTube category", "any" to "Anything")
+    private val ops = mapOf("contains" to "contains", "equals" to "is", "prefix" to "starts with", "suffix" to "ends with", "regex" to "matches regex")
+
+    private fun cond(r: BrowserRule) = "${fields[r.field] ?: r.field} ${ops[r.op] ?: r.op} “${r.value}”"
+    fun rule(r: BrowserRule) = (listOf(r) + r.and).joinToString(" and ") { cond(it) }
+    fun rules(c: BrowserConfig) = if (c.block.isEmpty()) "Nothing added yet" else c.block.joinToString(" · ") { rule(it) }
+
+    fun summary(c: BrowserConfig): String {
+        val parts = mutableListOf<String>()
+        parts += if (c.allowanceMinutes > 0) "${c.allowanceMinutes} min a day, then blocked" else "Always blocked"
+        val d = c.days + List((7 - c.days.size).coerceAtLeast(0)) { false }
+        parts += when {
+            d.all { it } -> "every day"
+            d.take(5).all { it } && !d[5] && !d[6] -> "weekdays"
+            else -> "${d.count { it }} days a week"
+        }
+        if (c.from != c.to) parts += "${Describe.clock(c.from)}–${Describe.clock(c.to)}"
+        return parts.joinToString(" · ")
     }
 }
 

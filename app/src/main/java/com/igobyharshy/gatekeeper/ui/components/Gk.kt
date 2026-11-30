@@ -70,11 +70,13 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.igobyharshy.gatekeeper.ui.Describe
 import com.igobyharshy.gatekeeper.ui.theme.Gk
@@ -176,12 +178,16 @@ fun BottomActions(divider: Boolean = true, content: @Composable ColumnScope.() -
     }
 }
 
-/** Tab title (Ontrack's page head: Headline Small) with a one-line subtitle. */
+/**
+ * Tab title, exactly like the web app's page head on a phone (`.t-hl` 22/28 Medium, subtitle
+ * 12/16), so native and web tabs read as one app. Sits 4dp under the top bar, like the web's
+ * embedded page.
+ */
 @Composable
 fun TabHeader(title: String, subtitle: String?) {
-    Column(Modifier.padding(top = 20.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
-        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = TextStyle(fontFamily = MaterialTheme.typography.titleLarge.fontFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = MaterialTheme.colorScheme.onSurface)
+        if (subtitle != null) Text(subtitle, style = TextStyle(fontFamily = MaterialTheme.typography.bodySmall.fontFamily, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

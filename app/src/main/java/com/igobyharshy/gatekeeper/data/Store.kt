@@ -50,19 +50,22 @@ class Store private constructor(private val context: Context) {
      * sync itself passes [touch] = false to keep the other device's time.
      */
     fun update(touch: Boolean = true, transform: (AppState) -> AppState) {
-        scope.launch {
-            mutex.withLock {
-                val prev = _state.value
-                var next = transform(prev)
-                if (touch && next.profiles !== prev.profiles) {
-                    val now = System.currentTimeMillis()
-                    val old = prev.profiles.associateBy { it.id }
-                    next = next.copy(profiles = next.profiles.map { p -> if (old[p.id] == p) p else p.copy(updatedAt = now) })
-                }
-                _state.value = next
-                context.dataStore.edit { it[STATE_KEY] = json.encodeToString(AppState.serializer(), next) }
-            }
+        scope.launch { updateNow(touch, transform) }
+    }
+
+    /** Like [update], but waits until the change is saved and returns the new state. */
+    suspend fun updateNow(touch: Boolean = true, transform: (AppState) -> AppState): AppState = mutex.withLock {
+        val prev = _state.value
+        var next = transform(prev)
+        if (next == prev) return@withLock prev
+        if (touch && next.profiles !== prev.profiles) {
+            val now = System.currentTimeMillis()
+            val old = prev.profiles.associateBy { it.id }
+            next = next.copy(profiles = next.profiles.map { p -> if (old[p.id] == p) p else p.copy(updatedAt = now) })
         }
+        _state.value = next
+        context.dataStore.edit { it[STATE_KEY] = json.encodeToString(AppState.serializer(), next) }
+        next
     }
 
     /** Replaces the whole state at once (used by screenshot tests and restore). */

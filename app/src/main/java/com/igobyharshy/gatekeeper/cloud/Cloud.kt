@@ -64,6 +64,11 @@ class CloudStore(context: Context) {
         get() = prefs.getLong("lastSyncAt", 0)
         set(v) = prefs.edit().putLong("lastSyncAt", v).apply()
 
+    /** Profile sync: profile id -> the updatedAt this phone last sent (JSON). */
+    var profileSync: String?
+        get() = prefs.getString("profileSync", null)
+        set(v) = prefs.edit().putString("profileSync", v).apply()
+
     var lastError: String?
         get() = prefs.getString("lastError", null)
         set(v) = prefs.edit().putString("lastError", v).apply()

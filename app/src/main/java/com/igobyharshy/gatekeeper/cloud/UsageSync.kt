@@ -198,7 +198,7 @@ object UsageSync {
         }
     }
 
-    private fun register(context: Context, store: CloudStore, s: CloudSession) {
+    internal fun register(context: Context, store: CloudStore, s: CloudSession) {
         val id = store.deviceId
         val now = Instant.now().toString()
         if (!store.registered) {
