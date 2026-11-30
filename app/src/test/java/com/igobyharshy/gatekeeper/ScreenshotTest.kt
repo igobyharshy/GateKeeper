@@ -159,7 +159,7 @@ class ScreenshotTest {
     @Test fun b1_home() = shot("2a_home", tabs(Tab.PROFILES))
     @Test fun b1a_shell() { signedIn(); shot("0a_shell_profiles", shell()) }
     @Test fun b1b_profiles_signed_in() { signedIn(pcLocked = true); strictOn(); shot("2a2_profiles_signed_in", tabs(Tab.PROFILES)) }
-    @Test fun b1c_new_profile_sheet() { signedIn(); shot("2a3_new_profile_sheet", tabs(Tab.PROFILES), before = { compose.onNodeWithText("New profile").performClick() }) }
+    @Test fun b1c_new_profile_sheet() { signedIn(); shot("2a3_new_profile_sheet", { ProfilesTab(vm, rememberNavController(), Modifier, startAdding = true) }) }
 
     @Test fun b2_new_profile() {
         vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }

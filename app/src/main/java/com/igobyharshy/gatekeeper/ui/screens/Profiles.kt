@@ -92,7 +92,7 @@ import com.igobyharshy.gatekeeper.util.Permissions
 import kotlinx.coroutines.launch
 
 @Composable
-fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
+fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, startAdding: Boolean = false) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val remote by remember { ProfileSync.remote(context) }.collectAsStateWithLifecycle()
@@ -103,7 +103,7 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
     val settingsLeft = remember(key) { Permissions.checklist.count { !Permissions.granted(context, it) } }
     val signedIn = remember(key) { CloudStore(context).session != null }
     var pausing by remember { mutableStateOf<Profile?>(null) }
-    var adding by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(startAdding) }
     // Coming back here (e.g. from the web editor) picks up changes from the other devices.
     LaunchedEffect(Unit) { ProfileSync.sync(context) }
 
@@ -133,19 +133,22 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             }
 
             // Strict Mode is the phone's lock on all of this, so it lives here, not in its own tab.
-            ListGroup {
-                item {
-                    GkListItem(
-                        "Strict Mode",
-                        when {
-                            !state.strict.enabled -> "Off · profiles can be changed any time"
-                            locked -> "On · this phone's profiles are locked"
-                            else -> "Unlocked for now · locks again soon"
-                        },
-                        leading = { IconTile(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, if (state.strict.enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, if (state.strict.enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant, 40.dp) },
-                        trailing = { Chevron() },
-                        onClick = { nav.navigate(Routes.STRICT) },
-                    )
+            Surface(onClick = { nav.navigate(Routes.STRICT) }, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LeadIcon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, on = state.strict.enabled)
+                    Column(Modifier.weight(1f)) {
+                        Text("Strict Mode", style = WebType.titleMedium)
+                        Text(
+                            when {
+                                !state.strict.enabled -> "Off · profiles can be changed any time"
+                                locked -> "On · this phone's profiles are locked"
+                                else -> "Unlocked for now · locks again soon"
+                            },
+                            style = WebType.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Chevron()
                 }
             }
 
@@ -184,7 +187,7 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
             }
 
             SectionHead(Icons.Outlined.Computer, "On your computers", "In every browser with the Gatekeeper extension")
-            if (pcLocked) Notice(Icons.Rounded.Lock, "Strict Mode is on on your computers, so these can't be turned off from here. New ones are fine.")
+            if (pcLocked) Notice(Icons.Rounded.Lock, "Your computers are in Strict Mode, so these can't be turned off from here. New ones are fine.")
             when {
                 !signedIn -> EmptyState(
                     Icons.Outlined.Language, "Sign in to see them", "Sites, YouTube channels and keywords blocked in Chrome, Edge and Firefox.",
@@ -209,7 +212,7 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
                                 val ok = ProfileSync.setBrowserProfile(context, b.id, v)
                                 snackbar.showSnackbar(
                                     when {
-                                        !ok && !v && pcLocked -> "Strict Mode is on on your computers"
+                                        !ok && !v && pcLocked -> "Your computers are in Strict Mode. Unlock it there first."
                                         !ok -> "Couldn't change it. Check your connection."
                                         v -> "${b.name} is on. Browsers pick it up within a minute."
                                         else -> "${b.name} is off. Browsers pick it up within a minute."
@@ -353,12 +356,7 @@ private fun ProfileCard(
     Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.size(36.dp).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                LeadIcon(icon, on)
                 Column(Modifier.weight(1f)) {
                     Text(title, style = WebType.titleMedium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(body, style = WebType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -370,6 +368,17 @@ private fun ProfileCard(
                 if (blocks > 0) WebChip("${Describe.count(blocks, "block")} this week", Icons.Outlined.Block)
             }
         }
+    }
+}
+
+/** The web's `.lead-icon`: 36dp, radius 10, tinted when on. */
+@Composable
+fun LeadIcon(icon: ImageVector, on: Boolean) {
+    Box(
+        Modifier.size(36.dp).background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, null, Modifier.size(20.dp), tint = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
