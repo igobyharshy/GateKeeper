@@ -1,3 +1,27 @@
+## Gatekeeper Build 8
+
+**One Profiles system, on every device**
+- Blocking is now **Profiles**: what's blocked on this phone and in your browsers, in one place, with the same cards as the dashboard. Switch any profile on or off right there.
+- Edit phone profiles from your PC and browser profiles from your phone. Changes made on the web reach the phone the next time Gatekeeper opens there.
+- One **New profile** button asks where it should block: on this phone, or in your browsers.
+
+**A top bar like the dashboard's**
+- The Gatekeeper logo sits on every tab, with Settings behind the gear on the right. The tabs are Dashboard, Reports, Profiles and Categories.
+- Page titles are the same size as on the web, so moving between tabs no longer jumps.
+
+**Strict Mode for your computers**
+- Your PC and browsers have their own Strict Mode now: no turning profiles off, no editing categories, no signing out while it's locked. Unlock with a cooldown, a PIN or a typing test, for 5–60 minutes or for good, and lock only at certain hours.
+- The phone shows how it stands (Strict Mode › Your computers), and the dashboard shows the phone's.
+
+**Usage you can trust**
+- Browsers count under the computer they run on, and a site only counts while its window is in front, so nothing is counted twice.
+- A playing tab still counts when you're idle; a locked screen never does. Full-screen video on Windows doesn't count as away.
+- Report bars now mean something: each day's bar is as long as the day, split by how you rated the time, and lists show each item's share of the total.
+
+**Fixes**
+- Deleting a category or a browser profile from inside the phone app now works (the confirmation never showed before).
+- The dashboard has no gaps or squeezed figures at any window size, on the web and in the Windows app.
+
 ## Gatekeeper Build 7
 
 **One set of tabs: Dashboard, Reports, Blocking, Categories, Settings**
