@@ -45,10 +45,20 @@ class Store private constructor(private val context: Context) {
         runCatching { json.decodeFromString(AppState.serializer(), raw) }.getOrDefault(AppState())
     }
 
-    fun update(transform: (AppState) -> AppState) {
+    /**
+     * Changes the state. Profiles that changed get a new updatedAt, so sync knows which copy is newer;
+     * sync itself passes [touch] = false to keep the other device's time.
+     */
+    fun update(touch: Boolean = true, transform: (AppState) -> AppState) {
         scope.launch {
             mutex.withLock {
-                val next = transform(_state.value)
+                val prev = _state.value
+                var next = transform(prev)
+                if (touch && next.profiles !== prev.profiles) {
+                    val now = System.currentTimeMillis()
+                    val old = prev.profiles.associateBy { it.id }
+                    next = next.copy(profiles = next.profiles.map { p -> if (old[p.id] == p) p else p.copy(updatedAt = now) })
+                }
                 _state.value = next
                 context.dataStore.edit { it[STATE_KEY] = json.encodeToString(AppState.serializer(), next) }
             }

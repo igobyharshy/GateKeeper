@@ -17,6 +17,8 @@ data class Profile(
     /** null = active. A timestamp = paused until then. Long.MAX_VALUE = until resumed. */
     val pausedUntil: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Last change, on whichever device made it (ms). Syncing keeps the newest. */
+    val updatedAt: Long = 0,
 ) {
     fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil != null && pausedUntil > now
 }
