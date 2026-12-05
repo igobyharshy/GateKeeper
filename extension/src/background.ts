@@ -278,8 +278,18 @@ async function register(st: State, s: sb.Session) {
     }
     st.registered = true
     await save({ registered: true })
+  } else {
+    // A newer install of this browser on this computer took over (merge_browser_devices): use its id,
+    // so one browser stays one device on the dashboard.
+    const [row] = await sb.select<{ meta: { merged_into?: string } | null }>(s.access_token, 'devices', `select=meta&id=eq.${id}`)
+    const to = row?.meta?.merged_into
+    if (to && to !== id) {
+      st.deviceId = to
+      await save({ deviceId: to })
+      return register(st, s)
+    }
   }
-  await sb.patch(s.access_token, 'devices', `id=eq.${id}`, { last_seen_at: new Date().toISOString(), app_version: VERSION })
+  await sb.patch(s.access_token, 'devices', `id=eq.${st.deviceId}`, { last_seen_at: new Date().toISOString(), app_version: VERSION })
 }
 
 async function sync(force = false) {

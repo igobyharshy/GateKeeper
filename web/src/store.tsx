@@ -79,7 +79,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       s = { ...s, timezone: tz }
     }
     setSettings(s)
-    setDevices((dv.data ?? []) as Device[])
+    // Older installs of a browser folded into its current one (merge_browser_devices) aren't shown.
+    setDevices(((dv.data ?? []) as Device[]).filter((d) => !(d.meta as { merged_into?: string } | null)?.merged_into))
     setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [], rating: c.rating ?? null })))
     setBlockSets(((bs.data ?? []) as BlockSet[]).map((b) => ({ ...b, config: normalizeBlockConfig(b.config) })))
   }, [session])
