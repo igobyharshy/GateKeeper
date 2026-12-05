@@ -56,4 +56,20 @@ assert.equal(describeRule(byHandle), 'YouTube channel is “Asmongold TV” (@As
 assert.equal(sameRule(byHandle, { field: 'ytChannel', op: 'equals', value: '@asmontv ' }), true)
 assert.equal(sameRule(byHandle, { field: 'ytChannel', op: 'contains', value: '@AsmonTV' }), false)
 
+// Reddit: "r/x" and "u/x", from the post's attributes or from the address itself.
+const rd = (value: string) => ({ field: 'reddit' as const, op: 'equals' as const, value })
+assert.equal(ruleMatches(rd('r/AskReddit'), { reddit: 'r/askreddit\nu/someone' }), true)
+assert.equal(ruleMatches(rd('AskReddit'), { reddit: 'r/AskReddit' }), true)
+assert.equal(ruleMatches(rd('/r/AskReddit/'), { url: 'https://www.reddit.com/r/AskReddit/comments/abc/title/' }), true)
+assert.equal(ruleMatches(rd('u/spez'), { url: 'https://www.reddit.com/user/spez/' }), true)
+assert.equal(ruleMatches(rd('u/spez'), { reddit: 'r/pics\nu/spez' }), true)
+assert.equal(ruleMatches(rd('u/spez'), { reddit: 'r/spez' }), false)
+assert.equal(ruleMatches(rd('r/pics'), { reddit: 'r/picsofdogs' }), false)
+assert.equal(ruleMatches(rd('r/popular'), { url: 'https://www.reddit.com/r/popular/' }), false)
+assert.equal(ruleMatches(rd('r/pics'), { url: 'https://example.com/r/pics/' }), false)
+assert.equal(ruleMatches({ field: 'any', op: 'equals', value: 'r/pics' }, { reddit: 'r/pics' }), true)
+const rdSet: BlockSet = { id: 'r', name: 'Reddit', enabled: true, position: 2, config: cfg({ block: [rd('r/drama')] }) }
+assert.equal(evaluate([rdSet], { domain: 'reddit.com', url: 'https://www.reddit.com/r/Drama/', reddit: undefined }, {}, now)[0]?.blocked, true)
+assert.equal(evaluate([rdSet], { domain: 'reddit.com', url: 'https://www.reddit.com/', reddit: 'r/pics' }, {}, now).length, 0)
+
 console.log('engine tests passed')

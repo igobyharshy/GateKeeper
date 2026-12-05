@@ -44,7 +44,7 @@ export function exportFileName(name: string): string {
   return `Blocking - ${clean}.gatekeeper.json`
 }
 
-const RULE_FIELDS = new Set(['app', 'title', 'domain', 'url', 'page', 'ytChannel', 'ytCategory', 'any'])
+const RULE_FIELDS = new Set(['app', 'title', 'domain', 'url', 'page', 'ytChannel', 'ytCategory', 'reddit', 'any'])
 const RULE_OPS = new Set(['contains', 'equals', 'prefix', 'suffix', 'regex'])
 
 function cleanRules(list: unknown): Rule[] {

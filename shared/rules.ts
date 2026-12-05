@@ -12,6 +12,7 @@ export type Field =
   | 'page' // page text the extension reads: title, headings, search box, description
   | 'ytChannel' // YouTube channel name or handle (read from the page)
   | 'ytCategory' // YouTube video category, e.g. "Gaming"
+  | 'reddit' // Reddit community or user: "r/AskReddit", "u/spez"
   | 'any' // any of the above
 
 export type Op = 'contains' | 'equals' | 'prefix' | 'suffix' | 'regex'
@@ -39,6 +40,8 @@ export interface Subject {
   page?: string | null
   ytChannel?: string | null
   ytCategory?: string | null
+  /** Reddit: the community and user a post or page belongs to, one per line ("r/x", "u/y"). */
+  reddit?: string | null
 }
 
 export const FIELD_LABELS: Record<Field, string> = {
@@ -49,6 +52,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   page: 'Page text',
   ytChannel: 'YouTube channel',
   ytCategory: 'YouTube category',
+  reddit: 'Reddit community or user',
   any: 'Anything',
 }
 
@@ -93,12 +97,47 @@ function values(s: Subject, field: Field): string[] {
       return pick(...lines, ...lines.filter((x) => x.startsWith('@')).map((x) => x.slice(1)), s.ytChannel)
     }
     case 'ytCategory': return pick(s.ytCategory)
-    case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory)
+    case 'reddit': return redditValues(s)
+    case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory, ...redditValues(s))
   }
 }
 
+/**
+ * "r/AskReddit" and "u/spez", from what the extension read off a post and from the address itself
+ * (/r/AskReddit/…, /user/spez/), so a Reddit rule also covers visiting that community or profile.
+ * "AskReddit" alone matches too, like a YouTube handle without its "@".
+ */
+function redditValues(s: Subject): string[] {
+  const lines = (s.reddit ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+  lines.push(...redditOf(s.url ?? ''))
+  const norm = [...new Set(lines.map(normReddit).filter(Boolean))]
+  return [...norm, ...norm.filter((x) => /^[ru]\//.test(x)).map((x) => x.slice(2))]
+}
+
+/** "/r/x", "R/x", "reddit.com/u/x", "user/x" -> "r/x" / "u/x"; anything else as typed. */
+export function normReddit(v: string): string {
+  const t = v.trim().replace(/^https?:\/\/[^/]*reddit\.com/i, '').replace(/^\/+|\/+$/g, '')
+  const m = t.match(/^(r|u|user)\/([\w-]+)$/i)
+  if (!m) return t
+  return `${m[1].toLowerCase() === 'r' ? 'r' : 'u'}/${m[2]}`
+}
+
+/** The community and/or user a reddit.com address is about. */
+export function redditOf(url: string): string[] {
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return []
+  }
+  if (!/(^|\.)reddit\.com$/i.test(u.hostname)) return []
+  const m = u.pathname.match(/^\/(r|u|user)\/([\w-]+)/i)
+  if (!m || /^(popular|all)$/i.test(m[2]) && m[1].toLowerCase() === 'r') return []
+  return [`${m[1].toLowerCase() === 'r' ? 'r' : 'u'}/${m[2]}`]
+}
+
 export function testCond(c: Cond, s: Subject): boolean {
-  const needle = c.value.trim()
+  const needle = c.field === 'reddit' && c.op !== 'regex' ? normReddit(c.value) : c.value.trim()
   if (!needle) return false
   const hay = values(s, c.field)
   if (hay.length === 0) return false
@@ -140,7 +179,7 @@ export function anyRuleMatches(rules: Rule[] | undefined, s: Subject): Rule | un
  * How specific a rule is, so the most specific match wins: page text, titles, URLs and YouTube
  * details beat a whole site, which beats a whole app. Extra "and" conditions add to it.
  */
-const FIELD_WEIGHT: Record<Field, number> = { app: 1, domain: 2, any: 3, title: 3, url: 3, page: 3, ytChannel: 3, ytCategory: 3 }
+const FIELD_WEIGHT: Record<Field, number> = { app: 1, domain: 2, any: 3, title: 3, url: 3, page: 3, ytChannel: 3, ytCategory: 3, reddit: 3 }
 
 export function specificity(r: Rule): number {
   return FIELD_WEIGHT[r.field] * 10 + (r.op === 'equals' ? 2 : 0) + (r.and ?? []).length * 5

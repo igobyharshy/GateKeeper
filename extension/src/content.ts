@@ -5,6 +5,7 @@
  */
 import { WEB_APP_URL } from '../../shared/sbrest'
 import { initYouTube, videoMeta } from './youtube'
+import { initReddit, redditPage } from './reddit'
 
 declare const chrome: any
 
@@ -18,6 +19,9 @@ if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '12
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
 // Hide blocked channels' videos everywhere on YouTube, and put a ✕ beside every channel name.
 if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
+// New Reddit (not old.reddit.com): hide blocked communities and users everywhere, ✕ to block.
+const isReddit = /^(www\.|sh\.)?reddit\.com$/.test(location.hostname)
+if (isReddit) initReddit()
 let needYtCategory = false
 let lastSent = ''
 const categoryCache = new Map<string, string>()
@@ -125,6 +129,11 @@ async function send() {
     info.ytChannel = ytChannel()
     info.ytCategory = await ytCategory()
   }
+  if (isReddit) {
+    const r = redditPage()
+    const v = [r.sub, r.user].filter(Boolean).join('\n')
+    if (v) info.reddit = v
+  }
   const key = JSON.stringify(info)
   if (key === lastSent) return
   lastSent = key
@@ -149,6 +158,7 @@ chrome.runtime.onMessage.addListener((msg: any, _sender: any, reply: (r: any) =>
       const c = ytChannelParts()
       out.yt = { ...c, category: await ytCategory(true), video: !!videoId() }
     }
+    if (isReddit) out.rd = redditPage()
     reply(out)
   })()
   return true

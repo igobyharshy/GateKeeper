@@ -49,6 +49,8 @@ interface PageInfo {
   page?: string
   ytChannel?: string
   ytCategory?: string
+  /** Reddit post pages: the post's community and author ("r/x\nu/y"). */
+  reddit?: string
 }
 
 interface State {
@@ -137,6 +139,7 @@ function subjectFor(url: string, title: string | undefined, info: PageInfo | und
     page: same ? info.page : undefined,
     ytChannel: same ? info.ytChannel : undefined,
     ytCategory: same ? info.ytCategory : undefined,
+    reddit: same ? info.reddit : undefined,
   }
 }
 
@@ -468,20 +471,22 @@ async function addRule(msg: { setId?: string; newName?: string; list: 'block' | 
 }
 
 /**
- * The ✕ beside a channel on YouTube: adds it to the profile that already blocks the most YouTube
- * channels (your channel list), else the one last opened in the popup, else the first, else a new one.
+ * The ✕ beside a YouTube channel or a Reddit community/user: adds it to the profile that already
+ * blocks the most of that kind (your channel list, your Reddit list), else the one last opened in
+ * the popup, else the first, else a new one.
  */
 async function blockChannel(rule: Rule) {
   const st = await load()
   if (!st.session) return { error: 'signin' }
   const sets = st.sets ?? []
-  const channels = (s: BlockSet) => normalizeBlockConfig(s.config).block.filter((r) => r.field === 'ytChannel').length
+  const kind = (s: BlockSet) => normalizeBlockConfig(s.config).block.filter((r) => r.field === rule.field).length
   const saved = (await chrome.storage.local.get('popupTarget')).popupTarget
-  const byCount = sets.filter((s) => s.enabled && channels(s) > 0).sort((a, b) => channels(b) - channels(a))[0]
+  const byCount = sets.filter((s) => s.enabled && kind(s) > 0).sort((a, b) => kind(b) - kind(a))[0]
   const target = byCount ?? sets.find((s) => s.id === saved) ?? sets[0]
-  const r: any = await addRule(target ? { setId: target.id, list: 'block', rule } : { newName: 'YouTube channels', list: 'block', rule })
+  const newName = rule.field === 'reddit' ? 'Reddit' : 'YouTube channels'
+  const r: any = await addRule(target ? { setId: target.id, list: 'block', rule } : { newName, list: 'block', rule })
   if (r?.error) return r
-  return { ...r, rule, name: target?.name ?? 'YouTube channels' }
+  return { ...r, rule, name: target?.name ?? newName }
 }
 
 /** Hides a card only for rules about that video (channel, title, category, its address), not "all of youtube.com". */
@@ -568,6 +573,18 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         })
         const needChannels = sets.some((x) => x.enabled && normalizeBlockConfig(x.config).block.some((r) => r.field === 'ytChannel' || r.field === 'any'))
         return { hide, needCategory: needsYtCategory(sets), needChannels }
+      }
+      case 'rdHide': {
+        // Each Reddit post, comment or result as the page it opens: hidden when that would be blocked now.
+        const st = await load()
+        const now = new Date()
+        const usage = st.usage ?? {}
+        const sets = st.sets ?? []
+        const hide = (msg.items as any[]).map((it) => {
+          const s: Subject = { url: it.url, domain: 'reddit.com', title: it.title ? `${it.title} : ${it.reddit.split('\n')[0] ?? ''}` : '', page: it.title || undefined, reddit: it.reddit || undefined }
+          return evaluate(sets, s, usage, now).some((v) => v.blocked && cardRelevant(v.set, s))
+        })
+        return { hide }
       }
       case 'blockInfo': {
         const st = await load()

@@ -10,7 +10,7 @@ import { HIDE_SITES, hiddenSummary, optionsOf, siteById, siteOn, type Distractio
 import { Icon, type IconName } from '../ui/Icon'
 import { IBtn, Switch, cx } from '../ui/kit'
 
-const SITE_ICON: Record<SiteId, IconName> = { youtube: 'video', instagram: 'camera' }
+const SITE_ICON: Record<SiteId, IconName> = { youtube: 'video', instagram: 'camera', reddit: 'forum' }
 
 /** Reads and saves settings.distractions; tells the extension in this browser to pick it up now. */
 function useDistractions() {

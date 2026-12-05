@@ -133,6 +133,7 @@ function placeholder(f: Field, op: Op): string {
     case 'page': return 'anime'
     case 'ytChannel': return '@AsmonTV'
     case 'ytCategory': return 'Gaming'
+    case 'reddit': return 'r/AskReddit or u/spez'
     default: return 'Asmongold'
   }
 }

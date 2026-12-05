@@ -1,6 +1,6 @@
 import { icon, LOGO, fmt, esc } from './icons'
 import { applyTheme, initTheme } from './theme'
-import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
+import { domainOf, redditOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 
 declare const chrome: any
 
@@ -60,6 +60,8 @@ interface Details {
   url: string
   title?: string
   yt?: { name: string; handle: string; id: string; category: string; video: boolean }
+  /** Reddit post page: its community and author. */
+  rd?: { sub: string; user: string }
 }
 
 interface Candidate {
@@ -108,6 +110,12 @@ function candidates(d: Details): Candidate[] {
     out.push({ key: 'channel', icon: 'channel', title: yt.name || value, sub: yt.handle && yt.name ? `Channel · ${yt.handle}` : 'YouTube channel', rule: { field: 'ytChannel', op: 'equals', value, ...(yt.name && yt.name !== value ? { label: yt.name } : {}) }, subject: { ytChannel: [yt.name, yt.handle, yt.id].filter(Boolean).join('\n') } })
   }
   if (yt?.category) out.push({ key: 'category', icon: 'category', title: yt.category, sub: 'Video category', rule: { field: 'ytCategory', op: 'equals', value: yt.category } })
+  // Reddit: the post's community and author, or the community / profile this address is.
+  const rdNames = [...new Set([d.rd?.sub, d.rd?.user, ...redditOf(d.url)].filter((x): x is string => !!x))]
+  for (const n of rdNames) {
+    const user = n.startsWith('u/')
+    out.push({ key: `rd:${n}`, icon: user ? 'person' : 'forum', title: n, sub: user ? 'Reddit user, everywhere on Reddit' : 'Reddit community, everywhere on Reddit', rule: { field: 'reddit', op: 'equals', value: n }, subject: { reddit: n } })
+  }
   const domain = domainOf(d.url)
   if (domain) out.push({ key: 'site', icon: 'site', title: domain, sub: 'The whole site', rule: { field: 'domain', op: 'equals', value: domain } })
   const page = pageUrl(d.url)
@@ -140,7 +148,7 @@ async function blocking(st: any, box: HTMLElement) {
 
   /** The profile's rule for this candidate: the same rule, or (channels) any one-condition rule that matches it. */
   const hit = (list: Rule[], c: Candidate): Rule | undefined =>
-    list.find((r) => sameRule(r, c.rule)) ?? (c.subject ? list.find((r) => r.field === 'ytChannel' && !(r.and ?? []).length && ruleMatches(r, c.subject!)) : undefined)
+    list.find((r) => sameRule(r, c.rule)) ?? (c.subject ? list.find((r) => (r.field === 'ytChannel' || r.field === 'reddit') && r.field === c.rule.field && !(r.and ?? []).length && ruleMatches(r, c.subject!)) : undefined)
 
   const actions = (set: any | null, items: Candidate[]) => {
     const locked = !!st.strictLocked

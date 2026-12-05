@@ -227,7 +227,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
       <div className="col gap-8">
         <span className="t-ts">Rules</span>
         <span className="t-bs c-muted">Time matches this category when any rule matches. “And also…” narrows one rule, like <i>Site is youtube.com</i> and also <i>Title contains podcast</i>.</span>
-        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory']}
+        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
           emptyText="No rules yet. Without rules, a category only collects what's in its sub-categories." />
       </div>
       <div className="col gap-8">

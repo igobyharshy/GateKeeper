@@ -1,7 +1,9 @@
 /**
  * What each "Hide distractions" switch hides, as CSS. build.mjs turns this into declutter.css,
  * which the browser applies before the page paints (no flash of the feed). A switch is on when its
- * key is listed in <html data-gk-yt="…"> or <html data-gk-ig="…"> (set by declutter.ts).
+ * key is listed in <html data-gk-yt="…">, <html data-gk-ig="…"> or <html data-gk-rd="…"> (set by
+ * declutter.ts). Reddit keeps some parts (votes, the top of the side menu, the search box) inside
+ * shadow roots, which page CSS can't reach: `shadow` rules are put into those roots by declutter.ts.
  *
  * Selectors use YouTube's element names, ids and links, and Instagram's links and labels, never
  * Instagram's generated class names (they change every few weeks).
@@ -12,6 +14,8 @@ export interface Rule {
   hide?: string[]
   /** Other CSS; `&` stands for the html[...] selector of this switch. */
   css?: string
+  /** Elements to hide inside the shadow root of each named element (Reddit). */
+  shadow?: Record<string, string[]>
 }
 
 const shortsLink = 'a[href^="/shorts/"]'
@@ -205,18 +209,103 @@ export const IG: Record<string, Rule> = {
 & body * { background-image: none !important; }` },
 }
 
+// ---- Reddit (www.reddit.com, 2026: <shreddit-*> elements, some parts inside shadow roots) ----------
+
+/** A link in the side menu (Popular, News…): its tracker wrapper, list item and the link itself. */
+const nav = (href: string, noun: string, id: string): Rule => ({
+  hide: [
+    `reddit-sidebar-nav faceplate-tracker[noun="${noun}"]`, `reddit-sidebar-nav li#${id}`, `reddit-sidebar-nav li:has(a[href="${href}"])`,
+    `#left-sidebar li:has(a[href="${href}"])`, `left-nav-top-section li:has(a[href="${href}"])`,
+  ],
+  shadow: { 'left-nav-top-section': [`faceplate-tracker[noun="${noun}"]`, `li#${id}`, `li:has(a[href="${href}"])`, `a[href="${href}"]`] },
+})
+const HOME = 'html[data-gk-rd-page="home"]'
+const recommended = 'shreddit-post[recommendation-source]:not([recommendation-source=""])'
+// A post from a community you haven't joined has a Join button in its credit bar (:has can't nest).
+const notJoined = 'shreddit-post:has(shreddit-join-button)'
+const notJoinedArticle = 'article:has(> shreddit-post shreddit-join-button)'
+
+export const RD: Record<string, Rule> = {
+  joinedOnly: {
+    hide: [
+      `${HOME} article:has(> ${recommended})`, `${HOME} article:has(> ${recommended}) + hr`, `${HOME} ${recommended}`,
+      `${HOME} ${notJoinedArticle}`, `${HOME} ${notJoinedArticle} + hr`, `${HOME} ${notJoined}`,
+      `${HOME} in-feed-community-recommendations`, '[data-gk-rd-rec]',
+    ],
+  },
+  communityRecs: { hide: ['in-feed-community-recommendations', '[slot="related-community-recommendation"]'] },
+  feed: { hide: [`${HOME} shreddit-feed`, `${HOME} shreddit-feed-page-loading`, `${HOME} main shreddit-sort-dropdown`, `${HOME} main hr`] },
+  popular: nav('/r/popular/', 'popular', 'popular-posts'),
+  all: nav('/r/all/', 'all', 'all-posts'),
+  news: nav('/news/', 'news', 'news-posts'),
+  explore: nav('/explore/', 'explore', 'explore-communities'),
+  answers: (() => {
+    const r = nav('/answers/', 'answers', 'answers-posts')
+    r.hide!.push('#answers-suggested-queries-pdp', '#answers-suggestions-pdp-suspense', '#search-results-page-tab-ai_search')
+    r.shadow!['reddit-search-large'] = ['faceplate-search-input > [slot="footer"]']
+    r.shadow!['faceplate-search-input'] = ['[slot="footer"]']
+    return r
+  })(),
+  games: {
+    hide: [
+      'faceplate-tracker[noun="games_drawer"]', 'games-section-badge-controller', '[aria-controls="games_section"]', '#games_section',
+      'faceplate-tracker[noun="games_drawer_featured_game"]', 'faceplate-tracker[noun="games_drawer_discover"]',
+    ],
+    shadow: { 'left-nav-top-section': ['faceplate-tracker[noun="games_drawer"]', '[aria-controls="games_section"]', '#games_section'] },
+  },
+  comments: {
+    hide: [
+      'shreddit-comment-tree', '#comment-tree', 'shreddit-comment', 'comment-composer-host', 'shreddit-comments-sort-dropdown',
+      'shreddit-async-loader[bundlename="comment_composer"]', '[id^="comment-tree-content-anchor"]', 'faceplate-partial[src*="/more-comments/"]',
+      'a[slot="more-comments-permalink"]', '#deferred-comments', 'shreddit-comments-page-ad', 'shreddit-comment-tree-ad',
+    ],
+    shadow: { 'shreddit-post': ['[data-post-click-location="comments-button"]', '[name="comments-action-button"]'] },
+  },
+  votes: {
+    hide: ['community-highlight-card [slot="upvotes-and-comments"]'],
+    shadow: {
+      'shreddit-post': ['[data-post-click-location="vote"] faceplate-number', '.rpl-vote-button-group faceplate-number'],
+      'shreddit-comment-action-row': ['faceplate-number', '.rpl-vote-button-group faceplate-number'],
+    },
+  },
+  ads: {
+    hide: [
+      'shreddit-ad-post', 'article:has(> shreddit-ad-post)', 'article:has(> shreddit-ad-post) + hr', 'shreddit-comments-page-ad',
+      'shreddit-comment-tree-ad', 'shreddit-sidebar-ad', '[id^="comment-tree-ad"]',
+    ],
+  },
+  recent: { hide: ['reddit-recent-pages', '#recent-communities-section', 'faceplate-expandable-section-helper:has(reddit-recent-pages)'] },
+  rightSidebar: { hide: ['#right-sidebar-container', '#right-sidebar-contents'] },
+  trending: {
+    hide: ['#reddit-trending-searches-partial-container', '#search-dropdown-results-container [id$="trending_query"]'],
+    shadow: { 'reddit-search-large': ['#reddit-trending-searches-partial-container'], 'faceplate-search-input': ['#reddit-trending-searches-partial-container'] },
+  },
+}
+
+/** CSS to put inside one shadow root (of a `host` element) for the Reddit switches that are on. */
+export function shadowCss(host: string, keys: Iterable<string>): string {
+  const sels: string[] = []
+  for (const k of keys) sels.push(...(RD[k]?.shadow?.[host] ?? []))
+  return sels.length ? `${sels.join(',\n')} { display: none !important; }` : ''
+}
+
+/** Elements whose shadow roots get Reddit rules. */
+export const RD_SHADOW_HOSTS = [...new Set(Object.values(RD).flatMap((r) => Object.keys(r.shadow ?? {})))]
+
 /** declutter.css: one block per switch. */
 export function buildCss(): string {
   const out: string[] = ['/* Generated by build.mjs from src/declutter-rules.ts */']
   const emit = (attr: string, rules: Record<string, Rule>) => {
     for (const [key, r] of Object.entries(rules)) {
       const html = `html[${attr}~="${key}"]`
-      if (r.hide?.length) out.push(`${r.hide.map((s) => (s.startsWith('html[') ? `${html}${s.slice(4)}` : `${html} ${s}`)).join(',\n')} { display: none !important; }`)
+      // One rule per selector: a selector the browser doesn't know must not take the others down with it.
+      for (const s of r.hide ?? []) out.push(`${s.startsWith('html[') ? `${html}${s.slice(4)}` : `${html} ${s}`} { display: none !important; }`)
       if (r.css) out.push(r.css.replace(/&/g, html))
     }
   }
   emit('data-gk-yt', YT)
   emit('data-gk-ig', IG)
+  emit('data-gk-rd', RD)
   // YouTube's own pop-up promos (Unhook hides these always): only while some switch is on.
   out.push(`html[data-gk-yt] ytd-mealbar-promo-renderer, html[data-gk-yt] ytd-primetime-promo-renderer, html[data-gk-yt] #surveys, html[data-gk-yt] .mealbar-promo-renderer { display: none !important; }`)
   // The note in place of the hidden home feed.
@@ -226,6 +315,9 @@ html[dark] .gk-note { color: #aaa; }
 .gk-note b { font-size: 20px; line-height: 28px; font-weight: 600; color: #0f0f0f; }
 html[dark] .gk-note b { color: #f1f1f1; }
 .gk-note span { font-size: 14px; line-height: 20px; }
-html:not([data-gk-yt~="feed"]) .gk-note.gk-yt { display: none !important; }`)
+html:not([data-gk-yt~="feed"]) .gk-note.gk-yt { display: none !important; }
+.gk-note.gk-rd { padding: 96px 24px; font-family: inherit; color: var(--color-neutral-content-weak, #576f76); }
+.gk-note.gk-rd b { color: var(--color-neutral-content-strong, #0f1a1c); font-size: 18px; }
+html:not([data-gk-rd~="feed"]) .gk-note.gk-rd, html:not([data-gk-rd-page="home"]) .gk-note.gk-rd { display: none !important; }`)
   return out.join('\n')
 }

@@ -19,9 +19,12 @@ const common = {
   host_permissions: ['<all_urls>'],
   content_scripts: [
     { matches: ['http://*/*', 'https://*/*'], js: ['content.js'], run_at: 'document_idle' },
-    // Hide distractions: before YouTube/Instagram paint, also in embedded YouTube players.
+    // Hide distractions: before YouTube/Instagram/Reddit paint, also in embedded YouTube players.
     {
-      matches: ['https://www.youtube.com/*', 'https://m.youtube.com/*', 'https://www.youtube-nocookie.com/*', 'https://www.instagram.com/*'],
+      matches: [
+        'https://www.youtube.com/*', 'https://m.youtube.com/*', 'https://www.youtube-nocookie.com/*', 'https://www.instagram.com/*',
+        'https://www.reddit.com/*', 'https://reddit.com/*', 'https://sh.reddit.com/*',
+      ],
       css: ['declutter.css'],
       js: ['declutter.js'],
       run_at: 'document_start',

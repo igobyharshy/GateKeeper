@@ -1,5 +1,5 @@
 /**
- * Hide distractions on YouTube and Instagram (Unhook and IGPlus, inside Gatekeeper). Runs at
+ * Hide distractions on YouTube, Instagram and Reddit (Unhook and IGPlus, inside Gatekeeper). Runs at
  * document_start: puts the switches that are on into <html data-gk-yt="feed shorts …"> so
  * declutter.css hides those parts before they paint, and does what CSS can't: redirects (Home →
  * Subscriptions, Explore → Home…), turning autoplay off, the "(3)" in the tab title, and marking
@@ -9,12 +9,16 @@
  * storage.local.distractions; the extension has no way to change them itself.
  */
 import { activeKeys, type Distractions, type SiteId } from '../../shared/declutter'
+import { RD_SHADOW_HOSTS, shadowCss } from './declutter-rules'
 
 declare const chrome: any
 
 const host = location.hostname
-const site: SiteId | null = /(^|\.)youtube\.com$/.test(host) && host !== 'music.youtube.com' ? 'youtube' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : null
-const ATTR = site === 'youtube' ? 'data-gk-yt' : 'data-gk-ig'
+const site: SiteId | null = /(^|\.)youtube\.com$/.test(host) && host !== 'music.youtube.com' ? 'youtube'
+  : /(^|\.)instagram\.com$/.test(host) ? 'instagram'
+  // New Reddit only: old.reddit.com is a different site.
+  : /^(www\.|sh\.)?reddit\.com$/.test(host) ? 'reddit' : null
+const ATTR = site === 'youtube' ? 'data-gk-yt' : site === 'reddit' ? 'data-gk-rd' : 'data-gk-ig'
 const root = document.documentElement
 let on = new Set<string>()
 
@@ -278,25 +282,100 @@ function instagram() {
   igImages()
 }
 
+// ---- Reddit ----------------------------------------------------------------------------------
+
+/** Which page this is, for rules that apply to one page only (Home's feed). */
+function rdPage(): string {
+  const p = location.pathname
+  const feed = new URLSearchParams(location.search).get('feed')
+  if (/^\/(best|hot|new|top|rising)?\/?$/.test(p)) return feed && feed !== 'home' ? feed : 'home'
+  if (/^\/r\/popular(\/|$)/i.test(p)) return 'popular'
+  if (/^\/r\/all(\/|$)/i.test(p)) return 'all'
+  if (/^\/news(\/|$)/.test(p)) return 'news'
+  if (/^\/explore(\/|$)/.test(p)) return 'explore'
+  if (/^\/answers(\/|$)/.test(p)) return 'answers'
+  if (/^\/r\/[^/]+\/comments\//.test(p)) return 'post'
+  if (/^\/r\//.test(p)) return 'community'
+  if (/^\/(u|user)\//.test(p)) return 'user'
+  if (/^\/search/.test(p)) return 'search'
+  return 'other'
+}
+
+function rdRedirect() {
+  const page = rdPage()
+  if (on.has(page) && ['popular', 'all', 'news', 'explore', 'answers'].includes(page)) go('/')
+}
+
+/** Votes, the top of the side menu and the search box live in shadow roots: put the rules there. */
+function rdShadows() {
+  const visit = (scope: Document | ShadowRoot, depth: number) => {
+    for (const hostTag of RD_SHADOW_HOSTS) {
+      for (const el of scope.querySelectorAll(hostTag)) {
+        const sr = (el as Element).shadowRoot
+        if (!sr) continue
+        const css = shadowCss(hostTag, on)
+        let st = sr.querySelector<HTMLStyleElement>(':scope > style[data-gk]')
+        if (!st && css) {
+          st = document.createElement('style')
+          st.setAttribute('data-gk', '')
+          sr.appendChild(st)
+        }
+        if (st && st.textContent !== css) st.textContent = css
+        if (depth < 3) visit(sr, depth + 1)
+      }
+    }
+  }
+  visit(document, 0)
+}
+
+/** A quiet note where Home's feed was. */
+function rdFeedNote() {
+  if (!on.has('feed') || rdPage() !== 'home') return
+  const feed = document.querySelector('shreddit-feed')
+  const at = feed?.parentElement
+  if (!at || at.querySelector(':scope > .gk-note')) return
+  const note = document.createElement('div')
+  note.className = 'gk-note gk-rd'
+  const b = document.createElement('b')
+  b.textContent = 'Home feed hidden'
+  const sp = document.createElement('span')
+  sp.textContent = 'Open a community you joined, or search for what you came for.'
+  note.append(b, sp)
+  at.insertBefore(note, feed)
+}
+
+let rdShadowSig = ''
+function reddit() {
+  root.setAttribute('data-gk-rd-page', rdPage())
+  if (isTop) rdRedirect()
+  if (!document.body) return
+  // Shadow rules also have to be taken out again when switches go off.
+  const sig = [...on].join(' ')
+  if (on.size || sig !== rdShadowSig) rdShadows()
+  rdShadowSig = sig
+  rdFeedNote()
+}
+
 // ---- running ---------------------------------------------------------------------------------
 
 let queued = false
 let lastRun = 0
-/** Once per frame on YouTube; at most every 400 ms on Instagram, whose marking reads more of the page. */
+/** Once per frame on YouTube; at most every 400 ms on Instagram and Reddit, which read more of the page. */
 function run() {
   if (queued) return
   queued = true
-  const wait = site === 'instagram' ? Math.max(0, 400 - (performance.now() - lastRun)) : 0
+  const wait = site === 'instagram' || site === 'reddit' ? Math.max(0, 400 - (performance.now() - lastRun)) : 0
   setTimeout(() => requestAnimationFrame(() => {
     queued = false
     lastRun = performance.now()
     if (site === 'youtube') youtube()
     else if (site === 'instagram') instagram()
+    else if (site === 'reddit') reddit()
   }), wait)
 }
 
 if (site) {
-  // Both sites change pages without reloading, and build their pages late.
+  // These sites change pages without reloading, and build their pages late.
   new MutationObserver(() => on.size && run()).observe(root, { childList: true, subtree: true })
   let href = location.href
   setInterval(() => {

@@ -11,7 +11,7 @@ import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, type BlockSetConfig } from 
 import { sameRule } from '../../../shared/rules'
 import { Btn, Field, IBtn, Switch, cx } from '../ui/kit'
 
-const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory'] as const
+const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory', 'reddit'] as const
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 export function summary(c: BlockSetConfig): string {

@@ -1,6 +1,6 @@
 /**
- * Hide distractions: switch off parts of YouTube and Instagram in every browser with the extension
- * (the features of Unhook and IGPlus, rebuilt for Gatekeeper). Kept in `settings.distractions`:
+ * Hide distractions: switch off parts of YouTube, Instagram and Reddit in every browser with the
+ * extension (the features of Unhook and IGPlus, rebuilt for Gatekeeper, plus our own for Reddit). Kept in `settings.distractions`:
  *
  *   { youtube: { on: true, feed: true, shorts: true }, instagram: { on: true, reels: true } }
  *
@@ -8,7 +8,7 @@
  * (strict_guard_settings), and the dashboard greys out switches that are on.
  */
 
-export type SiteId = 'youtube' | 'instagram'
+export type SiteId = 'youtube' | 'instagram' | 'reddit'
 
 export interface HideOption {
   key: string
@@ -129,6 +129,49 @@ export const HIDE_SITES: HideSite[] = [
           { key: 'square', label: 'Square corners', sub: 'Profile pictures and buttons lose their rounding' },
           { key: 'noVideos', label: 'Block all videos', sub: 'Saves data, and reels stop playing' },
           { key: 'noImages', label: 'Block all images', sub: 'Saves data; posts become blank' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'reddit',
+    name: 'Reddit',
+    domain: 'reddit.com',
+    line: 'Popular, recommended posts, comments, votes and more',
+    groups: [
+      {
+        title: 'Home',
+        options: [
+          { key: 'joinedOnly', label: 'Only communities you joined', sub: 'Home shows no recommended posts and nothing from communities you haven’t joined' },
+          { key: 'communityRecs', label: 'Hide suggested communities', sub: '“Communities you may like” in feeds and on posts' },
+          { key: 'feed', label: 'Hide the home feed', sub: 'Home shows no posts at all' },
+        ],
+      },
+      {
+        title: 'Feeds and pages',
+        options: [
+          { key: 'popular', label: 'Block Popular', sub: 'The Popular feed and its link; opening it goes to Home' },
+          { key: 'all', label: 'Block r/all', sub: 'Opening it goes to Home' },
+          { key: 'news', label: 'Block News', sub: 'The News feed and its link' },
+          { key: 'explore', label: 'Block Explore', sub: 'The Explore page and its link' },
+          { key: 'answers', label: 'Block Reddit Answers', sub: 'Answers pages, links and the “Ask” row in search' },
+          { key: 'games', label: 'Hide Games', sub: 'The Games section in the side menu' },
+        ],
+      },
+      {
+        title: 'Posts',
+        options: [
+          { key: 'comments', label: 'Hide comments', sub: 'Comment sections, comment buttons and the reply box' },
+          { key: 'votes', label: 'Hide upvote counts', sub: 'The scores on posts and comments; you can still vote' },
+          { key: 'ads', label: 'Hide promoted posts', sub: 'Ads in feeds, between comments and in the sidebar' },
+        ],
+      },
+      {
+        title: 'Around the page',
+        options: [
+          { key: 'recent', label: 'Hide recent communities', sub: 'The “Recent” list in the side menu' },
+          { key: 'rightSidebar', label: 'Hide the right sidebar', sub: 'Recent posts, related posts and other suggestions' },
+          { key: 'trending', label: 'Hide trending searches', sub: '“Trending today” when you open the search box' },
         ],
       },
     ],
