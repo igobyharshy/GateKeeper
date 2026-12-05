@@ -302,7 +302,12 @@ fun <T> WebTabs(items: List<Pair<T, String>>, selected: T, icons: Map<T, ImageVe
                         icons[value]?.let { Icon(it, null, Modifier.size(18.dp), tint = color) }
                         Text(label, style = WebType.titleMedium.copy(fontSize = 14.sp), color = color)
                     }
-                    if (on) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                    // matchParentSize: the indicator follows the tab's width instead of stretching it.
+                    if (on) {
+                        Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                        }
+                    }
                 }
             }
         }
