@@ -1,3 +1,20 @@
+## Gatekeeper Build 23 (web only; no reinstall needed)
+
+**Numbers you can trust: no minute counted twice**
+- Tonight's 3h 10m at 1:47 AM was real double counting. Chrome and Vivaldi were reinstalled at about midnight and came back as new browsers. The dashboard linked a browser to its computer only when the page first opened, so their sites were added on top of the PC's browser windows. Your real time was about 2h.
+- Time is now resolved from the raw events. On each computer and phone only one thing counts at a time: a site beats its browser window, and an app in front beats a browser tab behind it. A browser that isn't linked yet is recognised from its overlap with the PC.
+- **Screen time is time you lived, not the sum of devices.** When the phone and the computer are in use at the same time, those minutes count once. The summary shows how much was "at the same time".
+- When two things overlap, the minutes go to the **lower-rated** one, so Well spent + Neutral + Wasted always add up to the total. Each app still shows all of its own time.
+- The dashboard keeps linking new browsers every 5 minutes while it's open, and older installs of a browser are folded into the current one.
+
+**One dashboard: Day, Week, Month**
+- Today and Trends are one page, **Dashboard**, with Day / Week / Month and ‹ › to move.
+- **Week** is seven timelines, one per day, coloured by app or by worth. Click a day to open it.
+- Click **Well spent / Neutral / Wasted** in the summary to see what's in it. They come from your category ratings.
+
+**Categories**
+- Drag categories into any order. The handle appears on hover.
+
 ## Gatekeeper Build 22 (web only; no reinstall needed)
 
 **A new dashboard: Today, Trends, Blocking**

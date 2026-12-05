@@ -5,8 +5,7 @@ import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { IBtn, TooltipLayer, cx } from './ui/kit'
-import { TodayPage } from './pages/Today'
-import { TrendsPage } from './pages/Trends'
+import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
 import { BlockSetEditor } from './pages/Blocking'
 import Blocking, { PhoneProfileEditor } from './pages/Profiles'
@@ -17,8 +16,7 @@ import Settings from './pages/Settings'
 import Login from './pages/Login'
 
 const NAV: { to: string; icon: IconName; label: string; match: RegExp }[] = [
-  { to: '/', icon: 'today', label: 'Today', match: /^\/(day\/.*)?$/ },
-  { to: '/trends', icon: 'insights', label: 'Trends', match: /^\/trends/ },
+  { to: '/', icon: 'dashboard', label: 'Dashboard', match: /^\/((day|week|month)(\/.*)?)?$/ },
   { to: '/blocking', icon: 'block', label: 'Blocking', match: /^\/blocking/ },
 ]
 const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
@@ -112,11 +110,16 @@ function Shell() {
       <main className="main">
         <div className="content">
           <Routes>
-            <Route path="/" element={<TodayPage />} />
-            <Route path="/day/:key" element={<TodayPage />} />
-            <Route path="/trends" element={<TrendsPage />} />
-            <Route path="/trends/:span" element={<TrendsPage />} />
-            <Route path="/trends/:span/:key" element={<TrendsPage />} />
+            <Route path="/" element={<DashboardPage span="day" />} />
+            <Route path="/day/:key" element={<DashboardPage span="day" />} />
+            <Route path="/week" element={<DashboardPage span="week" />} />
+            <Route path="/week/:key" element={<DashboardPage span="week" />} />
+            <Route path="/month" element={<DashboardPage span="month" />} />
+            <Route path="/month/:key" element={<DashboardPage span="month" />} />
+            {/* Build 22 had Week and Month on their own page. */}
+            <Route path="/trends" element={<Navigate to="/week" replace />} />
+            <Route path="/trends/:span" element={<TrendsRedirect />} />
+            <Route path="/trends/:span/:key" element={<TrendsRedirect />} />
             {/* Before Build 22 a day had its own report page next to the dashboard. */}
             <Route path="/reports" element={<ReportsRedirect />} />
             <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
@@ -134,7 +137,7 @@ function Shell() {
             <Route path="/categories/:id" element={<Categories />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/:section" element={<Settings />} />
-            <Route path="/activity" element={<Navigate to="/trends" replace />} />
+            <Route path="/activity" element={<Navigate to="/week" replace />} />
             <Route path="/devices" element={<Navigate to="/settings/devices" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -170,7 +173,12 @@ function ReportsRedirect() {
   const { span, key } = useParams()
   const view = new URLSearchParams(location.search).get('view')
   if (span === 'day' && key) return <Navigate to={`/day/${key}`} replace />
-  if (span === 'week' && key) return <Navigate to={`/trends/week/${addKey(key, 6)}`} replace />
-  if (span === 'month' && key) return <Navigate to={`/trends/month/${key.slice(0, 7)}`} replace />
-  return <Navigate to={view === 'monthly' ? '/trends/month' : '/trends'} replace />
+  if (span === 'week' && key) return <Navigate to={`/week/${addKey(key, 6)}`} replace />
+  if (span === 'month' && key) return <Navigate to={`/month/${key.slice(0, 7)}`} replace />
+  return <Navigate to={view === 'monthly' ? '/month' : '/week'} replace />
+}
+
+function TrendsRedirect() {
+  const { span, key } = useParams()
+  return <Navigate to={span === 'month' ? (key ? `/month/${key.slice(0, 7)}` : '/month') : key ? `/week/${key}` : '/week'} replace />
 }

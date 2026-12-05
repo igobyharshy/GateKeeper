@@ -15,6 +15,8 @@ interface Store {
   settings: Settings | null
   devices: Device[]
   deviceMap: Map<string, Device>
+  /** Older installs of a browser → the device they were folded into (events recorded under either). */
+  aliases: Map<string, string>
   categories: Category[]
   catIndex: CategoryIndex
   blockSets: BlockSet[]
@@ -41,6 +43,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false)
   const [settings, setSettings] = useState<Settings | null>(null)
   const [devices, setDevices] = useState<Device[]>([])
+  const [aliases, setAliases] = useState<Map<string, string>>(new Map())
   const [categories, setCategories] = useState<Category[]>([])
   const [blockSets, setBlockSets] = useState<BlockSet[]>([])
   const [message, setMessage] = useState<string | null>(null)
@@ -80,13 +83,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     setSettings(s)
     // Older installs of a browser folded into its current one (merge_browser_devices) aren't shown.
-    setDevices(((dv.data ?? []) as Device[]).filter((d) => !(d.meta as { merged_into?: string } | null)?.merged_into))
+    const all = (dv.data ?? []) as Device[]
+    const into = (d: Device) => (d.meta as { merged_into?: string } | null)?.merged_into
+    setDevices(all.filter((d) => !into(d)))
+    setAliases(new Map(all.filter(into).map((d) => [d.id, into(d)!])))
     setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [], rating: c.rating ?? null })))
     setBlockSets(((bs.data ?? []) as BlockSet[]).map((b) => ({ ...b, config: normalizeBlockConfig(b.config) })))
   }, [session])
 
   useEffect(() => {
     reload()
+    // A reinstalled extension is a new browser until link_browsers ties it to its computer, which
+    // needs a few minutes of its time: keep linking while the dashboard stays open.
+    const t = window.setInterval(() => { if (document.visibilityState === 'visible') reload() }, 5 * 60_000)
+    return () => window.clearInterval(t)
   }, [reload])
 
   const [phoneProfiles, setPhoneProfiles] = useState<PhoneProfileRow[]>([])
@@ -133,6 +143,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       settings,
       devices,
       deviceMap,
+      aliases,
       categories,
       catIndex,
       blockSets,
@@ -148,7 +159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toast,
       message,
     }
-  }, [session, ready, settings, devices, deviceMap, categories, catIndex, blockSets, reload, saveSettings, patchSettings, phoneProfiles, reloadPhoneProfiles, blockSetsChanged, toast, message])
+  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, phoneProfiles, reloadPhoneProfiles, blockSetsChanged, toast, message])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

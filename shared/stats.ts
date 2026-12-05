@@ -251,6 +251,8 @@ export interface DayStats {
   byDevice: Map<string, number>
   /** Seconds per computer or phone: a linked browser's time counts toward its PC. */
   byMachine: Map<string, number>
+  /** Build 23: time on more than one machine at once, counted once in totalS (sum of byMachine − totalS). */
+  sameTimeS?: number
   items: Item[]
 }
 
@@ -272,11 +274,13 @@ export function makeCategorizer(idx: CategoryIndex) {
   }
 }
 
-export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): DayStats {
+export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx),
+  opts: { resolved?: boolean; machine?: (r: UsageRow) => string } = {}): DayStats {
   const d = emptyDay()
   const items = new Map<string, Item>()
   const byCat = new Map<string, Map<string, number>>()
-  for (const r of dedupeBrowsers(rows, devices)) {
+  // Rows from shared/overlap.ts are already one-thing-at-a-time per machine.
+  for (const r of opts.resolved ? rows : dedupeBrowsers(rows, devices)) {
     const s = Number(r.seconds) || 0
     if (s <= 0) continue
     const c = cat(r)
@@ -291,7 +295,7 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     else for (const p of pathOf(c, idx)) d.byCategory.set(p.id, (d.byCategory.get(p.id) ?? 0) + s)
     d.byGroup[groupOf(devices.get(r.device_id)?.kind)] += s
     d.byDevice.set(r.device_id, (d.byDevice.get(r.device_id) ?? 0) + s)
-    const m = machineOf(r.device_id, devices)
+    const m = opts.machine ? opts.machine(r) : machineOf(r.device_id, devices)
     d.byMachine.set(m, (d.byMachine.get(m) ?? 0) + s)
 
     // The same app on the phone and the PC (WhatsApp, Spotify…) is one line with both device tags.

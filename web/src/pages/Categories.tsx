@@ -54,16 +54,45 @@ export default function Categories() {
 }
 
 function Tree({ selected, week, onPick }: { selected: string; week: Map<string, number>; onPick: (id: string) => void }) {
-  const { catIndex, settings } = useStore()
+  const { catIndex, settings, reload, toast } = useStore()
   const [closed, setClosed] = useState<Set<string>>(new Set())
+  // Drag a category up or down among its siblings; the order is yours, not alphabetical.
+  const [drag, setDrag] = useState<string | null>(null)
+  const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
+  const parentOf = (id: string) => catIndex.byId.get(id)?.parent_id ?? null
+  const move = async (id: string, target: string, after: boolean) => {
+    const p = parentOf(id)
+    if (id === target || parentOf(target) !== p) return
+    const list = (catIndex.children.get(p && catIndex.byId.has(p) ? p : null) ?? []).filter((c) => c.id !== id)
+    const at = list.findIndex((c) => c.id === target) + (after ? 1 : 0)
+    list.splice(at, 0, catIndex.byId.get(id)!)
+    const changed = list.map((c, i) => ({ c, i })).filter(({ c, i }) => c.position !== i)
+    const res = await Promise.all(changed.map(({ c, i }) => supabase.from('categories').update({ position: i }).eq('id', c.id)))
+    const err = res.find((r) => r.error)
+    if (err?.error) toast(err.error.message)
+    await reload()
+  }
   const rows: ReactNode[] = []
   const walk = (parent: string | null, depth: number) => {
     for (const c of catIndex.children.get(parent) ?? []) {
       const kids = (catIndex.children.get(c.id) ?? []).length > 0
       const isClosed = closed.has(c.id)
+      const sibling = drag && drag !== c.id && parentOf(drag) === parentOf(c.id)
       rows.push(
-        <div key={c.id} className={cx('cat-node state', selected === c.id && 'sel')} style={{ paddingLeft: 8 + depth * 18 }} role="button" tabIndex={0}
+        <div key={c.id} className={cx('cat-node state', selected === c.id && 'sel', drag === c.id && 'dragging', drop?.id === c.id && (drop.after ? 'drop-after' : 'drop-before'))}
+          style={{ paddingLeft: 8 + depth * 18 }} role="button" tabIndex={0} draggable
+          onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id) }}
+          onDragEnd={() => { setDrag(null); setDrop(null) }}
+          onDragOver={(e) => {
+            if (!sibling) return
+            e.preventDefault()
+            const r = e.currentTarget.getBoundingClientRect()
+            const after = e.clientY > r.top + r.height / 2
+            if (drop?.id !== c.id || drop.after !== after) setDrop({ id: c.id, after })
+          }}
+          onDrop={(e) => { e.preventDefault(); if (drag && drop) void move(drag, drop.id, drop.after); setDrag(null); setDrop(null) }}
           onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
+          <Icon name="drag" size={16} className="grip" />
           <span className="tw" onClick={(e) => {
             if (!kids) return
             e.stopPropagation()
@@ -87,6 +116,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
       <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
       {rows}
       <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} style={{ marginTop: 6 }}>
+        <span className="grip-space" />
         <span className="tw" />
         <span className="sw" style={{ background: 'var(--outline-variant)' }} />
         <span className="t-bm">Not sorted</span>

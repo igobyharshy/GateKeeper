@@ -3,9 +3,8 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
-import { dedupeBrowsers, fmtDuration, machineOf, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
-import type { RawEvent } from '../data'
-import { eventRow } from '../report/charts'
+import { fmtDuration, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
+import { evRow, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
@@ -14,7 +13,7 @@ import { WORTH, worthOf } from './worth'
 export type ColorBy = 'apps' | 'worth' | 'plain'
 export const TOP_COLORS = 8
 
-export function itemKeyOf(e: Pick<RawEvent, 'source' | 'domain' | 'app' | 'app_name'>): string {
+export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>): string {
   return e.source === 'web' ? `web:${e.domain}` : `app:${prettyApp(e.app, e.app_name).toLowerCase()}`
 }
 
@@ -39,8 +38,8 @@ function clock(ms: number) {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-export function Timeline({ events, items, idx, devices, dayStartMs, isToday, colorBy, selected, onSelect }: {
-  events: RawEvent[]
+export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorBy, selected, onSelect }: {
+  act: Activity
   items: Item[]
   idx: CategoryIndex
   devices: Map<string, Device>
@@ -54,27 +53,23 @@ export function Timeline({ events, items, idx, devices, dayStartMs, isToday, col
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
 
   const { lanes, from, to } = useMemo(() => {
-    const rows = events.map(eventRow)
-    const kept = new Set(dedupeBrowsers(rows, devices))
     const cat = makeCategorizer(idx)
     const byLane = new Map<string, Block[]>()
     let lo = Infinity
     let hi = -Infinity
-    events.forEach((e, i) => {
-      const r = rows[i]
-      if (!kept.has(r) || e.duration_s <= 0) return
-      const start = Date.parse(e.started_at)
-      const end = start + e.duration_s * 1000
+    // Pieces are already one thing at a time per machine (shared/overlap.ts).
+    for (const p of act.pieces) {
+      const e = act.events[p.i]
       const key = itemKeyOf(e)
-      const c = cat(r)
-      const color = colorBy === 'apps' ? appColor(rank.get(key) ?? -1) : WORTH[worthOf(ratingOf(c, idx))].color
-      const lane = machineOf(e.device_id, devices)
+      const c = cat(evRow(e))
+      const color = colorBy === 'worth' ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
+      const lane = act.machine.get(e.device_id) ?? e.device_id
       const list = byLane.get(lane) ?? []
-      list.push({ key, start, end, label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name), title: (e.title ?? '').trim(), cat: c, color })
+      list.push({ key, start: p.s, end: p.e, label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name), title: (e.title ?? '').trim(), cat: c, color })
       byLane.set(lane, list)
-      lo = Math.min(lo, start)
-      hi = Math.max(hi, end)
-    })
+      lo = Math.min(lo, p.s)
+      hi = Math.max(hi, p.e)
+    }
     // Back-to-back pieces of the same thing are one block.
     for (const [lane, list] of byLane) {
       list.sort((a, b) => a.start - b.start)
@@ -89,7 +84,6 @@ export function Timeline({ events, items, idx, devices, dayStartMs, isToday, col
       byLane.set(lane, out)
     }
     if (isToday) hi = Math.max(hi, Date.now())
-    // Show the hours that were used (whole hours, at least six), not an empty 24-hour strip.
     let from = Math.max(dayStartMs, Math.floor((lo - dayStartMs) / HOUR) * HOUR + dayStartMs)
     let to = Math.min(dayStartMs + 24 * HOUR, Math.ceil((hi - dayStartMs) / HOUR) * HOUR + dayStartMs)
     if (!isFinite(from) || !isFinite(to)) return { lanes: [], from: dayStartMs, to: dayStartMs + 24 * HOUR }
@@ -101,7 +95,7 @@ export function Timeline({ events, items, idx, devices, dayStartMs, isToday, col
     const order = (id: string) => (devices.get(id)?.kind === 'android' ? 1 : 0)
     const lanes = [...byLane.entries()].sort((a, b) => order(a[0]) - order(b[0]))
     return { lanes, from, to }
-  }, [events, devices, idx, colorBy, rank, dayStartMs, isToday])
+  }, [act, devices, idx, colorBy, rank, dayStartMs, isToday])
 
   if (!lanes.length) return <div className="tl2-empty t-bm c-muted">Nothing yet.</div>
   const span = to - from

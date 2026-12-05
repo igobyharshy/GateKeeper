@@ -15,7 +15,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, Seg, cx } from '../ui/kit'
 import { appColor, type ColorBy } from './Timeline'
-import { STEPS, WORTH, worthOf } from './worth'
+import { STEPS, WORTH, worthOf, type Worth } from './worth'
 
 type Mode = 'items' | 'categories'
 
@@ -23,45 +23,53 @@ export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day' }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
   colorBy: ColorBy
   period?: 'day' | 'week' | 'month'
+  /** Only what's rated this way (from the summary's Well spent / Neutral / Wasted). */
+  worth?: Worth | null
+  onClearWorth?: () => void
 }) {
   const { catIndex: idx, deviceMap } = useStore()
   const nav = useNavigate()
   const [mode, setMode] = useState<Mode>('items')
-  const [all, setAll] = useState(false)
-  const items = stats.items
+  const [more, setMore] = useState(false)
+  const all = stats.items
+  const items = worth ? all.filter((it) => worthOf(it.rating) === worth) : all
   const total = stats.totalS || 1
-  const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
+  // Colours follow the rank among everything (as on the timeline), also while filtered.
+  const rank = useMemo(() => new Map(all.map((it, i) => [it.key, i])), [all])
   // Keep a selection: the timeline picks items; categories mode picks "cat:<id>".
   const sel = selected ?? (mode === 'items' ? items[0]?.key ?? null : null)
   const selItem = items.find((it) => it.key === sel)
   const selCat = sel?.startsWith('cat:') ? sel.slice(4) : null
   useEffect(() => { if (selected && !selected.startsWith('cat:')) setMode('items') }, [selected])
+  useEffect(() => { if (worth) setMode('items') }, [worth])
 
   const limit = 12
-  const shown = all ? items : items.slice(0, Math.max(limit, (rank.get(sel ?? '') ?? 0) + 1))
+  const shown = more ? items : items.slice(0, Math.max(limit, (rank.get(sel ?? '') ?? 0) + 1))
   const max = items[0]?.seconds || 1
   const cats = useMemo(() => categoryRows(stats, idx), [stats, idx])
   const firstCat = cats[0]?.id
 
-  if (!items.length) return null
+  if (!all.length) return null
   return (
     <div className="where">
       <div className="where-list">
         <div className="card-head">
           <span className="t-tm">Where your time went</span>
+          {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
           {mode === 'categories' && <button type="button" className="ibtn state sm" aria-label="Edit categories" data-tip="Edit categories" onClick={() => nav('/categories')}><Icon name="edit" /></button>}
           <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />
         </div>
         {mode === 'items' ? (
           <div className="wl">
-            {shown.map((it, i) => (
+            {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>Nothing here.</div>}
+            {shown.map((it) => (
               <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}>
                 <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={30} />
                 <span className="name">
@@ -69,10 +77,10 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day' }: {
                   <DeviceGlyphs item={it} devices={deviceMap} />
                 </span>
                 <span className="time t-num">{fmtDuration(it.seconds)}</span>
-                <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: itemColor(it, i, colorBy) }} /></span>
+                <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: itemColor(it, rank.get(it.key) ?? -1, colorBy) }} /></span>
               </button>
             ))}
-            {items.length > shown.length && <button type="button" className="wl-more" onClick={() => setAll(true)}>{items.length - shown.length} more</button>}
+            {items.length > shown.length && <button type="button" className="wl-more" onClick={() => setMore(true)}>{items.length - shown.length} more</button>}
           </div>
         ) : (
           <div className="wl">

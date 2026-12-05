@@ -1,0 +1,209 @@
+/**
+ * Counting time once (Build 23).
+ *
+ * Devices report what was in front of you, but those reports overlap:
+ *  - On a computer, the Windows app reports the browser window while the extension reports the
+ *    site inside it. Same minutes, told twice.
+ *  - A reinstalled extension is a new browser device until the server links it to its computer;
+ *    until then it isn't known to be "inside" that computer.
+ *  - Different devices at the same moment (phone and computer) are both real, but you only
+ *    lived those minutes once.
+ *
+ * So time is resolved in two steps over the raw events (start, end):
+ *  1. Per machine (a computer with its browsers, or a phone): at every moment exactly one thing.
+ *     A non-browser window in front wins (the browser isn't in front, so its tab doesn't count);
+ *     otherwise the site beats the browser's own window, because it says more.
+ *     Apps and sites are timed from this: nothing inside one machine is counted twice.
+ *  2. Across machines: the moment counts once for your screen time. When two machines were in use
+ *     at once, it goes to the lowest-rated of them (a video on the phone while coding on the
+ *     computer counts as the video), so Well spent + Neutral + Wasted add up to screen time.
+ */
+import type { Device, UsageRow } from './model'
+import { browserOfWindow, computeDay, machineOf, makeCategorizer, NEUTRAL, ratingOf, type CategoryIndex, type DayStats } from './stats'
+
+export interface Ev {
+  device_id: string
+  source: 'app' | 'window' | 'web'
+  app: string
+  app_name: string | null
+  title: string | null
+  domain: string | null
+  url: string | null
+  yt_channel?: string | null
+  yt_category?: string | null
+  /** ms */
+  s: number
+  e: number
+}
+
+/** A piece of one event that won its moment: [start, end) in ms. */
+export interface Piece { i: number; s: number; e: number }
+
+const BROWSER_KINDS = new Set(['chrome', 'firefox', 'edge', 'other'])
+
+/**
+ * The computer each browser device runs on: its link from the server, or, for a browser not linked
+ * yet (just reinstalled), the computer whose browser windows its sites overlap most that day.
+ */
+export function machinesFor(events: Ev[], devices: Map<string, Device>): Map<string, string> {
+  const out = new Map<string, string>()
+  const ids = new Set(events.map((e) => e.device_id))
+  for (const id of ids) out.set(id, machineOf(id, devices))
+  const pcs = [...devices.values()].filter((d) => d.kind === 'windows')
+  if (!pcs.length) return out
+  for (const id of ids) {
+    const d = devices.get(id)
+    if (!d || !BROWSER_KINDS.has(d.kind) || out.get(id) !== id) continue
+    const web = events.filter((e) => e.device_id === id && e.source === 'web')
+    const total = web.reduce((a, e) => a + (e.e - e.s), 0)
+    if (!total) continue
+    let best = '', bestMs = 0
+    for (const pc of pcs) {
+      const wins = events.filter((e) => e.device_id === pc.id && e.source === 'window' && browserOfWindow(e.app))
+      const ms = overlapMs(web, wins)
+      if (ms > bestMs) { best = pc.id; bestMs = ms }
+    }
+    // Like the server's link_browsers: 5 minutes of overlap, or most of the browser's time.
+    if (best && (bestMs >= Math.max(300_000, 0.3 * total) || bestMs >= 0.5 * total)) out.set(id, best)
+  }
+  return out
+}
+
+function overlapMs(a: Ev[], b: Ev[]): number {
+  const x = [...a].sort((p, q) => p.s - q.s)
+  const y = [...b].sort((p, q) => p.s - q.s)
+  let i = 0, j = 0, ms = 0
+  while (i < x.length && j < y.length) {
+    const lo = Math.max(x[i].s, y[j].s), hi = Math.min(x[i].e, y[j].e)
+    if (hi > lo) ms += hi - lo
+    if (x[i].e < y[j].e) i++
+    else j++
+  }
+  return ms
+}
+
+/**
+ * Sweeps events and, for each stretch of time, lets `pick` choose one winner among the events
+ * covering it. Adjacent stretches won by the same event are joined.
+ */
+function sweep(evs: { i: number; s: number; e: number }[], pick: (active: number[]) => number): Piece[] {
+  const points = new Set<number>()
+  for (const v of evs) { points.add(v.s); points.add(v.e) }
+  const ts = [...points].sort((a, b) => a - b)
+  const byStart = [...evs].sort((a, b) => a.s - b.s)
+  const out: Piece[] = []
+  let k = 0
+  let active: { i: number; s: number; e: number }[] = []
+  for (let n = 0; n < ts.length - 1; n++) {
+    const t = ts[n], u = ts[n + 1]
+    while (k < byStart.length && byStart[k].s <= t) active.push(byStart[k++])
+    active = active.filter((v) => v.e > t)
+    if (!active.length) continue
+    const w = active.length === 1 ? active[0].i : pick(active.map((v) => v.i))
+    const last = out[out.length - 1]
+    if (last && last.i === w && last.e === t) last.e = u
+    else out.push({ i: w, s: t, e: u })
+  }
+  return out
+}
+
+/** Step 1: one thing at a time on each machine. */
+export function resolveMachines(events: Ev[], machine: Map<string, string>): Piece[] {
+  const groups = new Map<string, { i: number; s: number; e: number }[]>()
+  events.forEach((e, i) => {
+    if (e.e <= e.s) return
+    const m = machine.get(e.device_id) ?? e.device_id
+    let l = groups.get(m)
+    if (!l) groups.set(m, (l = []))
+    l.push({ i, s: e.s, e: e.e })
+  })
+  const rank = (e: Ev) => (e.source === 'window' ? (browserOfWindow(e.app) ? 1 : 3) : 2)
+  const out: Piece[] = []
+  for (const l of groups.values()) {
+    out.push(...sweep(l, (act) => act.reduce((a, b) => {
+      const ra = rank(events[a]), rb = rank(events[b])
+      return rb > ra || (rb === ra && events[b].s > events[a].s) ? b : a
+    })))
+  }
+  return out.sort((a, b) => a.s - b.s)
+}
+
+/** Step 2: each moment once across machines, to the lowest-rated thing in use. */
+export function resolveAcross(pieces: Piece[], rating: (i: number) => number): Piece[] {
+  const evs = pieces.map((p, n) => ({ i: n, s: p.s, e: p.e }))
+  const won = sweep(evs, (act) => act.reduce((a, b) => {
+    const ra = rating(pieces[a].i), rb = rating(pieces[b].i)
+    return rb < ra || (rb === ra && pieces[b].s > pieces[a].s) ? b : a
+  }))
+  // Back to event indexes; join neighbours from the same event.
+  const out: Piece[] = []
+  for (const w of won) {
+    const i = pieces[w.i].i
+    const last = out[out.length - 1]
+    if (last && last.i === i && last.e === w.s) last.e = w.e
+    else out.push({ i, s: w.s, e: w.e })
+  }
+  return out
+}
+
+/** A piece as a usage row (one per piece), for the per-app statistics. */
+export function pieceRow(e: Ev, p: Piece, machineId: string): UsageRow & { machine: string } {
+  return {
+    device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title,
+    url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (p.e - p.s) / 1000, day: 'd', machine: machineId,
+  }
+}
+
+// Day statistics from events -----------------------------------------------------------------
+
+
+export interface Activity {
+  events: Ev[]
+  /** Machine of each device that day (links, or inferred for browsers not linked yet). */
+  machine: Map<string, string>
+  /** One thing at a time per machine. */
+  pieces: Piece[]
+  /** One thing at a time overall: what screen time and the worth split are made of. */
+  across: Piece[]
+  stats: DayStats
+}
+
+export function evRow(e: Ev): UsageRow {
+  return { device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title, url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (e.e - e.s) / 1000, day: 'd' }
+}
+
+/**
+ * Apps, sites, categories and devices from step 1 (each counted in full, even while another
+ * machine was in use too); total, Well spent / Neutral / Wasted and the score from step 2.
+ */
+export function activityOf(events: Ev[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): Activity {
+  const machine = machinesFor(events, devices)
+  const pieces = resolveMachines(events, machine)
+  const rows = pieces.map((p) => pieceRow(events[p.i], p, machine.get(events[p.i].device_id) ?? events[p.i].device_id))
+  const stats = computeDay(rows, idx, devices, cat, { resolved: true, machine: (r) => (r as UsageRow & { machine: string }).machine })
+  const memo = new Map<number, number>()
+  const rating = (i: number) => {
+    let r = memo.get(i)
+    if (r === undefined) memo.set(i, (r = ratingOf(cat(evRow(events[i])), idx)))
+    return r
+  }
+  const across = resolveAcross(pieces, rating)
+  const sumPieces = stats.totalS
+  stats.totalS = 0
+  stats.lowS = 0
+  stats.goodS = 0
+  stats.lowWeightedS = 0
+  stats.byRating = Array(11).fill(0)
+  for (const p of across) {
+    const s = (p.e - p.s) / 1000
+    const r = rating(p.i)
+    stats.totalS += s
+    stats.byRating[Math.max(0, Math.min(10, Math.round(r)))] += s
+    if (r < NEUTRAL) {
+      stats.lowS += s
+      stats.lowWeightedS += (s * (NEUTRAL - r)) / NEUTRAL
+    } else if (r > NEUTRAL) stats.goodS += s
+  }
+  stats.sameTimeS = Math.max(0, sumPieces - stats.totalS)
+  return { events, machine, pieces, across, stats }
+}
