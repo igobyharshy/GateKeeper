@@ -87,7 +87,11 @@ function values(s: Subject, field: Field): string[] {
     case 'url': return pick(s.url)
     case 'page': return pick(s.page, s.title)
     // The extension sends every name a channel goes by, one per line (name, @handle, UC… id).
-    case 'ytChannel': return pick(...(s.ytChannel ?? '').split('\n'), s.ytChannel)
+    // "@AsmonTV" and "AsmonTV" both match the handle.
+    case 'ytChannel': {
+      const lines = (s.ytChannel ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+      return pick(...lines, ...lines.filter((x) => x.startsWith('@')).map((x) => x.slice(1)), s.ytChannel)
+    }
     case 'ytCategory': return pick(s.ytCategory)
     case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory)
   }

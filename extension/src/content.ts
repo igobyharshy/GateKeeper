@@ -4,6 +4,7 @@
  * no API key). Sends it to the background whenever it changes.
  */
 import { WEB_APP_URL } from '../../shared/sbrest'
+import { initYouTube } from './youtube'
 
 declare const chrome: any
 
@@ -15,6 +16,8 @@ if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '12
 }
 
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
+// Hide blocked channels' videos everywhere on YouTube, and put a ✕ beside every channel name.
+if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
 let needYtCategory = false
 let lastSent = ''
 const categoryCache = new Map<string, string>()

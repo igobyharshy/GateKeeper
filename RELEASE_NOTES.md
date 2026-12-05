@@ -1,3 +1,19 @@
+## Gatekeeper Build 12 (browser extension + web)
+
+**Blocked channels disappear from YouTube**
+- Videos from channels your browser profiles block are hidden everywhere on YouTube: home, search, the recommendations next to a video, channel and playlist grids, and Shorts.
+- A video hides exactly when opening it would be blocked right now, so profiles with a schedule or a daily allowance hide their channels only while they block. Exceptions still win. Profiles that block YouTube categories or title words hide those videos too.
+- Collabs ("A and B") hide when any of their channels is blocked.
+- Shorts tiles don't show their channel, so Gatekeeper reads it from the video when one of your profiles blocks channels (two at a time, at most 60 per page).
+
+**✕ beside every channel name**
+- Every video on YouTube has a small ✕ before its channel name, and the video page has one beside the channel. Click it and the channel is added to your profile with the most YouTube channels; its videos vanish at once. **Undo** is in the message that appears.
+- Clicks on the ✕ never open the video.
+- Channel rules match the @handle with or without the "@".
+
+**Safer saving**
+- Saving a browser profile on the dashboard keeps channels that were added meanwhile from YouTube, the extension's button or an import, so an open editor can't wipe them.
+
 ## Gatekeeper Build 11 (web + browser extension)
 
 **Import and export browser profiles**

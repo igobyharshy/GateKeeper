@@ -7,7 +7,8 @@ import { supabase } from '../supabase'
 import { RuleList } from '../components/RuleEditor'
 import { ExportButton } from '../components/ProfileTransfer'
 import { StrictBanner, clock12, useStrict } from '../strict'
-import { DEFAULT_BLOCK_CONFIG, type BlockSetConfig } from '../../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, type BlockSetConfig } from '../../../shared/model'
+import { sameRule } from '../../../shared/rules'
 import { Btn, Field, IBtn, Switch, cx } from '../ui/kit'
 
 const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory'] as const
@@ -33,8 +34,10 @@ export function BlockSetEditor() {
   const [name, setName] = useState(existing?.name ?? '')
   const [cfg, setCfg] = useState<BlockSetConfig>(existing?.config ?? DEFAULT_BLOCK_CONFIG)
   const [dirty, setDirty] = useState(false)
+  // What the editor started from, to keep rules added elsewhere (YouTube ✕, popup, import) on Save.
+  const [base, setBase] = useState<BlockSetConfig | null>(existing?.config ?? null)
   useEffect(() => {
-    if (existing && !dirty) { setName(existing.name); setCfg(existing.config) }
+    if (existing && !dirty) { setName(existing.name); setCfg(existing.config); setBase(existing.config) }
   }, [existing, dirty])
 
   // New block sets only add blocking, so they never need unlocking.
@@ -43,7 +46,18 @@ export function BlockSetEditor() {
   const trim = (rs: BlockSetConfig['block']) => rs.map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) })).filter((r) => r.value)
 
   const save = async () => {
-    const row = { name: name.trim() || 'Browser profile', config: { ...cfg, block: trim(cfg.block), allow: trim(cfg.allow) } }
+    let mine: BlockSetConfig = { ...cfg, block: trim(cfg.block), allow: trim(cfg.allow) }
+    if (!isNew) {
+      // Someone may have added rules since this editor opened (the ✕ on YouTube, the popup, an
+      // import). Keep those, unless you removed them here; saving never wipes the list.
+      const fresh = await supabase.from('block_sets').select('config').eq('id', id!).single()
+      if (!fresh.error && fresh.data?.config && base) {
+        const now = normalizeBlockConfig(fresh.data.config as BlockSetConfig)
+        const addedElsewhere = (list: 'block' | 'allow') => now[list].filter((r) => !base[list].some((b) => sameRule(b, r)) && !mine[list].some((m) => sameRule(m, r)))
+        mine = { ...mine, block: [...mine.block, ...addedElsewhere('block')], allow: [...mine.allow, ...addedElsewhere('allow')] }
+      }
+    }
+    const row = { name: name.trim() || 'Browser profile', config: mine }
     const res = isNew ? await supabase.from('block_sets').insert({ ...row, position: blockSets.length }) : await supabase.from('block_sets').update(row).eq('id', id!)
     if (res.error) { toast(res.error.message); return }
     await blockSetsChanged()

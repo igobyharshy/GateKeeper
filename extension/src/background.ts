@@ -6,7 +6,7 @@
  */
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, StrictSettings } from '../../shared/model'
-import { domainOf, sameRule, type Rule, type Subject } from '../../shared/rules'
+import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 
@@ -436,17 +436,40 @@ async function addRule(msg: { setId?: string; newName?: string; list: 'block' | 
       const c = normalizeBlockConfig(set.config)
       const list = c[msg.list] ?? []
       const has = list.some((r) => sameRule(r, msg.rule))
-      if (msg.remove ? !has : has) return { ok: true, id }
+      if (msg.remove ? !has : has) return { ok: true, id, added: false }
       const next = msg.remove ? list.filter((r) => !sameRule(r, msg.rule)) : [...list, msg.rule]
       await sb.patch(s.access_token, 'block_sets', `id=eq.${encodeURIComponent(id)}`, { config: { ...set.config, [msg.list]: next } })
     }
     await sync(true)
-    return { ok: true, id }
+    return { ok: true, id, added: true }
   } catch (e: any) {
     const m = String(e?.message ?? e)
     if (/strict mode/i.test(m)) return { error: 'strict' }
     return { error: m }
   }
+}
+
+/**
+ * The ✕ beside a channel on YouTube: adds it to the profile that already blocks the most YouTube
+ * channels (your channel list), else the one last opened in the popup, else the first, else a new one.
+ */
+async function blockChannel(rule: Rule) {
+  const st = await load()
+  if (!st.session) return { error: 'signin' }
+  const sets = st.sets ?? []
+  const channels = (s: BlockSet) => normalizeBlockConfig(s.config).block.filter((r) => r.field === 'ytChannel').length
+  const saved = (await chrome.storage.local.get('popupTarget')).popupTarget
+  const byCount = sets.filter((s) => s.enabled && channels(s) > 0).sort((a, b) => channels(b) - channels(a))[0]
+  const target = byCount ?? sets.find((s) => s.id === saved) ?? sets[0]
+  const r: any = await addRule(target ? { setId: target.id, list: 'block', rule } : { newName: 'YouTube channels', list: 'block', rule })
+  if (r?.error) return r
+  return { ...r, rule, name: target?.name ?? 'YouTube channels' }
+}
+
+/** Hides a card only for rules about that video (channel, title, category, its address), not "all of youtube.com". */
+function cardRelevant(set: BlockSet, s: Subject): boolean {
+  const c = normalizeBlockConfig(set.config)
+  return c.block.some((r) => ruleMatches(r, s) && !(r.field === 'domain' && !(r.and ?? []).length))
 }
 
 function needsYtCategory(sets: BlockSet[] | undefined): boolean {
@@ -511,6 +534,23 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return { ok: true }
       case 'addRule':
         return addRule(msg)
+      case 'blockChannel':
+        return blockChannel(msg.rule)
+      case 'ytHide': {
+        // Each YouTube card as the page it opens: hidden when opening it would be blocked right now.
+        const st = await load()
+        const now = new Date()
+        const usage = st.usage ?? {}
+        const sets = st.sets ?? []
+        const hide = (msg.items as any[]).map((it) => {
+          const url = it.video ? `https://www.youtube.com/watch?v=${it.video}` : 'https://www.youtube.com/'
+          const title = it.title ? `${it.title} - YouTube` : ''
+          const s: Subject = { url, domain: 'youtube.com', title, page: it.title || undefined, ytChannel: it.ytChannel || undefined, ytCategory: it.ytCategory || undefined }
+          return evaluate(sets, s, usage, now).some((v) => v.blocked && cardRelevant(v.set, s))
+        })
+        const needChannels = sets.some((x) => x.enabled && normalizeBlockConfig(x.config).block.some((r) => r.field === 'ytChannel' || r.field === 'any'))
+        return { hide, needCategory: needsYtCategory(sets), needChannels }
+      }
       case 'blockInfo': {
         const st = await load()
         const set = (st.sets ?? []).find((s) => s.id === msg.setId)
