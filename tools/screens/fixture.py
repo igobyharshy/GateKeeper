@@ -27,11 +27,11 @@ PC_APPS = [("Code.exe", "Visual Studio Code", ["gatekeeper — Profiles.kt", "ga
            ("WindowsTerminal.exe", "Terminal", ["pwsh", "npm run dev"], 20),
            ("steam.exe", "Steam", ["Steam"], 15),
            ("eldenring.exe", "ELDEN RING", ["ELDEN RING"], 40)]
-SITES = [("youtube.com", ["Corridor Crew reacts to VFX - YouTube", "Asmongold watches… - YouTube", "lofi hip hop radio - YouTube", "Were Child Stars EVER Really Happy? - YouTube", "But what is a neural network? - YouTube"], 70),
+SITES = [("youtube.com", ["Corridor Crew reacts to VFX - YouTube", "Asmongold watches… - YouTube", "lofi hip hop radio - YouTube", "Were Child Stars EVER Really Happy? - YouTube", "But what is a neural network? - YouTube", "YouTube", "(1) YouTube", "Subscriptions - YouTube", "gta 6 trailer - YouTube", "Directors React to Bad & Great CGi #2 - YouTube"], 70),
          ("github.com", ["igobyharshy/GateKeeper: Gatekeeper", "Pull requests · GitHub"], 30),
-         ("reddit.com", ["r/androiddev", "r/UXDesign", "r/Eldenring"], 35),
+         ("reddit.com", ["Reddit - The heart of the internet", "androiddev", "Compose 1.9 finally fixes lazy list jank : r/androiddev", "What's your design crit process? : r/UXDesign", "Finally beat Malenia after 80 tries : r/Eldenring", "r/popular"], 35),
          ("pinterest.com", ["Anime aesthetic wallpapers", "UI cards inspiration"], 20),
-         ("x.com", ["Home / X"], 18),
+         ("x.com", ["Home / X", "(2) Home / X", "Material Design on X: \"M3 Expressive is here https://t.co/abc\" / X", "Figma on X: \"Config 2026 keynote recap\" / X", "Material Design (@materialdesign) / X"], 18),
          ("mail.google.com", ["Inbox (12) - Gmail"], 12),
          ("claude.ai", ["Claude"], 40),
          ("m3.material.io", ["Components – Material Design 3"], 15),
@@ -44,6 +44,18 @@ PHONE_APPS = [("com.instagram.android", "Instagram", 50), ("com.google.android.y
 YT_CHANNELS = {"Corridor Crew reacts to VFX - YouTube": "Corridor Crew\n@CorridorCrew", "Asmongold watches… - YouTube": "Asmongold TV\n@AsmonTV\nUCQeRaTukNYft1_6AZPACnog",
                "lofi hip hop radio - YouTube": "Lofi Girl\n@LofiGirl", "Were Child Stars EVER Really Happy? - YouTube": "HealthyGamerGG\n@HealthyGamerGG",
                "But what is a neural network? - YouTube": "3Blue1Brown\n@3blue1brown"}
+URLS = {"Corridor Crew reacts to VFX - YouTube": "https://www.youtube.com/watch?v=aaaaaaaaaa1", "Asmongold watches… - YouTube": "https://www.youtube.com/watch?v=aaaaaaaaaa2",
+        "lofi hip hop radio - YouTube": "https://www.youtube.com/watch?v=jfKfPfyJRdk", "Were Child Stars EVER Really Happy? - YouTube": "https://www.youtube.com/watch?v=qNJAI2PQt5I",
+        "But what is a neural network? - YouTube": "https://www.youtube.com/watch?v=aircAruvnKk", "YouTube": "https://www.youtube.com/", "(1) YouTube": "https://www.youtube.com/",
+        "Subscriptions - YouTube": "https://www.youtube.com/feed/subscriptions", "gta 6 trailer - YouTube": "https://www.youtube.com/results?search_query=gta+6+trailer",
+        "Directors React to Bad & Great CGi #2 - YouTube": "https://www.youtube.com/watch?v=P8yL0zkQ18E",
+        "Reddit - The heart of the internet": "https://www.reddit.com/", "androiddev": "https://www.reddit.com/r/androiddev/",
+        "Compose 1.9 finally fixes lazy list jank : r/androiddev": "https://www.reddit.com/r/androiddev/comments/1a1/compose/",
+        "What's your design crit process? : r/UXDesign": "https://www.reddit.com/r/UXDesign/comments/1a2/crit/",
+        "Finally beat Malenia after 80 tries : r/Eldenring": "https://www.reddit.com/", "r/popular": "https://www.reddit.com/r/popular/",
+        "Home / X": "https://x.com/home", "(2) Home / X": "https://x.com/home",
+        "Material Design on X: \"M3 Expressive is here https://t.co/abc\" / X": "https://x.com/materialdesign/status/1001",
+        "Figma on X: \"Config 2026 keynote recap\" / X": "https://x.com/figma/status/1002", "Material Design (@materialdesign) / X": "https://x.com/materialdesign"}
 events = []
 def add(dev, source, start, secs, app=None, app_name=None, title=None, domain=None, url=None):
     events.append(dict(id=str(uuid.uuid4()), user_id=UID, device_id=dev, source=source, app=app, app_name=app_name, title=title, domain=domain, url=url, started_at=iso(start), duration_s=int(secs), yt_channel=YT_CHANNELS.get(title) if source == "web" else None))
@@ -65,7 +77,7 @@ for d in range(30, -1, -1):
                 dom, titles, w = random.choices(SITES, weights=[s[2] for s in SITES])[0]
                 secs = random.randint(30, 900) * scale
                 dev = VIV if random.random() < 0.85 else CHR
-                add(dev, "web", t, secs, app="vivaldi.exe" if dev == VIV else "chrome.exe", app_name="Vivaldi" if dev == VIV else "Google Chrome", title=random.choice(titles), domain=dom, url=f"https://{dom}/")
+                add(dev, "web", t, secs, app="vivaldi.exe" if dev == VIV else "chrome.exe", app_name="Vivaldi" if dev == VIV else "Google Chrome", title=(tt := random.choice(titles)), domain=dom, url=URLS.get(tt, f"https://{dom}/"))
             t += dt.timedelta(seconds=secs + random.randint(20, 240))
     # Phone: bursts across the day
     for h in [7.5, 9, 13.2, 16, 19.5, 22.5, 23.4]:

@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { openPath } from '../nav'
 import { supabase } from '../supabase'
-import { StrictBanner, useStrict } from '../strict'
+import { PhoneStrictCard, StrictBanner, StrictCard, useStrict } from '../strict'
 import { summary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { AdultCard, DistractionCards } from './Distractions'
@@ -84,7 +84,9 @@ export default function Blocking({ side }: { side: Side }) {
           { value: 'phone', label: <span className="row gap-6"><Icon name="phone" size={18} />Phone</span> },
         ]}
       />
-      <StrictBanner what="Your blocking" />
+      {side === 'computer' ? <StrictCard /> : locked && (
+        <div className="notice"><Icon name="lock" /><span className="t-bm">Your computers' Strict Mode is locked too, so phone profiles can't be paused or changed from this dashboard until you unlock it on the Computer tab. New ones are fine.</span></div>
+      )}
 
       {side === 'computer' ? (
         <>
@@ -125,7 +127,7 @@ export default function Blocking({ side }: { side: Side }) {
                 </div>
               )}
               {!ph.meta?.profilesAt && <div className="notice"><Icon name="info" /><span className="t-bm">Update Gatekeeper on {ph.name} and open it once; its profiles then show up here.</span></div>}
-              {pl && <div className="notice"><Icon name="lock" /><span className="t-bm">Strict Mode is locked on {phones.length > 1 ? ph.name : 'the phone'}, so these can't be changed from here. New ones are fine.</span></div>}
+              <PhoneStrictCard phone={ph} named={phones.length > 1} />
               {rows.length === 0 ? (
                 ph.meta?.profilesAt ? <div className="card pad"><Empty icon="phone" title="Nothing blocked on the phone yet" body="Block apps, keywords, sites, Reels or Shorts." /></div> : null
               ) : (

@@ -1,8 +1,8 @@
 import type { Cond, Field, Op, Rule } from '../../../shared/rules'
-import { useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
 import { Icon } from '../ui/Icon'
-import { Btn, IBtn, Select } from '../ui/kit'
+import { Btn, IBtn, Select, cx } from '../ui/kit'
 
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
 
@@ -10,15 +10,26 @@ const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
  * A list of rules, compact like Dawdle Block's: one bar to add a rule, then one short line per
  * rule ("YouTube channel is MrBeast  @MrBeast"), newest first. Tap a line to edit it, with its
  * extra "and" conditions ("Site contains pinterest" and "Page text contains anime").
+ *
+ * Select like a file list: Ctrl-click (⌘ on a Mac) picks lines one by one, Shift-click picks a run,
+ * the box at the start of a line picks it too. Then remove them, or hand them to `bulk` (Move to…).
  */
-export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint }: {
+export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk }: {
   rules: Rule[]; onChange: (r: Rule[]) => void; fields: Field[]; disabled?: boolean; emptyText: string; addLabel?: string; andHint?: string
+  /** Extra actions for the selected rules; call `done` once they're handled. */
+  bulk?: (picked: Rule[], done: () => void) => ReactNode
 }) {
   const [draft, setDraft] = useState<Cond>({ field: fields[0], op: fields[0] === 'domain' || fields[0] === 'app' ? 'equals' : 'contains', value: '' })
   const [editing, setEditing] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [note, setNote] = useState('')
+  const [sel, setSel] = useState<Set<number>>(new Set())
+  const anchor = useRef<number | null>(null)
   const set = (i: number, r: Rule) => onChange(rules.map((x, j) => (j === i ? r : x)))
+  const clear = () => { setSel(new Set()); anchor.current = null }
+  // Indexes shift when the list changes underneath (a move, a remove, Save): start over.
+  const count = rules.length
+  useEffect(() => { clear() }, [count])
 
   const add = () => {
     const value = draft.value.trim()
@@ -34,6 +45,48 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const order = rules.map((r, i) => ({ r, i })).reverse()
   const needle = q.trim().toLowerCase()
   const shown = needle ? order.filter(({ r }) => [r.value, r.label ?? '', FIELD_LABELS[r.field], ...(r.and ?? []).map((a) => a.value)].some((v) => v.toLowerCase().includes(needle))) : order
+  const canSelect = !disabled || !!bulk
+  const selecting = sel.size > 0
+  const allShown = shown.length > 0 && shown.every(({ i }) => sel.has(i))
+
+  /** Ctrl toggles one, Shift picks the run from the last one picked (Ctrl+Shift adds the run). */
+  const pick = (i: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, toggle = false) => {
+    const next = new Set(sel)
+    if (e.shiftKey && anchor.current != null) {
+      const a = shown.findIndex((x) => x.i === anchor.current)
+      const b = shown.findIndex((x) => x.i === i)
+      if (a >= 0 && b >= 0) {
+        if (!(e.ctrlKey || e.metaKey)) next.clear()
+        for (let k = Math.min(a, b); k <= Math.max(a, b); k++) next.add(shown[k].i)
+        setSel(next)
+        return
+      }
+    }
+    if (next.has(i) && (toggle || e.ctrlKey || e.metaKey || selecting)) next.delete(i)
+    else next.add(i)
+    anchor.current = i
+    setSel(next)
+  }
+  const lineClick = (i: number, e: MouseEvent) => {
+    if (canSelect && (e.ctrlKey || e.metaKey || e.shiftKey || selecting)) { setEditing(null); pick(i, e); return }
+    if (!disabled) setEditing(i)
+  }
+  // Esc lets go; Ctrl+A picks everything shown while picking (not while typing in a box).
+  useEffect(() => {
+    if (!selecting) return
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLElement && e.target.closest('.dialog, .menu, .pop-wrap')) return
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, select, [contenteditable]')
+      if (e.key === 'Escape') { clear(); return }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !typing) {
+        e.preventDefault()
+        setSel(new Set(shown.map((x) => x.i)))
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  const picked = rules.filter((_, i) => sel.has(i))
 
   return (
     <div className="col gap-8 rule-list">
@@ -56,6 +109,15 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           <Icon name="search" size={18} className="c-muted" />
           <input value={q} placeholder={`Search ${rules.length} rules`} onChange={(e) => setQ(e.target.value)} />
           {q && <IBtn icon="close" label="Clear" onClick={() => setQ('')} />}
+        </div>
+      )}
+      {selecting && (
+        <div className="rule-bulk" role="toolbar" aria-label="Selected rules">
+          <IBtn icon="close" label="Clear selection" onClick={clear} />
+          <span className="t-ls grow">{sel.size} selected</span>
+          {!allShown && <Btn kind="text" onClick={() => setSel(new Set([...sel, ...shown.map((x) => x.i)]))}>Select all {shown.length}{needle ? ' shown' : ''}</Btn>}
+          {bulk?.(picked, clear)}
+          {!disabled && <Btn kind="text" icon="trash" onClick={() => { onChange(rules.filter((_, i) => !sel.has(i))); clear() }}>Remove</Btn>}
         </div>
       )}
       {rules.length === 0 ? <div className="t-bm c-muted">{emptyText}</div> : shown.length === 0 ? <div className="t-bm c-muted">Nothing matches “{q}”.</div> : (
@@ -87,15 +149,25 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               </div>
             </div>
           ) : (
-            <div className="rule-line" key={i} role="button" tabIndex={0} title={disabled ? undefined : 'Tap to edit'}
-              onClick={() => setEditing(i)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setEditing(i))}>
+            <div className={cx('rule-line', canSelect && 'can-pick', selecting && 'picking', sel.has(i) && 'picked')} key={i} role="button" tabIndex={0} aria-pressed={selecting ? sel.has(i) : undefined}
+              title={selecting ? 'Click to pick or unpick · Shift-click picks a run' : disabled ? undefined : 'Tap to edit · Ctrl-click or Shift-click to select'}
+              // Shift-click would also select the text in between.
+              onMouseDown={(e) => { if (e.shiftKey && canSelect) e.preventDefault() }}
+              onClick={(e) => lineClick(i, e)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), selecting ? pick(i, e, true) : !disabled && setEditing(i))}>
+              {canSelect && (
+                <span className="rule-check" role="checkbox" aria-checked={sel.has(i)} aria-label="Select"
+                  onClick={(e) => { e.stopPropagation(); setEditing(null); pick(i, e, true) }}>
+                  <Icon name={sel.has(i) ? 'checkBox' : 'checkBoxOff'} size={18} />
+                </span>
+              )}
               <span className="k">{FIELD_LABELS[r.field]} {OP_LABELS[r.op]}</span>
               <span className="v">
                 <span className="val">{r.label || r.value || <i className="c-muted">empty</i>}</span>
                 {r.label && r.label !== r.value && <span className="sub mono">{r.value}</span>}
                 {(r.and ?? []).map((a, k) => <span key={k} className="and"><b>and</b> {FIELD_LABELS[a.field]} {OP_LABELS[a.op]} <span className="mono">{a.value}</span></span>)}
               </span>
-              {!disabled && <IBtn icon="close" label="Remove" onClick={(e) => { e.stopPropagation(); onChange(rules.filter((_, j) => j !== i)) }} />}
+              {!disabled ? <IBtn icon="close" label="Remove" onClick={(e) => { e.stopPropagation(); onChange(rules.filter((_, j) => j !== i)) }} /> : <span />}
             </div>
           ))}
         </div>

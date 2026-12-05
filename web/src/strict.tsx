@@ -2,11 +2,12 @@
 // The database enforces it (strict_* functions and guards), so this UI only explains and asks.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { DEFAULT_STRICT, strictLine, strictLocked, type StrictMethod, type StrictSettings } from '../../shared/model'
+import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, Switch, cx } from './ui/kit'
+import { Btn, Chip, Dialog, Field, IBtn, Switch, cx } from './ui/kit'
+import { openPath } from './nav'
 
 export function clock12(minutes: number): string {
   const h = Math.floor(minutes / 60) % 24
@@ -54,7 +55,7 @@ export function StrictBanner({ what }: { what: string }) {
           <span className="t-bs c-muted">{locked ? `${what} can't be changed until you unlock. Adding something new is fine.` : temp ? 'Changes are allowed until it locks again.' : 'Outside its hours, so changes are allowed until then.'}</span>
         </div>
         {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
-        {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav('/settings/strict')}>Details</Btn>}
+        {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
         {temp && <Btn kind="text" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
       </div>
       {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
@@ -62,57 +63,77 @@ export function StrictBanner({ what }: { what: string }) {
   )
 }
 
-/** Choose "for a while" or "turn off", then pass the unlock method. */
-export function UnlockFlow({ st, onClose, onDone, action: fixed }: { st: StrictSettings; onClose: () => void; onDone: (s: StrictSettings) => void; action?: 'unlock' | 'off' }) {
-  const [action, setAction] = useState<'unlock' | 'off' | null>(fixed ?? null)
-  const [error, setError] = useState<string | null>(null)
+export const STRICT_PATH = '/blocking/strict'
+
+/**
+ * Unlocking: pass the method first (wait, PIN or typing), then choose what to do with it:
+ * unlock for 15 or 30 minutes, or turn Strict Mode off. Nothing is decided before the wait.
+ */
+export function UnlockFlow({ st, onClose, onDone }: { st: StrictSettings; onClose: () => void; onDone: (s: StrictSettings) => void }) {
+  const [passed, setPassed] = useState(false)
   const cancel = useCallback(() => { rpc('strict_cancel_unlock').catch(() => {}); onClose() }, [onClose])
-  if (!action) {
-    return (
-      <Dialog title="Unlock Strict Mode" onClose={onClose} actions={<Btn kind="text" onClick={onClose}>Cancel</Btn>}>
-        <span className="t-bm c-muted">{methodLine(st)}</span>
-        <div className="rows flat">
-          <button type="button" className="r click" onClick={() => setAction('unlock')}>
-            <Icon name="timer" className="c-muted" />
-            <span className="text"><span className="t-bl">Unlock for {st.unlockMinutes ?? 15} minutes</span><span className="t-bs c-muted">Then it locks again by itself</span></span>
-            <Icon name="chevRight" className="c-faint" />
-          </button>
-          <button type="button" className="r click" onClick={() => setAction('off')}>
-            <Icon name="lockOpen" className="c-muted" />
-            <span className="text"><span className="t-bl">Turn Strict Mode off</span><span className="t-bs c-muted">Stays off until you turn it on again</span></span>
-            <Icon name="chevRight" className="c-faint" />
-          </button>
-        </div>
-      </Dialog>
-    )
+  const verify = async (pin?: string) => {
+    await rpc('strict_unlock_verify', pin != null ? { p_pin: pin } : {})
+    setPassed(true)
   }
-  const finish = async (pin?: string) => {
+  if (passed) return <ChooseStep onDone={onDone} onClose={cancel} />
+  const title = 'Unlock Strict Mode'
+  if (st.method === 'pin') return <PinStep title={title} onPass={verify} onClose={cancel} />
+  if (st.method === 'typing') return <TypingStep title={title} count={st.typingWords ?? 30} onPass={verify} onClose={cancel} />
+  return <CooldownStep title={title} minutes={st.cooldownMinutes ?? 15} onPass={verify} onClose={cancel} />
+}
+
+const UNLOCK_CHOICES = [15, 30]
+
+/** After the wait: how long to unlock, or off for good. */
+function ChooseStep({ onDone, onClose }: { onDone: (s: StrictSettings) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const choose = async (choice: 'unlock' | 'off', minutes?: number) => {
+    setBusy(true)
     try {
-      onDone(await rpc<StrictSettings>('strict_finish_unlock', pin != null ? { p_pin: pin } : {}))
+      onDone(await rpc<StrictSettings>('strict_unlock_choose', { p_choice: choice, ...(minutes ? { p_minutes: minutes } : {}) }))
     } catch (e: any) {
-      setError(String(e.message ?? e))
-      throw e
+      setErr(String(e.message ?? e))
+      setBusy(false)
     }
   }
-  const title = action === 'off' ? 'Turn off Strict Mode' : `Unlock for ${st.unlockMinutes ?? 15} minutes`
-  if (st.method === 'pin') return <PinStep title={title} action={action} onFinish={finish} onClose={cancel} />
-  if (st.method === 'typing') return <TypingStep title={title} action={action} count={st.typingWords ?? 30} onFinish={finish} onClose={cancel} error={error} />
-  return <CooldownStep title={title} action={action} minutes={st.cooldownMinutes ?? 15} unlockMinutes={st.unlockMinutes ?? 15} onFinish={finish} onClose={cancel} />
+  return (
+    <Dialog title="How long do you want it unlocked?" onClose={onClose} actions={<Btn kind="text" onClick={onClose}>Keep it locked</Btn>}>
+      <span className="t-bm c-muted">Then it locks again by itself.</span>
+      <div className="unlock-choices">
+        {UNLOCK_CHOICES.map((m) => (
+          <button key={m} type="button" className="state" disabled={busy} onClick={() => choose('unlock', m)}>
+            <span className="n">{m}</span><span className="t-ls">minutes</span>
+          </button>
+        ))}
+      </div>
+      <div className="rows flat">
+        <button type="button" className="r click" disabled={busy} onClick={() => choose('off')}>
+          <Icon name="lockOpen" className="c-muted" />
+          <span className="text"><span className="t-bl">Turn Strict Mode off</span><span className="t-bs c-muted">Stays off until you turn it on again</span></span>
+          <Icon name="chevRight" className="c-faint" />
+        </button>
+      </div>
+      {err && <span className="t-bs c-error">{err}</span>}
+    </Dialog>
+  )
 }
 
 function methodLine(st: StrictSettings) {
-  if (st.method === 'pin') return 'You\'ll need the PIN.'
-  if (st.method === 'typing') return `You'll type ${st.typingWords ?? 30} random words.`
-  return `You'll wait ${st.cooldownMinutes ?? 15} minutes on this page first.`
+  if (st.method === 'pin') return 'the PIN'
+  if (st.method === 'typing') return `typing ${st.typingWords ?? 30} random words`
+  if (st.method === 'timer') return 'nothing: it can\'t end early'
+  return `a ${st.cooldownMinutes ?? 15}-minute wait`
 }
 
-function CooldownStep({ title, action, minutes, unlockMinutes, onFinish, onClose }: { title: string; action: 'unlock' | 'off'; minutes: number; unlockMinutes: number; onFinish: () => Promise<void>; onClose: () => void }) {
+function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minutes: number; onPass: () => Promise<void>; onClose: () => void }) {
   const [readyAt, setReadyAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
-    rpc<number>('strict_begin_unlock', { p_action: action }).then((r) => setReadyAt(Number(r)), (e) => setErr(String(e.message ?? e)))
-  }, [action])
+    rpc<number>('strict_begin_unlock', { p_action: 'unlock' }).then((r) => setReadyAt(Number(r)), (e) => setErr(String(e.message ?? e)))
+  }, [])
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 250)
     // Leaving the page cancels, like the phone's cooldown.
@@ -127,10 +148,10 @@ function CooldownStep({ title, action, minutes, unlockMinutes, onFinish, onClose
     if (readyAt && left === 0 && !finishing) {
       setFinishing(true)
       // The server's clock decides; retry a moment later if this one runs a little fast.
-      const go = (n: number) => onFinish().catch(() => n > 0 && window.setTimeout(() => go(n - 1), 1500))
+      const go = (n: number) => onPass().catch((e) => n > 0 ? window.setTimeout(() => go(n - 1), 1500) : setErr(String(e.message ?? e)))
       go(5)
     }
-  }, [readyAt, left, finishing, onFinish])
+  }, [readyAt, left, finishing, onPass])
   const pct = 1 - left / total
   const s = Math.ceil(left / 1000)
   const R = 92
@@ -144,7 +165,7 @@ function CooldownStep({ title, action, minutes, unlockMinutes, onFinish, onClose
           <text x="110" y="114" textAnchor="middle" fill="var(--on-surface)" style={{ font: '400 44px var(--font)' }}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</text>
           <text x="110" y="142" textAnchor="middle" fill="var(--on-surface-variant)" style={{ font: '500 14px var(--font)' }}>cooldown</text>
         </svg>
-        <span className="t-tm" style={{ textAlign: 'center' }}>{action === 'off' ? 'Then Strict Mode turns off' : `Then you get ${unlockMinutes} minutes to make changes`}</span>
+        <span className="t-tm" style={{ textAlign: 'center' }}>Then choose how long to unlock, or turn it off</span>
         <span className="t-bm c-muted">Stay on this page. Leaving it cancels.</span>
         {err && <span className="t-bs c-error">{err}</span>}
       </div>
@@ -152,20 +173,20 @@ function CooldownStep({ title, action, minutes, unlockMinutes, onFinish, onClose
   )
 }
 
-function PinStep({ title, action, onFinish, onClose }: { title: string; action: 'unlock' | 'off'; onFinish: (pin: string) => Promise<void>; onClose: () => void }) {
+function PinStep({ title, onPass, onClose }: { title: string; onPass: (pin: string) => Promise<void>; onClose: () => void }) {
   const [pin, setPin] = useState('')
   const [bad, setBad] = useState(false)
   const check = async () => {
     try {
-      await rpc('strict_begin_unlock', { p_action: action })
-      await onFinish(pin)
+      await rpc('strict_begin_unlock', { p_action: 'unlock' })
+      await onPass(pin)
     } catch {
       setBad(true)
       setPin('')
     }
   }
   return (
-    <Dialog title={title} onClose={onClose} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn disabled={pin.length < 4} onClick={check}>Unlock</Btn></>}>
+    <Dialog title={title} onClose={onClose} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn disabled={pin.length < 4} onClick={check}>Next</Btn></>}>
       <Field label="PIN" type="password" inputMode="numeric" autoFocus value={pin} error={bad} onChange={(v) => { setPin(v.replace(/\D/g, '').slice(0, 8)); setBad(false) }} onKeyDown={(e) => e.key === 'Enter' && pin.length >= 4 && check()} style={{ ['--label-bg' as string]: 'var(--surface-high)' }} />
       {bad && <span className="field-help err">Wrong PIN</span>}
     </Dialog>
@@ -181,20 +202,22 @@ const WORDS = (
   'jungle kitten little market narrow object pepper rescue sudden throne useful valley wonder steady'
 ).split(' ')
 
-function TypingStep({ title, action, count, onFinish, onClose, error }: { title: string; action: 'unlock' | 'off'; count: number; onFinish: () => Promise<void>; onClose: () => void; error: string | null }) {
+function TypingStep({ title, count, onPass, onClose }: { title: string; count: number; onPass: () => Promise<void>; onClose: () => void }) {
   const words = useMemo(() => Array.from({ length: count }, () => WORDS[Math.floor(Math.random() * WORDS.length)]), [count])
   const target = words.join(' ')
   const [text, setText] = useState('')
-  useEffect(() => { rpc('strict_begin_unlock', { p_action: action }).catch(() => {}) }, [action])
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => { rpc('strict_begin_unlock', { p_action: 'unlock' }).catch(() => {}) }, [])
   let okUpTo = 0
   while (okUpTo < text.length && text[okUpTo] === target[okUpTo]) okUpTo++
   const done = text === target
+  const next = () => onPass().catch((e: any) => setError(String(e.message ?? e)))
   return (
-    <Dialog title={title} onClose={onClose} width={600} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn disabled={!done} onClick={() => onFinish().catch(() => {})}>Unlock</Btn></>}>
+    <Dialog title={title} onClose={onClose} width={600} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn disabled={!done} onClick={next}>Next</Btn></>}>
       <span className="t-bm c-muted">Type these words exactly. Pasting is off.</span>
       <div className="typing-target"><span className="ok">{target.slice(0, okUpTo)}</span><span>{target.slice(okUpTo)}</span></div>
       <textarea className="typing" value={text} onPaste={(e) => e.preventDefault()} onChange={(e) => setText(e.target.value)} autoFocus aria-label="Type the words" />
-      {error && <span className="t-bs c-error">{error === 'Not yet' ? 'A little too fast. Try Unlock again in a moment.' : error}</span>}
+      {error && <span className="t-bs c-error">{error === 'Not yet' ? 'A little too fast. Try Next again in a moment.' : error}</span>}
     </Dialog>
   )
 }
@@ -218,10 +241,10 @@ export const STRICT_LOCKS = [
 
 export function StrictSection() {
   const { st, locked, line, apply } = useStrict()
-  const { toast, devices } = useStore()
+  const { toast } = useStore()
   const [draft, setDraft] = useState<StrictSettings>(st)
   const [pin, setPin] = useState('')
-  const [unlock, setUnlock] = useState<null | 'unlock' | 'off'>(null)
+  const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   useEffect(() => { setDraft(st) }, [settingsKey(st)]) // eslint-disable-line react-hooks/exhaustive-deps
   const editable = !locked
@@ -243,8 +266,6 @@ export function StrictSection() {
       toast(String(e.message ?? e))
     }
   }
-  const phones = devices.filter((d) => d.kind === 'android')
-
   return (
     <>
       <div className={cx('set-card strict-hero', st.enabled && 'on', locked && 'locked')}>
@@ -252,10 +273,10 @@ export function StrictSection() {
           <span className="hero-icon"><Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} size={28} /></span>
           <div className="col grow">
             <span className="t-tl">{st.enabled ? (locked ? 'Strict Mode is on' : line) : 'Strict Mode is off'}</span>
-            <span className="t-bm c-muted">For your computers and browsers. Your phone has its own Strict Mode.</span>
+            <span className="t-bm c-muted">For your computers and browsers. Your phone has its own, on Blocking › Phone.</span>
           </div>
           {!st.enabled && <Btn icon="lock" onClick={() => setConfirmOn(true)}>Turn on</Btn>}
-          {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock('unlock')}>Unlock</Btn>}
+          {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
           {st.enabled && !locked && <Btn kind="tonal" onClick={() => save({ enabled: false })}>Turn off</Btn>}
         </div>
         <div className="col gap-4">
@@ -291,12 +312,7 @@ export function StrictSection() {
             <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => set({ lockedUntil: new Date(e.target.value).getTime() })} />
           </label>
         )}
-        {draft.method !== 'timer' && (
-          <div className="col gap-8"><span className="t-ls c-muted">An unlock lasts</span>
-            <div className="row gap-8 wrap">{[5, 15, 30, 60].map((n) => <Chip key={n} sel={(draft.unlockMinutes ?? 15) === n} onClick={() => editable && set({ unlockMinutes: n })}>{n === 60 ? '1 hour' : `${n} min`}</Chip>)}</div>
-            <span className="t-bs c-muted">Then it locks again by itself. You can also turn it off for good when you unlock.</span>
-          </div>
-        )}
+        {draft.method !== 'timer' && <span className="t-bs c-muted">Once you're through, you choose: unlock for 15 or 30 minutes (then it locks again by itself), or turn Strict Mode off.</span>}
       </div>
 
       {draft.method !== 'timer' && (
@@ -322,29 +338,13 @@ export function StrictSection() {
         <div className="row gap-8 sticky-actions"><span className="spacer" /><Btn kind="text" onClick={() => { setDraft(st); setPin('') }}>Discard</Btn><Btn icon="check" onClick={() => save()}>Save</Btn></div>
       ) : null}
 
-      {phones.length > 0 && (
-        <div className="set-card">
-          <h3 className="t-tm">Your phone</h3>
-          {phones.map((p) => {
-            const s = p.meta?.strict
-            return (
-              <div key={p.id} className="set-row">
-                <span className="lead-icon"><Icon name="phone" /></span>
-                <div className="text"><span className="t-bl">{p.name}</span><span className="t-bs c-muted">{!s ? 'Update the phone app to see its Strict Mode here' : s.on ? (s.locked ? 'Strict Mode on · locked' : 'Strict Mode on · unlocked for now') : 'Strict Mode off'}</span></div>
-              </div>
-            )
-          })}
-          <span className="t-bs c-muted">Change it on the phone: Profiles › Strict Mode.</span>
-        </div>
-      )}
-
       {confirmOn && (
         <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ enabled: true }) }}>Turn on</Btn></>}>
           <span className="t-bm">{draft.method === 'timer' ? `It stays locked until ${draft.lockedUntil ? new Date(draft.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, with no way to end it early.` : `Unlocking will take ${draft.method === 'pin' ? 'the PIN' : draft.method === 'typing' ? `a ${draft.typingWords ?? 30}-word typing test` : `a ${draft.cooldownMinutes ?? 15}-minute cooldown`}.`}</span>
           {draft.method === 'pin' && !st.hasPin && !pin && <span className="t-bs c-error">Choose a PIN first.</span>}
         </Dialog>
       )}
-      {unlock && <UnlockFlow st={st} onClose={() => setUnlock(null)} onDone={(s) => { apply(s); setUnlock(null) }} />}
+      {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
     </>
   )
 }
@@ -356,13 +356,86 @@ function toLocalInput(ms: number) {
   return d.toISOString().slice(0, 16)
 }
 
+/**
+ * Blocking › Computer: Strict Mode for computers and browsers, always in view (on or off), with the
+ * one action that fits now. Its settings open on their own page (/blocking/strict).
+ */
+export function StrictCard() {
+  const { st, locked, line, apply } = useStrict()
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
+  const sub = !st.enabled
+    ? 'Makes your blocking hard to undo in the moment. Off now.'
+    : locked
+      ? `Profiles, Hide distractions and categories can't be turned off or removed. Unlocking takes ${methodLine(st)}.`
+      : temp ? 'Changes are allowed until it locks again.' : 'Outside its hours, so changes are allowed until then.'
+  return (
+    <>
+      <div className={cx('lock-banner strict-card click state', locked && 'locked')} role="link" tabIndex={0}
+        onClick={() => nav(STRICT_PATH)} onKeyDown={(e) => e.key === 'Enter' && nav(STRICT_PATH)}>
+        <Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} />
+        <div className="col grow">
+          <span className="t-tm">Strict Mode {st.enabled ? (locked ? 'is locked' : `· ${line.replace(/^On · /, '')}`) : 'is off'}</span>
+          <span className="t-bs c-muted">{sub}</span>
+        </div>
+        <span className="row gap-8" onClick={(e) => e.stopPropagation()}>
+          {!st.enabled && <Btn kind="tonal" icon="lock" onClick={() => nav(STRICT_PATH)}>Set up</Btn>}
+          {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
+          {temp && <Btn kind="tonal" icon="lock" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
+        </span>
+        <Icon name="chevRight" className="c-faint" />
+      </div>
+      {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
+    </>
+  )
+}
+
+/** Blocking › Phone: the phone's own Strict Mode (set on the phone; shown here). */
+export function PhoneStrictCard({ phone, named }: { phone: Device; named: boolean }) {
+  const s = phone.meta?.strict
+  const where = named ? phone.name : 'your phone'
+  const title = !s ? 'Strict Mode' : !s.on ? 'Strict Mode is off' : s.locked ? 'Strict Mode is locked' : 'Strict Mode · unlocked for now'
+  const sub = !s
+    ? `Update Gatekeeper on ${where} to see its Strict Mode here.`
+    : s.on && s.locked
+      ? `Profiles on ${where} can't be paused, changed or deleted, from here or there. New ones are fine.`
+      : `Separate from your computers' Strict Mode. Turn it on or unlock it in the Gatekeeper app on ${where}: Blocking › Phone › Strict Mode.`
+  return (
+    <div className={cx('lock-banner', s?.on && s.locked && 'locked')}>
+      <Icon name={s?.on ? (s.locked ? 'lock' : 'lockOpen') : 'shield'} />
+      <div className="col grow">
+        <span className="t-tm">{title}</span>
+        <span className="t-bs c-muted">{sub}</span>
+      </div>
+      <Icon name="phone" className="c-faint" />
+    </div>
+  )
+}
+
+/** /blocking/strict: Strict Mode for computers and browsers, under Blocking. */
+export function StrictPage() {
+  const nav = useNavigate()
+  return (
+    <>
+      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+        <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
+        <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
+      </div>
+      <div className="col gap-16" style={{ maxWidth: 820 }}>
+        <StrictSection />
+      </div>
+    </>
+  )
+}
+
 /** Small status line for the sidebar. */
 export function StrictChip() {
   const { st, locked } = useStrict()
   const nav = useNavigate()
   if (!st.enabled) return null
   return (
-    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav('/settings/strict')}>
+    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav(STRICT_PATH)}>
       <Icon name={locked ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>

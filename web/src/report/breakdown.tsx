@@ -1,0 +1,145 @@
+// Inside YouTube, Reddit and Twitter: Home and the other feeds, then channels / communities /
+// accounts with their videos and posts. Shared by the reports and Categories.
+import { useEffect, useMemo, useState } from 'react'
+import { SOCIAL_LABEL, siteBreakdown, youTubeVideoId, type BNode, type ChannelGuess, type PageTime, type SocialSite } from '../../../shared/breakdown'
+import { fmtDuration } from '../../../shared/stats'
+import { Icon, type IconName } from '../ui/Icon'
+import { cx } from '../ui/kit'
+
+// YouTube channels for videos recorded without one (extension builds that missed it), from
+// YouTube's public oEmbed (it allows this page to ask). Remembered in this browser.
+const KEY = 'gk-yt-channels'
+type Cache = Record<string, { n: string; h: string } | 0>
+let cache: Cache | null = null
+const load = (): Cache => {
+  if (cache) return cache
+  try { cache = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Cache } catch { cache = {} }
+  return cache!
+}
+const store = () => {
+  try {
+    const c = load()
+    const keys = Object.keys(c)
+    if (keys.length > 4000) for (const k of keys.slice(0, keys.length - 4000)) delete c[k]
+    localStorage.setItem(KEY, JSON.stringify(c))
+  } catch { /* private window, full storage */ }
+}
+const inFlight = new Set<string>()
+
+async function lookUp(id: string): Promise<void> {
+  const c = load()
+  try {
+    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${id}`)}`)
+    if (r.ok) {
+      const j = await r.json()
+      c[id] = { n: String(j.author_name ?? ''), h: String(j.author_url ?? '').match(/\/(@[^/?#]+)/)?.[1] ?? '' }
+    } else if (r.status === 404 || r.status === 401 || r.status === 403 || r.status === 400) c[id] = 0 // private, removed
+  } catch { /* offline: try again next time */ }
+}
+
+/** Fills in channels for up to 60 unknown videos at a time, 4 at once; re-renders as they arrive. */
+function useYtGuesses(pages: PageTime[] | undefined, on: boolean) {
+  const [, bump] = useState(0)
+  const missing = useMemo(() => {
+    if (!on || !pages) return []
+    const c = load()
+    const secs = new Map<string, number>()
+    for (const p of pages) {
+      if (p.ch) continue
+      const id = youTubeVideoId(p.url)
+      if (id && !(id in c)) secs.set(id, (secs.get(id) ?? 0) + p.seconds)
+    }
+    return [...secs.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id).slice(0, 60)
+  }, [pages, on])
+  useEffect(() => {
+    if (!missing.length) return
+    let alive = true
+    const queue = missing.filter((id) => !inFlight.has(id))
+    queue.forEach((id) => inFlight.add(id))
+    const worker = async () => {
+      while (alive && queue.length) {
+        const id = queue.shift()!
+        await lookUp(id)
+        inFlight.delete(id)
+      }
+    }
+    const t = window.setInterval(() => alive && bump((x) => x + 1), 1200)
+    Promise.all([worker(), worker(), worker(), worker()]).then(() => { window.clearInterval(t); store(); if (alive) bump((x) => x + 1) })
+    return () => { alive = false; window.clearInterval(t); queue.forEach((id) => inFlight.delete(id)); store() }
+  }, [missing])
+  return (id: string): ChannelGuess | undefined => {
+    const g = load()[id]
+    return g ? { name: g.n, handle: g.h } : undefined
+  }
+}
+
+const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'forum', twitter: 'at' }
+const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'flag', messages: 'forum', inbox: 'forum' }
+
+/** The breakdown for one site's pages. `limit` groups show before "Show all". */
+export function SiteBreakdown({ site, pages, limit = 8 }: { site: SocialSite; pages: PageTime[]; limit?: number }) {
+  const guess = useYtGuesses(pages, site === 'youtube')
+  const b = siteBreakdown(site, pages, guess)
+  const [open, setOpen] = useState<string | null>(null)
+  const [all, setAll] = useState(false)
+  const L = SOCIAL_LABEL[site]
+  const groups = all ? b.groups : b.groups.slice(0, limit)
+  const max = Math.max(1, ...b.pages.map((n) => n.seconds), ...b.groups.map((n) => n.seconds), b.unknown?.seconds ?? 0)
+  const row = (n: BNode, icon: IconName, kind: 'page' | 'group') => {
+    const id = `${kind}:${n.key}`
+    const kids = n.children.filter((c) => !(n.children.length === 1 && c.key === 'page'))
+    const isOpen = open === id
+    const count = kind === 'group' ? n.children.filter((c) => c.key !== 'page').length : 0
+    const sub = [n.sub, count ? `${count} ${count === 1 ? L.item : L.items}` : ''].filter(Boolean).join(' · ')
+    return (
+      <div key={id} className="bd-node">
+        <button type="button" className={cx('bd-row', kids.length > 0 && 'click')} aria-expanded={kids.length ? isOpen : undefined} onClick={() => kids.length && setOpen(isOpen ? null : id)}>
+          <Icon name={icon} size={18} className="c-muted" />
+          <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
+          <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
+          <span className="t-bs t-num c-muted time">{fmtDuration(n.seconds)}</span>
+          {kids.length > 0 ? <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" /> : <span style={{ width: 18 }} />}
+        </button>
+        {isOpen && <Kids n={n} />}
+      </div>
+    )
+  }
+  if (!b.total) return null
+  return (
+    <div className="bd">
+      {b.pages.length > 0 && (
+        <div className="col">
+          <span className="bd-head">Feeds and pages</span>
+          {b.pages.map((n) => row(n, PAGE_ICON[n.key] ?? 'web', 'page'))}
+        </div>
+      )}
+      {(b.groups.length > 0 || b.unknown) && (
+        <div className="col">
+          <span className="bd-head">{L.groups}</span>
+          {groups.map((n) => row(n, GROUP_ICON[site], 'group'))}
+          {b.groups.length > limit && (
+            <button type="button" className="btn text bd-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${b.groups.length}`}</button>
+          )}
+          {b.unknown && row({ ...b.unknown, sub: 'Channel not noted at the time' }, 'info', 'group')}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Kids({ n }: { n: BNode }) {
+  const [all, setAll] = useState(false)
+  const list = all ? n.children : n.children.slice(0, 12)
+  return (
+    <div className="bd-kids">
+      {list.map((c) => (
+        <div key={c.key} className="bd-kid">
+          {c.href ? <a href={c.href} target="_blank" rel="noreferrer" className="ellipsis" title={c.label}>{c.label}</a> : <span className="ellipsis" title={c.label}>{c.label}</span>}
+          {c.sub && <span className="t-bs c-faint">{c.sub}</span>}
+          <span className="t-num">{fmtDuration(c.seconds)}</span>
+        </div>
+      ))}
+      {n.children.length > 12 && <button type="button" className="btn text bd-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${n.children.length}`}</button>}
+    </div>
+  )
+}

@@ -12,6 +12,8 @@ import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { Btn, Field, IBtn, Select, cx } from '../ui/kit'
 import { RatingChip } from '../report/parts'
+import { SiteBreakdown } from '../report/breakdown'
+import { socialSite } from '../../../shared/breakdown'
 
 const COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
 const NEW = 'new'
@@ -162,12 +164,12 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
     const draft = { ...(existing ?? {}), ...c, id: existing?.id ?? NEW, rules: (c.rules ?? []).filter((r) => r.value.trim()), position: c.position ?? 999 } as Category
     const idx = indexCategories([...categories.filter((x) => x.id !== draft.id), draft], catIndex.uncategorizedRating)
     // A whole item when its titles land here; otherwise just the YouTube channels inside it that do.
-    const out: { key: string; label: string; icon: 'web' | 'phone' | 'pc' | 'video'; seconds: number }[] = []
+    const out: { key: string; label: string; icon: 'web' | 'phone' | 'pc' | 'video'; seconds: number; it?: Item }[] = []
     for (const it of items) {
       const titles = it.titles.size ? [...it.titles.keys()] : ['']
       const base = { device_id: '', source: it.source, app: it.app, app_name: it.label, domain: it.domain, seconds: 0 }
       if (titles.some((t) => categorize(subjectOf({ ...base, title: t }), idx) === draft.id)) {
-        out.push({ key: it.key, label: it.label, icon: it.source === 'web' ? 'web' : it.source === 'app' ? 'phone' : 'pc', seconds: it.seconds })
+        out.push({ key: it.key, label: it.label, icon: it.source === 'web' ? 'web' : it.source === 'app' ? 'phone' : 'pc', seconds: it.seconds, it })
         continue
       }
       for (const ch of it.channels.values())
@@ -176,6 +178,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
     return out.sort((a, b) => b.seconds - a.seconds)
   }, [c, items, categories, catIndex, existing])
 
+  const [open, setOpen] = useState<string | null>(null)
   if (!isNew && !existing) return <div className="card pad"><span className="t-bm c-muted">Loading…</span></div>
 
   const save = async () => {
@@ -234,9 +237,22 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         <span className="t-ts">Lands here (last 7 days, with these rules)</span>
         {preview.length === 0 ? <span className="t-bm c-muted">Nothing yet. Check the spelling, or use “Anything contains”.</span> : (
           <div className="rows flat">
-            {preview.slice(0, 8).map((it) => (
-              <div key={it.key} className="r"><Icon name={it.icon} size={18} className="c-muted" /><span className="text"><span className="t-bm ellipsis">{it.label}</span></span><span className="t-bs c-muted">{fmtDuration(it.seconds)}</span></div>
-            ))}
+            {preview.slice(0, 8).map((p) => {
+              const site = p.it?.pages?.length ? socialSite(p.it.domain) : null
+              const isOpen = open === p.key
+              return (
+                <Fragment key={p.key}>
+                  <div className={cx('r', site && 'click')} role={site ? 'button' : undefined} tabIndex={site ? 0 : undefined} aria-expanded={site ? isOpen : undefined}
+                    onClick={() => site && setOpen(isOpen ? null : p.key)} onKeyDown={(e) => site && e.key === 'Enter' && setOpen(isOpen ? null : p.key)}>
+                    <Icon name={p.icon} size={18} className="c-muted" />
+                    <span className="text"><span className="t-bm ellipsis">{p.label}</span>{site && <span className="t-bs c-muted">{site === 'youtube' ? 'Channels and videos' : site === 'reddit' ? 'Communities and posts' : 'Accounts and posts'}</span>}</span>
+                    <span className="t-bs c-muted">{fmtDuration(p.seconds)}</span>
+                    {site && <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" />}
+                  </div>
+                  {site && isOpen && <div className="bd-wrap"><SiteBreakdown site={site} pages={p.it!.pages!} /></div>}
+                </Fragment>
+              )
+            })}
             {preview.length > 8 && <span className="t-bs c-muted" style={{ padding: '4px 8px' }}>and {preview.length - 8} more</span>}
           </div>
         )}

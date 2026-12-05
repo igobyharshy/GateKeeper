@@ -6,6 +6,7 @@
  * Categories carry a personal rating from 0 (pure brain rot) to 10 (great use of time). Time in
  * low-rated categories eats a daily budget; time rated 6+ doesn't count as screen time at all.
  */
+import { socialSite, type PageTime } from './breakdown'
 import type { Category, Device, Goals, UsageRow } from './model'
 import { ruleMatches, specificity, type Subject } from './rules'
 
@@ -219,6 +220,8 @@ export interface Item {
   titles: Map<string, number>
   /** YouTube: time per channel inside this site, each categorized on its own. */
   channels: Map<string, ChannelTime>
+  /** YouTube, Reddit, Twitter: every page title with its address, for the breakdown (shared/breakdown.ts). */
+  pages?: PageTime[]
 }
 
 export interface ChannelTime extends ChannelId {
@@ -318,6 +321,7 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     it.devices.set(r.device_id, (it.devices.get(r.device_id) ?? 0) + s)
     const t = (r.title ?? '').trim()
     if (t) it.titles.set(t, (it.titles.get(t) ?? 0) + s)
+    if (r.source === 'web' && socialSite(r.domain)) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s })
     const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)

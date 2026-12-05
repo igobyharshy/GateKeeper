@@ -81,7 +81,7 @@ INIT = """
 
 PAGES = [("dashboard", "/"), ("reports", "/reports"), ("day", "/reports/day/2026-11-29"), ("week", "/reports/week/2026-11-23"), ("month", "/reports/month/2026-11-01"),
          ("blocking", "/blocking"), ("blocking-phone", "/blocking/phone"), ("browser-editor", "/blocking/browser/" + FX["block_sets"][0]["id"]), ("hide-youtube", "/blocking/hide/youtube"), ("hide-instagram", "/blocking/hide/instagram"), ("hide-reddit", "/blocking/hide/reddit"), ("hide-twitter", "/blocking/hide/twitter"), ("phone-editor", f"/blocking/phone/{FX['devices'][4]['id']}/p2"),
-         ("categories", "/categories"), ("set-general", "/settings/general"), ("set-appearance", "/settings/appearance"), ("set-strict", "/settings/strict"),
+         ("categories", "/categories"), ("set-general", "/settings/general"), ("set-appearance", "/settings/appearance"), ("strict", "/blocking/strict"),
          ("set-devices", "/settings/devices"), ("set-account", "/settings/account"), ("login", "/")]
 WIDTHS = [1600, 1280, 1100, 820, 400]
 

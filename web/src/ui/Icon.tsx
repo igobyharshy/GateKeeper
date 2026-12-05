@@ -11,6 +11,7 @@ import {
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
   MdOutlineScience, MdOutlineForum, MdAlternateEmail, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
+  MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -32,6 +33,7 @@ const MAP = {
   web: MdWeb, sync: MdOutlineSync, donut: MdOutlineDonutLarge, science: MdOutlineScience, warn: MdOutlineWarningAmber,
   flag: MdOutlineFlag, label: MdOutlineLabel, apps: MdApps, globe: MdPublic, video: MdOutlineVideoLibrary,
   touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline, camera: MdOutlinePhotoCamera, forum: MdOutlineForum, at: MdAlternateEmail,
+  checkBox: MdCheckBox, checkBoxOff: MdCheckBoxOutlineBlank, move: MdDriveFileMove,
 } satisfies Record<string, IconType>
 
 export type IconName = keyof typeof MAP

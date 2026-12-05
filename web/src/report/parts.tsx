@@ -1,3 +1,5 @@
+import { SiteBreakdown } from './breakdown'
+import { socialSite } from '../../../shared/breakdown'
 import { useState, type ReactNode } from 'react'
 import type { Device } from '../../../shared/model'
 import { bandOf, fmtDuration, groupOf, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type DayStats, type Item, type Stars as StarsN } from '../../../shared/stats'
@@ -71,6 +73,7 @@ export function UsageList({ items, total, devices, idx, limit = 8, showDevices =
       {shown.map((it) => {
         const color = it.categoryId === UNCATEGORIZED ? 'var(--outline-variant)' : bandOf(it.rating).color
         const titles = [...it.titles.entries()].sort((a, b) => b[1] - a[1])
+        const site = it.pages?.length ? socialSite(it.domain) : null
         const isOpen = open === it.key
         return (
           <div key={it.key}>
@@ -86,8 +89,12 @@ export function UsageList({ items, total, devices, idx, limit = 8, showDevices =
             {isOpen && (
               <div className="usage-sub">
                 <CategoryLabel id={it.categoryId} idx={idx} />
-                {titles.slice(0, 12).map(([t, s]) => <div key={t} className="t"><span title={t}>{t}</span><span className="t-num">{fmtDuration(s)}</span></div>)}
-                {titles.length > 12 && <div className="t-bs c-faint">and {titles.length - 12} more</div>}
+                {site ? <SiteBreakdown site={site} pages={it.pages!} /> : (
+                  <>
+                    {titles.slice(0, 12).map(([t, s]) => <div key={t} className="t"><span title={t}>{t}</span><span className="t-num">{fmtDuration(s)}</span></div>)}
+                    {titles.length > 12 && <div className="t-bs c-faint">and {titles.length - 12} more</div>}
+                  </>
+                )}
               </div>
             )}
           </div>

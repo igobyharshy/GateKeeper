@@ -1,3 +1,19 @@
+## Gatekeeper Build 21 (web + database; no reinstall needed)
+
+**Select rules and move them to another profile**
+- In a browser profile's rule list, Ctrl-click (⌘ on a Mac) picks rules one by one, Shift-click picks a run, and the box at the start of each line picks it too. Ctrl+A picks everything shown, Esc lets go.
+- With rules picked: **Move to…** another profile or a **New profile…** (with its own days, hours and allowance), **Copy** instead of moving, or **Remove**. Search first, then "Select all", to move e.g. every r/… rule at once.
+- While Strict Mode is locked, rules can be copied to another profile but not moved out.
+
+**Strict Mode lives in Blocking, one for computers and one for the phone**
+- Blocking › Computer starts with your computers' Strict Mode (on, off or locked, with Unlock / Lock now); its settings open at Blocking › Strict Mode. It's gone from Settings (old links still land there).
+- Blocking › Phone shows the phone's own Strict Mode, set on the phone.
+- **Unlocking:** pass the wait (or PIN, or typing test) first, then choose: unlock for **15** or **30 minutes**, or **turn Strict Mode off**. "An unlock lasts" is no longer set beforehand.
+
+**Inside YouTube, Reddit and Twitter**
+- In Usage reports (tap youtube.com, reddit.com or x.com) and in Categories › Lands here: Home and the other feeds, then each **channel** with its videos, each **community** (and person) with its posts, each **account** with its posts.
+- Videos recorded before the extension noted channels get their channel looked up from YouTube, once, in your browser.
+
 ## Gatekeeper Build 15 (browser extension + web)
 
 **Hide your past searches on YouTube**

@@ -12,7 +12,7 @@ import { DayReport, MonthReport, WeekReport } from './pages/ReportDetail'
 import { BlockSetEditor } from './pages/Blocking'
 import Blocking, { PhoneProfileEditor } from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
-import { StrictChip } from './strict'
+import { StrictChip, StrictPage } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
@@ -141,6 +141,7 @@ function Shell() {
             <Route path="/blocking/browser/:id" element={<BlockSetEditor />} />
             <Route path="/blocking/phone/:device/:id" element={<PhoneProfileEditor />} />
             <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
+            <Route path="/blocking/strict" element={<StrictPage />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />
             {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />

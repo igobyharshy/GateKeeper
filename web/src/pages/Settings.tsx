@@ -1,10 +1,10 @@
 import { useState } from 'react'
-import { NavLink, useParams } from 'react-router-dom'
+import { NavLink, Navigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
 import { useIsDark } from '../theme'
-import { StrictSection, clock12, useStrict } from '../strict'
+import { STRICT_PATH, clock12, useStrict } from '../strict'
 import type { Device, ThemeMode } from '../../../shared/model'
 import { fmtDuration } from '../../../shared/stats'
 import { Icon, type IconName } from '../ui/Icon'
@@ -14,14 +14,15 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: 'general', label: 'Goals and day', icon: 'tune' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
-  { id: 'strict', label: 'Strict Mode', icon: 'lock' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'account', label: 'Account', icon: 'person' },
 ]
 
 export default function Settings() {
   const { section: raw = 'general' } = useParams()
-  const section = raw === 'protection' ? 'strict' : raw
+  // Strict Mode moved to Blocking (the phone app and old links still open /settings/strict).
+  if (raw === 'protection' || raw === 'strict') return <Navigate to={STRICT_PATH + location.search} replace />
+  const section = raw
   return (
     <div className="set-page" style={{ display: "contents" }}>
       <div className="page-head"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
@@ -32,7 +33,6 @@ export default function Settings() {
         <div className="col gap-16" style={{ maxWidth: 820 }}>
           {section === 'general' && <General />}
           {section === 'appearance' && <AppearanceSection />}
-          {section === 'strict' && <StrictSection />}
           {section === 'devices' && <Devices />}
           {section === 'account' && <Account />}
         </div>
