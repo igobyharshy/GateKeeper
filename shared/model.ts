@@ -45,6 +45,9 @@ export interface UsageRow {
   domain: string | null
   title: string | null
   url?: string | null
+  /** YouTube only: every name the channel goes by, one per line (name, @handle, UC… id). */
+  yt_channel?: string | null
+  yt_category?: string | null
   seconds: number
   first_at?: string
   last_at?: string

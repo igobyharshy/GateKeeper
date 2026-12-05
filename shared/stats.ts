@@ -64,7 +64,28 @@ export function dedupeBrowsers(rows: UsageRow[], devices?: Map<string, Device>):
 // Categories ----------------------------------------------------------------------------------
 
 export function subjectOf(r: UsageRow): Subject {
-  return { app: r.app, appName: r.app_name, title: r.title, domain: r.domain, url: r.url ?? r.domain, page: r.title }
+  return { app: r.app, appName: r.app_name, title: r.title, domain: r.domain, url: r.url ?? r.domain, page: r.title, ytChannel: r.yt_channel ?? null, ytCategory: r.yt_category ?? null }
+}
+
+/** A YouTube channel as the extension saved it ("Name\n@handle\nUC…"), split into its parts. */
+export interface ChannelId {
+  /** Stable key: the @handle, else the UC… id, else the name (lower case). */
+  key: string
+  name: string
+  handle: string
+  id: string
+  /** The raw value, for matching rules against it. */
+  raw: string
+}
+
+export function parseChannel(raw: string | null | undefined): ChannelId | null {
+  const parts = (raw ?? '').split('\n').map((x) => x.trim()).filter(Boolean)
+  if (!parts.length) return null
+  const handle = parts.find((x) => x.startsWith('@')) ?? ''
+  const id = parts.find((x) => /^UC[\w-]{20,}$/.test(x)) ?? ''
+  const name = parts.find((x) => x !== handle && x !== id) ?? handle ?? id
+  const key = (handle || id || name).toLowerCase()
+  return { key, name: name || handle || id, handle, id, raw: raw ?? '' }
 }
 
 export interface CategoryIndex {
@@ -196,6 +217,14 @@ export interface Item {
   devices: Map<string, number>
   /** Seconds per window / tab title, for "what exactly". */
   titles: Map<string, number>
+  /** YouTube: time per channel inside this site, each categorized on its own. */
+  channels: Map<string, ChannelTime>
+}
+
+export interface ChannelTime extends ChannelId {
+  seconds: number
+  categoryId: string
+  rating: number
 }
 
 export interface CategoryTime {
@@ -230,7 +259,7 @@ export function emptyDay(): DayStats {
 export function makeCategorizer(idx: CategoryIndex) {
   const cache = new Map<string, string>()
   return (r: UsageRow): string => {
-    const k = `${r.source}|${r.app}|${r.app_name}|${r.domain}|${r.title}|${r.url}`
+    const k = `${r.source}|${r.app}|${r.app_name}|${r.domain}|${r.title}|${r.url}|${r.yt_channel ?? ''}|${r.yt_category ?? ''}`
     let c = cache.get(k)
     if (c === undefined) {
       c = categorize(subjectOf(r), idx)
@@ -243,6 +272,7 @@ export function makeCategorizer(idx: CategoryIndex) {
 export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): DayStats {
   const d = emptyDay()
   const items = new Map<string, Item>()
+  const byCat = new Map<string, Map<string, number>>()
   for (const r of dedupeBrowsers(rows, devices)) {
     const s = Number(r.seconds) || 0
     if (s <= 0) continue
@@ -277,15 +307,35 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
         rating,
         devices: new Map(),
         titles: new Map(),
+        channels: new Map(),
       }
       items.set(key, it)
     }
     it.seconds += s
+    let bc = byCat.get(key)
+    if (!bc) byCat.set(key, (bc = new Map()))
+    bc.set(c, (bc.get(c) ?? 0) + s)
     it.devices.set(r.device_id, (it.devices.get(r.device_id) ?? 0) + s)
     const t = (r.title ?? '').trim()
     if (t) it.titles.set(t, (it.titles.get(t) ?? 0) + s)
+    const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
+    if (ch) {
+      let ct = it.channels.get(ch.key)
+      if (!ct) it.channels.set(ch.key, (ct = { ...ch, seconds: 0, categoryId: c, rating }))
+      ct.seconds += s
+      // Keep the fullest form of the channel (a later row may also know its @handle or id).
+      if (ch.raw.length > ct.raw.length) Object.assign(ct, ch, { key: ct.key })
+    }
   }
-  // An item's category is the one most of its time went to.
+  // An item's category is the one most of its time went to (one categorized channel doesn't take all of youtube.com).
+  for (const it of items.values()) {
+    const by = byCat.get(it.key)!
+    if (by.size > 1) {
+      const top = [...by.entries()].sort((a, b) => b[1] - a[1])[0][0]
+      it.categoryId = top
+      it.rating = ratingOf(top, idx)
+    }
+  }
   d.items = [...items.values()].sort((a, b) => b.seconds - a.seconds)
   return d
 }

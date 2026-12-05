@@ -36,7 +36,7 @@ def handle(state):
         if not m: return route.fulfill(status=404, body="")
         rpc, name = m.group(1), m.group(2)
         if rpc:
-            if name == "usage_rows":
+            if name in ("usage_rows", "usage_rows2"):
                 body = json.loads(req.post_data or "{}")
                 a, b = ts(body["p_from"]), ts(body["p_to"])
                 rows = [r for r in FX["usage_rows"] if a <= ts(r["first_at"]) < b]

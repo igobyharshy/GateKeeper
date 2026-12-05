@@ -1,3 +1,19 @@
+## Gatekeeper Build 10 (web + browser extension)
+
+**The extension's button works like Dawdle Block**
+- Your browser profiles are the list. Tap one and it opens right there with what this page offers: the YouTube channel, the video's category, the whole site, or only this page, each with **Block** and **Allow**. The profile you opened last stays open next time.
+- **New profile** at the bottom makes a profile from this page in one tap.
+- Each open profile shows how many things it blocks and allows, with **Edit** to open it on the dashboard.
+
+**Long block lists fit on one screen**
+- Profiles and categories now have one bar to add a rule (type, "is/contains", value, **Add** or Enter) and a compact list below it: one short line per rule, newest first, like "YouTube channel is MrBeast @MrBeast".
+- Tap a line to edit it or narrow it with "And also…". A search box appears once a list has more than 8 rules.
+
+**See which YouTube channels you watch**
+- The extension now saves each video's channel and category with your time.
+- Categories › Uncategorized lists the channels under youtube.com with their time, each with its own **Add to…**. **New category…** there starts a category with that channel already in it.
+- Category rules can use **YouTube channel** and **YouTube category**. Channel time starts counting from Build 10 of the extension; older time has no channel.
+
 ## Gatekeeper Build 9
 
 **Block a YouTube channel in one click**

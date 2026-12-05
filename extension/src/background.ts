@@ -37,6 +37,9 @@ interface Ev {
   url: string
   start: number
   end: number
+  /** YouTube: the channel ("Name\n@handle\nUC…") and video category, for per-channel reports. */
+  ch?: string
+  cat?: string
 }
 
 interface PageInfo {
@@ -141,12 +144,18 @@ function credit(st: State, seg: Seg, from: number, to: number, countSets: boolea
   const secs = Math.round((to - from) / 1000)
   if (secs <= 0) return
   const queue = (st.queue ??= {})
+  const subject = subjectFor(seg.url, seg.title, st.pages?.[seg.tabId])
+  const ch = subject.ytChannel || undefined
+  const cat = subject.ytCategory || undefined
   let last = st.last
-  if (last && last.domain === seg.domain && last.title === seg.title && from - last.end < 5000) {
+  if (last && last.domain === seg.domain && last.title === seg.title && from - last.end < 5000 && (!last.ch || !ch || last.ch === ch)) {
     last.end = to
   } else {
     last = { id: sb.uuid(), domain: seg.domain, title: seg.title, url: seg.url, start: from, end: to }
   }
+  // The page reports its channel a moment after loading: fill it in when it arrives.
+  if (ch && (!last.ch || ch.length > last.ch.length)) last.ch = ch
+  if (cat) last.cat = cat
   st.last = last
   queue[last.id] = { ...last }
 
@@ -155,7 +164,7 @@ function credit(st: State, seg: Seg, from: number, to: number, countSets: boolea
   st.today.sites[seg.domain] = (st.today.sites[seg.domain] ?? 0) + secs
 
   if (countSets) {
-    const s = subjectFor(seg.url, seg.title, st.pages?.[seg.tabId])
+    const s = subject
     const now = new Date(to)
     const usage = (st.usage ??= {})
     for (const set of st.sets ?? []) {
@@ -296,6 +305,8 @@ async function sync(force = false) {
         domain: e.domain,
         title: e.title.slice(0, 300),
         url: e.url.split('#')[0].slice(0, 600),
+        yt_channel: e.ch ? e.ch.slice(0, 300) : null,
+        yt_category: e.cat ? e.cat.slice(0, 100) : null,
         started_at: new Date(e.start).toISOString(),
         duration_s: Math.min(86400, Math.max(0, Math.round((e.end - e.start) / 1000))),
       }))

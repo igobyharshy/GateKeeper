@@ -103,6 +103,8 @@ a.state, button.state { cursor: pointer; }
 .rows > .r .end { display: flex; align-items: center; gap: 12px; flex: none; }
 .rows.flat > .r { background: transparent; border-radius: 8px; min-height: 44px; padding: 6px 8px; }
 .rows.flat > .r.click:hover { background: var(--hover); }
+/* A YouTube channel under its site in the uncategorized list. */
+.rows.flat > .r.sub { padding-left: 38px; min-height: 40px; }
 .lead-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-high); color: var(--on-surface-variant); flex: none; font: 500 14px/20px var(--font); }
 .lead-icon .icon { width: 20px; height: 20px; }
 .lead-icon.sm { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; }
@@ -234,6 +236,39 @@ a.state, button.state { cursor: pointer; }
 /* A narrow editor (a phone, or the side panel next to the category list): the value gets its own full row. */
 .rule { container-type: inline-size; }
 @container (max-width: 520px) { .cond { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 32px; } .cond .field { grid-column: 1 / -1; grid-row: 2; } }
+
+/* Compact rule list (Dawdle Block style): one add bar, then a dense line per rule; tap to edit. */
+.rule-add { display: grid; grid-template-columns: minmax(110px, 150px) minmax(84px, 104px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.rule-add .field { min-height: 36px; }
+.rule-add .field input { padding: 7px 0; }
+.rule-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 10px; border-radius: 18px; background: var(--surface-container); }
+.rule-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--on-surface); font: 400 14px/20px var(--font); }
+.rule-search .ibtn { width: 28px; height: 28px; }
+.rule-lines { display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; border: 1px solid var(--outline-variant); background: var(--surface-lowest); }
+.rule-lines > .rule { border-radius: 0; border: 0; border-bottom: 1px solid var(--outline-variant); background: var(--surface-container); }
+.rule-lines > :last-child { border-bottom: 0; }
+.rule-line { display: grid; grid-template-columns: 150px minmax(0, 1fr) 28px; gap: 10px; align-items: center; min-height: 34px; padding: 3px 4px 3px 12px; border-bottom: 1px solid var(--outline-variant); cursor: pointer; }
+.rule-line:hover, .rule-line:focus-visible { background: var(--hover); outline: none; }
+.rule-line .k { font: 400 12px/16px var(--font); color: var(--on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rule-line .v { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; min-width: 0; font: 400 14px/20px var(--font); }
+.rule-line .v .val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.rule-line .v .sub { font-size: 12px; color: var(--on-surface-variant); }
+.rule-line .v .and { font-size: 12px; color: var(--on-surface-variant); }
+.rule-line .v .and b { font-weight: 600; color: var(--primary); }
+.rule-line .ibtn { width: 28px; height: 28px; }
+.rule-line .ibtn svg { width: 18px; height: 18px; }
+.rule-list { container-type: inline-size; }
+@container (max-width: 460px) {
+  .rule-add { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .rule-add .field { grid-column: 1 / -1; }
+  .rule-add > .btn { grid-column: 1 / -1; }
+}
+@container (max-width: 400px) {
+  .rule-line { grid-template-columns: minmax(0, 1fr) 28px; gap: 0 8px; padding: 6px 4px 6px 12px; }
+  .rule-line .k { grid-column: 1; grid-row: 1; }
+  .rule-line .v { grid-column: 1; grid-row: 2; }
+  .rule-line .ibtn { grid-column: 2; grid-row: 1 / span 2; }
+}
 .sel-native { position: relative; cursor: pointer; padding-right: 30px; min-width: 0; }
 .sel-native select { appearance: none; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; min-width: 0; width: 100%; }
 .sel-native .icon { position: absolute; right: 8px; pointer-events: none; }

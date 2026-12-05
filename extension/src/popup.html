@@ -15,14 +15,24 @@
     .actions { display: flex; gap: 8px; margin-top: 14px; }
     .actions .btn { flex: 1; }
     footer { display: flex; align-items: center; gap: 4px; margin: 10px 2px 0; }
-    .qa { gap: 8px; margin-bottom: 10px; padding: 14px 12px 12px; }
-    .qa:empty { display: none; }
-    .qa-head { display: flex; align-items: center; padding: 0 4px; }
-    .qa-target { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
-    .qa-target select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface); font: 500 13px/18px var(--font); }
+    footer > span.small svg.i { width: 16px; height: 16px; vertical-align: -3px; }
+    .section.first { margin-top: 2px; }
+    .pb-list { display: flex; flex-direction: column; gap: 2px; }
+    .pb { background: var(--surface-low); border-radius: 4px; }
+    .pb:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
+    .pb:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+    .pb.open { background: var(--surface-container); }
+    .pb-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 8px 6px 12px; border: 0; background: none; color: var(--on-surface); text-align: left; cursor: pointer; border-radius: inherit; font: inherit; }
+    .pb-head .chev { color: var(--on-surface-variant); transition: transform .15s; }
+    .pb.open .pb-head .chev { transform: rotate(180deg); }
+    .pb-body { display: flex; flex-direction: column; gap: 4px; padding: 0 6px 8px; }
+    .pb-page { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px; }
+    .pb-page svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
+    .pb-foot { display: flex; align-items: center; gap: 4px; padding: 2px 0 0 6px; }
     .qa-rows { display: flex; flex-direction: column; gap: 2px; }
     .qa-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px 6px 8px; border-radius: 8px; }
     .qa-row:hover { background: var(--surface-high); }
+    .qa-row { background: var(--surface-low); }
     .qa-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-high); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
     .qa-text { display: flex; flex-direction: column; min-width: 0; }
     .sm-btn { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; }

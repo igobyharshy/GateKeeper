@@ -66,3 +66,4 @@ with sync_playwright() as p:
     run(p, "popup_light")
     run(p, "popup_dark", theme="dark", target="s3")
     run(p, "popup_locked", locked=True)
+    run(p, "popup_none_open", target=None)

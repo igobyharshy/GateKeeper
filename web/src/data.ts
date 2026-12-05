@@ -91,7 +91,7 @@ async function fetchRows(from: string, toExclusive: string, dsm: number): Promis
   const out: UsageRow[] = []
   const p = { p_from: dayStartAt(from, dsm).toISOString(), p_to: dayStartAt(toExclusive, dsm).toISOString() }
   for (let i = 0; i < 200; i++) {
-    const { data, error } = await supabase.rpc('usage_rows', p).range(i * 1000, i * 1000 + 999)
+    const { data, error } = await supabase.rpc('usage_rows2', p).range(i * 1000, i * 1000 + 999)
     if (error) throw new Error(error.message)
     out.push(...((data ?? []) as UsageRow[]))
     if (!data || data.length < 1000) break

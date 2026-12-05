@@ -114,66 +114,87 @@ function candidates(d: Details): Candidate[] {
   return out
 }
 
-const TARGET_KEY = 'popupTarget'
+const OPEN_KEY = 'popupTarget'
 const NEW = '__new__'
 
-async function quickAdd(st: any, box: HTMLElement) {
-  const d = await activeDetails()
-  if (!d) {
-    box.remove()
-    return
-  }
-  const items = candidates(d)
-  if (!items.length) {
-    box.remove()
-    return
-  }
+/**
+ * Blocking, the Dawdle Block way: the profiles are the list. Tap one and it opens right there
+ * with what this page offers (its YouTube channel, video category, site, this page), each with
+ * Block / Allow for that profile. The last one opened stays open next time.
+ */
+async function blocking(st: any, box: HTMLElement) {
   const sets: any[] = st.sets
-  const saved = (await chrome.storage.local.get(TARGET_KEY))[TARGET_KEY]
-  let target: string = sets.some((x) => x.id === saved) ? saved : sets[0]?.id ?? NEW
+  const saved = (await chrome.storage.local.get(OPEN_KEY))[OPEN_KEY]
+  let open: string | null = sets.some((x) => x.id === saved) ? saved : sets.length === 1 ? sets[0].id : saved === NEW ? NEW : null
+  let details: Details | null | undefined // undefined: still reading the page
   let note = ''
   let busy = ''
 
-  const draw = () => {
-    const set = sets.find((x) => x.id === target)
-    const locked = !!st.strictLocked
-    box.innerHTML = `
-      <div class="qa-head">
-        <span class="t-tm grow">Block from this page</span>
-      </div>
-      <label class="qa-target">
-        <span class="small muted">Add to</span>
-        <select id="qa-target">
-          ${sets.map((x) => `<option value="${esc(x.id)}" ${x.id === target ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}
-          <option value="${NEW}" ${target === NEW ? 'selected' : ''}>New profile…</option>
-        </select>
-      </label>
-      <div class="qa-rows">
-        ${items.map((c) => {
-          const blocked = set ? (set.block as Rule[]).some((r) => sameRule(r, c.rule)) : false
-          const allowed = set ? (set.allow as Rule[]).some((r) => sameRule(r, c.rule)) : false
-          const acts = blocked
-            ? `<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" title="Take it out of this profile">Remove</button>`}`
-            : allowed
-              ? `<span class="tag ok">${icon('check', 'icon')}Allowed</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="allow" title="Take the exception out of this profile">Remove</button>`}`
-              : `<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${busy ? 'disabled' : ''}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? `<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${busy ? 'disabled' : ''} title="An exception: never blocked by this profile">Allow</button>` : ''}`
-          return `<div class="qa-row"><span class="qa-ic">${icon(c.icon)}</span><span class="grow qa-text"><span class="t-bm ellipsis" title="${esc(c.title)}">${esc(c.title)}</span><span class="small muted ellipsis" title="${esc(c.sub)}">${esc(c.sub)}</span></span>${acts}</div>`
-        }).join('')}
-      </div>
-      ${locked ? `<div class="small muted qa-note">${icon('lock')}Strict Mode is locked: you can add blocks, but not remove or allow anything.</div>` : ''}
-      ${note ? `<div class="small qa-note ${note.startsWith('!') ? 'error' : 'muted'}">${esc(note.replace(/^!/, ''))}</div>` : ''}`
+  const pageLine = (items: Candidate[]) => {
+    if (details === undefined) return `<div class="small muted pb-page">Reading this page…</div>`
+    if (!details || !items.length) return `<div class="small muted pb-page">Open a website to block things from it.</div>`
+    return '' // the rows below already name the channel, site and page
+  }
 
-    ;(box.querySelector('#qa-target') as HTMLSelectElement).onchange = (e) => {
-      target = (e.target as HTMLSelectElement).value
-      if (target !== NEW) chrome.storage.local.set({ [TARGET_KEY]: target })
-      note = ''
-      draw()
-    }
+  const actions = (set: any | null, items: Candidate[]) => {
+    const locked = !!st.strictLocked
+    const rows = items.map((c) => {
+      const blocked = set ? (set.block as Rule[]).some((r) => sameRule(r, c.rule)) : false
+      const allowed = set ? (set.allow as Rule[]).some((r) => sameRule(r, c.rule)) : false
+      const dis = busy ? 'disabled' : ''
+      const acts = blocked
+        ? `<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" ${dis}>Remove</button>`}`
+        : allowed
+          ? `<span class="tag ok">${icon('check', 'icon')}Allowed</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="allow" ${dis}>Remove</button>`}`
+          : `<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${dis}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? `<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${dis} title="An exception: this profile never blocks it">Allow</button>` : ''}`
+      return `<div class="qa-row"><span class="qa-ic">${icon(c.icon)}</span><span class="grow qa-text"><span class="t-bm ellipsis" title="${esc(c.title)}">${esc(c.title)}</span><span class="small muted ellipsis" title="${esc(c.sub)}">${esc(c.sub)}</span></span>${acts}</div>`
+    })
+    return rows.join('')
+  }
+
+  const draw = () => {
+    const items = details ? candidates(details) : []
+    const locked = !!st.strictLocked
+    const body = (set: any | null) => `
+      <div class="pb-body">
+        ${pageLine(items)}
+        ${items.length ? `<div class="qa-rows">${actions(set, items)}</div>` : ''}
+        ${locked && items.length ? `<div class="small muted qa-note">${icon('lock')}Strict Mode is locked: you can add blocks, not remove or allow.</div>` : ''}
+        ${note ? `<div class="small qa-note ${note.startsWith('!') ? 'error' : 'muted'}">${esc(note.replace(/^!/, ''))}</div>` : ''}
+        ${set ? `<div class="pb-foot"><span class="small muted grow">${set.block.length} blocked · ${set.allow.length} allowed</span><a class="btn text sm-btn state" href="${st.web}/blocking/browser/${encodeURIComponent(set.id)}" target="_blank">${icon('open')}Edit</a></div>` : ''}
+      </div>`
+    box.innerHTML = `
+      <div class="pb-list">
+        ${sets.map((s) => `
+          <div class="pb ${open === s.id ? 'open' : ''}">
+            <button class="pb-head state" data-open="${esc(s.id)}" aria-expanded="${open === s.id}">
+              <span class="grow t-bm ellipsis">${esc(s.name)}</span>${statusTag(s)}${icon('chev', 'i chev')}
+            </button>
+            ${open === s.id ? body(s) : ''}
+          </div>`).join('')}
+        <div class="pb ${open === NEW ? 'open' : ''}">
+          <button class="pb-head state" data-open="${NEW}" aria-expanded="${open === NEW}">
+            ${icon('add')}<span class="grow t-bm">New profile</span>${icon('chev', 'i chev')}
+          </button>
+          ${open === NEW ? body(null) : ''}
+        </div>
+      </div>`
+
+    box.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => {
+      b.onclick = () => {
+        const id = b.dataset.open!
+        open = open === id ? null : id
+        note = ''
+        chrome.storage.local.set({ [OPEN_KEY]: open })
+        draw()
+      }
+    })
     box.querySelectorAll<HTMLButtonElement>('[data-add],[data-undo]').forEach((b) => {
       b.onclick = async () => {
         const c = items.find((x) => x.key === (b.dataset.add ?? b.dataset.undo))!
         const list = b.dataset.list as 'block' | 'allow'
         const remove = !!b.dataset.undo
+        const target = open!
         busy = c.key
         draw()
         const r = await send({
@@ -181,28 +202,30 @@ async function quickAdd(st: any, box: HTMLElement) {
           list,
           rule: c.rule,
           remove,
-          ...(target === NEW ? { newName: c.key === 'channel' || c.key === 'category' ? 'YouTube' : `Blocked sites` } : { setId: target }),
+          ...(target === NEW ? { newName: c.key === 'channel' || c.key === 'category' ? 'YouTube' : 'Blocked sites' } : { setId: target }),
         })
         busy = ''
         if (r?.ok) {
-          if (target === NEW && r.id) {
-            target = r.id
-            chrome.storage.local.set({ [TARGET_KEY]: target })
-          }
           const fresh = await send({ t: 'status' })
           if (fresh?.sets) {
             sets.splice(0, sets.length, ...fresh.sets)
             st.strictLocked = fresh.strictLocked
           }
-          const name = sets.find((x) => x.id === target)?.name ?? 'the profile'
-          note = remove ? `Removed from ${name}.` : list === 'block' ? `${describeRule(c.rule)}: blocked by ${name}.` : `Allowed: ${name} won't block it.`
+          if (target === NEW && r.id) {
+            open = r.id
+            chrome.storage.local.set({ [OPEN_KEY]: open })
+          }
+          const name = sets.find((x) => x.id === open)?.name ?? 'the profile'
+          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won't block it.`
         } else {
-          note = r?.error === 'strict' ? '!Strict Mode is locked, so that can\'t change. Unlock it on the dashboard first.' : `!Couldn't save: ${r?.error ?? 'no connection'}`
+          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can't change. Unlock it on the dashboard first." : `!Couldn't save: ${r?.error ?? 'no connection'}`
         }
         draw()
       }
     })
   }
+  draw()
+  details = await activeDetails()
   draw()
 }
 
@@ -218,23 +241,16 @@ async function render(refresh = false) {
   const access = await hasHostAccess()
 
   app.innerHTML = `${header(st.email)}
-    <div class="card pad qa" id="qa"></div>
     ${access ? '' : `<div class="card pad" style="margin-bottom:10px;background:var(--warning-container);color:var(--on-warning-container)">
         <b>Allow Gatekeeper on all sites</b><span>Needed to track time and block sites.</span>
         <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
-    <div class="card pad">
-      <span class="t-bm muted">Today in ${esc(st.browser)}</span>
-      <span class="huge">${fmt(total)}</span>
-      <span class="small muted">${sites.length} site${sites.length === 1 ? '' : 's'}</span>
-    </div>
-    ${top.length ? `<div class="section">Top sites</div><div class="rows">${top.map(([d, s]) => `<div class="r site"><span class="t-bm ellipsis">${esc(d)}</span><span class="t-ll">${fmt(s)}</span><div class="bar"><i style="width:${Math.max(4, (s / max) * 100)}%"></i></div></div>`).join('')}</div>` : ''}
-    <div class="section">Blocking in your browsers</div>
-    ${st.sets.length
-      ? `<div class="rows">${st.sets.map((s: any) => `<a class="r state" href="${st.web}/blocking/browser/${encodeURIComponent(s.id)}" target="_blank"><span class="grow t-bm ellipsis">${esc(s.name)}</span>${statusTag(s)}</a>`).join('')}</div>`
-      : `<div class="card pad t-bm muted">Nothing blocked yet. Block something from the page above, or make a profile on the dashboard.</div>`}
+    <div class="section first">Block from this page · tap a profile</div>
+    <div id="blocking"></div>
+    <div class="section">Today in ${esc(st.browser)} · ${fmt(total)}</div>
+    ${top.length ? `<div class="rows">${top.map(([d, s]) => `<div class="r site"><span class="t-bm ellipsis">${esc(d)}</span><span class="t-ll">${fmt(s)}</span><div class="bar"><i style="width:${Math.max(4, (s / max) * 100)}%"></i></div></div>`).join('')}</div>` : '<div class="card pad t-bm muted">Nothing yet today.</div>'}
     <div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
-      <a class="btn tonal state" href="${st.web}/blocking" target="_blank">Blocking</a>
+      <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>
     </div>
     <footer class="small muted">
       <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)}</span>
@@ -242,7 +258,7 @@ async function render(refresh = false) {
       ${st.strictLocked ? `<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : '<button class="btn text state" id="out">Sign out</button>'}
     </footer>`
 
-  quickAdd(st, document.getElementById('qa')!)
+  blocking(st, document.getElementById('blocking')!)
   document.getElementById('grant')?.addEventListener('click', async () => {
     await chrome.permissions.request({ origins: ['<all_urls>'] })
     render()
@@ -256,7 +272,7 @@ async function render(refresh = false) {
     await send({ t: 'signOut' })
     render()
   }
-  // Opening the popup also pulls the latest block sets.
+  // Opening the popup also pulls the latest block sets, then redraws once.
   if (refresh) send({ t: 'sync' }).then(() => render())
 }
 

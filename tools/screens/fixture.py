@@ -27,7 +27,7 @@ PC_APPS = [("Code.exe", "Visual Studio Code", ["gatekeeper — Profiles.kt", "ga
            ("WindowsTerminal.exe", "Terminal", ["pwsh", "npm run dev"], 20),
            ("steam.exe", "Steam", ["Steam"], 15),
            ("eldenring.exe", "ELDEN RING", ["ELDEN RING"], 40)]
-SITES = [("youtube.com", ["Corridor Crew reacts to VFX - YouTube", "Asmongold watches… - YouTube", "lofi hip hop radio - YouTube"], 70),
+SITES = [("youtube.com", ["Corridor Crew reacts to VFX - YouTube", "Asmongold watches… - YouTube", "lofi hip hop radio - YouTube", "Were Child Stars EVER Really Happy? - YouTube", "But what is a neural network? - YouTube"], 70),
          ("github.com", ["igobyharshy/GateKeeper: Gatekeeper", "Pull requests · GitHub"], 30),
          ("reddit.com", ["r/androiddev", "r/UXDesign", "r/Eldenring"], 35),
          ("pinterest.com", ["Anime aesthetic wallpapers", "UI cards inspiration"], 20),
@@ -40,9 +40,13 @@ PHONE_APPS = [("com.instagram.android", "Instagram", 50), ("com.google.android.y
               ("org.telegram.messenger", "Telegram", 15), ("com.spotify.music", "Spotify", 10), ("com.android.chrome", "Chrome", 12),
               ("com.google.android.apps.maps", "Maps", 6), ("com.reddit.frontpage", "Reddit", 20)]
 
+# What the extension saves for a YouTube video: every name the channel goes by, one per line.
+YT_CHANNELS = {"Corridor Crew reacts to VFX - YouTube": "Corridor Crew\n@CorridorCrew", "Asmongold watches… - YouTube": "Asmongold TV\n@AsmonTV\nUCQeRaTukNYft1_6AZPACnog",
+               "lofi hip hop radio - YouTube": "Lofi Girl\n@LofiGirl", "Were Child Stars EVER Really Happy? - YouTube": "HealthyGamerGG\n@HealthyGamerGG",
+               "But what is a neural network? - YouTube": "3Blue1Brown\n@3blue1brown"}
 events = []
 def add(dev, source, start, secs, app=None, app_name=None, title=None, domain=None, url=None):
-    events.append(dict(id=str(uuid.uuid4()), user_id=UID, device_id=dev, source=source, app=app, app_name=app_name, title=title, domain=domain, url=url, started_at=iso(start), duration_s=int(secs)))
+    events.append(dict(id=str(uuid.uuid4()), user_id=UID, device_id=dev, source=source, app=app, app_name=app_name, title=title, domain=domain, url=url, started_at=iso(start), duration_s=int(secs), yt_channel=YT_CHANNELS.get(title) if source == "web" else None))
 
 for d in range(30, -1, -1):
     day = (NOW - dt.timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -80,7 +84,7 @@ rows = {}
 for e in events:
     t = dt.datetime.fromisoformat(e["started_at"].replace("Z", "+00:00")).astimezone(IST)
     k = (t.date().isoformat(), e["device_id"], e["source"], e["app"], e["app_name"], e["domain"], e["title"], e["url"])
-    r = rows.setdefault(k, dict(day=k[0], device_id=k[1], source=k[2], app=k[3], app_name=k[4], domain=k[5], title=k[6], url=k[7], seconds=0, first_at=e["started_at"], last_at=e["started_at"]))
+    r = rows.setdefault(k, dict(day=k[0], device_id=k[1], source=k[2], app=k[3], app_name=k[4], domain=k[5], title=k[6], url=k[7], seconds=0, first_at=e["started_at"], last_at=e["started_at"], yt_channel=e.get("yt_channel"), yt_category=None))
     r["seconds"] += e["duration_s"]
     r["last_at"] = max(r["last_at"], e["started_at"])
 
@@ -109,7 +113,12 @@ def cfg(**kw):
     base = dict(days=[True] * 7, **{"from": 0, "to": 0}, allowanceMinutes=0, resetMinute=0, activeOnly=True, block=[], allow=[])
     base.update(kw); return base
 block_sets = [
-    dict(id=str(uuid.uuid4()), user_id=UID, name="YouTube rabbit holes", enabled=True, position=0, config=cfg(allowanceMinutes=30, block=[rule("ytChannel", "@AsmonTV", "equals"), rule("domain", "youtube.com", **{"and": [rule("page", "shorts")]})])),
+    dict(id=str(uuid.uuid4()), user_id=UID, name="YouTube rabbit holes", enabled=True, position=0, config=cfg(allowanceMinutes=30, block=[rule("ytChannel", "@AsmonTV", "equals", label="Asmongold TV"), rule("domain", "youtube.com", **{"and": [rule("page", "shorts")]})]
+        + [rule("ytChannel", h, "equals", label=n) for n, h in [("Dr. K Out of Context", "@DrKOutOfContext"), ("Michael Reeves", "@MichaelReeves"), ("MrBeast", "@MrBeast"), ("The Critical Drinker", "@TheCriticalDrinker"),
+            ("The Deshbhakt", "@TheDeshbhakt"), ("JK", "@JK"), ("Boxing Game", "@BoxingGame"), ("Raj Shamani", "@RajShamani"), ("Louis Rossmann", "@rossmanngroup"), ("LegalEagle", "@LegalEagle"),
+            ("Man Carrying Thing", "@ManCarryingThing"), ("MegaLag", "@MegaLag"), ("penguinz0", "@penguinz0"), ("Coffeezilla", "@Coffeezilla"), ("DJ Peach Cobbler", "@DJPeachCobbler")]]
+        + [rule("url", "youtube.com/@DJPeachCobbler", "prefix"), rule("ytCategory", "Movies", "equals"), rule("ytCategory", "Trailers", "equals"), rule("domain", "reddit.com", "equals"), rule("title", "reaction"), rule("page", "drama")],
+        allow=[rule("ytChannel", "@3blue1brown", "equals", label="3Blue1Brown")])),
     dict(id=str(uuid.uuid4()), user_id=UID, name="Anime on Pinterest", enabled=False, position=1, config=cfg(days=[True] * 5 + [False, False], **{"from": 540, "to": 1080}, block=[rule("domain", "pinterest.com", **{"and": [rule("page", "anime")]})])),
 ]
 now_ms = int(NOW.timestamp() * 1000)

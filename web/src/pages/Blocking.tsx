@@ -76,14 +76,14 @@ export function BlockSetEditor() {
           </div>
           <div className="card pad">
             <span className="t-tm">Block</span>
-            <span className="t-bs c-muted">Blocked when any rule matches. “And also…” narrows one rule: <b>Site contains pinterest</b> and also <b>Page text contains anime</b> blocks anime on Pinterest only.</span>
+            <span className="t-bs c-muted">Blocked when any rule matches. Tap a rule to edit it; “And also…” narrows it, like <b>Site contains pinterest</b> and also <b>Page text contains anime</b>.</span>
             <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]}
               emptyText="Add a site, a URL, a YouTube channel or category, or a keyword." />
           </div>
           <div className="card pad">
             <span className="t-tm">Never block</span>
             <span className="t-bs c-muted">Exceptions win over the rules above, like YouTube channel is @3blue1brown.</span>
-            <RuleList rules={cfg.allow} disabled={readOnly} onChange={(allow) => set({ allow })} fields={[...BROWSER_FIELDS]} addLabel="Add exception" emptyText="No exceptions." />
+            <RuleList rules={cfg.allow} disabled={readOnly} onChange={(allow) => set({ allow })} fields={[...BROWSER_FIELDS]} emptyText="No exceptions." />
           </div>
         </div>
         <div className="col gap-16">
