@@ -156,11 +156,11 @@ async function quickAdd(st: any, box: HTMLElement) {
             ? `<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" title="Take it out of this profile">Remove</button>`}`
             : allowed
               ? `<span class="tag ok">${icon('check', 'icon')}Allowed</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="allow" title="Take the exception out of this profile">Remove</button>`}`
-              : `<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${busy || locked ? 'disabled' : ''}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? `<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${busy ? 'disabled' : ''} title="An exception: never blocked by this profile">Allow</button>` : ''}`
+              : `<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${busy ? 'disabled' : ''}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? `<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${busy ? 'disabled' : ''} title="An exception: never blocked by this profile">Allow</button>` : ''}`
           return `<div class="qa-row"><span class="qa-ic">${icon(c.icon)}</span><span class="grow qa-text"><span class="t-bm ellipsis" title="${esc(c.title)}">${esc(c.title)}</span><span class="small muted ellipsis" title="${esc(c.sub)}">${esc(c.sub)}</span></span>${acts}</div>`
         }).join('')}
       </div>
-      ${locked ? `<div class="small muted qa-note">${icon('lock')}Strict Mode is locked, so profiles can't change. Unlock it on the dashboard first.</div>` : ''}
+      ${locked ? `<div class="small muted qa-note">${icon('lock')}Strict Mode is locked: you can add blocks, but not remove or allow anything.</div>` : ''}
       ${note ? `<div class="small qa-note ${note.startsWith('!') ? 'error' : 'muted'}">${esc(note.replace(/^!/, ''))}</div>` : ''}`
 
     ;(box.querySelector('#qa-target') as HTMLSelectElement).onchange = (e) => {
@@ -197,7 +197,7 @@ async function quickAdd(st: any, box: HTMLElement) {
           const name = sets.find((x) => x.id === target)?.name ?? 'the profile'
           note = remove ? `Removed from ${name}.` : list === 'block' ? `${describeRule(c.rule)}: blocked by ${name}.` : `Allowed: ${name} won't block it.`
         } else {
-          note = r?.error === 'strict' ? '!Strict Mode is locked, so profiles can\'t change. Unlock it on the dashboard first.' : `!Couldn't save: ${r?.error ?? 'no connection'}`
+          note = r?.error === 'strict' ? '!Strict Mode is locked, so that can\'t change. Unlock it on the dashboard first.' : `!Couldn't save: ${r?.error ?? 'no connection'}`
         }
         draw()
       }

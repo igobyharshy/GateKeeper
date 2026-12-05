@@ -4,6 +4,7 @@
 - On any page, the extension's button now has **Block from this page**: the YouTube channel, the video's category, the whole site, or only this page. Pick which profile it goes into, and it's blocked right away.
 - **Allow** adds an exception instead, so that profile never blocks it. **Remove** takes it back out.
 - Channels are matched by their @handle, so a channel that renames itself stays blocked. The dashboard shows the channel's name next to it.
+- Works while Strict Mode is locked too: you can always add a block, but removing one or adding an exception still needs an unlock.
 
 **Blocking is one flow**
 - It's called **Blocking** again, everywhere. Each device shows its own blocking first, and the other device's is one tab away: **Phone | Computer** on the phone, **Computer | Phone** on the web and in the Windows app.
