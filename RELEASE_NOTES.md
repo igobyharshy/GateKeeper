@@ -1,3 +1,11 @@
+## Gatekeeper Build 13 (browser extension)
+
+**YouTube categories are hidden reliably**
+- Videos in a blocked YouTube category (like Gaming) now disappear from the home page, search and recommendations, not just blocked channels. Build 12 looked categories up with a request some browsers refuse, so most were never found.
+- Lookups now use YouTube's own player request: about 7 KB per video instead of the whole 2.4 MB page, six at a time, so a full home feed is checked in a second or two.
+- What Gatekeeper learns about a video is remembered, so videos that come round again hide instantly.
+- The same fix makes category blocking work on the video you open after clicking through from another one.
+
 ## Gatekeeper Build 12 (browser extension + web)
 
 **Blocked channels disappear from YouTube**

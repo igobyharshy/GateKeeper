@@ -146,8 +146,11 @@ async function ask(items: CardInfo[]) {
       items: uniq.map((i) => ({ ytChannel: allValue(i.all), title: i.title, video: i.video, ytCategory: meta.get(i.video)?.category ?? '' })),
     })
     if (!r?.hide) return false
+    const was = needCategory || needChannels
     needCategory = !!r.needCategory
     needChannels = !!r.needChannels
+    // First answer says categories or channels must be looked up: start now, not on the next change.
+    if (!was && (needCategory || needChannels)) schedule(0)
     uniq.forEach((i, k) => verdicts.set(subjectKey(i), !!r.hide[k]))
     return true
   } catch {
@@ -157,7 +160,7 @@ async function ask(items: CardInfo[]) {
 
 // ---- Video details from its page: category, and the channel of a Shorts tile -----------------
 
-interface Meta { category: string; channelId: string; author: string }
+export interface Meta { category: string; channelId: string; author: string }
 const meta = new Map<string, Meta>() // video id -> details
 const needMeta = new Set<string>() // videos whose card shows no channel
 let needChannels = false
@@ -169,13 +172,40 @@ const JSON_STR = '"((?:[^"\\\\]|\\\\.)*)"'
 
 const unescapeHtml = (v: string) => v.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
 
+/** The web client's version, from the page's own config (YouTube's player request wants it). */
+function clientVersion(): string {
+  for (const sc of document.scripts) {
+    const m = sc.textContent?.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)
+    if (m) return m[1]
+  }
+  return '2.20261203.00.00'
+}
+let version = ''
+
 /**
- * Reads a video's channel (and its category when a profile needs it) from its watch page, stopping
- * as soon as it has what it needs: the channel sits near the top, the category ~1 MB in.
+ * A video's category and channel from YouTube's player request (what its own player asks for):
+ * ~7 KB instead of the 2.4 MB watch page. Sent like the page's own requests (with cookies);
+ * cookie-less requests are refused in some browsers.
  */
-async function fetchMeta(id: string, wantCategory: boolean): Promise<Meta | null> {
+async function fromPlayer(id: string): Promise<Meta | null> {
+  version ||= clientVersion()
+  const res = await fetch('/youtubei/v1/player?prettyPrint=false', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: version, hl: 'en' } }, videoId: id }),
+  })
+  if (!res.ok) return null
+  const j = await res.json()
+  const vd = j?.videoDetails
+  const mf = j?.microformat?.playerMicroformatRenderer
+  if (!vd && !mf) return null
+  return { category: String(mf?.category ?? ''), channelId: String(vd?.channelId ?? mf?.externalChannelId ?? ''), author: String(vd?.author ?? mf?.ownerChannelName ?? '') }
+}
+
+/** Fallback: read the watch page, stopping once the needed parts are found. */
+async function fromPage(id: string, wantCategory: boolean): Promise<Meta | null> {
   const out: Meta = { category: '', channelId: '', author: '' }
-  const res = await fetch(`/watch?v=${encodeURIComponent(id)}`, { credentials: 'omit' })
+  const res = await fetch(`/watch?v=${encodeURIComponent(id)}`)
   const reader = res.body?.getReader()
   if (!reader) return null
   const dec = new TextDecoder()
@@ -184,7 +214,6 @@ async function fetchMeta(id: string, wantCategory: boolean): Promise<Meta | null
     const { value, done } = await reader.read()
     if (done) break
     buf += dec.decode(value, { stream: true })
-    // The player's videoDetails names the uploader; the microformat has the category.
     const vd = buf.indexOf('"videoDetails":{')
     if (vd >= 0 && !out.channelId) {
       const part = buf.slice(vd, vd + 20000)
@@ -204,22 +233,54 @@ async function fetchMeta(id: string, wantCategory: boolean): Promise<Meta | null
     if (out.channelId && (out.category || !wantCategory)) break
   }
   reader.cancel().catch(() => {})
-  return out
+  return out.channelId || out.category ? out : null
 }
 
-/** One retry: YouTube now and then drops a request. */
+/** Player request first, the watch page if that fails; one retry. */
 async function metaOf(id: string): Promise<Meta | null> {
   for (let i = 0; i < 2; i++) {
     try {
-      const m = await fetchMeta(id, needCategory)
+      const m = (await fromPlayer(id).catch(() => null)) ?? (await fromPage(id, true))
       if (m) return m
     } catch {}
-    await new Promise((r) => setTimeout(r, 800))
+    await new Promise((r) => setTimeout(r, 600))
   }
   return null
 }
 
+// Videos come round again and again in recommendations: remember what we learned (up to 5000).
+const STORE_KEY = 'ytMeta'
+let loaded: Promise<void> | null = null
+let saveTimer: number | undefined
+function loadMeta(): Promise<void> {
+  loaded ??= chrome.storage.local.get(STORE_KEY).then((r: any) => {
+    for (const [id, m] of Object.entries((r?.[STORE_KEY] ?? {}) as Record<string, Meta>)) if (!meta.has(id)) meta.set(id, m)
+  }).catch(() => {})
+  return loaded!
+}
+function saveMeta() {
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => {
+    const entries = [...meta.entries()].slice(-5000)
+    chrome.storage.local.set({ [STORE_KEY]: Object.fromEntries(entries) }).catch(() => {})
+  }, 2000) as unknown as number
+}
+
+/** For the video you're watching (content.ts): its category, from memory or YouTube. */
+export async function videoMeta(id: string): Promise<Meta | null> {
+  await loadMeta()
+  const have = meta.get(id)
+  if (have?.category) return have
+  const m = await metaOf(id)
+  if (m) {
+    meta.set(id, m)
+    saveMeta()
+  }
+  return m
+}
+
 function queueMeta(ids: string[]) {
+  void loadMeta()
   for (const id of ids) {
     const have = meta.get(id)
     if (id && (!have || (needCategory && !have.category && !catTried.has(id))) && !metaQueue.includes(id)) metaQueue.push(id)
@@ -228,17 +289,20 @@ function queueMeta(ids: string[]) {
 }
 
 function pump() {
-  // A page load reads at most 60 video pages, two at a time.
-  while (metaBusy < 2 && metaQueue.length && metaFetches < 60) {
+  // Six at a time, at most 300 per page load (each is a ~7 KB request).
+  while (metaBusy < 6 && metaQueue.length && metaFetches < 300) {
     const id = metaQueue.shift()!
     metaBusy++
     metaFetches++
     metaOf(id).then((m) => {
       // A failed read is left out, so the next page load tries again.
-      if (m) meta.set(id, m)
+      if (m) {
+        meta.set(id, m)
+        saveMeta()
+      }
       if (m && needCategory) catTried.add(id)
       metaBusy--
-      schedule(50)
+      schedule(30)
       pump()
     })
   }
@@ -409,6 +473,7 @@ async function scan() {
   if (running) return schedule(200)
   running = true
   try {
+    await loadMeta()
     style()
     const cards = [...document.querySelectorAll(CARD)].filter((c) => !c.parentElement?.closest(CARD))
     const infos: { card: Element; info: CardInfo }[] = []

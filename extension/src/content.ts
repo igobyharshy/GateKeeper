@@ -4,7 +4,7 @@
  * no API key). Sends it to the background whenever it changes.
  */
 import { WEB_APP_URL } from '../../shared/sbrest'
-import { initYouTube } from './youtube'
+import { initYouTube, videoMeta } from './youtube'
 
 declare const chrome: any
 
@@ -113,15 +113,10 @@ async function ytCategory(force = false): Promise<string> {
     }
   }
   if (!needYtCategory && !force) return ''
-  try {
-    const html = await (await fetch(`/watch?v=${encodeURIComponent(id)}`, { credentials: 'omit' })).text()
-    const m = html.match(/"category":"([^"]+)"/) ?? html.match(/itemprop="genre" content="([^"]+)"/)
-    const cat = m ? JSON.parse(`"${m[1]}"`) : ''
-    categoryCache.set(id, cat)
-    return cat
-  } catch {
-    return ''
-  }
+  // YouTube's player request (shared with the recommendation hiding, and remembered).
+  const cat = (await videoMeta(id).catch(() => null))?.category ?? ''
+  if (cat) categoryCache.set(id, cat)
+  return cat
 }
 
 async function send() {
