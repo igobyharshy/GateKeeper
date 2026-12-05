@@ -16,3 +16,5 @@ extension/dist/
 desktop/dist/
 desktop/out/
 web/tsconfig.tsbuildinfo
+
+__pycache__/
