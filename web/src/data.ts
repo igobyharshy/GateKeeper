@@ -8,7 +8,7 @@ import { supabase } from './supabase'
 import { activityOf, type Activity, type Ev } from '../../shared/overlap'
 import type { DayScore } from '../../shared/stats'
 import { useStore } from './store'
-import type { Device, Goals, UsageRow } from '../../shared/model'
+import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
 import { computeDay, makeCategorizer, scoreDay, starsFor, type DayStats, type Stars } from '../../shared/stats'
 
@@ -157,7 +157,7 @@ export interface DayData {
 
 /** Day stats for every day in [from, to). */
 export function useDays(from: string, toExclusive: string): { days: DayData[]; loading: boolean; error: string | null; reload: () => void } {
-  const { session, settings, catIndex, deviceMap, goals } = useStore()
+  const { session, settings, catIndex, deviceMap } = useStore()
   const [rowsByDay, setRowsByDay] = useState<Map<string, UsageRow[]> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -181,17 +181,20 @@ export function useDays(from: string, toExclusive: string): { days: DayData[]; l
   const days = useMemo(() => {
     if (!rowsByDay) return []
     const cat = makeCategorizer(catIndex)
-    return [...rowsByDay.entries()].map(([key, rows]) => dayData(key, rows, catIndex, deviceMap, goals, cat))
-  }, [rowsByDay, catIndex, deviceMap, goals])
+    return [...rowsByDay.entries()].map(([key, rows]) => dayData(key, rows, catIndex, deviceMap, cat))
+  }, [rowsByDay, catIndex, deviceMap])
 
   const reload = useCallback(() => setForce((x) => x + 1), [])
   return { days, loading: loading && !rowsByDay, error, reload }
 }
 
-export function dayData(key: string, rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, goals: Goals, cat = makeCategorizer(idx)): DayData {
+export function dayData(key: string, rows: UsageRow[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): DayData {
   const stats = computeDay(rows, idx, devices, cat)
-  return { key, rows, stats, score: stats.totalS > 0 ? scoreDay(stats, goals) : null }
+  return { key, rows, stats, score: scored(stats) }
 }
+
+/** Stars need rated time: with nothing rated away from neutral there is nothing to score. */
+const scored = (st: DayStats) => (st.totalS > 0 && st.lowS + st.goodS > 0 ? scoreDay(st) : null)
 
 export const starsOf = (d: DayData | undefined): Stars | null => (d?.score ? d.score.stars : null)
 
@@ -251,7 +254,7 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {
 
 /** Days in [from, to): events, resolved activity, stats and stars. Finished days are fetched once. */
 export function useActivity(from: string, toExclusive: string): { days: ActDay[]; loading: boolean; error: string | null } {
-  const { session, settings, catIndex, deviceMap, goals, aliases } = useStore()
+  const { session, settings, catIndex, deviceMap, aliases } = useStore()
   const [evs, setEvs] = useState<Map<string, Ev[]> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -277,25 +280,25 @@ export function useActivity(from: string, toExclusive: string): { days: ActDay[]
     const cat = makeCategorizer(catIndex)
     // Events of an older install of a browser belong to the one it was folded into.
     const fold = (l: Ev[]) => (aliases.size ? l.map((e) => (aliases.has(e.device_id) ? { ...e, device_id: aliases.get(e.device_id)! } : e)) : l)
-    return [...evs.entries()].map(([key, events]) => actDay(key, fold(events), catIndex, deviceMap, goals, cat))
-  }, [evs, catIndex, deviceMap, goals, aliases])
+    return [...evs.entries()].map(([key, events]) => actDay(key, fold(events), catIndex, deviceMap, cat))
+  }, [evs, catIndex, deviceMap, aliases])
   return { days, loading: loading && !evs, error }
 }
 
-export function actDay(key: string, events: Ev[], idx: CategoryIndex, devices: Map<string, Device>, goals: Goals, cat = makeCategorizer(idx)): ActDay {
+export function actDay(key: string, events: Ev[], idx: CategoryIndex, devices: Map<string, Device>, cat = makeCategorizer(idx)): ActDay {
   const act = activityOf(events, idx, devices, cat)
-  return { key, events, act, stats: act.stats, score: act.stats.totalS > 0 ? scoreDay(act.stats, goals) : null }
+  return { key, events, act, stats: act.stats, score: scored(act.stats) }
 }
 
 /** The same day on one computer or phone only. */
-export function onMachine(d: ActDay, machine: string, idx: CategoryIndex, devices: Map<string, Device>, goals: Goals): ActDay {
+export function onMachine(d: ActDay, machine: string, idx: CategoryIndex, devices: Map<string, Device>): ActDay {
   if (machine === 'all') return d
-  return actDay(d.key, d.events.filter((e) => (d.act.machine.get(e.device_id) ?? e.device_id) === machine), idx, devices, goals)
+  return actDay(d.key, d.events.filter((e) => (d.act.machine.get(e.device_id) ?? e.device_id) === machine), idx, devices)
 }
 
 /** A week or month as one: apps and the split over all its days; stars are the average of its days. */
-export function periodOf(days: ActDay[], key: string, idx: CategoryIndex, devices: Map<string, Device>, goals: Goals): ActDay {
-  const p = actDay(key, days.flatMap((d) => d.events), idx, devices, goals)
+export function periodOf(days: ActDay[], key: string, idx: CategoryIndex, devices: Map<string, Device>): ActDay {
+  const p = actDay(key, days.flatMap((d) => d.events), idx, devices)
   const scored = days.filter((d) => d.score)
   const avg = scored.length ? scored.reduce((a, d) => a + d.score!.score, 0) / scored.length : 0
   return { ...p, score: scored.length ? { ...p.score!, score: Math.round(avg), stars: starsFor(avg) } : null }

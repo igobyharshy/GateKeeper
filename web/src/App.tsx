@@ -14,10 +14,13 @@ import { StrictChip, StrictPage } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
+import { JoinPage, PartnerPage, ShareablesPage } from './pages/Shareables'
+import { SharePublisher, useShares } from './share'
 
 const NAV: { to: string; icon: IconName; label: string; match: RegExp }[] = [
-  { to: '/', icon: 'dashboard', label: 'Dashboard', match: /^\/((day|week|month)(\/.*)?)?$/ },
+  { to: '/', icon: 'dashboard', label: 'Dashboard', match: /^\/((day|week|month|range)(\/.*)?)?$/ },
   { to: '/blocking', icon: 'block', label: 'Blocking', match: /^\/blocking/ },
+  { to: '/shareables', icon: 'group', label: 'Shareables', match: /^\/(shareables|join)/ },
 ]
 const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
 
@@ -96,6 +99,13 @@ function NativeBridge() {
   return null
 }
 
+/** While someone can see me, keep my summaries up to date for them. */
+function ShareGate() {
+  const { shares } = useShares()
+  const mine = (shares ?? []).filter((s) => s.role === 'owner' && s.status === 'active')
+  return mine.length ? <SharePublisher withApps={mine.some((s) => s.scope.apps)} /> : null
+}
+
 function Shell() {
   const { session, ready, message, appearance } = useStore()
   useApplyAppearance(appearance)
@@ -107,6 +117,7 @@ function Shell() {
       <Sidebar />
       <MobileTop />
       {embed && <NativeBridge />}
+      <ShareGate />
       <main className="main">
         <div className="content">
           <Routes>
@@ -116,6 +127,7 @@ function Shell() {
             <Route path="/week/:key" element={<DashboardPage span="week" />} />
             <Route path="/month" element={<DashboardPage span="month" />} />
             <Route path="/month/:key" element={<DashboardPage span="month" />} />
+            <Route path="/range/:from/:to" element={<DashboardPage span="custom" />} />
             {/* Build 22 had Week and Month on their own page. */}
             <Route path="/trends" element={<Navigate to="/week" replace />} />
             <Route path="/trends/:span" element={<TrendsRedirect />} />
@@ -133,6 +145,15 @@ function Shell() {
             {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />
             <Route path="/profiles/*" element={<ProfilesRedirect />} />
+            <Route path="/shareables" element={<ShareablesPage />} />
+            <Route path="/shareables/:id" element={<PartnerPage span="day" />} />
+            <Route path="/shareables/:id/day/:key" element={<PartnerPage span="day" />} />
+            <Route path="/shareables/:id/week" element={<PartnerPage span="week" />} />
+            <Route path="/shareables/:id/week/:key" element={<PartnerPage span="week" />} />
+            <Route path="/shareables/:id/month" element={<PartnerPage span="month" />} />
+            <Route path="/shareables/:id/month/:key" element={<PartnerPage span="month" />} />
+            <Route path="/join" element={<Navigate to="/shareables" replace />} />
+            <Route path="/join/:code" element={<JoinPage />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/categories/:id" element={<Categories />} />
             <Route path="/settings" element={<Settings />} />

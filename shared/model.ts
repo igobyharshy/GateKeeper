@@ -50,6 +50,9 @@ export interface UsageRow {
   yt_channel?: string | null
   yt_category?: string | null
   seconds: number
+  /** ms start and end of the piece this row came from (events only), so the dashboard can show where on the timeline it was. */
+  s?: number
+  e?: number
   first_at?: string
   last_at?: string
 }

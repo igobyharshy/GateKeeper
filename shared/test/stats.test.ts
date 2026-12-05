@@ -33,10 +33,17 @@ const day = computeDay(rows, idx, new Map())
 assert.equal(day.totalS, 3 * 3600 + 3600)
 assert.equal(day.goodS, 3 * 3600)
 assert.equal(Math.round(day.lowWeightedS), Math.round(3600 * 4 / 5))
-const sc = scoreDay(day, { screenMinutes: 300, distractingMinutes: 60 })
-// 48 weighted low minutes: 50*(150-48)/120 = 42.5; screen 70 min within 300 -> 50
-assert.equal(sc.score, 93)
-assert.equal(sc.stars, 5)
+// Stars come from how green the time was: 3 h at rating 8 (+0.6 each), 1 h at rating 1 (−0.8 × 1.25), over 4 h + the 30 min prior.
+const sc = scoreDay(day)
+assert.equal(sc.score, Math.round(50 + 50 * ((3 * 0.6 - 0.8 * 1.25) / 4.5)))
+assert.equal(sc.stars, 3)
+assert.equal(scoreDay({ totalS: 0, byRating: Array(11).fill(0) }).score, 50)
+const allGreen = Array(11).fill(0); allGreen[10] = 8 * 3600
+assert.equal(scoreDay({ totalS: 8 * 3600, byRating: allGreen }).stars, 5)
+const allRot = Array(11).fill(0); allRot[0] = 8 * 3600
+assert.equal(scoreDay({ totalS: 8 * 3600, byRating: allRot }).stars, 0)
+const tenMin = Array(11).fill(0); tenMin[10] = 600
+assert.ok(scoreDay({ totalS: 600, byRating: tenMin }).stars <= 3) // ten green minutes are not a great day
 assert.equal(starsFor(57), 2)
 assert.equal(levelFor(10).name, 'Addicted')
 assert.equal(levelFor(85).name, 'Champion')

@@ -1,6 +1,6 @@
 // Strict Mode for computers and browsers: the banner on protected pages, the unlock flow, and its settings.
 // The database enforces it (strict_* functions and guards), so this UI only explains and asks.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
@@ -247,13 +247,23 @@ export function StrictSection() {
   const [pin, setPin] = useState('')
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
-  useEffect(() => { setDraft(st) }, [settingsKey(st)]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Every choice saves by itself: there is no Save button to forget, and nothing to unlock with the wrong value.
+  const draftRef = useRef(draft)
+  const timer = useRef<number | undefined>(undefined)
+  const pending = useRef(false)
+  useEffect(() => { if (!pending.current) { draftRef.current = st; setDraft(st) } }, [settingsKey(st)]) // eslint-disable-line react-hooks/exhaustive-deps
   const editable = !locked
-  const set = (p: Partial<StrictSettings>) => setDraft({ ...draft, ...p })
+  const set = (p: Partial<StrictSettings>, delay = 0) => {
+    const next = { ...draftRef.current, ...p }
+    draftRef.current = next
+    setDraft(next)
+    pending.current = true
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
+  }
   const sch = draft.schedule ?? { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
 
-  const save = async (patch: Partial<StrictSettings> = {}) => {
-    const next = { ...draft, ...patch }
+  const save = async (next: StrictSettings = draftRef.current) => {
     const body: Record<string, unknown> = {
       enabled: next.enabled, method: next.method, cooldownMinutes: next.cooldownMinutes, typingWords: next.typingWords,
       unlockMinutes: next.unlockMinutes, schedule: next.schedule ?? null, lockedUntil: next.lockedUntil ?? null,
@@ -265,6 +275,8 @@ export function StrictSection() {
       toast(next.enabled && !st.enabled ? 'Strict Mode is on' : 'Saved')
     } catch (e: any) {
       toast(String(e.message ?? e))
+      draftRef.current = st
+      setDraft(st)
     }
   }
   return (
@@ -278,7 +290,7 @@ export function StrictSection() {
           </div>
           {!st.enabled && <Btn icon="lock" onClick={() => setConfirmOn(true)}>Turn on</Btn>}
           {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
-          {st.enabled && !locked && <Btn kind="tonal" onClick={() => save({ enabled: false })}>Turn off</Btn>}
+          {st.enabled && !locked && <Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn>}
         </div>
         <div className="col gap-4">
           <span className="t-ls c-muted">While it's locked, from any computer or browser you can't</span>
@@ -303,14 +315,17 @@ export function StrictSection() {
           </div>
         )}
         {draft.method === 'pin' && (
-          <Field label={st.hasPin ? 'New PIN (leave empty to keep)' : 'PIN (4–8 digits)'} type="password" inputMode="numeric" disabled={!editable} value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} style={{ ['--label-bg' as string]: 'var(--surface-low)', maxWidth: 300 }} />
+          <div className="row gap-8">
+            <Field label={st.hasPin ? 'New PIN (leave empty to keep)' : 'PIN (4–8 digits)'} type="password" inputMode="numeric" disabled={!editable} value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} style={{ ['--label-bg' as string]: 'var(--surface-low)', maxWidth: 300 }} />
+            {editable && pin.length >= 4 && <Btn kind="tonal" onClick={() => save()}>{st.hasPin ? 'Change PIN' : 'Set PIN'}</Btn>}
+          </div>
         )}
         {draft.method === 'typing' && (
           <div className="row gap-8 wrap">{[15, 30, 50, 100].map((n) => <Chip key={n} sel={(draft.typingWords ?? 30) === n} onClick={() => editable && set({ typingWords: n })}>{n} words</Chip>)}</div>
         )}
         {draft.method === 'timer' && (
           <label className="col gap-4 t-bs c-muted">Locked until (it can't end early)
-            <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => set({ lockedUntil: new Date(e.target.value).getTime() })} />
+            <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} />
           </label>
         )}
         {draft.method !== 'timer' && <span className="t-bs c-muted">Once you're through, you choose: unlock for 15 or 30 minutes (then it locks again by itself), or turn Strict Mode off.</span>}
@@ -326,8 +341,8 @@ export function StrictSection() {
             <>
               <div className="days">{DAYS.map((d, i) => <button key={i} type="button" disabled={!editable} className={cx(sch.days[i] && 'on')} onClick={() => set({ schedule: { ...sch, days: sch.days.map((x, j) => (j === i ? !x : x)) } })}>{d}</button>)}</div>
               <div className="row gap-12 wrap">
-                <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.from)} onChange={(e) => set({ schedule: { ...sch, from: mins(e.target.value) } })} /></label>
-                <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.to)} onChange={(e) => set({ schedule: { ...sch, to: mins(e.target.value) } })} /></label>
+                <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.from)} onChange={(e) => e.target.value && set({ schedule: { ...sch, from: mins(e.target.value) } }, 800)} /></label>
+                <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.to)} onChange={(e) => e.target.value && set({ schedule: { ...sch, to: mins(e.target.value) } }, 800)} /></label>
               </div>
               <span className="t-bs c-muted">{sch.from === sch.to ? 'All day on the chosen days.' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}.`}</span>
             </>
@@ -335,12 +350,8 @@ export function StrictSection() {
         </div>
       )}
 
-      {editable && (JSON.stringify(cleanDraft(draft)) !== JSON.stringify(cleanDraft(st)) || pin) ? (
-        <div className="row gap-8 sticky-actions"><span className="spacer" /><Btn kind="text" onClick={() => { setDraft(st); setPin('') }}>Discard</Btn><Btn icon="check" onClick={() => save()}>Save</Btn></div>
-      ) : null}
-
       {confirmOn && (
-        <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ enabled: true }) }}>Turn on</Btn></>}>
+        <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
           <span className="t-bm">{draft.method === 'timer' ? `It stays locked until ${draft.lockedUntil ? new Date(draft.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, with no way to end it early.` : `Unlocking will take ${draft.method === 'pin' ? 'the PIN' : draft.method === 'typing' ? `a ${draft.typingWords ?? 30}-word typing test` : `a ${draft.cooldownMinutes ?? 15}-minute cooldown`}.`}</span>
           {draft.method === 'pin' && !st.hasPin && !pin && <span className="t-bs c-error">Choose a PIN first.</span>}
         </Dialog>

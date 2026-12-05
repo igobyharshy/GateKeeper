@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, shareSession } from './supabase'
-import type { Appearance, BlockSet, Category, Device, Goals, Protection, Settings } from '../../shared/model'
+import type { Appearance, BlockSet, Category, Device, Protection, Settings } from '../../shared/model'
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
 import { normalizePhoneProfile, type PhoneProfileRow } from '../../shared/phone'
 
-const DEFAULT_GOALS: Goals = { screenMinutes: 300, distractingMinutes: 60 }
 const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
 
 interface Store {
@@ -20,7 +19,6 @@ interface Store {
   categories: Category[]
   catIndex: CategoryIndex
   blockSets: BlockSet[]
-  goals: Goals
   protection: Protection
   appearance: Appearance
   reload: () => Promise<void>
@@ -147,7 +145,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       categories,
       catIndex,
       blockSets,
-      goals: { ...DEFAULT_GOALS, ...(settings?.goals ?? {}) },
       protection: settings?.protection ?? { method: 'none' },
       appearance: { ...DEFAULT_APPEARANCE, ...(settings?.appearance ?? {}) },
       reload,

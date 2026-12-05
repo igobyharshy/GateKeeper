@@ -7,7 +7,7 @@
  * low-rated categories eats a daily budget; time rated 6+ doesn't count as screen time at all.
  */
 import { socialSite, type PageTime } from './breakdown'
-import type { Category, Device, Goals, UsageRow } from './model'
+import type { Category, Device, UsageRow } from './model'
 import { ruleMatches, specificity, type Subject } from './rules'
 
 export const UNCATEGORIZED = '__uncategorized__'
@@ -218,6 +218,8 @@ export interface Item {
   devices: Map<string, number>
   /** Seconds per window / tab title, for "what exactly". */
   titles: Map<string, number>
+  /** Where each title happened ([start, end] in ms), to show it on the timeline. */
+  spans?: Map<string, [number, number][]>
   /** YouTube: time per channel inside this site, each categorized on its own. */
   channels: Map<string, ChannelTime>
   /** YouTube, Reddit, Twitter: every page title with its address, for the breakdown (shared/breakdown.ts). */
@@ -325,7 +327,13 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     it.devices.set(r.device_id, (it.devices.get(r.device_id) ?? 0) + s)
     const t = (r.title ?? '').trim()
     if (t) it.titles.set(t, (it.titles.get(t) ?? 0) + s)
-    if (r.source === 'web' && socialSite(r.domain)) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s })
+    if (t && r.s != null && r.e != null) {
+      const sp = (it.spans ??= new Map())
+      const l = sp.get(t)
+      if (l) l.push([r.s, r.e])
+      else sp.set(t, [[r.s, r.e]])
+    }
+    if (r.source === 'web' && socialSite(r.domain)) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...(r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}) })
     const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)
@@ -367,27 +375,38 @@ export type Stars = 0 | 1 | 2 | 3 | 4 | 5
 export interface DayScore {
   score: number
   stars: Stars
-  /** Minutes of weighted low-rated time and of counted screen time. */
-  lowMin: number
-  screenMin: number
+  /** Share of the time (with the half-hour prior) that was rated good, and that was rated bad. */
+  goodShare: number
+  wastedShare: number
 }
 
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
+
+/** A day starts as if it already had half an hour of neutral time, so ten green minutes aren't five stars. */
+const PRIOR_S = 30 * 60
+/** Bad time counts a quarter more than good time (you lose a bit more than you gain). */
+const PUNISH = 1.25
 
 /**
- * 50 points for low-rated time: full up to half the budget, about three quarters at the budget,
- * none at 2.5× the budget. 50 points for screen time (minus time rated 6+): full within the goal,
- * none at twice the goal.
+ * The stars come from how green the time was, and nothing else. Every second is worth what it was
+ * rated: 10 is +1, 5 is 0, 0 is −1 (bad counts ×1.25). The day's score is 50 plus 50 × the average,
+ * so a neutral day sits at 50, an all-great day at 100 and a day of brain rot at 0.
  */
-export function scoreDay(d: Pick<DayStats, 'totalS' | 'lowWeightedS' | 'goodS'>, g: Goals): DayScore {
-  const budget = Math.max(5, g.distractingMinutes || 60)
-  const goal = Math.max(15, g.screenMinutes || 300)
-  const lowMin = d.lowWeightedS / 60
-  const screenMin = Math.max(0, d.totalS - d.goodS) / 60
-  const a = 50 * clamp01((2.5 * budget - lowMin) / (2 * budget))
-  const b = 50 * clamp01((2 * goal - screenMin) / goal)
-  const score = Math.round(a + b)
-  return { score, stars: starsFor(score), lowMin, screenMin }
+export function scoreDay(d: Pick<DayStats, 'totalS' | 'byRating'>): DayScore {
+  let net = 0
+  let good = 0
+  let bad = 0
+  for (let r = 0; r <= 10; r++) {
+    const s = d.byRating[r] ?? 0
+    if (!s) continue
+    const v = (r - NEUTRAL) / NEUTRAL
+    net += s * (v < 0 ? v * PUNISH : v)
+    if (r > NEUTRAL) good += s
+    else if (r < NEUTRAL) bad += s
+  }
+  const n = d.totalS + PRIOR_S
+  const score = Math.round(clamp(50 + 50 * (net / n), 0, 100))
+  return { score, stars: starsFor(score), goodShare: good / n, wastedShare: bad / n }
 }
 
 export function starsFor(score: number): Stars {

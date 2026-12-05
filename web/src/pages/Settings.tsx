@@ -8,13 +8,12 @@ import { STRICT_PATH, clock12, useStrict } from '../strict'
 import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
-import { fmtDuration } from '../../../shared/stats'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Select, cx } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
-  { id: 'general', label: 'Goals', icon: 'flag' },
+  { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'tracking', label: 'Background apps', icon: 'apps' },
   { id: 'categories', label: 'Categories', icon: 'category' },
@@ -47,32 +46,10 @@ export default function Settings() {
   )
 }
 
-function Stepper({ value, onChange, step = 15, fmt }: { value: number; onChange: (v: number) => void; step?: number; fmt: (v: number) => string }) {
-  return (
-    <div className="stepper">
-      <IBtn icon="remove" label="Less" kind="tonal" onClick={() => onChange(Math.max(step, value - step))} />
-      <span className="v">{fmt(value)}</span>
-      <IBtn icon="add" label="More" kind="tonal" onClick={() => onChange(value + step)} />
-    </div>
-  )
-}
-
 function General() {
-  const { settings, saveSettings, goals } = useStore()
+  const { settings, saveSettings } = useStore()
   return (
     <>
-      <div className="set-card">
-        <h3 className="t-tm">Daily limits</h3>
-        <div className="set-row">
-          <div className="text"><span className="t-bl">Wasted time</span></div>
-          <Stepper value={goals.distractingMinutes} step={5} onChange={(v) => saveSettings({ goals: { ...goals, distractingMinutes: v } })} fmt={(v) => fmtDuration(v * 60)} />
-        </div>
-        <div className="set-row">
-          <div className="text"><span className="t-bl">Screen time</span><span className="t-bs c-muted">Well-spent time doesn't count</span></div>
-          <Stepper value={goals.screenMinutes} onChange={(v) => saveSettings({ goals: { ...goals, screenMinutes: v } })} fmt={(v) => fmtDuration(v * 60)} />
-        </div>
-        <span className="t-bs c-muted">Your stars come from these two.</span>
-      </div>
       <div className="set-card">
         <h3 className="t-tm">Your day</h3>
         <div className="set-row">
@@ -217,7 +194,7 @@ function Tracking() {
           <IBtn icon="close" label="Remove" onClick={() => save(list.filter((x) => x.app !== b.app))} />
         </div>
       ))}
-      <Btn kind="tonal" icon="add" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setAdding(true)}>Add an app</Btn>
+      <Btn kind="tonal" icon="add" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setAdding(true)}>Add a PC app</Btn>
       {adding && <AppPicker title="Count in the background" exclude={new Set(list.map((b) => b.app))} onClose={() => setAdding(false)}
         onPick={(a) => { setAdding(false); void save([...list, { app: a.app, name: a.name, when: 'visible' }]) }} />}
     </div>

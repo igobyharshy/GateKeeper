@@ -77,12 +77,13 @@ const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'fo
 const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'flag', messages: 'forum', inbox: 'forum' }
 
 /** The breakdown for one site's pages. `limit` groups show before "Show all". */
-export function SiteBreakdown({ site, pages, limit = 8 }: { site: SocialSite; pages: PageTime[]; limit?: number }) {
+export function SiteBreakdown({ site, pages, limit = 8, onLocate }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void }) {
   const guess = useYtGuesses(pages, site === 'youtube')
   const b = siteBreakdown(site, pages, guess)
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const L = SOCIAL_LABEL[site]
+  const hover = (spans?: [number, number][]) => (onLocate && spans?.length ? { onMouseEnter: () => onLocate(spans), onMouseLeave: () => onLocate(null), onFocus: () => onLocate(spans), onBlur: () => onLocate(null) } : {})
   const groups = all ? b.groups : b.groups.slice(0, limit)
   const max = Math.max(1, ...b.pages.map((n) => n.seconds), ...b.groups.map((n) => n.seconds), b.unknown?.seconds ?? 0)
   const row = (n: BNode, icon: IconName, kind: 'page' | 'group') => {
@@ -93,20 +94,21 @@ export function SiteBreakdown({ site, pages, limit = 8 }: { site: SocialSite; pa
     const sub = [n.sub, count ? `${count} ${count === 1 ? L.item : L.items}` : ''].filter(Boolean).join(' · ')
     return (
       <div key={id} className="bd-node">
-        <button type="button" className={cx('bd-row', kids.length > 0 && 'click')} aria-expanded={kids.length ? isOpen : undefined} onClick={() => kids.length && setOpen(isOpen ? null : id)}>
+        <button type="button" className={cx('bd-row', kids.length > 0 && 'click')} aria-expanded={kids.length ? isOpen : undefined} onClick={() => kids.length && setOpen(isOpen ? null : id)}
+          {...hover(n.spans)}>
           <Icon name={icon} size={18} className="c-muted" />
           <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
           <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
           <span className="t-bs t-num c-muted time">{fmtDuration(n.seconds)}</span>
           {kids.length > 0 ? <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" /> : <span style={{ width: 18 }} />}
         </button>
-        {isOpen && <Kids n={n} />}
+        {isOpen && <Kids n={n} hover={hover} />}
       </div>
     )
   }
   if (!b.total) return null
   return (
-    <div className="bd">
+    <div className="bd" onMouseLeave={() => onLocate?.(null)}>
       {b.pages.length > 0 && (
         <div className="col">
           <span className="bd-head">Feeds and pages</span>
@@ -127,13 +129,13 @@ export function SiteBreakdown({ site, pages, limit = 8 }: { site: SocialSite; pa
   )
 }
 
-function Kids({ n }: { n: BNode }) {
+function Kids({ n, hover }: { n: BNode; hover: (spans?: [number, number][]) => object }) {
   const [all, setAll] = useState(false)
   const list = all ? n.children : n.children.slice(0, 12)
   return (
     <div className="bd-kids">
       {list.map((c) => (
-        <div key={c.key} className="bd-kid">
+        <div key={c.key} className="bd-kid" {...hover(c.spans)}>
           {c.href ? <a href={c.href} target="_blank" rel="noreferrer" className="ellipsis" title={c.label}>{c.label}</a> : <span className="ellipsis" title={c.label}>{c.label}</span>}
           {c.sub && <span className="t-bs c-faint">{c.sub}</span>}
           <span className="t-num">{fmtDuration(c.seconds)}</span>

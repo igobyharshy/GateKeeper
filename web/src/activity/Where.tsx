@@ -15,8 +15,8 @@ import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, Seg, cx } from '../ui/kit'
-import { appColor, type ColorBy } from './Timeline'
-import { STEPS, WORTH, worthOf, type Worth } from './worth'
+import { appColor, type ColorBy, type Locate } from './Timeline'
+import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
 
 type Mode = 'items' | 'categories'
 
@@ -24,15 +24,19 @@ export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
   colorBy: ColorBy
-  period?: 'day' | 'week' | 'month'
+  period?: 'day' | 'week' | 'month' | 'range'
   /** Only what's rated this way (from the summary's Well spent / Neutral / Wasted). */
   worth?: Worth | null
   onClearWorth?: () => void
+  /** Hovering something inside the picked item: show where it was on the timeline. */
+  onLocate?: (l: Locate | null) => void
+  /** Hovering an item in the list: show where it was on the timeline. */
+  onHover?: (key: string | null) => void
 }) {
   const { catIndex: idx, deviceMap } = useStore()
   const nav = useNavigate()
@@ -71,7 +75,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           <div className="wl">
             {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>Nothing here.</div>}
             {shown.map((it) => (
-              <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}>
+              <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}
+                onMouseEnter={() => onHover?.(it.key)} onMouseLeave={() => onHover?.(null)} onFocus={() => onHover?.(it.key)} onBlur={() => onHover?.(null)}>
                 <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={30} />
                 <span className="name">
                   <span className="ellipsis">{it.label}</span>
@@ -97,7 +102,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         )}
       </div>
       <div className="where-detail">
-        {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} />
+        {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} />
           : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} />
             : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
       </div>
@@ -128,7 +133,7 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
   return out
 }
 
-function ItemDetail({ it, total, idx, devices, period }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string }) {
+function ItemDetail({ it, total, idx, devices, period, onLocate }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void }) {
   const [sorting, setSorting] = useState(false)
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) : null
@@ -144,8 +149,11 @@ function ItemDetail({ it, total, idx, devices, period }: { it: Item; total: numb
   const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
     : exe ? { field: 'app', op: 'equals', value: exe, label: it.label } : null
   const band = bandOf(it.rating)
+  // Leaving the item (or the whole detail) stops showing where something was.
+  useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
-    <div className="detail">
+    <div className="detail" onMouseLeave={() => onLocate?.(null)}>
       <div className="detail-head">
         <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={44} />
         <div className="col grow" style={{ minWidth: 0 }}>
@@ -165,10 +173,10 @@ function ItemDetail({ it, total, idx, devices, period }: { it: Item; total: numb
         ))}
       </div>
       {exe && <BackgroundChoice app={exe} name={it.label} />}
-      {site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} /> : titles.length > 0 ? (
+      {site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
-            <div key={t} className="tt">
+            <div key={t} className="tt" {...locate(it.spans?.get(t))}>
               <span className="ellipsis" title={t}>{t}</span>
               <span className="t-num">{fmtDuration(s)}</span>
               <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
@@ -297,12 +305,12 @@ function SortDialog({ it, onClose }: { it: Item; onClose: () => void }) {
   )
 }
 
-/** "Worth it?" as seven named steps. */
+/** Rating a category as seven named steps. */
 export function WorthPicker({ value, onChange, inherited }: { value: number | null; onChange: (v: number) => void; inherited?: boolean }) {
   const cur = value == null ? null : bandOf(value).id
   return (
     <div className="col gap-8">
-      <span className="t-ts">Worth it?</span>
+      <span className="t-ts">{RATING_ASK}</span>
       <div className="worth-steps" role="radiogroup">
         {STEPS.map((s) => (
           <button key={s.value} type="button" role="radio" aria-checked={cur === s.band.id} className={cx('state', cur === s.band.id && 'on', cur === s.band.id && inherited && 'inherit')}

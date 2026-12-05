@@ -1,6 +1,8 @@
 // The day in order: one lane per computer or phone, every app and site where it happened.
 // Coloured by app (the top ones get their own colour) or by how you rated the time.
-import { useMemo, useState } from 'react'
+// A zoom bar under it works like an editor's timeline: stretch it to see more of the day (all 24 hours
+// at the widest), shrink it to look closer, drag it along.
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
 import { fmtDuration, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
@@ -12,6 +14,9 @@ import { WORTH, worthOf } from './worth'
 
 export type ColorBy = 'apps' | 'worth' | 'plain'
 export const TOP_COLORS = 8
+
+/** Something inside an item (a channel, a video, a window title) and when it happened. */
+export interface Locate { key: string; spans: [number, number][] }
 
 export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>): string {
   return e.source === 'web' ? `web:${e.domain}` : `app:${prettyApp(e.app, e.app_name).toLowerCase()}`
@@ -33,12 +38,16 @@ interface Block {
 }
 
 const HOUR = 3600_000
+const MIN = 60_000
+/** The closest you can zoom in. */
+const MIN_VIEW = 10 * MIN
+const STEPS = [5, 10, 15, 30, 60, 120, 180, 360].map((m) => m * MIN)
 
 function clock(ms: number) {
   return new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorBy, selected, onSelect }: {
+export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorBy, selected, onSelect, locate = null, hover = null }: {
   act: Activity
   items: Item[]
   idx: CategoryIndex
@@ -48,9 +57,15 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   colorBy: ColorBy
   selected: string | null
   onSelect: (key: string | null) => void
+  locate?: Locate | null
+  hover?: string | null
 }) {
   const [tip, setTip] = useState<{ b: Block; x: number; y: number } | null>(null)
+  /** The stretched view, or null for "fit what happened". */
+  const [win, setWin] = useState<[number, number] | null>(null)
+  const axisRef = useRef<HTMLDivElement>(null)
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
+  const dayEnd = dayStartMs + 24 * HOUR
 
   const { lanes, from, to } = useMemo(() => {
     const cat = makeCategorizer(idx)
@@ -98,21 +113,60 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     return { lanes, from, to }
   }, [act, devices, idx, colorBy, rank, dayStartMs, isToday])
 
+  const [vFrom, vTo] = win ?? [from, to]
+  const vSpan = vTo - vFrom
+
+  /** Moves or resizes the view, keeping it inside the day and no tighter than ten minutes. */
+  const setView = (a: number, b: number) => {
+    let w = Math.min(24 * HOUR, Math.max(MIN_VIEW, b - a))
+    let s = Math.max(dayStartMs, Math.min(dayEnd - w, a))
+    w = Math.min(w, dayEnd - s)
+    setWin(Math.abs(s - from) < 1000 && Math.abs(s + w - to) < 1000 ? null : [s, s + w])
+  }
+  const zoomAt = (factor: number, frac: number) => {
+    const w = Math.min(24 * HOUR, Math.max(MIN_VIEW, vSpan * factor))
+    const at = vFrom + frac * vSpan
+    setView(at - frac * w, at - frac * w + w)
+  }
+  // Wheel: Ctrl/⌘ zooms around the pointer, a sideways wheel (or Shift) moves along.
+  const latest = useRef({ vFrom, vSpan, zoomAt, setView })
+  latest.current = { vFrom, vSpan, zoomAt, setView }
+  useEffect(() => {
+    const el = axisRef.current?.closest('.tl2') as HTMLElement | null
+    if (!el) return
+    const h = (e: WheelEvent) => {
+      const tr = axisRef.current?.getBoundingClientRect()
+      if (!tr || !tr.width) return
+      const L = latest.current
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        L.zoomAt(e.deltaY > 0 ? 1.25 : 0.8, Math.min(1, Math.max(0, (e.clientX - tr.left) / tr.width)))
+      } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        e.preventDefault()
+        const d = ((e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) / tr.width) * L.vSpan
+        L.setView(L.vFrom + d, L.vFrom + d + L.vSpan)
+      }
+    }
+    el.addEventListener('wheel', h, { passive: false })
+    return () => el.removeEventListener('wheel', h)
+  }, [lanes.length])
+
   if (!lanes.length) return <div className="tl2-empty t-bm c-muted">Nothing yet.</div>
-  const span = to - from
-  const pct = (t: number) => ((t - from) / span) * 100
-  const hours = span / HOUR
-  const step = hours <= 12 ? 1 : hours <= 18 ? 2 : 3
+  const pct = (t: number) => ((t - vFrom) / vSpan) * 100
+  const step = STEPS.find((s) => vSpan / s <= 10) ?? 6 * HOUR
   const ticks: number[] = []
-  for (let t = from; t <= to; t += step * HOUR) ticks.push(t)
+  for (let t = Math.ceil((vFrom - dayStartMs) / step) * step + dayStartMs; t <= vTo; t += step) if (pct(t) > 1 && pct(t) < 99) ticks.push(t)
+  const label = (t: number) => new Date(t).toLocaleTimeString([], step < HOUR ? { hour: 'numeric', minute: '2-digit' } : { hour: 'numeric' })
   const now = Date.now()
+  const focus = locate?.key ?? hover ?? selected
+  const used = lanes.flatMap(([, blocks]) => blocks)
 
   return (
     <div className="tl2" onMouseLeave={() => setTip(null)}>
       <div className="tl2-axis">
         <span />
-        <div className="ticks">
-          {ticks.map((t) => <span key={t} style={{ left: `${pct(t)}%` }}>{new Date(t).toLocaleTimeString([], { hour: 'numeric' })}</span>)}
+        <div className="ticks" ref={axisRef}>
+          {ticks.map((t) => <span key={t} style={{ left: `${pct(t)}%` }}>{label(t)}</span>)}
         </div>
       </div>
       {lanes.map(([id, blocks]) => {
@@ -125,18 +179,23 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
             </div>
             <div className="track">
               {ticks.map((t) => <i key={t} className="grid" style={{ left: `${pct(t)}%` }} />)}
-              {blocks.map((b, i) => (
-                <button type="button" key={i} className={cx('blk', selected && b.key !== selected && 'dim', selected === b.key && 'sel')}
-                  style={{ left: `${pct(b.start)}%`, width: `${((b.end - b.start) / span) * 100}%`, background: b.color }}
+              {blocks.filter((b) => b.end > vFrom && b.start < vTo).map((b, i) => (
+                <button type="button" key={i} className={cx('blk', focus && b.key !== focus && 'dim', selected === b.key && 'sel')}
+                  style={{ left: `${pct(b.start)}%`, width: `${((b.end - b.start) / vSpan) * 100}%`, background: b.color }}
                   onMouseMove={(e) => setTip({ b, x: e.clientX, y: e.clientY })}
                   onClick={() => onSelect(selected === b.key ? null : b.key)}
                   aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`} />
               ))}
-              {isToday && now > from && now < to && <i className="now" style={{ left: `${pct(now)}%` }} />}
+              {locate && blocks.filter((b) => b.key === locate.key).flatMap((b, bi) => locate.spans.map(([a, z], si) => {
+                const lo = Math.max(a, b.start, vFrom), hi = Math.min(z, b.end, vTo)
+                return hi > lo ? <i key={`${bi}-${si}`} className="loc" style={{ left: `${pct(lo)}%`, width: `max(4px, ${((hi - lo) / vSpan) * 100}%)` }} /> : null
+              }))}
+              {isToday && now > vFrom && now < vTo && <i className="now" style={{ left: `${pct(now)}%` }} />}
             </div>
           </div>
         )
       })}
+      <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => setWin(null)} />
       {tip && createPortal(
         <div className="tl2-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 336), top: tip.y + 16 }}>
           <div className="row gap-8"><i className="sw" style={{ background: tip.b.color }} /><b className="ellipsis">{tip.b.label}</b><span className="spacer" /><span className="t-num">{fmtDuration((tip.b.end - tip.b.start) / 1000)}</span></div>
@@ -145,6 +204,72 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
         </div>,
         document.body,
       )}
+    </div>
+  )
+}
+
+/**
+ * The zoom bar: the whole day is the track, the lighter stretch is what the timeline shows. Pull either
+ * end to show more or less, drag the middle to move along, double-click to fit the day's activity again.
+ * What happened is drawn faintly inside it, and the moments you're hovering in "Where your time went".
+ */
+function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit }: {
+  day: [number, number]
+  view: [number, number]
+  fit: boolean
+  used: Block[]
+  marks: [number, number][]
+  onView: (a: number, b: number) => void
+  onZoom: (factor: number) => void
+  onFit: () => void
+}) {
+  const track = useRef<HTMLDivElement>(null)
+  const total = day[1] - day[0]
+  const f = (t: number) => ((t - day[0]) / total) * 100
+  const drag = (mode: 'a' | 'b' | 'move') => (e: RPointerEvent) => {
+    const el = track.current
+    if (!el) return
+    e.preventDefault()
+    e.stopPropagation()
+    const w = el.getBoundingClientRect().width
+    const x0 = e.clientX
+    const [a0, b0] = view
+    const target = e.currentTarget as HTMLElement
+    target.setPointerCapture(e.pointerId)
+    const move = (ev: PointerEvent) => {
+      const dt = ((ev.clientX - x0) / w) * total
+      if (mode === 'move') onView(a0 + dt, b0 + dt)
+      else if (mode === 'a') onView(Math.min(a0 + dt, b0 - MIN_VIEW), b0)
+      else onView(a0, Math.max(b0 + dt, a0 + MIN_VIEW))
+    }
+    const up = () => { target.removeEventListener('pointermove', move); target.removeEventListener('pointerup', up); target.removeEventListener('pointercancel', up) }
+    target.addEventListener('pointermove', move)
+    target.addEventListener('pointerup', up)
+    target.addEventListener('pointercancel', up)
+  }
+  const jump = (e: RPointerEvent) => {
+    const el = track.current
+    if (!el || e.target !== el) return
+    const r = el.getBoundingClientRect()
+    const mid = day[0] + ((e.clientX - r.left) / r.width) * total
+    const half = (view[1] - view[0]) / 2
+    onView(mid - half, mid + half)
+  }
+  return (
+    <div className="tl2-zoom">
+      <div className="zbtns">
+        <button type="button" className="ibtn state sm" aria-label="Zoom out" data-tip="Zoom out" onClick={() => onZoom(2)} disabled={view[1] - view[0] >= total}><Icon name="remove" /></button>
+        <button type="button" className="ibtn state sm" aria-label="Zoom in" data-tip="Zoom in" onClick={() => onZoom(0.5)} disabled={view[1] - view[0] <= MIN_VIEW}><Icon name="add" /></button>
+      </div>
+      <div className="zbar" ref={track} onPointerDown={jump} data-fit={fit || undefined}>
+        {used.map((b, i) => <i key={i} className="u" style={{ left: `${f(b.start)}%`, width: `max(1px, ${((b.end - b.start) / total) * 100}%)` }} />)}
+        {marks.map(([a, z], i) => <i key={`m${i}`} className="m" style={{ left: `${f(a)}%`, width: `max(2px, ${((z - a) / total) * 100}%)` }} />)}
+        <div className="zthumb" style={{ left: `${f(view[0])}%`, width: `${((view[1] - view[0]) / total) * 100}%` }} onPointerDown={drag('move')} onDoubleClick={onFit}
+          aria-label={`Showing ${clock(view[0])} to ${clock(view[1])}`}>
+          <span className="zh a" onPointerDown={drag('a')} role="slider" aria-label="Start of view" aria-valuenow={Math.round(view[0])} />
+          <span className="zh b" onPointerDown={drag('b')} role="slider" aria-label="End of view" aria-valuenow={Math.round(view[1])} />
+        </div>
+      </div>
     </div>
   )
 }

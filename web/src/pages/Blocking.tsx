@@ -151,7 +151,7 @@ export function BlockSetEditor() {
             <Field label="Name" value={name} disabled={readOnly} onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
           </div>
           <div className="card pad">
-            <div className="card-head"><span className="t-tm">Block</span>{!readOnly || isNew ? <Btn kind="text" icon="add" onClick={() => setPicking(true)}>Add an app</Btn> : null}</div>
+            <div className="card-head"><span className="t-tm">Block</span>{!readOnly || isNew ? <Btn kind="text" icon="add" onClick={() => setPicking(true)}>Add a PC app</Btn> : null}</div>
             <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]} bulk={bulkFor('block')}
               emptyText="Nothing yet." />
           </div>
@@ -192,7 +192,7 @@ export function BlockSetEditor() {
           </div>
         </div>
       </div>
-      {picking && <AppPicker title="Add an app" exclude={new Set(cfg.block.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
+      {picking && <AppPicker title="Add a PC app" exclude={new Set(cfg.block.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
         onClose={() => setPicking(false)} onPick={(a) => { setPicking(false); set({ block: [...cfg.block, { field: 'app', op: 'equals', value: a.app, label: a.name }] }) }} />}
       {newFrom && <NewProfileDialog count={newFrom.rules.length} copy={newFrom.copy} onClose={() => setNewFrom(null)}
         onCreate={(n) => { const f = newFrom; setNewFrom(null); void sendTo(f.rules, f.list, 'new', f.copy, f.done, n) }} />}

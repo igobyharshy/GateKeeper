@@ -160,7 +160,7 @@ export function resolveAcross(pieces: Piece[], rating: (i: number) => number): P
 export function pieceRow(e: Ev, p: Piece, machineId: string): UsageRow & { machine: string } {
   return {
     device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title,
-    url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (p.e - p.s) / 1000, day: 'd', machine: machineId,
+    url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (p.e - p.s) / 1000, day: 'd', s: p.s, e: p.e, machine: machineId,
   }
 }
 

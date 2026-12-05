@@ -22,11 +22,11 @@ const NEW = 'new'
 export default function Categories() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { categories, catIndex, settings, deviceMap, goals } = useStore()
+  const { categories, catIndex, settings, deviceMap } = useStore()
   const today = todayKey(settings?.day_start_minute ?? 0)
   const { days } = useDays(addKey(today, -6), addKey(today, 1))
   // Last 7 days of apps and sites, to preview what a category catches.
-  const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap, goals), [days, catIndex, deviceMap, goals, today])
+  const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
   const { locked } = useStrict()
 

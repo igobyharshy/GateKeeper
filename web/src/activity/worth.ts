@@ -1,8 +1,13 @@
-// "Worth it?": how a category's rating reads in the app. Ratings stay 0–10 in the data; the app
+// The rating scale: how a category's rating reads in the app. Ratings stay 0–10 in the data; the app
 // shows them as seven named steps and sums time into three buckets: well spent, neutral, wasted.
 import { NEUTRAL, bandOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type DayStats } from '../../../shared/stats'
 
 export type Worth = 'good' | 'neutral' | 'wasted'
+
+/** What the 0–10 scale is called in the app (the toggle that colours the timeline by it, the picker). */
+export const RATING = 'Rating'
+/** The picker's question. */
+export const RATING_ASK = 'Rate this time'
 
 export const WORTH: Record<Worth, { label: string; color: string }> = {
   good: { label: 'Well spent', color: 'var(--w-good)' },

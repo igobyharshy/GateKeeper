@@ -32,6 +32,8 @@ export interface PageTime {
   /** YouTube channel as recorded ("Name\n@handle\nUC…"), or ''. */
   ch: string
   seconds: number
+  /** When it happened ([start, end] in ms), if known. */
+  t?: [number, number]
 }
 
 export interface BNode {
@@ -43,6 +45,8 @@ export interface BNode {
   children: BNode[]
   /** Where it opens. */
   href?: string
+  /** When it happened, to show it on the timeline. */
+  spans?: [number, number][]
 }
 
 export interface Breakdown {
@@ -91,10 +95,17 @@ class Bag {
   }
 }
 
-function addChild(parent: BNode, key: string, label: string, seconds: number, extra: Partial<BNode> = {}) {
+function addChild(parent: BNode, key: string, label: string, seconds: number, extra: Partial<BNode> = {}): BNode {
   let c = parent.children.find((x) => x.key === key)
   if (!c) parent.children.push((c = { key, label, seconds: 0, children: [], ...extra }))
   c.seconds += seconds
+  return c
+}
+
+/** Remembers when a row happened on the node (and returns it), so hovering it can show the moment. */
+function note<N extends BNode>(n: N, r: { t?: [number, number] }): N {
+  if (r.t) (n.spans ??= []).push(r.t)
+  return n
 }
 
 // YouTube ----------------------------------------------------------------------------------------
@@ -137,11 +148,13 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
       if (c || g) {
         const n = channelNode(c?.name ?? g!.name, c?.handle ?? g!.handle, c?.id ?? '')
         n.seconds += r.seconds
-        addChild(n, vid, label, r.seconds, extra)
+        note(n, r)
+        note(addChild(n, vid, label, r.seconds, extra), r)
       } else {
         unknown ??= { key: '?', label: 'Channel not recorded', seconds: 0, children: [] }
         unknown.seconds += r.seconds
-        addChild(unknown, vid, label, r.seconds, extra)
+        note(unknown, r)
+        note(addChild(unknown, vid, label, r.seconds, extra), r)
       }
       continue
     }
@@ -151,18 +164,19 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
       const c = parseChannel(r.ch)
       const n = channelNode(c?.name || ytTitle(r.title), handle ? decodeURIComponent(handle) : c?.handle ?? '', id || c?.id || '')
       n.seconds += r.seconds
-      addChild(n, 'page', 'Channel page', r.seconds)
+      note(n, r)
+      note(addChild(n, 'page', 'Channel page', r.seconds), r)
       continue
     }
-    if (path === '/') { pages.add('home', 'Home', r.seconds, { href: 'https://www.youtube.com/' }); continue }
+    if (path === '/') { note(pages.add('home', 'Home', r.seconds, { href: 'https://www.youtube.com/' }), r); continue }
     const feed = YT_FEEDS[path] ?? (path.startsWith('/feed/') ? path.slice(6).replace(/^\w/, (x) => x.toUpperCase()) : null)
     if (feed === 'Search') {
       const q = u?.searchParams.get('search_query') ?? ytTitle(r.title)
-      const n = pages.add('search', 'Search', r.seconds)
-      if (q) addChild(n, q.toLowerCase(), q, r.seconds)
+      const n = note(pages.add('search', 'Search', r.seconds), r)
+      if (q) note(addChild(n, q.toLowerCase(), q, r.seconds), r)
       continue
     }
-    pages.add(feed ?? path, feed ?? (ytTitle(r.title) || path), r.seconds)
+    note(pages.add(feed ?? path, feed ?? (ytTitle(r.title) || path), r.seconds), r)
   }
   return finish('youtube', pages, groups, unknown)
 }
@@ -200,22 +214,23 @@ function reddit(rows: PageTime[]): Breakdown {
       const name = pm?.[1] ?? tm![2]
       const n = community(name)
       n.seconds += r.seconds
+      note(n, r)
       const postId = pm && (!tm || tm[2].toLowerCase() === pm[1].toLowerCase()) ? pm[2] : (tm?.[1] ?? title).toLowerCase()
-      addChild(n, postId, tm?.[1] ?? title, r.seconds, pm ? { href: `https://www.reddit.com${u!.pathname}` } : {})
+      note(addChild(n, postId, tm?.[1] ?? title, r.seconds, pm ? { href: `https://www.reddit.com${u!.pathname}` } : {}), r)
       continue
     }
     const user = path.match(/^\/(?:user|u)\/([\w-]+)/i)?.[1]
     if (user) {
-      const n = groups.add(`u/${user.toLowerCase()}`, `u/${user}`, r.seconds, { href: `https://www.reddit.com/user/${user}/` })
-      addChild(n, 'page', 'Profile', r.seconds)
+      const n = note(groups.add(`u/${user.toLowerCase()}`, `u/${user}`, r.seconds, { href: `https://www.reddit.com/user/${user}/` }), r)
+      note(addChild(n, 'page', 'Profile', r.seconds), r)
       continue
     }
     const page = RD_PAGES.find(([re]) => re.test(path))
     if (page && !(page[1] === 'home' && /^r\//i.test(title))) {
-      const n = pages.add(page[1], page[2], r.seconds, page[1] === 'home' ? { href: 'https://www.reddit.com/' } : {})
+      const n = note(pages.add(page[1], page[2], r.seconds, page[1] === 'home' ? { href: 'https://www.reddit.com/' } : {}), r)
       if (page[1] === 'search') {
         const q = u?.searchParams.get('q')
-        if (q) addChild(n, q.toLowerCase(), q, r.seconds)
+        if (q) note(addChild(n, q.toLowerCase(), q, r.seconds), r)
       }
       continue
     }
@@ -223,10 +238,11 @@ function reddit(rows: PageTime[]): Breakdown {
     if (sub) {
       const n = community(sub)
       n.seconds += r.seconds
-      addChild(n, 'page', 'Community page', r.seconds)
+      note(n, r)
+      note(addChild(n, 'page', 'Community page', r.seconds), r)
       continue
     }
-    pages.add(path, title || path, r.seconds)
+    note(pages.add(path, title || path, r.seconds), r)
   }
   return finish('reddit', pages, groups, null)
 }
@@ -264,7 +280,7 @@ function twitter(rows: PageTime[]): Breakdown {
     const title = r.title.replace(/^\(\d+\+?\)\s*/, '').replace(/\s+\/\s+(X|Twitter)$/, '').trim()
     const pageByTitle = TW_PAGES.find(([re]) => re.test(title))
     if (pageByTitle) {
-      pages.add(pageByTitle[1], pageByTitle[2], r.seconds, pageByTitle[1] === 'home' ? { href: 'https://x.com/home' } : {})
+      note(pages.add(pageByTitle[1], pageByTitle[2], r.seconds, pageByTitle[1] === 'home' ? { href: 'https://x.com/home' } : {}), r)
       continue
     }
     const post = title.match(/^(.+?) on (?:X|Twitter): ["“]([\s\S]*)["”]$/)
@@ -274,7 +290,8 @@ function twitter(rows: PageTime[]): Breakdown {
       const text = (post?.[2] ?? title).replace(/\s*https:\/\/t\.co\/\w+/g, '').trim() || 'A post with a picture or video'
       const n = handle ? account(handle, post?.[1]) : groups.add(`name:${(post?.[1] ?? '?').toLowerCase()}`, post?.[1] ?? 'Someone', 0)
       n.seconds += r.seconds
-      addChild(n, pm?.[2] ?? text.toLowerCase(), text, r.seconds, pm ? { href: `https://x.com/${pm[1]}/status/${pm[2]}` } : {})
+      note(n, r)
+      note(addChild(n, pm?.[2] ?? text.toLowerCase(), text, r.seconds, pm ? { href: `https://x.com/${pm[1]}/status/${pm[2]}` } : {}), r)
       continue
     }
     const prof = title.match(/^(.+?) \(@([\w]{1,15})\)$/)
@@ -282,12 +299,13 @@ function twitter(rows: PageTime[]): Breakdown {
     if (handle && !RESERVED.test(handle)) {
       const n = account(handle, prof?.[1])
       n.seconds += r.seconds
-      addChild(n, 'page', 'Profile', r.seconds)
+      note(n, r)
+      note(addChild(n, 'page', 'Profile', r.seconds), r)
       continue
     }
     const byPath = TW_PATHS.find(([re]) => re.test(path))
     const p = byPath ? TW_PAGES.find((x) => x[1] === byPath[1])! : null
-    pages.add(p?.[1] ?? path, p?.[2] ?? (title || path), r.seconds)
+    note(pages.add(p?.[1] ?? path, p?.[2] ?? (title || path), r.seconds), r)
   }
   // A name seen anywhere fills accounts first met only by their @handle.
   for (const n of groups.map.values()) {
