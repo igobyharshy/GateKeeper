@@ -1,3 +1,10 @@
+## Gatekeeper Build 15 (browser extension + web)
+
+**Hide your past searches on YouTube**
+- New switch on Blocking › Computer › YouTube: **Hide your past searches**. Your old searches no longer appear in the search box suggestions; normal suggestions stay.
+- Clicking into an empty search box no longer opens a list of your history at all.
+- The arrow keys skip the hidden searches too, and going back up returns to what you typed.
+
 ## Gatekeeper Build 14 (browser extension + web)
 
 **Hide distractions on YouTube and Instagram**

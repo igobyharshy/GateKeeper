@@ -78,6 +78,7 @@ export const HIDE_SITES: HideSite[] = [
           { key: 'shorts', label: 'Hide Shorts', sub: 'Shelves, tabs, search results and the Shorts button' },
           { key: 'mixes', label: 'Hide mixes', sub: 'Endless auto-made playlists' },
           { key: 'searchExtras', label: 'Hide unrelated search results', sub: '“People also watched”, “For you” and similar shelves' },
+          { key: 'searchHistory', label: 'Hide your past searches', sub: 'Your old searches in the search box suggestions' },
           { key: 'explore', label: 'Hide Explore and Trending', sub: 'Opening them goes to Home' },
           { key: 'moreYt', label: 'Hide “More from YouTube”', sub: 'In the side menu' },
           { key: 'subscriptions', label: 'Hide Subscriptions', sub: 'Opening them goes to Home' },

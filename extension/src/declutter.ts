@@ -111,6 +111,44 @@ document.addEventListener('click', (e) => {
   }
 }, true)
 
+// Past searches: hidden rows mustn't be reachable with the arrow keys either (YouTube would fill the
+// box with one). When the highlight lands on a hidden row, press the same key again; with nothing
+// but past searches in the list, the arrows do nothing.
+let lastTyped: string | null = null
+document.addEventListener('input', (e) => {
+  const t = e.target
+  if (e.isTrusted && t instanceof HTMLInputElement && t.name === 'search_query') lastTyped = t.value
+}, true)
+const ROW = '.ytSuggestionComponentSuggestion'
+const PAST = 'ytSuggestionComponentPersonalizedSuggestion'
+document.addEventListener('keydown', (e) => {
+  if (site !== 'youtube' || !on.has('searchHistory') || !e.isTrusted || (e.key !== 'ArrowDown' && e.key !== 'ArrowUp')) return
+  const input = e.target
+  if (!(input instanceof HTMLInputElement) || input.name !== 'search_query') return
+  const box = document.getElementById(input.getAttribute('aria-controls') ?? '') ?? document.querySelector('.ytSearchboxComponentSuggestionsContainer')
+  if (!box?.querySelector(ROW)) return
+  if (!box.querySelector(`${ROW}:not(.${PAST})`)) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    return
+  }
+  // With nothing highlighted the box shows what you typed; put that back if skipping ends there.
+  const typed = box.querySelector('.ytSuggestionComponentHighlighted') ? null : input.value
+  let tries = box.querySelectorAll(ROW).length + 1
+  const skip = () => {
+    const hl = box.querySelector('.ytSuggestionComponentHighlighted')
+    if (!hl) {
+      if (typed !== null && input.value !== typed) input.value = typed
+      else if (typed === null && lastTyped !== null && input.value !== lastTyped) input.value = lastTyped
+      return
+    }
+    if (!hl.classList.contains(PAST) || tries-- <= 0) return
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: e.key, code: e.code, keyCode: e.keyCode, which: e.keyCode, bubbles: true, cancelable: true, composed: true } as KeyboardEventInit))
+    setTimeout(skip)
+  }
+  setTimeout(skip)
+}, true)
+
 // ---- Instagram -------------------------------------------------------------------------------
 
 function igPage(): string {

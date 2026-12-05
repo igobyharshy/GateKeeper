@@ -124,6 +124,12 @@ export const YT: Record<string, Rule> = {
       'ytd-search ytd-background-promo-renderer', 'ytm-search ytm-shelf-renderer', 'ytm-search ytm-horizontal-card-list-renderer',
     ],
   },
+  // The search box's suggestions mark your own past searches as "personalized" (with an ✕ to remove).
+  // An empty box shows only those, so then the whole list goes.
+  searchHistory: {
+    hide: ['.ytSuggestionComponentPersonalizedSuggestion'],
+    css: `& .ytSearchboxComponentSuggestionsContainer:not(:has(.ytSuggestionComponentSuggestion:not(.ytSuggestionComponentPersonalizedSuggestion))) { display: none !important; }`,
+  },
   explore: {
     hide: [
       // The side menu's Explore section (2026: Music, Movies & TV, Live; earlier also Trending).
