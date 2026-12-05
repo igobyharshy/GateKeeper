@@ -22,8 +22,7 @@ jobs:
           node-version: 22
       - name: Build
         working-directory: extension
-        env:
-          BUILD_NUMBER: "9"
+        # The build number comes from extension/package.json (its major version).
         run: |
           npm ci
           npm test
