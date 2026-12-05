@@ -1,3 +1,15 @@
+## Gatekeeper Build 14 (browser extension + web)
+
+**Hide distractions on YouTube and Instagram**
+- New on Blocking › Computer: **Hide distractions**, with a YouTube card and an Instagram card. Each opens a page of switches; changes save at once and reach your browsers within seconds.
+- YouTube (25 switches, everything Unhook does): home feed (or open Subscriptions instead), the sidebar or just recommendations, live chat, playlist and fundraisers, end screen videos and cards, autoplay, info cards, video info, buttons, channel and description, comments and their profile photos, merch, Shorts, mixes, unrelated search shelves, Explore, More from YouTube, Subscriptions, the top bar, notifications and the (3) in the tab title.
+- Instagram (17 switches, everything IGPlus does): Reels, Explore, Following feed only, no feed, Messages instead of Home, Stories on Home or everywhere, gray or hidden badges, Notes, Also from Meta, likes and follower counts, comments, black and white, square corners, no videos, no images.
+- Hidden before the page paints, so nothing flashes. The home feed is replaced by a quiet note.
+- **Strict Mode:** while it's locked, switches can be turned on but not off. The database enforces it.
+
+**Popup**
+- "Today in Chrome" is gone: the popup is just Block from this page, Dashboard and All blocking.
+
 ## Gatekeeper Build 13 (browser extension)
 
 **YouTube categories are hidden reliably**

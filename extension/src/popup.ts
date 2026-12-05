@@ -243,10 +243,6 @@ async function render(refresh = false) {
   if (!st) return
   applyTheme(st.appearance)
   if (!st.signedIn) return signedOut(st.web)
-  const sites = Object.entries(st.today as Record<string, number>).sort((a, b) => b[1] - a[1])
-  const total = sites.reduce((a, [, s]) => a + s, 0)
-  const top = sites.slice(0, 5)
-  const max = top[0]?.[1] ?? 1
   const access = await hasHostAccess()
 
   app.innerHTML = `${header(st.email)}
@@ -255,8 +251,6 @@ async function render(refresh = false) {
         <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
     <div class="section first">Block from this page · tap a profile</div>
     <div id="blocking"></div>
-    <div class="section">Today in ${esc(st.browser)} · ${fmt(total)}</div>
-    ${top.length ? `<div class="rows">${top.map(([d, s]) => `<div class="r site"><span class="t-bm ellipsis">${esc(d)}</span><span class="t-ll">${fmt(s)}</span><div class="bar"><i style="width:${Math.max(4, (s / max) * 100)}%"></i></div></div>`).join('')}</div>` : '<div class="card pad t-bm muted">Nothing yet today.</div>'}
     <div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
       <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>

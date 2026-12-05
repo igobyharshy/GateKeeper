@@ -410,3 +410,14 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
   .set-nav { flex-wrap: wrap; overflow: visible; gap: 8px; }
 }
 .locked-form { opacity: 0.6; pointer-events: none; }
+
+/* Hide distractions (pages/Distractions.tsx) */
+.hide-groups { columns: 2 380px; column-gap: 16px; }
+.hide-groups > .hide-group { break-inside: avoid; margin-bottom: 16px; }
+.hide-groups.off .hide-group { opacity: 0.6; }
+.hide-group { display: flex; flex-direction: column; gap: 4px; padding: 16px 8px 8px; }
+.hide-group > h2 { margin: 0 8px 4px; }
+.hide-group .rows.flat > .r { min-height: 52px; }
+.hide-group .rows.flat > .r.sub { padding-left: 12px; min-height: 48px; }
+.hide-group .rows.flat > .r.sub > .icon { flex: none; margin-left: 4px; }
+.hide-group .rows.flat > .r.covered .t-bl { color: var(--on-surface-variant); }

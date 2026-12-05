@@ -1,0 +1,225 @@
+/**
+ * What each "Hide distractions" switch hides, as CSS. build.mjs turns this into declutter.css,
+ * which the browser applies before the page paints (no flash of the feed). A switch is on when its
+ * key is listed in <html data-gk-yt="…"> or <html data-gk-ig="…"> (set by declutter.ts).
+ *
+ * Selectors use YouTube's element names, ids and links, and Instagram's links and labels, never
+ * Instagram's generated class names (they change every few weeks).
+ */
+
+export interface Rule {
+  /** Elements to hide. */
+  hide?: string[]
+  /** Other CSS; `&` stands for the html[...] selector of this switch. */
+  css?: string
+}
+
+const shortsLink = 'a[href^="/shorts/"]'
+
+export const YT: Record<string, Rule> = {
+  feed: {
+    hide: [
+      'ytd-browse[page-subtype="home"] ytd-rich-grid-renderer',
+      'ytd-browse[page-subtype="home"] #chips-wrapper',
+      'ytd-browse[page-subtype="home"] ytd-feed-filter-chip-bar-renderer',
+      // m.youtube.com
+      'div[tab-identifier="FEwhat_to_watch"] ytm-rich-grid-renderer',
+      'div[tab-identifier="FEwhat_to_watch"] ytm-feed-filter-chip-bar-renderer',
+    ],
+  },
+  homeToSubs: {},
+  sidebar: { hide: ['ytd-watch-flexy #secondary', 'ytd-watch-grid #secondary', 'ytm-item-section-renderer[section-identifier="related-items"]'] },
+  related: {
+    hide: [
+      'ytd-watch-next-secondary-results-renderer', 'ytd-watch-flexy #related', '.ytd-watch-grid > #contents',
+      '.ytp-pause-overlay', 'ytm-item-section-renderer[section-identifier="related-items"]',
+    ],
+  },
+  chat: { hide: ['ytd-live-chat-frame', '#chat-container', 'ytm-live-chat-renderer'] },
+  playlist: { hide: ['ytd-watch-flexy #playlist', 'ytd-playlist-panel-renderer#playlist', 'ytm-playlist', 'ytm-playlist-panel-renderer'] },
+  fundraiser: { hide: ['#donation-shelf', 'ytd-donation-shelf-renderer', 'ytm-donation-shelf-renderer'] },
+  endscreen: {
+    hide: [
+      '.html5-endscreen', '.ytp-endscreen-content', '.ytp-fullscreen-grid', '.ytp-fullscreen-grid-peeking',
+      '.ytp-mweb-endscreen-play-next', '.ytp-mweb-endscreen-play-previous',
+    ],
+  },
+  endcards: { hide: ['.ytp-ce-element', '.ytp-ce-hide-button-container'] },
+  autoplay: {
+    hide: [
+      '.ytp-autonav-endscreen-countdown-overlay', '.autonav-endscreen', '.ytp-autonav-endscreen-upnext-container',
+      'ytd-watch-flexy:not([playlist]) .ytp-next-button', '.ytp-autonav-toggle-button-container',
+      'button[data-tooltip-target-id="ytp-autonav-toggle-button"]', '.ytm-autonav-bar', '.ytm-autonav-toggle-button-container',
+    ],
+  },
+  annotations: {
+    hide: [
+      '.ytp-cards-button', '.ytp-cards-teaser', '.iv-branding', '.annotation', '.ytp-iv-video-content',
+      '.video-annotations', '.ytp-paid-content-overlay', '.ytp-featured-product',
+    ],
+  },
+  info: {
+    hide: [
+      'ytd-watch-metadata', '#primary-inner > #info', '#primary-inner > #meta',
+      'ytm-item-section-renderer[section-identifier="slim-video-metadata"]', 'ytm-slim-video-metadata-section-renderer',
+    ],
+  },
+  actions: { hide: ['ytd-watch-metadata #actions', '#info > #menu-container', 'ytm-slim-video-action-bar-renderer', '.slim-video-action-bar-actions'] },
+  channel: { hide: ['ytd-watch-metadata #owner', '#top-row.ytd-video-secondary-info-renderer', 'ytm-slim-owner-renderer'] },
+  description: {
+    hide: [
+      'ytd-watch-metadata #description', 'ytd-watch-metadata #bottom-row', 'ytd-expander.ytd-video-secondary-info-renderer',
+      '.slim-video-information-content', 'ytm-structured-description-content-renderer',
+    ],
+  },
+  comments: {
+    hide: [
+      'ytd-comments#comments', '#comment-teaser', 'ytd-comments-entry-point-header-renderer',
+      'ytd-engagement-panel-section-list-renderer[target-id="engagement-panel-comments-section"]',
+      'ytm-comment-section-renderer', 'ytm-comments-entry-point-header-renderer',
+      // The comments button on Shorts.
+      'ytd-reel-video-renderer #comments-button', 'reel-action-bar-view-model button-view-model:has([aria-label*="omment"])',
+    ],
+  },
+  commentPhotos: {
+    hide: ['ytd-comment-view-model #author-thumbnail', 'ytd-comment-renderer #author-thumbnail', 'ytd-comment-simplebox-renderer #author-thumbnail', '.comment-icon-container'],
+  },
+  merch: {
+    hide: [
+      'ytd-merch-shelf-renderer', '#ticket-shelf', 'ytd-ticket-shelf-renderer', '#offer-module', 'ytd-offer-module-renderer',
+      '#clarify-box', 'ytd-info-panel-container-renderer', 'ytd-product-list-renderer', 'ytm-compact-offer-module-renderer',
+      'ytm-merch-shelf-renderer', 'yt-alert-with-actions-renderer', '.ytp-drawer',
+    ],
+  },
+  shorts: {
+    hide: [
+      // Side menu and its mini version.
+      'ytd-guide-entry-renderer:has(a[title="Shorts"])', 'ytd-mini-guide-entry-renderer:has(a[title="Shorts"])',
+      'ytd-guide-entry-renderer:has(a[href^="/shorts"])', 'ytd-mini-guide-entry-renderer:has(a[href^="/shorts"])',
+      // Shelves and single cards.
+      'ytd-reel-shelf-renderer', 'ytd-rich-shelf-renderer[is-shorts]', 'ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts])',
+      'ytd-rich-grid-renderer[is-shorts-grid]', 'grid-shelf-view-model:has(ytm-shorts-lockup-view-model)', 'grid-shelf-view-model:has(ytm-shorts-lockup-view-model-v2)',
+      'ytd-rich-section-renderer:has(ytm-shorts-lockup-view-model)', 'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2',
+      `ytd-rich-item-renderer:has(${shortsLink})`, `ytd-video-renderer:has(${shortsLink})`, `ytd-compact-video-renderer:has(${shortsLink})`,
+      `ytd-grid-video-renderer:has(${shortsLink})`, `yt-lockup-view-model:has(${shortsLink})`, `ytd-notification-renderer:has(${shortsLink})`,
+      // Channel tab, search filter chip, the Shorts player.
+      'yt-tab-shape[tab-title="Shorts"]', 'yt-chip-cloud-chip-renderer:has([title="Shorts"])', '[data-gk-shorts]', 'ytd-shorts', '#player-shorts-container',
+      // m.youtube.com
+      'ytm-pivot-bar-item-renderer:has(.pivot-shorts)', 'ytm-reel-shelf-renderer', 'ytm-rich-grid-renderer.is_shorts',
+      `ytm-video-with-context-renderer:has(${shortsLink})`,
+    ],
+  },
+  mixes: {
+    hide: [
+      'ytd-radio-renderer', 'ytd-compact-radio-renderer', 'ytd-rich-item-renderer:has(a[href*="start_radio=1"])',
+      'yt-lockup-view-model:has(a[href*="start_radio=1"])', 'ytd-browse[page-subtype="home"] ytd-video-meta-block[radio-meta]',
+      '.ytp-videowall-still[data-is-mix="true"]', '.ytp-modern-videowall-still[data-is-mix="true"]', 'ytm-radio-renderer', 'ytm-compact-radio-renderer',
+    ],
+  },
+  // Only shelves among the results themselves: videos carry their chapters in the same element.
+  searchExtras: {
+    hide: [
+      'ytd-search #contents > ytd-shelf-renderer', 'ytd-search #contents > ytd-horizontal-card-list-renderer',
+      'ytd-search #contents > ytd-movie-renderer', 'ytd-search #contents > ytd-universal-watch-card-renderer',
+      'ytd-search ytd-background-promo-renderer', 'ytm-search ytm-shelf-renderer', 'ytm-search ytm-horizontal-card-list-renderer',
+    ],
+  },
+  explore: {
+    hide: [
+      // The side menu's Explore section (2026: Music, Movies & TV, Live; earlier also Trending).
+      'ytd-guide-section-renderer:has(a[href^="/feed/storefront"])', 'ytd-guide-section-renderer:has(a[href^="/feed/trending"])',
+      'ytd-guide-entry-renderer:has(a[href^="/feed/explore"])',
+      'ytd-guide-entry-renderer:has(a[href^="/feed/trending"])', 'ytd-mini-guide-entry-renderer:has(a[href^="/feed/explore"])',
+      'ytd-browse[page-subtype="trending"]', 'ytm-pivot-bar-item-renderer:has(.pivot-trending)', 'div[tab-identifier="FEexplore"]', 'div[tab-identifier="FEtrending"]',
+    ],
+  },
+  // Premium, YouTube Music, Kids, Labs. (Not by the Studio link: "You" has one too, Your videos.)
+  moreYt: { hide: ['ytd-guide-section-renderer:has(a[href*="youtubekids.com"])', 'ytd-guide-section-renderer:has(a[href="/premium"])'] },
+  subscriptions: {
+    hide: [
+      'ytd-guide-entry-renderer:has(a[href^="/feed/subscriptions"])', 'ytd-mini-guide-entry-renderer:has(a[href^="/feed/subscriptions"])',
+      // The side menu's Subscriptions section with its channel list.
+      'ytd-guide-section-renderer:has(a[href^="/feed/subscriptions"])', 'ytd-browse[page-subtype="subscriptions"]',
+      'ytm-pivot-bar-item-renderer:has(.pivot-subs)', 'div[tab-identifier="FEsubscriptions"]',
+    ],
+  },
+  header: {
+    hide: ['#masthead-container', 'ytd-masthead', '#guide-spacer', '.mobile-topbar-header', 'ytm-mobile-topbar-renderer'],
+    css: `& ytd-app { --ytd-masthead-height: 0px !important; }
+& #page-manager.ytd-app { margin-top: 0 !important; }
+& ytd-mini-guide-renderer.ytd-app, & tp-yt-app-drawer #guide-content { top: 0 !important; }
+& ytm-app.sticky-player { padding-top: 0 !important; }
+& #player-container-id { top: 0 !important; }`,
+  },
+  notifications: { hide: ['ytd-notification-topbar-button-renderer', 'ytd-notification-topbar-button-shape-renderer'] },
+}
+
+/** Instagram. The page kind (home, reels, explore, direct…) comes from declutter.ts as data-gk-ig-page. */
+const reelsLink = 'a[href^="/reels/"], a[href^="/reel/"]'
+export const IG: Record<string, Rule> = {
+  reels: {
+    hide: [
+      'a[href="/reels/"]', 'a[role="tab"][href$="/reels/"]', 'div[role="tablist"] a[href$="/reels/"]',
+      `article:has(a[href*="/reel/"])`, `html[data-gk-ig-page="explore"] ${'a[href*="/reel/"]'}`,
+      '[data-gk-nav="reels"]',
+    ],
+    css: `& ${reelsLink} video { display: none !important; }`,
+  },
+  explore: { hide: ['a[href="/explore/"]', '[data-gk-nav="explore"]'] },
+  followingOnly: { hide: ['[data-gk-suggested]', 'article[data-gk-suggested]'] },
+  feed: { hide: ['html[data-gk-ig-page="home"] main article', 'html[data-gk-ig-page="home"] main [data-gk-feed]'] },
+  homeToInbox: {},
+  storiesHome: { hide: ['html[data-gk-ig-page="home"] [data-pagelet="story_tray"]', 'html[data-gk-ig-page="home"] [data-gk-stories]'] },
+  storiesAll: {
+    hide: ['[data-pagelet="story_tray"]', '[data-gk-stories]', '[data-gk-highlights]', 'a[href^="/stories/"]'],
+    // The colourful ring round a profile picture means "has a story".
+    css: `& header canvas, & main canvas[style], & [data-gk-ring] { visibility: hidden !important; }
+& [role="button"]:has(> canvas) { pointer-events: none !important; }`,
+  },
+  badgesGray: { css: `& [data-gk-badge] { background: #8e8e8e !important; color: #fff !important; }` },
+  badgesHide: { hide: ['[data-gk-badge]'] },
+  notes: { hide: ['[data-gk-notes]'] },
+  metaButton: { hide: ['[data-gk-meta]'] },
+  vanity: {
+    hide: [
+      'a[href$="/liked_by/"]', 'section [data-gk-likes]', '[data-gk-likes]', 'a[href$="/followers/"] > span', 'a[href$="/following/"] > span',
+      '[data-gk-count]',
+    ],
+  },
+  comments: {
+    hide: [
+      'a[href$="/comments/"]', '[data-gk-comments]', 'svg[aria-label="Comment"]', '[role="button"]:has(> svg[aria-label="Comment"])',
+      'span:has(> [role="button"] > svg[aria-label="Comment"])', 'form:has(textarea[aria-label^="Add a comment"])',
+    ],
+  },
+  grayscale: { css: `& { filter: grayscale(1) !important; }` },
+  square: { css: `& body *, & body *::before, & body *::after { border-radius: 0 !important; }` },
+  noVideos: { hide: ['video'], css: `& [aria-label="Toggle audio"], & [aria-label="Play"] { display: none !important; }` },
+  noImages: { css: `& img, & picture { visibility: hidden !important; }
+& body * { background-image: none !important; }` },
+}
+
+/** declutter.css: one block per switch. */
+export function buildCss(): string {
+  const out: string[] = ['/* Generated by build.mjs from src/declutter-rules.ts */']
+  const emit = (attr: string, rules: Record<string, Rule>) => {
+    for (const [key, r] of Object.entries(rules)) {
+      const html = `html[${attr}~="${key}"]`
+      if (r.hide?.length) out.push(`${r.hide.map((s) => (s.startsWith('html[') ? `${html}${s.slice(4)}` : `${html} ${s}`)).join(',\n')} { display: none !important; }`)
+      if (r.css) out.push(r.css.replace(/&/g, html))
+    }
+  }
+  emit('data-gk-yt', YT)
+  emit('data-gk-ig', IG)
+  // YouTube's own pop-up promos (Unhook hides these always): only while some switch is on.
+  out.push(`html[data-gk-yt] ytd-mealbar-promo-renderer, html[data-gk-yt] ytd-primetime-promo-renderer, html[data-gk-yt] #surveys, html[data-gk-yt] .mealbar-promo-renderer { display: none !important; }`)
+  // The note in place of the hidden home feed.
+  // The note in place of the hidden home feed, in YouTube's own type and greys (light and dark).
+  out.push(`.gk-note { box-sizing: border-box; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 120px 24px; text-align: center; font-family: "YouTube Sans", Roboto, Arial, sans-serif; color: #606060; }
+html[dark] .gk-note { color: #aaa; }
+.gk-note b { font-size: 20px; line-height: 28px; font-weight: 600; color: #0f0f0f; }
+html[dark] .gk-note b { color: #f1f1f1; }
+.gk-note span { font-size: 14px; line-height: 20px; }
+html:not([data-gk-yt~="feed"]) .gk-note.gk-yt { display: none !important; }`)
+  return out.join('\n')
+}

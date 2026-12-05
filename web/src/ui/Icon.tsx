@@ -10,7 +10,7 @@ import {
   MdOutlineToday, MdOutlineTune, MdOutlineViewTimeline, MdRefresh, MdRemove, MdSearch, MdStar, MdStarBorder, MdStarHalf,
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
   MdOutlineScience, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
-  MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline,
+  MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -31,7 +31,7 @@ const MAP = {
   subdir: MdSubdirectoryArrowRight, down: MdTrendingDown, flat: MdTrendingFlat, up: MdTrendingUp, unfold: MdUnfoldMore,
   web: MdWeb, sync: MdOutlineSync, donut: MdOutlineDonutLarge, science: MdOutlineScience, warn: MdOutlineWarningAmber,
   flag: MdOutlineFlag, label: MdOutlineLabel, apps: MdApps, globe: MdPublic, video: MdOutlineVideoLibrary,
-  touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline,
+  touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline, camera: MdOutlinePhotoCamera,
 } satisfies Record<string, IconType>
 
 export type IconName = keyof typeof MAP

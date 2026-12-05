@@ -1,0 +1,273 @@
+/**
+ * Hide distractions on YouTube and Instagram (Unhook and IGPlus, inside Gatekeeper). Runs at
+ * document_start: puts the switches that are on into <html data-gk-yt="feed shorts …"> so
+ * declutter.css hides those parts before they paint, and does what CSS can't: redirects (Home →
+ * Subscriptions, Explore → Home…), turning autoplay off, the "(3)" in the tab title, and marking
+ * Instagram's parts, whose class names are generated, by their links and labels.
+ *
+ * The switches come from the dashboard (settings.distractions), synced by the background into
+ * storage.local.distractions; the extension has no way to change them itself.
+ */
+import { activeKeys, type Distractions, type SiteId } from '../../shared/declutter'
+
+declare const chrome: any
+
+const host = location.hostname
+const site: SiteId | null = /(^|\.)youtube\.com$/.test(host) && host !== 'music.youtube.com' ? 'youtube' : /(^|\.)instagram\.com$/.test(host) ? 'instagram' : null
+const ATTR = site === 'youtube' ? 'data-gk-yt' : 'data-gk-ig'
+const root = document.documentElement
+let on = new Set<string>()
+
+function apply(d: Distractions | undefined) {
+  if (!site) return
+  const keys = activeKeys(d, site)
+  on = new Set(keys)
+  if (keys.length) root.setAttribute(ATTR, keys.join(' '))
+  else root.removeAttribute(ATTR)
+  run()
+}
+
+if (site) {
+  chrome.storage.local.get('distractions').then((r: any) => apply(r.distractions)).catch(() => {})
+  chrome.storage.onChanged.addListener((ch: any, area: string) => {
+    if (area === 'local' && ch.distractions) apply(ch.distractions.newValue)
+  })
+}
+
+const isTop = window === window.top
+
+function go(path: string) {
+  if (location.pathname + location.search === path) return
+  location.replace(path)
+}
+
+// ---- YouTube ---------------------------------------------------------------------------------
+
+function ytRedirect() {
+  const p = location.pathname
+  if (on.has('explore') && /^\/(feed\/(trending|explore)|gaming$)/.test(p)) return go('/')
+  if (on.has('subscriptions') && /^\/feed\/(subscriptions|channels)/.test(p)) return go('/')
+  if (on.has('feed') && on.has('homeToSubs') && !on.has('subscriptions') && p === '/') return go('/feed/subscriptions')
+}
+
+/** Autoplay off: flip YouTube's own switch (it remembers it), desktop and mobile. */
+function ytAutoplay() {
+  if (!on.has('autoplay')) return
+  for (const b of document.querySelectorAll<HTMLElement>('.ytp-autonav-toggle-button[aria-checked="true"]')) {
+    ;(b.closest('button') ?? b).click()
+  }
+  for (const b of document.querySelectorAll<HTMLElement>('.ytm-autonav-toggle-button-container[aria-pressed="true"]')) b.click()
+}
+
+/** "(3) Video - YouTube" → "Video - YouTube" while notifications are hidden. */
+function ytTitle() {
+  if (!on.has('notifications')) return
+  const t = document.title.replace(/^\(\d+\+?\)\s+/, '')
+  if (t !== document.title) document.title = t
+}
+
+/** A quiet note where the home feed was, so the empty page doesn't look broken. */
+function ytFeedNote() {
+  if (!on.has('feed') || location.pathname !== '/') return
+  const browse = document.querySelector('ytd-browse[page-subtype="home"]') ?? document.querySelector('div[tab-identifier="FEwhat_to_watch"]')
+  if (!browse || browse.querySelector(':scope > .gk-note, .gk-note')) return
+  const note = document.createElement('div')
+  note.className = 'gk-note gk-yt'
+  const b = document.createElement('b')
+  b.textContent = 'Home feed hidden'
+  const s = document.createElement('span')
+  s.textContent = 'Search for what you came for. Gatekeeper is hiding recommendations here.'
+  note.append(b, s)
+  const anchor = browse.querySelector('ytd-two-column-browse-results-renderer, #primary') ?? browse
+  anchor.prepend(note)
+}
+
+/** Filter chips name Shorts only in their text. */
+function ytShortsChips() {
+  if (!on.has('shorts')) return
+  for (const c of document.querySelectorAll('yt-chip-cloud-chip-renderer:not([data-gk-shorts]), chip-view-model:not([data-gk-shorts])')) {
+    if ((c.textContent ?? '').trim() === 'Shorts') c.setAttribute('data-gk-shorts', '')
+  }
+}
+
+function youtube() {
+  if (isTop) ytRedirect()
+  ytAutoplay()
+  ytTitle()
+  ytFeedNote()
+  ytShortsChips()
+}
+
+// Catch the logo / Home link before YouTube's own navigation, so Home never shows.
+document.addEventListener('click', (e) => {
+  if (site !== 'youtube' || !(on.has('feed') && on.has('homeToSubs') && !on.has('subscriptions'))) return
+  const a = (e.target as Element | null)?.closest?.('a')
+  if (!a) return
+  const href = a.getAttribute('href')
+  if (href === '/' || href === '/index' || href === 'https://www.youtube.com/') {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    location.assign('/feed/subscriptions')
+  }
+}, true)
+
+// ---- Instagram -------------------------------------------------------------------------------
+
+function igPage(): string {
+  const p = location.pathname
+  if (p === '/' ) return 'home'
+  if (p.startsWith('/reels') || p.startsWith('/reel/')) return 'reels'
+  if (p.startsWith('/explore')) return 'explore'
+  if (p.startsWith('/direct')) return 'direct'
+  if (p.startsWith('/stories/')) return 'stories'
+  if (p.startsWith('/p/')) return 'post'
+  return 'other'
+}
+
+function igRedirect() {
+  const p = location.pathname
+  const home = on.has('homeToInbox') ? '/direct/inbox/' : on.has('followingOnly') ? '/?variant=following' : '/'
+  if (on.has('reels') && (p.startsWith('/reels') || p.startsWith('/reel/'))) return go(home)
+  if (on.has('explore') && p.startsWith('/explore') && !p.startsWith('/explore/search') && innerWidth >= 768) return go(home)
+  if (on.has('storiesAll') && p.startsWith('/stories/')) return go(home)
+  if (p === '/') {
+    if (on.has('homeToInbox')) return go('/direct/inbox/')
+    const v = new URLSearchParams(location.search).get('variant')
+    if (on.has('followingOnly') && v !== 'following') return go('/?variant=following')
+  }
+}
+
+const mark = (el: Element | null | undefined, attr: string, v = '') => {
+  if (el && !el.hasAttribute(attr)) el.setAttribute(attr, v)
+}
+
+/** The nav item around a link: the outermost box that holds only that one link. */
+function navItem(a: Element): Element {
+  let el: Element = a
+  while (el.parentElement && el.parentElement.querySelectorAll('a').length === 1 && el.parentElement.tagName !== 'NAV') el = el.parentElement
+  return el
+}
+
+/** Marks what declutter.css hides on Instagram: by link, label and shape, not by class name. */
+function igMark() {
+  // Sidebar / tab bar items.
+  for (const [href, name] of [['/reels/', 'reels'], ['/explore/', 'explore']] as const) {
+    for (const a of document.querySelectorAll(`a[href="${href}"]`)) mark(navItem(a), 'data-gk-nav', name)
+  }
+  // Badges: the small number on the Messages and Notifications buttons (found by link and icon label).
+  const badgeHosts = document.querySelectorAll('a[href^="/direct/inbox"], a[href="/notifications/"], a:has(svg[aria-label="Notifications"]), a:has(svg[aria-label="Messenger"]), a:has(svg[aria-label="Messages"]), a:has(svg[aria-label="Direct"])')
+  for (const a of badgeHosts) {
+    for (const el of a.querySelectorAll('span, div')) {
+      if (el.children.length || !/^\d+\+?$/.test((el.textContent ?? '').trim())) continue
+      const r = el.getBoundingClientRect()
+      if (r.width > 0 && r.width < 40 && r.height < 30) mark(el.parentElement?.children.length === 1 ? el.parentElement : el, 'data-gk-badge')
+    }
+  }
+  const all = (sel: string) => Array.from(document.querySelectorAll(sel))
+  // "Also from Meta" and Threads links.
+  for (const el of all('a[href*="threads.com"], a[href*="threads.net"]')) mark(navItem(el), 'data-gk-meta')
+  for (const el of all('div[role="button"], a[role="link"], span')) {
+    if (el.children.length > 3) continue
+    if (/^also from meta$/i.test((el.textContent ?? '').trim())) mark(el.closest('div[role="button"], a') ?? el, 'data-gk-meta')
+  }
+  // Story tray on Home: the row of profile-picture buttons above the feed.
+  if (igPage() === 'home') {
+    for (const b of all('main [role="button"][aria-label^="Story by"], main button[aria-label^="Story by"], main [role="menu"]')) {
+      const tray = b.closest('[role="menu"], [role="presentation"], ul') ?? b.parentElement
+      mark(tray, 'data-gk-stories')
+    }
+  }
+  // Highlights on profiles.
+  for (const el of all('main ul:has(a[href^="/stories/highlights/"])')) mark(el, 'data-gk-highlights')
+  // Notes above the chat list.
+  if (igPage() === 'direct') for (const el of all('[aria-label="Notes"], [aria-label*="note" i][role="list"]')) mark(el, 'data-gk-notes')
+  // Likes ("123 likes", "Liked by …") and follower counts.
+  for (const el of all('section a[href$="/liked_by/"], a[href$="/liked_by/"]')) mark(el.closest('section') ?? el, 'data-gk-likes')
+  for (const el of all('span, a')) {
+    if (el.children.length > 2) continue
+    const t = (el.textContent ?? '').trim()
+    if (/^[\d.,]+\s*[KMkm]?\s+(likes?|views?|plays?)$/.test(t)) mark(el, 'data-gk-likes')
+  }
+  // Suggested posts and "Suggested for you" on Home.
+  if (igPage() === 'home') {
+    for (const el of all('main article')) {
+      if (/^(suggested for you|suggested posts?|sponsored)$/im.test(el.textContent?.slice(0, 400) ?? '')) mark(el, 'data-gk-suggested')
+    }
+    for (const a of all('a[href="/explore/people/"]')) mark(a.closest('div[class]:has(a[href^="/"][role="link"] img)') ?? a, 'data-gk-suggested')
+  }
+  // Comments: "View all 12 comments" and the comment lists.
+  for (const a of all('a[href$="/comments/"]')) mark(a, 'data-gk-comments')
+}
+
+/** Videos off: hidden isn't enough (they'd still play and download), so stop them. */
+function igVideos() {
+  if (!on.has('noVideos')) return
+  for (const v of document.querySelectorAll('video')) {
+    if (v.dataset.gkStopped) continue
+    v.dataset.gkStopped = '1'
+    v.muted = true
+    v.pause()
+    v.preload = 'none'
+    v.addEventListener('play', () => on.has('noVideos') && v.pause())
+  }
+}
+
+/** Images off: blank their source so they aren't downloaded; put it back when the switch goes off. */
+function igImages() {
+  const block = on.has('noImages')
+  for (const img of document.querySelectorAll<HTMLImageElement>(block ? 'img:not([data-gk-src])' : 'img[data-gk-src]')) {
+    if (block) {
+      img.dataset.gkSrc = img.getAttribute('src') ?? ''
+      img.dataset.gkSrcset = img.getAttribute('srcset') ?? ''
+      img.removeAttribute('srcset')
+      img.setAttribute('src', 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')
+    } else {
+      img.setAttribute('src', img.dataset.gkSrc ?? '')
+      if (img.dataset.gkSrcset) img.setAttribute('srcset', img.dataset.gkSrcset)
+      delete img.dataset.gkSrc
+      delete img.dataset.gkSrcset
+    }
+  }
+}
+
+function instagram() {
+  root.setAttribute('data-gk-ig-page', igPage())
+  if (!on.size) return igImages()
+  igRedirect()
+  if (!document.body) return
+  igMark()
+  igVideos()
+  igImages()
+}
+
+// ---- running ---------------------------------------------------------------------------------
+
+let queued = false
+let lastRun = 0
+/** Once per frame on YouTube; at most every 400 ms on Instagram, whose marking reads more of the page. */
+function run() {
+  if (queued) return
+  queued = true
+  const wait = site === 'instagram' ? Math.max(0, 400 - (performance.now() - lastRun)) : 0
+  setTimeout(() => requestAnimationFrame(() => {
+    queued = false
+    lastRun = performance.now()
+    if (site === 'youtube') youtube()
+    else if (site === 'instagram') instagram()
+  }), wait)
+}
+
+if (site) {
+  // Both sites change pages without reloading, and build their pages late.
+  new MutationObserver(() => on.size && run()).observe(root, { childList: true, subtree: true })
+  let href = location.href
+  setInterval(() => {
+    if (location.href !== href) {
+      href = location.href
+      run()
+    }
+  }, 300)
+  document.addEventListener('yt-navigate-finish', run)
+  document.addEventListener('yt-page-data-updated', run)
+  window.addEventListener('popstate', run)
+}

@@ -107,6 +107,8 @@ export interface Settings {
   strict?: StrictSettings
   appearance: Appearance
   uncategorized_rating: number
+  /** Hide distractions on YouTube/Instagram (shared/declutter.ts); Strict Mode only lets switches turn on. */
+  distractions?: import('./declutter').Distractions
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

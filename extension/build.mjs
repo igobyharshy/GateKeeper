@@ -17,7 +17,17 @@ const common = {
   action: { default_popup: 'popup.html', default_title: 'Gatekeeper', default_icon: { 16: 'icons/icon16.png', 32: 'icons/icon32.png' } },
   permissions: ['tabs', 'storage', 'alarms', 'idle', 'webNavigation'],
   host_permissions: ['<all_urls>'],
-  content_scripts: [{ matches: ['http://*/*', 'https://*/*'], js: ['content.js'], run_at: 'document_idle' }],
+  content_scripts: [
+    { matches: ['http://*/*', 'https://*/*'], js: ['content.js'], run_at: 'document_idle' },
+    // Hide distractions: before YouTube/Instagram paint, also in embedded YouTube players.
+    {
+      matches: ['https://www.youtube.com/*', 'https://m.youtube.com/*', 'https://www.youtube-nocookie.com/*', 'https://www.instagram.com/*'],
+      css: ['declutter.css'],
+      js: ['declutter.js'],
+      run_at: 'document_start',
+      all_frames: true,
+    },
+  ],
 }
 
 const manifests = {
@@ -43,11 +53,16 @@ const manifests = {
 }
 
 rmSync('dist', { recursive: true, force: true })
+
+// declutter.css comes from the rules in src/declutter-rules.ts.
+await build({ entryPoints: ['src/declutter-rules.ts'], bundle: true, format: 'esm', platform: 'node', outfile: 'dist/.rules.mjs', logLevel: 'warning' })
+const declutterCss = (await import(new URL('./dist/.rules.mjs', import.meta.url).href)).buildCss()
+rmSync('dist/.rules.mjs')
 for (const [target, manifest] of Object.entries(manifests)) {
   const out = `dist/${target}`
   mkdirSync(out, { recursive: true })
   await build({
-    entryPoints: ['src/background.ts', 'src/content.ts', 'src/popup.ts', 'src/block.ts'],
+    entryPoints: ['src/background.ts', 'src/content.ts', 'src/declutter.ts', 'src/popup.ts', 'src/block.ts'],
     bundle: true,
     format: 'iife',
     target: target === 'firefox' ? 'firefox128' : 'chrome120',
@@ -60,6 +75,7 @@ for (const [target, manifest] of Object.entries(manifests)) {
   // One stylesheet: the dashboard's tokens, 12 colour themes and base components, plus the extension's own.
   const css = ['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', 'src/ui.css'].map((f) => readFileSync(f, 'utf8')).join('\n')
   writeFileSync(`${out}/styles.css`, css)
+  writeFileSync(`${out}/declutter.css`, declutterCss)
   cpSync('icons', `${out}/icons`, { recursive: true })
   cpSync('fonts', `${out}/fonts`, { recursive: true })
   writeFileSync(`${out}/manifest.json`, JSON.stringify(manifest, null, 2))

@@ -107,7 +107,9 @@ settings = dict(user_id=UID, display_name="Harshy", timezone="Asia/Calcutta", da
                 goals={"screenMinutes": 360, "distractingMinutes": 60}, protection={"method": "none"},
                 strict={"enabled": True, "method": "cooldown", "cooldownMinutes": 15, "typingWords": 30, "unlockMinutes": 15, "hasPin": False,
                         "schedule": {"on": True, "days": [True] * 5 + [False, False], "from": 600, "to": 1140}},
-                appearance={"theme": "light", "accent": "purple"}, uncategorized_rating=5)
+                appearance={"theme": "light", "accent": "purple"}, uncategorized_rating=5,
+                distractions={"youtube": {"on": True, "feed": True, "homeToSubs": True, "shorts": True, "sidebar": True, "comments": True, "autoplay": True, "endscreen": True},
+                              "instagram": {"on": True, "reels": True, "explore": True}})
 
 def cfg(**kw):
     base = dict(days=[True] * 7, **{"from": 0, "to": 0}, allowanceMinutes=0, resetMinute=0, activeOnly=True, block=[], allow=[])

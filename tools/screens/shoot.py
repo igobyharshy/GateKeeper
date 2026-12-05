@@ -80,16 +80,17 @@ INIT = """
 """
 
 PAGES = [("dashboard", "/"), ("reports", "/reports"), ("day", "/reports/day/2026-11-29"), ("week", "/reports/week/2026-11-23"), ("month", "/reports/month/2026-11-01"),
-         ("blocking", "/blocking"), ("blocking-phone", "/blocking/phone"), ("browser-editor", "/blocking/browser/" + FX["block_sets"][0]["id"]), ("phone-editor", f"/blocking/phone/{FX['devices'][4]['id']}/p2"),
+         ("blocking", "/blocking"), ("blocking-phone", "/blocking/phone"), ("browser-editor", "/blocking/browser/" + FX["block_sets"][0]["id"]), ("hide-youtube", "/blocking/hide/youtube"), ("hide-instagram", "/blocking/hide/instagram"), ("phone-editor", f"/blocking/phone/{FX['devices'][4]['id']}/p2"),
          ("categories", "/categories"), ("set-general", "/settings/general"), ("set-appearance", "/settings/appearance"), ("set-strict", "/settings/strict"),
          ("set-devices", "/settings/devices"), ("set-account", "/settings/account"), ("login", "/")]
 WIDTHS = [1600, 1280, 1100, 820, 400]
 
-def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None):
+def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None, strict=False):
     state = {k: FX[k] for k in ("devices", "categories", "block_sets", "phone_profiles")}
     state["settings"] = [dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})]
     state["usage_events"] = FX["events"]
     if fx_override: state.update(fx_override)
+    if strict: state["settings"] = [dict(state["settings"][0], strict={"enabled": True, "method": "cooldown", "cooldownMinutes": 15, "unlockMinutes": 15})]
     h = height or (900 if width >= 820 else 860)
     ctx = p.new_context(viewport={"width": width, "height": h}, timezone_id="Asia/Calcutta", device_scale_factor=1 if width > 500 else 2)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
@@ -105,7 +106,7 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     if full and full > 0 and not height:
         page.set_viewport_size({"width": width, "height": min(h + full, 6000)})
         page.wait_for_timeout(500)
-    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}.png"
+    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}{'_strict' if strict else ''}.png"
     page.screenshot(path=fn)
     ctx.close()
     if errs: print("ERRORS", fn, errs[:3])

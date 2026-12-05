@@ -6,6 +6,7 @@
  */
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, StrictSettings } from '../../shared/model'
+import type { Distractions } from '../../shared/declutter'
 import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
@@ -72,6 +73,8 @@ interface State {
   appearance?: { theme?: string; accent?: string } | null
   /** The account's Strict Mode; while locked, this extension can't be signed out. */
   strict?: StrictSettings | null
+  /** Hide distractions on YouTube/Instagram (from the dashboard); declutter.ts reads it. */
+  distractions?: Distractions
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -288,8 +291,13 @@ async function sync(force = false) {
     if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
       const sets = await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position')
       st.sets = sets
-      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null }>(s.access_token, 'settings', 'select=appearance,strict').catch(() => [])
-      await save({ sets, setsAt: Date.now(), ...(prefs?.appearance ? { appearance: prefs.appearance } : {}), ...(prefs ? { strict: prefs.strict ?? null } : {}) })
+      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions').catch(() => [])
+      const st2: Partial<State> = { sets, setsAt: Date.now() }
+      if (prefs?.appearance) st2.appearance = prefs.appearance as State['appearance']
+      if (prefs) st2.strict = prefs.strict ?? null
+      // Only rewrite when it changed, so YouTube/Instagram tabs don't redo their work every minute.
+      if (prefs && JSON.stringify(prefs.distractions ?? {}) !== JSON.stringify(st.distractions ?? {})) st2.distractions = prefs.distractions ?? {}
+      await save(st2)
       await enforceAll(st)
     }
     const evs = Object.values(st.queue ?? {})
@@ -526,7 +534,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
       case 'signOut': {
         await sync(true)
         if (strictLocked((await load()).strict)) return { ok: false, error: 'Strict Mode is on' }
-        await save({ session: null, sets: [], setsAt: 0, registered: false })
+        await save({ session: null, sets: [], setsAt: 0, registered: false, distractions: {} })
         return { ok: true }
       }
       case 'sync':

@@ -7,6 +7,7 @@ import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { summary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
+import { DistractionCards } from './Distractions'
 import type { BlockSet, Device } from '../../../shared/model'
 import { describeRule } from '../../../shared/rules'
 import {
@@ -86,7 +87,8 @@ export default function Blocking({ side }: { side: Side }) {
       <StrictBanner what="Your blocking" />
 
       {side === 'computer' ? (
-        blockSets.length === 0 ? (
+        <>
+        {blockSets.length === 0 ? (
           <div className="card pad"><Empty icon="web" title="Nothing blocked in your browsers yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest. On a YouTube page, the extension's button can block the channel in one click." /></div>
         ) : (
           <div className="profile-grid">
@@ -104,7 +106,9 @@ export default function Blocking({ side }: { side: Side }) {
               </div>
             ))}
           </div>
-        )
+        )}
+        <DistractionCards />
+        </>
       ) : phones.length === 0 ? (
         <div className="card pad"><Empty icon="phone" title="No phone yet" body="Get the Android app to block apps, keywords, sites, Reels and Shorts on your phone, and manage it from here." action={<Btn kind="tonal" onClick={() => nav('/settings/devices')}>Downloads</Btn>} /></div>
       ) : (
