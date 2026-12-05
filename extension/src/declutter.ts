@@ -25,6 +25,8 @@ let on = new Set<string>()
 function apply(d: Distractions | undefined) {
   if (!site) return
   const keys = activeKeys(d, site)
+  // Block adult content › Hide NSFW on Reddit works whatever Hide distractions says.
+  if (site === 'reddit' && d?.adult?.on === true && d.adult.redditNsfw !== false) keys.push('nsfw')
   on = new Set(keys)
   if (keys.length) root.setAttribute(ATTR, keys.join(' '))
   else root.removeAttribute(ATTR)

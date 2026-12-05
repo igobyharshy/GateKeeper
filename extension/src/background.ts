@@ -9,6 +9,7 @@ import type { BlockSet, StrictSettings } from '../../shared/model'
 import type { Distractions } from '../../shared/declutter'
 import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
+import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 
 declare const chrome: any
@@ -51,6 +52,10 @@ interface PageInfo {
   ytCategory?: string
   /** Reddit post pages: the post's community and author ("r/x\nu/y"). */
   reddit?: string
+  /** Block adult content (only sent while it's on; the text is checked, never stored). */
+  adultText?: string
+  adultLabel?: boolean
+  nsfw?: boolean
 }
 
 interface State {
@@ -236,7 +241,32 @@ async function creditPassive(st: State, from: number, to: number) {
 
 // ---- blocking --------------------------------------------------------------------------------
 
+/**
+ * Block adult content: the address, title and, from the page itself, its adult label, Reddit's
+ * NSFW mark and its words. True when the tab was sent to the block page.
+ */
+async function enforceAdult(st: State, tabId: number, url: string, title?: string, page?: PageInfo): Promise<boolean> {
+  if (!adultOn(st.distractions) || !/^https?:/.test(url)) return false
+  const p = page && page.url === url ? page : undefined
+  const v = adultVerdict({ url, title: title ?? p?.title, text: p?.adultText, labeled: !!p?.adultLabel, nsfw: !!p?.nsfw && adultPart(st.distractions, 'redditNsfw') })
+  if (!v.block) return false
+  const target = `${BLOCK_PAGE}?a=${v.why}&t=${encodeURIComponent(v.term ?? '')}&u=${encodeURIComponent(url)}`
+  await chrome.tabs.update(tabId, { url: target }).catch(() => {})
+  return true
+}
+
+/** SafeSearch on Google, Bing, DuckDuckGo…: the same search again with it forced on. */
+async function enforceSafeSearch(st: State, tabId: number, url: string): Promise<boolean> {
+  if (!adultPart(st.distractions, 'safeSearch')) return false
+  const safe = safeSearchUrl(url)
+  if (!safe) return false
+  await chrome.tabs.update(tabId, { url: safe }).catch(() => {})
+  return true
+}
+
 async function enforceTab(st: State, tabId: number, url: string, title?: string) {
+  if (await enforceSafeSearch(st, tabId, url)) return
+  if (await enforceAdult(st, tabId, url, title, st.pages?.[tabId])) return
   if (!trackable(url) || !st.sets?.length) return
   const verdicts = evaluate(st.sets, subjectFor(url, title, st.pages?.[tabId]), st.usage ?? {}, new Date())
   const hit = verdicts.find((v) => v.blocked)
@@ -505,9 +535,16 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
     switch (msg?.t) {
       case 'page': {
         const tabId = sender.tab?.id
-        if (tabId == null || sender.tab.incognito) return { needYtCategory: false }
+        if (tabId == null) return { needYtCategory: false }
+        // Adult content is checked in private windows too, and its page text is never kept.
+        const { adultText: _text, ...kept } = msg.info as PageInfo
+        if (sender.tab.incognito) {
+          await enforceAdult(await load(), tabId, msg.info.url, msg.info.title, msg.info)
+          return { needYtCategory: false }
+        }
         const st = await load()
-        st.pages = { ...(st.pages ?? {}), [tabId]: { ...msg.info } }
+        if (await enforceAdult(st, tabId, msg.info.url, msg.info.title, msg.info)) return { needYtCategory: false }
+        st.pages = { ...(st.pages ?? {}), [tabId]: { ...kept } }
         await save({ pages: st.pages })
         const seg = st.seg
         if (seg && seg.tabId === tabId && msg.info.title && msg.info.title !== seg.title && msg.info.url === seg.url) {

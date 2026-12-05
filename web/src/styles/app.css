@@ -421,3 +421,5 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
 .hide-group .rows.flat > .r.sub { padding-left: 12px; min-height: 48px; }
 .hide-group .rows.flat > .r.sub > .icon { flex: none; margin-left: 4px; }
 .hide-group .rows.flat > .r.covered .t-bl { color: var(--on-surface-variant); }
+/* Block adult content: its parts' switches line up with the main switch above them. */
+.adult-parts.rows.flat > .r { padding-right: 0; }

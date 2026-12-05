@@ -29,6 +29,41 @@ function whenText(until: number | null): string {
   return `Opens again ${sameDay ? 'at' : d.toLocaleDateString([], { weekday: 'long' }) + ' at'} ${time}.`
 }
 
+const ADULT_WHY: Record<string, string> = {
+  site: 'This is an adult site.',
+  name: 'This site’s name is an adult one.',
+  address: 'The address asks for adult content.',
+  title: 'This page’s title is adult content.',
+  label: 'This page marks itself as adult content.',
+  page: 'This page is full of adult content.',
+  reddit: 'This Reddit post is marked NSFW.',
+}
+
+function renderAdult(why: string, term: string, host: string, info: any) {
+  const app = document.getElementById('app')!
+  app.innerHTML = `
+    <div class="badge cookie">${icon('shield')}</div>
+    <h1>Adult content blocked</h1>
+    <div class="why">${esc(ADULT_WHY[why] ?? ADULT_WHY.page)}</div>
+    <span class="tag url ellipsis">${esc(host)}</span>
+    <div class="card">
+      <span class="ic">${icon('shield')}</span>
+      <div class="grow"><div class="t-bl">Blocked by <b>Block adult content</b></div>
+      <div class="muted small">${term ? `Matched: ${esc(term)}` : 'Switched on in Gatekeeper'}</div></div>
+    </div>
+    <div class="actions">
+      <button class="btn filled big state" id="back">${icon('back')}Close tab</button>
+      ${info?.web ? `<a class="btn tonal big state" href="${info.web}/blocking" target="_blank">Blocking</a>` : ''}
+    </div>
+    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
+  document.getElementById('back')!.onclick = async () => {
+    const t = await chrome.tabs.getCurrent()
+    if (t) chrome.tabs.remove(t.id)
+    else window.close()
+  }
+  document.title = 'Adult content blocked · Gatekeeper'
+}
+
 async function main() {
   await initTheme()
   document.getElementById('cookie-path')!.setAttribute('d', cookiePath(9, 0.04))
@@ -44,6 +79,13 @@ async function main() {
   try {
     host = new URL(url).hostname.replace(/^www\./, '')
   } catch {}
+
+  // Block adult content (?a=why&t=what): its own page, no block set or allowance.
+  const adult = q.get('a')
+  if (adult) {
+    renderAdult(adult, q.get('t') ?? '', host, info)
+    return
+  }
 
   const name = info?.found ? info.name : 'a block set'
   const why =

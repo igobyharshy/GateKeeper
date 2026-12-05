@@ -22,6 +22,41 @@ if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
 // New Reddit (not old.reddit.com): hide blocked communities and users everywhere, ✕ to block.
 const isReddit = /^(www\.|sh\.)?reddit\.com$/.test(location.hostname)
 if (isReddit) initReddit()
+// Block adult content: while it's on, the page's own signals go with the page info (see shared/adult.ts).
+let adultOn = false
+chrome.storage.local.get('distractions').then((r: any) => {
+  adultOn = r?.distractions?.adult?.on === true
+  if (adultOn) schedule(0)
+}).catch(() => {})
+chrome.storage.onChanged.addListener((c: any, area: string) => {
+  if (area !== 'local' || !c.distractions) return
+  const was = adultOn
+  adultOn = c.distractions.newValue?.adult?.on === true
+  if (adultOn && !was) {
+    lastSent = ''
+    schedule(0)
+  }
+})
+
+/** The page calls itself adult: the RTA label or a rating of adult / mature. */
+function adultLabel(): boolean {
+  for (const m of document.querySelectorAll('meta[name="rating" i], meta[name="RATING"], meta[http-equiv="pics-label" i]')) {
+    if (/RTA-5042-1996-1400-1577-RTA|^\s*(adult|mature|restricted)\s*$/i.test(m.getAttribute('content') ?? '')) return true
+  }
+  return false
+}
+
+/** Reddit: the post you're reading is marked NSFW. */
+function redditNsfw(): boolean {
+  const post = document.querySelector('shreddit-post[view-context="CommentsPage"]')
+  return !!post && (post.hasAttribute('nsfw') || !!post.querySelector('shreddit-content-tags[nsfw], shreddit-blurred-container[reason="nsfw"]'))
+}
+
+/** What a reader sees: the start of the visible text. */
+function visibleText(): string {
+  return (document.body?.innerText ?? '').slice(0, 20000)
+}
+
 let needYtCategory = false
 let lastSent = ''
 const categoryCache = new Map<string, string>()
@@ -134,11 +169,17 @@ async function send() {
     const v = [r.sub, r.user].filter(Boolean).join('\n')
     if (v) info.reddit = v
   }
-  const key = JSON.stringify(info)
+  const sent: Record<string, unknown> = info
+  if (adultOn) {
+    sent.adultText = visibleText()
+    if (adultLabel()) sent.adultLabel = true
+    if (isReddit && redditNsfw()) sent.nsfw = true
+  }
+  const key = JSON.stringify(sent)
   if (key === lastSent) return
   lastSent = key
   try {
-    const r = await chrome.runtime.sendMessage({ t: 'page', info })
+    const r = await chrome.runtime.sendMessage({ t: 'page', info: sent })
     if (r && r.needYtCategory && !needYtCategory) {
       needYtCategory = true
       lastSent = ''

@@ -283,6 +283,16 @@ export const RD: Record<string, Rule> = {
   },
   rightSidebar: { hide: ['#right-sidebar-container', '#right-sidebar-contents'] },
   recentPosts: { hide: ['recent-posts', '#recent-posts'] },
+  // Not a Hide distractions switch: on with Block adult content › Hide NSFW on Reddit.
+  nsfw: {
+    hide: [
+      'article:has(> shreddit-post[nsfw])', 'article:has(> shreddit-post[nsfw]) + hr', 'shreddit-post[nsfw]',
+      'article:has(shreddit-content-tags[nsfw])', 'article:has(shreddit-content-tags[nsfw]) + hr',
+      'article:has(shreddit-blurred-container[reason="nsfw"])', 'article:has(shreddit-blurred-container[reason="nsfw"]) + hr',
+      'search-telemetry-tracker:has(shreddit-blurred-container[reason="nsfw"])', '[data-testid="search-post-unit"]:has([data-testid="nsfw-badge"])',
+      '[data-testid="search-community"]:has([data-testid="nsfw-badge"])', 'faceplate-tracker:has(> shreddit-post[nsfw])',
+    ],
+  },
   trending: {
     hide: ['#reddit-trending-searches-partial-container', '#search-dropdown-results-container [id$="trending_query"]'],
     shadow: { 'reddit-search-large': ['#reddit-trending-searches-partial-container'], 'faceplate-search-input': ['#reddit-trending-searches-partial-container'] },

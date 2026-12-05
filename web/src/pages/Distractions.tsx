@@ -1,5 +1,6 @@
-// Hide distractions: switch off parts of YouTube and Instagram in every browser with the extension
-// (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
+// Hide distractions: switch off parts of YouTube, Instagram and Reddit in every browser with the
+// extension (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
+// Block adult content lives here too (settings.distractions.adult), with the same Strict Mode rules.
 // Strict Mode: while locked, a switch can be turned on but not off (the database enforces it too).
 import { useRef } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
@@ -20,12 +21,14 @@ function useDistractions() {
   const latest = useRef(d)
   latest.current = d
 
-  const save = async (site: SiteId, patch: Record<string, boolean>) => {
+  const save = async (site: SiteId | 'adult', patch: Record<string, boolean>) => {
     if (!session) return
     const before = latest.current
     const cur = before[site] ?? {}
-    // The main switch is always written out, so Strict Mode can tell when it's turned off.
-    const next: Distractions = { ...before, [site]: { on: siteOn(before, site), ...cur, ...patch } }
+    // Every switch is written out, so Strict Mode can tell when one is turned off. Adult content is
+    // off until switched on; its parts start on.
+    const base = site === 'adult' ? { on: before.adult?.on === true, safeSearch: true, redditNsfw: true } : { on: siteOn(before, site) }
+    const next: Distractions = { ...before, [site]: { ...base, ...cur, ...patch } }
     latest.current = next
     patchSettings({ distractions: next })
     const r = await supabase.from('settings').update({ distractions: next }).eq('user_id', session.user.id)
@@ -43,6 +46,56 @@ function useDistractions() {
 /** Switches that hide something (not \u201cOpen Subscriptions instead\u201d, which only redirects). */
 const hiddenCount = (d: Distractions, site: HideSite) => optionsOf(site).filter((o) => !o.needs && d[site.id]?.[o.key]).length
 const total = (site: HideSite) => optionsOf(site).filter((o) => !o.needs).length
+
+/** Block adult content: one switch, on Blocking › Computer above Hide distractions. */
+export function AdultCard() {
+  const { d, save, locked } = useDistractions()
+  const a = d.adult ?? {}
+  const on = a.on === true
+  const part = (key: 'safeSearch' | 'redditNsfw', label: string, sub: string) => {
+    const value = a[key] !== false
+    const lockedOn = locked && on && value
+    return (
+      <div className={cx('r sub', !on && 'covered')}>
+        <Icon name="subdir" size={18} className="c-faint" />
+        <span className="text">
+          <span className="t-bl">{label}</span>
+          <span className="t-bs c-muted">{sub}</span>
+        </span>
+        <span className="end">
+          {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
+          <Switch on={on && value} label={label} disabled={!on || lockedOn} onChange={(v) => save('adult', { [key]: v })} />
+        </span>
+      </div>
+    )
+  }
+  return (
+    <section className="col gap-12">
+      <div className="section-head">
+        <Icon name="shield" />
+        <div className="col grow">
+          <h2 className="t-tm">Adult content</h2>
+          <span className="t-bs c-muted">Porn and other sexual content, in every browser with Gatekeeper.</span>
+        </div>
+      </div>
+      <div className="card pad col gap-8">
+        <div className="row gap-12">
+          <span className={cx('lead-icon', on && 'on')}><Icon name="shield" /></span>
+          <div className="col grow" style={{ minWidth: 0 }}>
+            <span className="t-tm">Block adult content</span>
+            <span className="t-bs c-muted">Adult sites, and pages whose address, title or words are adult, in 25+ languages</span>
+          </div>
+          {locked && on && <Icon name="lock" size={18} className="c-faint" />}
+          <Switch on={on} label="Block adult content" disabled={locked && on} onChange={(v) => save('adult', { on: v })} />
+        </div>
+        <div className="rows flat adult-parts">
+          {part('safeSearch', 'Force SafeSearch', 'Google, Bing, DuckDuckGo, Brave and others always search safely')}
+          {part('redditNsfw', 'Hide NSFW on Reddit', 'Posts marked NSFW disappear from feeds and search; NSFW posts don\u2019t open')}
+        </div>
+      </div>
+    </section>
+  )
+}
 
 /** On Blocking › Computer, under the browser profiles. */
 export function DistractionCards() {

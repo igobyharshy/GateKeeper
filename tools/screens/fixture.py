@@ -110,7 +110,8 @@ settings = dict(user_id=UID, display_name="Harshy", timezone="Asia/Calcutta", da
                 appearance={"theme": "light", "accent": "purple"}, uncategorized_rating=5,
                 distractions={"youtube": {"on": True, "feed": True, "homeToSubs": True, "shorts": True, "sidebar": True, "comments": True, "autoplay": True, "endscreen": True},
                               "instagram": {"on": True, "reels": True, "explore": True},
-                              "reddit": {"on": True, "joinedOnly": True, "popular": True, "news": True, "explore": True, "votes": True}})
+                              "reddit": {"on": True, "joinedOnly": True, "popular": True, "news": True, "explore": True, "votes": True},
+                              "adult": {"on": True, "safeSearch": True, "redditNsfw": True}})
 
 def cfg(**kw):
     base = dict(days=[True] * 7, **{"from": 0, "to": 0}, allowanceMinutes=0, resetMinute=0, activeOnly=True, block=[], allow=[])

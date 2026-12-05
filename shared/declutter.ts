@@ -35,7 +35,8 @@ export interface HideSite {
 }
 
 /** Per site: `on` (the site's main switch) plus one boolean per option. */
-export type Distractions = Partial<Record<SiteId, Record<string, boolean>>>
+/** Per site, plus `adult` (Block adult content: on, safeSearch, redditNsfw; see adult.ts). */
+export type Distractions = Partial<Record<SiteId | 'adult', Record<string, boolean>>>
 
 export const HIDE_SITES: HideSite[] = [
   {

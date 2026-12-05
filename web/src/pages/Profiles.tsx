@@ -7,7 +7,7 @@ import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { summary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
-import { DistractionCards } from './Distractions'
+import { AdultCard, DistractionCards } from './Distractions'
 import type { BlockSet, Device } from '../../../shared/model'
 import { describeRule } from '../../../shared/rules'
 import {
@@ -107,6 +107,7 @@ export default function Blocking({ side }: { side: Side }) {
             ))}
           </div>
         )}
+        <AdultCard />
         <DistractionCards />
         </>
       ) : phones.length === 0 ? (
