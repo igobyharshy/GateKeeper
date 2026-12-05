@@ -17,8 +17,9 @@ const host = location.hostname
 const site: SiteId | null = /(^|\.)youtube\.com$/.test(host) && host !== 'music.youtube.com' ? 'youtube'
   : /(^|\.)instagram\.com$/.test(host) ? 'instagram'
   // New Reddit only: old.reddit.com is a different site.
-  : /^(www\.|sh\.)?reddit\.com$/.test(host) ? 'reddit' : null
-const ATTR = site === 'youtube' ? 'data-gk-yt' : site === 'reddit' ? 'data-gk-rd' : 'data-gk-ig'
+  : /^(www\.|sh\.)?reddit\.com$/.test(host) ? 'reddit'
+  : /^(mobile\.)?(x|twitter)\.com$/.test(host) ? 'twitter' : null
+const ATTR = site === 'youtube' ? 'data-gk-yt' : site === 'reddit' ? 'data-gk-rd' : site === 'twitter' ? 'data-gk-tw' : 'data-gk-ig'
 const root = document.documentElement
 let on = new Set<string>()
 
@@ -358,21 +359,164 @@ function reddit() {
   rdFeedNote()
 }
 
+// ---- Twitter (x.com) ---------------------------------------------------------------------------
+
+function twPage(): string {
+  const p = location.pathname
+  if (p === '/home') return 'home'
+  if (/^\/explore(\/|$)/.test(p)) return 'explore'
+  if (/^\/[^/]+\/status\/\d+/.test(p)) return 'post'
+  if (/^\/i\/grok/.test(p)) return 'grok'
+  if (/^\/i\/connect_people/.test(p)) return 'connect'
+  if (/^\/i\/premium/.test(p)) return 'premium'
+  if (/^\/search/.test(p)) return 'search'
+  return 'other'
+}
+
+function twRedirect() {
+  const page = twPage()
+  if ((on.has('grok') && page === 'grok') || (on.has('suggestions') && page === 'connect') || (on.has('premium') && page === 'premium')) go('/home')
+}
+
+/** Home on Following: pick its tab when For you is picked (X remembers the last one). */
+function twFollowing() {
+  if (!on.has('following') || twPage() !== 'home') return
+  const tabs = document.querySelectorAll<HTMLElement>('[data-testid="primaryColumn"] [data-testid="ScrollSnap-List"] [role="tab"]')
+  if (tabs.length >= 2 && tabs[0].getAttribute('aria-selected') === 'true') tabs[1].click()
+}
+
+/** Set or clear a mark: X reuses rows as you scroll, so stale marks must go. */
+const flag = (el: Element, attr: string, v: boolean) => {
+  if (v && !el.hasAttribute(attr)) el.setAttribute(attr, '')
+  else if (!v && el.hasAttribute(attr)) el.removeAttribute(attr)
+}
+
+const AD = /^(Ad|Promoted|Anzeige|Annonce|Publicidad|Promocionado|Pubblicità|Advertentie|Reklama|Реклама|広告|광고|विज्ञापन)$/
+let focalPath = ''
+let focalY = Infinity
+
+/** Rows' vertical position: X stacks them with translateY. */
+const rowY = (c: HTMLElement) => Number(c.style.transform.match(/translateY\((-?[\d.]+)px\)/)?.[1] ?? NaN)
+
+function twMark() {
+  const page = twPage()
+  const cells = [...document.querySelectorAll<HTMLElement>('[data-testid="primaryColumn"] [data-testid="cellInnerDiv"]')]
+
+  // Ads: a post with an "Ad" label in its header (not in its text).
+  for (const c of cells) {
+    const t = c.querySelector('[data-testid="tweet"]')
+    const ad = !!t && [...t.querySelectorAll('span')].some((s) => AD.test(s.textContent ?? '') && !s.closest('[data-testid="tweetText"]'))
+    flag(c, 'data-gk-tw-ad', on.has('ads') && ad)
+  }
+
+  // Replies: every row below the post you opened (its parents above stay).
+  if (page === 'post') {
+    const focal = cells.find((c) => c.querySelector('article[tabindex="-1"]'))
+    if (location.pathname !== focalPath) {
+      focalPath = location.pathname
+      focalY = Infinity
+    }
+    if (focal) focalY = rowY(focal)
+    for (const c of cells) flag(c, 'data-gk-tw-reply', on.has('replies') && rowY(c) > focalY)
+  } else for (const c of cells) flag(c, 'data-gk-tw-reply', false)
+
+  // "Who to follow" in a timeline: the people rows are hidden by CSS; their heading row here.
+  for (let i = 0; i < cells.length; i++) {
+    const c = cells[i]
+    const next = cells[i + 1]
+    const heading = !c.querySelector('[data-testid="tweet"], [data-testid="UserCell"]') && !!c.querySelector('h2, [role="heading"]') && !!next?.querySelector('[data-testid="UserCell"]')
+    flag(c, 'data-gk-tw-wtf', on.has('suggestions') && (page === 'home' || page === 'post') && heading)
+  }
+}
+
+/** What the boxes beside the timeline hold: each gets data-gk-tw-box, by what is inside it. */
+const BOXES: [string, string][] = [
+  ['search', '[data-testid="SearchBox_Search_Input"]'],
+  ['news', '[data-testid^="news_sidebar"]'],
+  ['trends', '[data-testid="trend"]'],
+  ['follow', '[data-testid="UserCell"]'],
+  ['premium', 'a[href^="/i/premium"]'],
+  ['footer', 'nav a[href*="/tos"]'],
+]
+
+function twBoxes() {
+  const side = document.querySelector('[data-testid="sidebarColumn"]')
+  if (!side) return
+  const kindOf = (el: Element) => BOXES.find(([, s]) => el.matches(s) || el.querySelector(s))?.[0]
+  const first = side.querySelector(BOXES.slice(1).map(([, s]) => s).join(', '))
+  // The list of boxes: the nearest ancestor whose children hold two or more of them.
+  let list: Element | null = null
+  for (let e = first?.parentElement; e && e !== side; e = e.parentElement) {
+    if ([...e.children].filter((c) => kindOf(c)).length >= 2) {
+      list = e
+      break
+    }
+  }
+  if (!list) return
+  const post = twPage() === 'post'
+  for (const c of list.children) {
+    let k = kindOf(c)
+    // On a post, the people box is its author and who it mentions, not suggestions.
+    if (k === 'follow' && post) k = 'people'
+    if (k && c.getAttribute('data-gk-tw-box') !== k) c.setAttribute('data-gk-tw-box', k)
+  }
+}
+
+/** A quiet note where the timeline (Home) or the trends (Explore) were. */
+function twNote(key: 'feed' | 'explore', title: string, line: string) {
+  if (!on.has(key) || twPage() !== (key === 'feed' ? 'home' : 'explore')) return
+  const region = document.querySelector('[data-testid="primaryColumn"] section[role="region"]')
+  const at = region?.parentElement
+  if (!at || at.querySelector(`:scope > .gk-tw-${key}`)) return
+  const note = document.createElement('div')
+  note.className = `gk-note gk-tw gk-tw-${key}`
+  const b = document.createElement('b')
+  b.textContent = title
+  const s = document.createElement('span')
+  s.textContent = line
+  note.append(b, s)
+  at.insertBefore(note, region)
+}
+
+/** X's light theme (its background colour), so the notes match it. */
+function twTheme() {
+  const bg = getComputedStyle(document.body).backgroundColor
+  const m = bg.match(/\d+/g)
+  root.classList.toggle('gk-tw-light', !!m && Number(m[0]) + Number(m[1]) + Number(m[2]) > 600)
+}
+
+function twitter() {
+  root.setAttribute('data-gk-tw-page', twPage())
+  if (isTop) twRedirect()
+  if (!document.body) return
+  twTheme()
+  twFollowing()
+  twMark()
+  twBoxes()
+  twNote('feed', 'Home timeline hidden', 'Search for what you came for, or open a profile. Gatekeeper is hiding the timeline here.')
+  twNote('explore', 'Explore hidden', 'Search above for what you came for. Gatekeeper is hiding trends and news here.')
+  if (on.has('badges')) {
+    const t = document.title.replace(/^\(\d+\+?\)\s+/, '')
+    if (t !== document.title) document.title = t
+  }
+}
+
 // ---- running ---------------------------------------------------------------------------------
 
 let queued = false
 let lastRun = 0
-/** Once per frame on YouTube; at most every 400 ms on Instagram and Reddit, which read more of the page. */
+/** Once per frame on YouTube; at most every 400 ms on Instagram, Reddit and Twitter, which read more of the page. */
 function run() {
   if (queued) return
   queued = true
-  const wait = site === 'instagram' || site === 'reddit' ? Math.max(0, 400 - (performance.now() - lastRun)) : 0
+  const wait = site === 'instagram' || site === 'reddit' || site === 'twitter' ? Math.max(0, 400 - (performance.now() - lastRun)) : 0
   setTimeout(() => requestAnimationFrame(() => {
     queued = false
     lastRun = performance.now()
     if (site === 'youtube') youtube()
     else if (site === 'instagram') instagram()
     else if (site === 'reddit') reddit()
+    else if (site === 'twitter') twitter()
   }), wait)
 }
 

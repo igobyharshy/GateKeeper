@@ -1,5 +1,5 @@
 /**
- * Hide distractions: switch off parts of YouTube, Instagram and Reddit in every browser with the
+ * Hide distractions: switch off parts of YouTube, Instagram, Reddit and Twitter in every browser with the
  * extension (the features of Unhook and IGPlus, rebuilt for Gatekeeper, plus our own for Reddit). Kept in `settings.distractions`:
  *
  *   { youtube: { on: true, feed: true, shorts: true }, instagram: { on: true, reels: true } }
@@ -8,7 +8,7 @@
  * (strict_guard_settings), and the dashboard greys out switches that are on.
  */
 
-export type SiteId = 'youtube' | 'instagram' | 'reddit'
+export type SiteId = 'youtube' | 'instagram' | 'reddit' | 'twitter'
 
 export interface HideOption {
   key: string
@@ -175,6 +175,48 @@ export const HIDE_SITES: HideSite[] = [
           { key: 'rightSidebar', label: 'Hide the right sidebar', sub: 'Recent posts, related posts and other suggestions' },
           { key: 'recentPosts', label: 'Hide recent posts', sub: 'The “Recent posts” box beside the feed', parent: 'rightSidebar' },
           { key: 'trending', label: 'Hide trending searches', sub: '“Trending today” when you open the search box' },
+        ],
+      },
+    ],
+  },
+  {
+    // x.com; the owner calls it Twitter.
+    id: 'twitter',
+    name: 'Twitter',
+    domain: 'x.com',
+    line: 'For you, trends, Grok, replies, counts and more',
+    groups: [
+      {
+        title: 'Home',
+        options: [
+          { key: 'following', label: 'Following instead of For you', sub: 'Home shows only people you follow; the For you tab goes away' },
+          { key: 'feed', label: 'Hide the home timeline', sub: 'Home shows no posts at all' },
+          { key: 'suggestions', label: 'Hide follow suggestions', sub: '“Who to follow” in the timeline and beside it, and the Follow page' },
+        ],
+      },
+      {
+        title: 'Pages',
+        options: [
+          { key: 'explore', label: 'Hide Explore', sub: 'Explore shows only its search box: no trends, news or For you' },
+          { key: 'grok', label: 'Hide Grok', sub: 'Grok in the menu, its corner button and its button on posts' },
+          { key: 'premium', label: 'Hide Premium ads', sub: '“Subscribe to Premium” and Premium in the menu' },
+          { key: 'messages', label: 'Hide the Messages drawer', sub: 'The chat button in the corner' },
+        ],
+      },
+      {
+        title: 'Posts',
+        options: [
+          { key: 'replies', label: 'Hide replies', sub: 'Everything under a post you open' },
+          { key: 'counts', label: 'Hide like, repost and view counts', sub: 'You can still reply, repost and like' },
+          { key: 'ads', label: 'Hide ads', sub: 'Posts marked Ad in your timeline' },
+        ],
+      },
+      {
+        title: 'Around the page',
+        options: [
+          { key: 'trends', label: 'Hide trends and news', sub: '“What’s happening” and “Today’s News”' },
+          { key: 'rightSidebar', label: 'Hide the right sidebar', sub: 'Everything beside the timeline except search' },
+          { key: 'badges', label: 'Hide notification counts', sub: 'The numbers on Notifications and Messages, and in the tab title' },
         ],
       },
     ],

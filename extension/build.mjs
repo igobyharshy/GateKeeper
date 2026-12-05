@@ -24,6 +24,7 @@ const common = {
       matches: [
         'https://www.youtube.com/*', 'https://m.youtube.com/*', 'https://www.youtube-nocookie.com/*', 'https://www.instagram.com/*',
         'https://www.reddit.com/*', 'https://reddit.com/*', 'https://sh.reddit.com/*',
+        'https://x.com/*', 'https://mobile.x.com/*', 'https://twitter.com/*', 'https://mobile.twitter.com/*',
       ],
       css: ['declutter.css'],
       js: ['declutter.js'],

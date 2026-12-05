@@ -111,6 +111,7 @@ settings = dict(user_id=UID, display_name="Harshy", timezone="Asia/Calcutta", da
                 distractions={"youtube": {"on": True, "feed": True, "homeToSubs": True, "shorts": True, "sidebar": True, "comments": True, "autoplay": True, "endscreen": True},
                               "instagram": {"on": True, "reels": True, "explore": True},
                               "reddit": {"on": True, "joinedOnly": True, "popular": True, "news": True, "explore": True, "votes": True},
+                              "twitter": {"on": True, "following": True, "grok": True, "premium": True, "counts": True, "ads": True, "trends": True},
                               "adult": {"on": True, "safeSearch": True, "redditNsfw": True}})
 
 def cfg(**kw):

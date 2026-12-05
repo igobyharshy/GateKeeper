@@ -299,6 +299,54 @@ export const RD: Record<string, Rule> = {
   },
 }
 
+// ---- Twitter (x.com, Dec 2026: React Native for Web, data-testid names, no stable classes) -------
+
+const TWP = (...p: string[]) => p.map((x) => `html[data-gk-tw-page="${x}"]`)
+/** The Grok logo, the same path in the menu, the corner drawer and the button on posts. */
+const GROK = 'path[d^="M12.745 20.54"]'
+
+export const TW: Record<string, Rule> = {
+  following: { hide: TWP('home').map((h) => `${h} [data-testid="primaryColumn"] [data-testid="ScrollSnap-List"] > div[role="presentation"]:first-child`) },
+  feed: { hide: TWP('home').map((h) => `${h} [data-testid="primaryColumn"] section[role="region"]`) },
+  suggestions: {
+    hide: [
+      '[data-testid="AppTabBar_Follow_Link"]', '[data-gk-tw-box="follow"]',
+      ...TWP('home', 'post').map((h) => `${h} [data-testid="cellInnerDiv"]:has([data-testid="UserCell"])`),
+      ...TWP('home', 'post').map((h) => `${h} [data-testid="cellInnerDiv"]:has(a[href^="/i/connect_people"])`), '[data-gk-tw-wtf]',
+    ],
+  },
+  explore: { hide: TWP('explore').flatMap((h) => [`${h} [data-testid="primaryColumn"] section[role="region"]`, `${h} [data-testid="primaryColumn"] [data-testid="ScrollSnap-List"]`]) },
+  grok: {
+    hide: [
+      'header nav a[href="/i/grok"]', '[data-testid="GrokDrawer"]', `[data-testid="tweet"] div:has(> button ${GROK})`,
+      `[data-testid="tweet"] button:has(${GROK})`,
+      // "Made with Grok Imagine · Make your own" under posts.
+      '[data-testid="tweet"] div:has(> a[href^="https://grok.com/"])',
+    ],
+  },
+  premium: {
+    hide: [
+      '[data-testid="premium-signup-tab"]', 'header nav a[href^="/i/premium"]', 'header nav a[href="/i/verified-orgs-signup"]',
+      '[data-gk-tw-box="premium"]', '[data-testid="sidebarColumn"] aside:has(a[href^="/i/premium"])',
+    ],
+  },
+  messages: { hide: ['[data-testid="chat-drawer-root"]', '[data-testid="DMDrawer"]'] },
+  replies: { hide: ['[data-gk-tw-reply]'] },
+  counts: {
+    hide: [
+      // The number's holder: while a count changes, the old number sits beside the new one.
+      '[data-testid="tweet"] [role="group"] div:has(> [data-testid="app-text-transition-container"])',
+      '[data-testid="tweet"] [role="group"] [data-testid="app-text-transition-container"]', 'article[tabindex="-1"] a[href$="/analytics"]',
+      'article[tabindex="-1"] [role="group"] a[href$="/analytics"]',
+    ],
+  },
+  ads: { hide: ['[data-gk-tw-ad]'] },
+  // Sidebar boxes are labelled by declutter.ts (data-gk-tw-box), by what they hold.
+  trends: { hide: ['[data-gk-tw-box="trends"]', '[data-gk-tw-box="news"]', '[data-testid="news_sidebar"]'] },
+  rightSidebar: { hide: ['[data-gk-tw-box]:not([data-gk-tw-box="search"])'] },
+  badges: { hide: ['[data-testid^="AppTabBar_"] div[aria-label]'] },
+}
+
 /** CSS to put inside one shadow root (of a `host` element) for the Reddit switches that are on. */
 export function shadowCss(host: string, keys: Iterable<string>): string {
   const sels: string[] = []
@@ -323,6 +371,7 @@ export function buildCss(): string {
   emit('data-gk-yt', YT)
   emit('data-gk-ig', IG)
   emit('data-gk-rd', RD)
+  emit('data-gk-tw', TW)
   // YouTube's own pop-up promos (Unhook hides these always): only while some switch is on.
   out.push(`html[data-gk-yt] ytd-mealbar-promo-renderer, html[data-gk-yt] ytd-primetime-promo-renderer, html[data-gk-yt] #surveys, html[data-gk-yt] .mealbar-promo-renderer { display: none !important; }`)
   // The note in place of the hidden home feed.
@@ -335,6 +384,12 @@ html[dark] .gk-note b { color: #f1f1f1; }
 html:not([data-gk-yt~="feed"]) .gk-note.gk-yt { display: none !important; }
 .gk-note.gk-rd { padding: 96px 24px; font-family: inherit; color: var(--color-neutral-content-weak, #576f76); }
 .gk-note.gk-rd b { color: var(--color-neutral-content-strong, #0f1a1c); font-size: 18px; }
-html:not([data-gk-rd~="feed"]) .gk-note.gk-rd, html:not([data-gk-rd-page="home"]) .gk-note.gk-rd { display: none !important; }`)
+html:not([data-gk-rd~="feed"]) .gk-note.gk-rd, html:not([data-gk-rd-page="home"]) .gk-note.gk-rd { display: none !important; }
+.gk-note.gk-tw { padding: 64px 32px; font: 15px/20px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: rgb(113, 118, 123); border-bottom: 1px solid rgb(47, 51, 54); }
+.gk-note.gk-tw b { font-size: 20px; line-height: 24px; color: rgb(231, 233, 234); }
+html.gk-tw-light .gk-note.gk-tw { border-bottom-color: rgb(239, 243, 244); }
+html.gk-tw-light .gk-note.gk-tw b { color: rgb(15, 20, 25); }
+html:not([data-gk-tw~="feed"]) .gk-note.gk-tw-feed, html:not([data-gk-tw-page="home"]) .gk-note.gk-tw-feed,
+html:not([data-gk-tw~="explore"]) .gk-note.gk-tw-explore, html:not([data-gk-tw-page="explore"]) .gk-note.gk-tw-explore { display: none !important; }`)
   return out.join('\n')
 }
