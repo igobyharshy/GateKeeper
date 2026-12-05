@@ -1,3 +1,15 @@
+## Gatekeeper Build 11 (web + browser extension)
+
+**Import and export browser profiles**
+- Blocking › Computer has **Import** and **Export all**; each browser profile has an export button next to Delete.
+- Import reads a Gatekeeper export or a **Dawdle Block save file** (Dawdle's Options › Export). Add it as a new profile, or add its rules to a profile you already have; rules already there are skipped.
+- From Dawdle, YouTube channels come over by their channel ID with their name, categories by name, and URLs as they were. Days, hours and the daily allowance carry over when it becomes a new profile.
+- While Strict Mode is locked you can still import blocks into a profile; allowed rules wait until you unlock.
+
+**Channel rules are harder to dodge**
+- A YouTube channel rule with a name (like "UCX6OQ3… (MrBeast)") now also matches by that name, because YouTube doesn't always show a channel's ID or @handle on the page.
+- The extension's button recognises a channel as blocked however the rule was added (from the button, the dashboard or an import), and Remove takes out the rule that matched.
+
 ## Gatekeeper Build 10 (web + browser extension)
 
 **The extension's button works like Dawdle Block**

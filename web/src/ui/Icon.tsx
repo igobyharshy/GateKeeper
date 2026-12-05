@@ -10,7 +10,7 @@ import {
   MdOutlineToday, MdOutlineTune, MdOutlineViewTimeline, MdRefresh, MdRemove, MdSearch, MdStar, MdStarBorder, MdStarHalf,
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
   MdOutlineScience, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
-  MdOutlineTouchApp, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline,
+  MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -22,7 +22,7 @@ const MAP = {
   info: MdInfoOutline, pc: MdLaptopWindows, lockOpen: MdLockOpen, lock: MdLockOutline, logout: MdLogout, moreV: MdMoreVert,
   open: MdOpenInNew, clock: MdOutlineAccessTime, month: MdOutlineCalendarMonth, week: MdOutlineCalendarViewWeek,
   category: MdOutlineCategory, dark: MdOutlineDarkMode, dashboard: MdOutlineDashboard, dialpad: MdOutlineDialpad,
-  download: MdOutlineDownload, edit: MdOutlineEdit, trophy: MdOutlineEmojiEvents, extension: MdOutlineExtension,
+  download: MdOutlineDownload, upload: MdOutlineUpload, edit: MdOutlineEdit, trophy: MdOutlineEmojiEvents, extension: MdOutlineExtension,
   folder: MdOutlineFolder, hourglass: MdOutlineHourglassBottom, insights: MdOutlineInsights, keyboard: MdOutlineKeyboard,
   light: MdOutlineLightMode, flame: MdOutlineLocalFireDepartment, palette: MdOutlinePalette, person: MdOutlinePerson,
   phone: MdOutlinePhoneAndroid, schedule: MdOutlineSchedule, settings: MdOutlineSettings, autoTheme: MdOutlineSettingsBrightness,

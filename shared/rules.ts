@@ -116,7 +116,16 @@ export function testCond(c: Cond, s: Subject): boolean {
 }
 
 export function ruleMatches(r: Rule, s: Subject): boolean {
-  return testCond(r, s) && (r.and ?? []).every((c) => testCond(c, s))
+  return (testCond(r, s) || channelByName(r, s)) && (r.and ?? []).every((c) => testCond(c, s))
+}
+
+/**
+ * "YouTube channel is UC… (Asmongold TV)": YouTube doesn't always show a channel's UC… id or
+ * @handle on the page (after moving from video to video), but always its name, so a channel rule
+ * with a name also matches by that name.
+ */
+function channelByName(r: Rule, s: Subject): boolean {
+  return r.field === 'ytChannel' && r.op === 'equals' && !!r.label && r.label.trim() !== r.value.trim() && testCond({ field: 'ytChannel', op: 'equals', value: r.label }, s)
 }
 
 export function anyRuleMatches(rules: Rule[] | undefined, s: Subject): Rule | undefined {

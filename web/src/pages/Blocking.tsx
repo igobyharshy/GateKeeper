@@ -5,6 +5,7 @@ import { useStore } from '../store'
 import { openPath } from '../nav'
 import { supabase } from '../supabase'
 import { RuleList } from '../components/RuleEditor'
+import { ExportButton } from '../components/ProfileTransfer'
 import { StrictBanner, clock12, useStrict } from '../strict'
 import { DEFAULT_BLOCK_CONFIG, type BlockSetConfig } from '../../../shared/model'
 import { Btn, Field, IBtn, Switch, cx } from '../ui/kit'
@@ -64,6 +65,7 @@ export function BlockSetEditor() {
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title"><h1 className="t-hl">{isNew ? 'New browser profile' : name || 'Browser profile'}</h1></div>
         <div className="actions">
+          {existing && <ExportButton set={existing} />}
           {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}
           <Btn icon="check" disabled={readOnly} onClick={save}>Save</Btn>
         </div>

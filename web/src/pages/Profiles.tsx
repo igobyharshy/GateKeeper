@@ -6,6 +6,7 @@ import { openPath } from '../nav'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { summary } from './Blocking'
+import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import type { BlockSet, Device } from '../../../shared/model'
 import { describeRule } from '../../../shared/rules'
 import {
@@ -67,6 +68,12 @@ export default function Blocking({ side }: { side: Side }) {
               : 'What Gatekeeper blocks on your phone. Changes reach it the next time Gatekeeper opens there.'}
           </span>
         </div>
+        {side === 'computer' && canTransfer() && (
+          <div className="actions">
+            {blockSets.length > 0 && <Btn kind="text" icon="download" onClick={() => downloadProfiles(blockSets, 'All browser profiles')}>Export all</Btn>}
+            <ImportButton />
+          </div>
+        )}
       </div>
       <Tabs<Side>
         value={side}

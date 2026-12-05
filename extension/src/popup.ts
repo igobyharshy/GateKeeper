@@ -1,6 +1,6 @@
 import { icon, LOGO, fmt, esc } from './icons'
 import { applyTheme, initTheme } from './theme'
-import { describeRule, domainOf, sameRule, type Rule } from '../../shared/rules'
+import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 
 declare const chrome: any
 
@@ -68,6 +68,8 @@ interface Candidate {
   title: string
   sub: string
   rule: Rule
+  /** The channel as blocking sees it, so a rule made elsewhere (an imported UC… id) counts too. */
+  subject?: Subject
 }
 
 /** What's in the active tab, asked from the page itself (channel, category). */
@@ -103,7 +105,7 @@ function candidates(d: Details): Candidate[] {
   const yt = d.yt
   if (yt && (yt.handle || yt.id || yt.name)) {
     const value = yt.handle || yt.id || yt.name
-    out.push({ key: 'channel', icon: 'channel', title: yt.name || value, sub: yt.handle && yt.name ? `Channel · ${yt.handle}` : 'YouTube channel', rule: { field: 'ytChannel', op: 'equals', value, ...(yt.name && yt.name !== value ? { label: yt.name } : {}) } })
+    out.push({ key: 'channel', icon: 'channel', title: yt.name || value, sub: yt.handle && yt.name ? `Channel · ${yt.handle}` : 'YouTube channel', rule: { field: 'ytChannel', op: 'equals', value, ...(yt.name && yt.name !== value ? { label: yt.name } : {}) }, subject: { ytChannel: [yt.name, yt.handle, yt.id].filter(Boolean).join('\n') } })
   }
   if (yt?.category) out.push({ key: 'category', icon: 'category', title: yt.category, sub: 'Video category', rule: { field: 'ytCategory', op: 'equals', value: yt.category } })
   const domain = domainOf(d.url)
@@ -136,11 +138,15 @@ async function blocking(st: any, box: HTMLElement) {
     return '' // the rows below already name the channel, site and page
   }
 
+  /** The profile's rule for this candidate: the same rule, or (channels) any one-condition rule that matches it. */
+  const hit = (list: Rule[], c: Candidate): Rule | undefined =>
+    list.find((r) => sameRule(r, c.rule)) ?? (c.subject ? list.find((r) => r.field === 'ytChannel' && !(r.and ?? []).length && ruleMatches(r, c.subject!)) : undefined)
+
   const actions = (set: any | null, items: Candidate[]) => {
     const locked = !!st.strictLocked
     const rows = items.map((c) => {
-      const blocked = set ? (set.block as Rule[]).some((r) => sameRule(r, c.rule)) : false
-      const allowed = set ? (set.allow as Rule[]).some((r) => sameRule(r, c.rule)) : false
+      const blocked = !!set && !!hit(set.block, c)
+      const allowed = !!set && !!hit(set.allow, c)
       const dis = busy ? 'disabled' : ''
       const acts = blocked
         ? `<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" ${dis}>Remove</button>`}`
@@ -197,10 +203,13 @@ async function blocking(st: any, box: HTMLElement) {
         const target = open!
         busy = c.key
         draw()
+        const set = sets.find((x) => x.id === target)
+        // Remove takes out the rule that actually matched (an imported one keeps its own value).
+        const rule = remove && set ? hit(set[list], c) ?? c.rule : c.rule
         const r = await send({
           t: 'addRule',
           list,
-          rule: c.rule,
+          rule,
           remove,
           ...(target === NEW ? { newName: c.key === 'channel' || c.key === 'category' ? 'YouTube' : 'Blocked sites' } : { setId: target }),
         })
