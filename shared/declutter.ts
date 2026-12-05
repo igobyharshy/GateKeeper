@@ -170,7 +170,9 @@ export const HIDE_SITES: HideSite[] = [
         title: 'Around the page',
         options: [
           { key: 'recent', label: 'Hide recent communities', sub: 'The “Recent” list in the side menu' },
+          { key: 'communities', label: 'Hide your communities list', sub: '“Communities” in the side menu, with Manage Communities' },
           { key: 'rightSidebar', label: 'Hide the right sidebar', sub: 'Recent posts, related posts and other suggestions' },
+          { key: 'recentPosts', label: 'Hide recent posts', sub: 'The “Recent posts” box beside the feed', parent: 'rightSidebar' },
           { key: 'trending', label: 'Hide trending searches', sub: '“Trending today” when you open the search box' },
         ],
       },

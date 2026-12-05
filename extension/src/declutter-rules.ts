@@ -275,7 +275,14 @@ export const RD: Record<string, Rule> = {
     ],
   },
   recent: { hide: ['reddit-recent-pages', '#recent-communities-section', 'faceplate-expandable-section-helper:has(reddit-recent-pages)'] },
+  communities: {
+    hide: [
+      'faceplate-expandable-section-helper:has(summary[aria-controls="communities_section"])', 'faceplate-expandable-section-helper:has(#communities_section)',
+      '#communities_section', 'left-nav-communities-controller', 'left-nav-create-community-button',
+    ],
+  },
   rightSidebar: { hide: ['#right-sidebar-container', '#right-sidebar-contents'] },
+  recentPosts: { hide: ['recent-posts', '#recent-posts'] },
   trending: {
     hide: ['#reddit-trending-searches-partial-container', '#search-dropdown-results-container [id$="trending_query"]'],
     shadow: { 'reddit-search-large': ['#reddit-trending-searches-partial-container'], 'faceplate-search-input': ['#reddit-trending-searches-partial-container'] },
