@@ -33,7 +33,7 @@ export function ExportButton({ set }: { set: BlockSet }) {
 const NEW = '__new__'
 
 /** "Import" on the Blocking page: pick a file, then add it as a new profile or into an existing one. */
-export function ImportButton({ kind = 'tonal' }: { kind?: 'tonal' | 'text' | 'outlined' }) {
+export function ImportButton({ kind = 'tonal', asMenuItem }: { kind?: 'tonal' | 'text' | 'outlined'; asMenuItem?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<{ name: string; data: ParsedImport } | null>(null)
   const { toast } = useStore()
@@ -50,7 +50,9 @@ export function ImportButton({ kind = 'tonal' }: { kind?: 'tonal' | 'text' | 'ou
   return (
     <>
       <input ref={input} type="file" accept=".json,application/json" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      <Btn kind={kind} icon="upload" onClick={() => input.current?.click()}>Import</Btn>
+      {asMenuItem
+        ? <button type="button" className="menu-item" onClick={() => input.current?.click()}><Icon name="upload" />Import from a file</button>
+        : <Btn kind={kind} icon="upload" onClick={() => input.current?.click()}>Import</Btn>}
       {file && <ImportDialog fileName={file.name} data={file.data} onClose={() => setFile(null)} />}
     </>
   )

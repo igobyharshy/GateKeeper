@@ -8,10 +8,10 @@ import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { HIDE_SITES, hiddenSummary, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
-import { Icon, type IconName } from '../ui/Icon'
+import { Icon } from '../ui/Icon'
 import { IBtn, Switch, cx } from '../ui/kit'
+import { AppMark } from '../ui/AppMark'
 
-const SITE_ICON: Record<SiteId, IconName> = { youtube: 'video', instagram: 'camera', reddit: 'forum', twitter: 'at' }
 
 /** Reads and saves settings.distractions; tells the extension in this browser to pick it up now. */
 function useDistractions() {
@@ -47,87 +47,67 @@ function useDistractions() {
 const hiddenCount = (d: Distractions, site: HideSite) => optionsOf(site).filter((o) => !o.needs && d[site.id]?.[o.key]).length
 const total = (site: HideSite) => optionsOf(site).filter((o) => !o.needs).length
 
-/** Block adult content: one switch, on Blocking › Computer above Hide distractions. */
+/** Block adult content: one switch, its two extras as chips under it. */
 export function AdultCard() {
   const { d, save, locked } = useDistractions()
   const a = d.adult ?? {}
   const on = a.on === true
-  const part = (key: 'safeSearch' | 'redditNsfw', label: string, sub: string) => {
+  const part = (key: 'safeSearch' | 'redditNsfw', label: string, tip: string) => {
     const value = a[key] !== false
     const lockedOn = locked && on && value
     return (
-      <div className={cx('r sub', !on && 'covered')}>
-        <Icon name="subdir" size={18} className="c-faint" />
-        <span className="text">
-          <span className="t-bl">{label}</span>
-          <span className="t-bs c-muted">{sub}</span>
-        </span>
-        <span className="end">
-          {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
-          <Switch on={on && value} label={label} disabled={!on || lockedOn} onChange={(v) => save('adult', { [key]: v })} />
-        </span>
-      </div>
+      <button type="button" className={cx('opt-chip state', on && value && 'on')} disabled={!on || lockedOn} data-tip={tip}
+        aria-pressed={on && value} onClick={() => save('adult', { [key]: !value })}>
+        <Icon name={on && value ? (lockedOn ? 'lock' : 'check') : 'add'} size={16} />{label}
+      </button>
     )
   }
   return (
-    <section className="col gap-12">
-      <div className="section-head">
-        <Icon name="shield" />
-        <div className="col grow">
-          <h2 className="t-tm">Adult content</h2>
-          <span className="t-bs c-muted">Porn and other sexual content, in every browser with Gatekeeper.</span>
-        </div>
-      </div>
-      <div className="card pad col gap-8">
+    <section className="col gap-8">
+      <h2 className="sec-label">Adult content</h2>
+      <div className="card adult-card">
         <div className="row gap-12">
           <span className={cx('lead-icon', on && 'on')}><Icon name="shield" /></span>
-          <div className="col grow" style={{ minWidth: 0 }}>
-            <span className="t-tm">Block adult content</span>
-            <span className="t-bs c-muted">Adult sites, and pages whose address, title or words are adult, in 25+ languages</span>
-          </div>
+          <span className="t-bl grow">Block adult sites and pages</span>
           {locked && on && <Icon name="lock" size={18} className="c-faint" />}
           <Switch on={on} label="Block adult content" disabled={locked && on} onChange={(v) => save('adult', { on: v })} />
         </div>
-        <div className="rows flat adult-parts">
-          {part('safeSearch', 'Force SafeSearch', 'Google, Bing, DuckDuckGo, Brave and others always search safely')}
-          {part('redditNsfw', 'Hide NSFW on Reddit', 'Posts marked NSFW disappear from feeds and search; NSFW posts don\u2019t open')}
-        </div>
+        {on && (
+          <div className="row gap-8 wrap opt-row">
+            {part('safeSearch', 'SafeSearch everywhere', 'Google, Bing, DuckDuckGo, Brave and others')}
+            {part('redditNsfw', 'No NSFW on Reddit', 'Hidden in feeds and search, and won’t open')}
+          </div>
+        )}
       </div>
     </section>
   )
 }
+
+const SITE_DOMAIN: Record<SiteId, string> = { youtube: 'youtube.com', instagram: 'instagram.com', reddit: 'reddit.com', twitter: 'x.com' }
 
 /** On Blocking › Computer, under the browser profiles. */
 export function DistractionCards() {
   const { d, save, locked } = useDistractions()
   const nav = useNavigate()
   return (
-    <section className="col gap-12">
-      <div className="section-head">
-        <Icon name="tune" />
-        <div className="col grow">
-          <h2 className="t-tm">Hide distractions</h2>
-          <span className="t-bs c-muted">Switch off parts of a site instead of blocking all of it. In every browser with Gatekeeper.</span>
-        </div>
-      </div>
-      <div className="profile-grid">
+    <section className="col gap-8">
+      <h2 className="sec-label">Hide distractions</h2>
+      <div className="hide-tiles">
         {HIDE_SITES.map((s) => {
           const on = siteOn(d, s.id)
           const n = hiddenCount(d, s)
           return (
-            <div key={s.id} className={cx('profile-card click state', (!on || !n) && 'paused')} onClick={() => nav(`/blocking/hide/${s.id}`)}>
-              <div className="row gap-12">
-                <span className={cx('lead-icon', on && n > 0 && 'on')}><Icon name={SITE_ICON[s.id]} /></span>
-                <div className="col grow" style={{ minWidth: 0 }}>
-                  <span className="t-tm ellipsis">{s.name}</span>
-                  <span className="t-bs c-muted ellipsis">{n ? hiddenSummary(d, s.id) : s.line}</span>
-                </div>
+            <div key={s.id} className={cx('hide-tile click state', (!on || !n) && 'paused')} role="link" tabIndex={0}
+              onClick={() => nav(`/blocking/hide/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/blocking/hide/${s.id}`)}>
+              <AppMark label={s.name} domain={SITE_DOMAIN[s.id]} size={36} />
+              <span className="col grow" style={{ minWidth: 0 }}>
+                <span className="t-bl">{s.name}</span>
+                <span className="t-bs c-muted ellipsis">{!n ? 'Nothing hidden' : on ? `${n} hidden` : 'Off'}</span>
+              </span>
+              <span onClick={(e) => e.stopPropagation()}>
                 <Switch on={on && n > 0} label={`Hide distractions on ${s.name}`} disabled={(locked && on && n > 0) || n === 0}
                   onChange={(v) => save(s.id, { on: v })} />
-              </div>
-              <div className="row gap-8 wrap">
-                <span className="status-chip"><Icon name={n ? 'check' : 'tune'} size={14} />{!n ? 'Nothing hidden yet' : on ? `${n} of ${total(s)} hidden` : 'Off'}</span>
-              </div>
+              </span>
             </div>
           )
         })}
@@ -156,12 +136,13 @@ export function HideSiteEditor() {
     const covered = !!parent && !!s[parent.key]
     const waiting = !!needs && !s[needs.key]
     const lockedOn = locked && value
-    const line = covered ? `Already hidden with ${the(parent!)}` : waiting ? `Works once \u201c${needs!.label}\u201d is on` : o.sub
+    // Explanations live in a tooltip; only a state worth knowing gets a line.
+    const line = covered ? `Hidden with ${the(parent!)}` : waiting ? `Needs \u201c${needs!.label}\u201d` : ''
     return (
       <div key={o.key} className={cx('r', (o.parent || o.needs) && 'sub', (covered || waiting) && 'covered')}>
         {(o.parent || o.needs) && <Icon name="subdir" size={18} className="c-faint" />}
         <span className="text">
-          <span className="t-bl">{o.label}</span>
+          <span className="t-bl" data-tip={o.sub || undefined}>{o.label}</span>
           {line && <span className="t-bs c-muted">{line}</span>}
         </span>
         <span className="end">
@@ -175,26 +156,19 @@ export function HideSiteEditor() {
 
   return (
     <>
-      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+      <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
+        <AppMark label={site.name} domain={SITE_DOMAIN[site.id]} size={36} />
         <div className="title">
           <h1 className="t-hl">{site.name}</h1>
-          <span className="t-bs c-muted">What to hide on {site.domain} in every browser with Gatekeeper. Changes apply within seconds.</span>
+          <span className="t-bm c-muted">{!n ? 'Nothing hidden yet' : on ? `${n} of ${total(site)} hidden` : 'Off'}</span>
         </div>
-      </div>
-      <StrictBanner what={`What's hidden on ${site.name}`} />
-
-      <div className="card pad">
-        <div className="row gap-12">
-          <span className={cx('lead-icon', on && n > 0 && 'on')}><Icon name={SITE_ICON[site.id]} /></span>
-          <div className="col grow">
-            <span className="t-tm">Hide distractions on {site.name}</span>
-            <span className="t-bs c-muted">{!n ? 'Turn on what you want gone below.' : on ? `${n} of ${total(site)} hidden` : `Off for now: ${n} switches kept for when you turn it back on`}</span>
-          </div>
+        <div className="actions">
           {locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}
           <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} onChange={(v) => save(site.id, { on: v })} />
         </div>
       </div>
+      <StrictBanner what={`What's hidden on ${site.name}`} />
 
       <div className={cx('hide-groups', !on && 'off')}>
         {site.groups.map((g) => (

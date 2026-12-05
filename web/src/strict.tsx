@@ -44,15 +44,16 @@ export function StrictBanner({ what }: { what: string }) {
   const { st, locked, line, apply } = useStrict()
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
-  if (!st.enabled) return null
   const temp = !locked && (st.unlockedUntil ?? 0) > Date.now()
+  // Only when it changes what you can do here: locked, or unlocked for a few minutes.
+  if (!st.enabled || (!locked && !temp)) return null
   return (
     <>
       <div className={cx('lock-banner', locked && 'locked')}>
         <Icon name={locked ? 'lock' : 'lockOpen'} />
         <div className="col grow">
           <span className="t-tm">{locked ? 'Strict Mode is on' : line}</span>
-          <span className="t-bs c-muted">{locked ? `${what} can't be changed until you unlock. Adding something new is fine.` : temp ? 'Changes are allowed until it locks again.' : 'Outside its hours, so changes are allowed until then.'}</span>
+          <span className="t-bs c-muted">{locked ? `You can add, not remove.` : 'Changes are allowed until it locks again.'}</span>
         </div>
         {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
         {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
@@ -365,22 +366,18 @@ export function StrictCard() {
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
   const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
-  const sub = !st.enabled
-    ? 'Makes your blocking hard to undo in the moment. Off now.'
-    : locked
-      ? `Profiles, Hide distractions and categories can't be turned off or removed. Unlocking takes ${methodLine(st)}.`
-      : temp ? 'Changes are allowed until it locks again.' : 'Outside its hours, so changes are allowed until then.'
+  const sub = !st.enabled ? '' : locked ? `You can add, not remove · unlocking takes ${methodLine(st)}` : temp ? 'Unlocked for now' : ''
   return (
     <>
       <div className={cx('lock-banner strict-card click state', locked && 'locked')} role="link" tabIndex={0}
         onClick={() => nav(STRICT_PATH)} onKeyDown={(e) => e.key === 'Enter' && nav(STRICT_PATH)}>
         <Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} />
         <div className="col grow">
-          <span className="t-tm">Strict Mode {st.enabled ? (locked ? 'is locked' : `· ${line.replace(/^On · /, '')}`) : 'is off'}</span>
-          <span className="t-bs c-muted">{sub}</span>
+          <span className="t-tm">Strict Mode{st.enabled ? (locked ? ' is locked' : ` · ${line.replace(/^On · /, '')}`) : ''}</span>
+          {sub && <span className="t-bs c-muted">{sub}</span>}
         </div>
         <span className="row gap-8" onClick={(e) => e.stopPropagation()}>
-          {!st.enabled && <Btn kind="tonal" icon="lock" onClick={() => nav(STRICT_PATH)}>Set up</Btn>}
+          {!st.enabled && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Set up</Btn>}
           {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
           {temp && <Btn kind="tonal" icon="lock" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
         </span>
@@ -396,11 +393,7 @@ export function PhoneStrictCard({ phone, named }: { phone: Device; named: boolea
   const s = phone.meta?.strict
   const where = named ? phone.name : 'your phone'
   const title = !s ? 'Strict Mode' : !s.on ? 'Strict Mode is off' : s.locked ? 'Strict Mode is locked' : 'Strict Mode · unlocked for now'
-  const sub = !s
-    ? `Update Gatekeeper on ${where} to see its Strict Mode here.`
-    : s.on && s.locked
-      ? `Profiles on ${where} can't be paused, changed or deleted, from here or there. New ones are fine.`
-      : `Separate from your computers' Strict Mode. Turn it on or unlock it in the Gatekeeper app on ${where}: Blocking › Phone › Strict Mode.`
+  const sub = !s ? `Update Gatekeeper on ${where} to see it here` : s.on && s.locked ? 'You can add, not remove' : `Change it in the app on ${where}`
   return (
     <div className={cx('lock-banner', s?.on && s.locked && 'locked')}>
       <Icon name={s?.on ? (s.locked ? 'lock' : 'lockOpen') : 'shield'} />
@@ -418,7 +411,7 @@ export function StrictPage() {
   const nav = useNavigate()
   return (
     <>
-      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+      <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
       </div>

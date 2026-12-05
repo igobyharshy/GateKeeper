@@ -1,14 +1,13 @@
 import { useEffect } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { host } from './supabase'
-import { useApplyAppearance, effectiveDark } from './theme'
+import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { IBtn, TooltipLayer, cx } from './ui/kit'
-import { deviceIcon, machinesOf, shortDevice } from './report/parts'
-import Dashboard from './pages/Dashboard'
-import Reports from './pages/Reports'
-import { DayReport, MonthReport, WeekReport } from './pages/ReportDetail'
+import { TodayPage } from './pages/Today'
+import { TrendsPage } from './pages/Trends'
+import { addKey } from './data'
 import { BlockSetEditor } from './pages/Blocking'
 import Blocking, { PhoneProfileEditor } from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
@@ -17,58 +16,44 @@ import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
 
-const NAV: { to: string; icon: IconName; label: string; short?: string; end?: boolean }[] = [
-  { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
-  { to: '/reports', icon: 'insights', label: 'Usage reports', short: 'Reports' },
-  { to: '/blocking', icon: 'block', label: 'Blocking' },
-  { to: '/categories', icon: 'category', label: 'Categories' },
-  { to: '/settings', icon: 'settings', label: 'Settings' },
+const NAV: { to: string; icon: IconName; label: string; match: RegExp }[] = [
+  { to: '/', icon: 'today', label: 'Today', match: /^\/(day\/.*)?$/ },
+  { to: '/trends', icon: 'insights', label: 'Trends', match: /^\/trends/ },
+  { to: '/blocking', icon: 'block', label: 'Blocking', match: /^\/blocking/ },
 ]
+const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
 
-function online(lastSeen?: string | null) {
-  return !!lastSeen && Date.now() - new Date(lastSeen).getTime() < 10 * 60_000
+function NavItems({ cls, ind }: { cls: string; ind?: boolean }) {
+  const { pathname } = useLocation()
+  return (
+    <>
+      {NAV.map((n) => (
+        <NavLink key={n.to} to={n.to} className={cx(cls, n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined}>
+          {ind ? <span className="ind"><Icon name={n.icon} /></span> : <Icon name={n.icon} />}{n.label}
+        </NavLink>
+      ))}
+    </>
+  )
 }
 
 function Sidebar() {
-  const { devices, settings, session, appearance, saveSettings } = useStore()
   const nav = useNavigate()
-  const dark = effectiveDark(appearance.theme)
-  const name = settings?.display_name || session?.user.email?.split('@')[0] || 'You'
+  const { pathname } = useLocation()
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-top">
         <button className="side-brand state" onClick={() => nav('/')} aria-label="Gatekeeper home">
           <span className="brand-logo big"><Icon name="shield" /></span><span className="t-ts">Gatekeeper</span>
         </button>
-        <IBtn sm icon={dark ? 'light' : 'dark'} label={dark ? 'Light theme' : 'Dark theme'}
-          onClick={() => saveSettings({ appearance: { ...appearance, theme: dark ? 'light' : 'dark' } })} />
       </div>
-      <nav className="nav" style={{ marginTop: 8 }}>
-        {NAV.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx('nav-item state', isActive && 'on')}>
-            <Icon name={n.icon} />{n.label}
-          </NavLink>
-        ))}
+      <nav className="nav">
+        <NavItems cls="nav-item state" />
       </nav>
-      {devices.length > 0 && (
-        <>
-          <div className="side-section">Devices</div>
-          {machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => (
-            <NavLink key={d.id} to="/settings/devices" className={cx('side-device state', d.parent_id && devices.some((x) => x.id === d.parent_id) && 'sub')} title={d.last_seen_at ? `Last synced ${new Date(d.last_seen_at).toLocaleString()}` : 'Not synced yet'}>
-              <Icon name={deviceIcon(d.kind)} /><span className="ellipsis">{shortDevice(d)}</span><span className={cx('live', !online(d.last_seen_at) && 'off')} />
-            </NavLink>
-          ))}
-        </>
-      )}
       <div className="grow" />
       <StrictChip />
-      <div className="side-foot">
-        <button className="side-profile state" onClick={() => nav('/settings/account')} aria-label="Account">
-          <span className="avatar sm">{name.charAt(0).toUpperCase()}</span>
-          <span className="t-ts ellipsis grow">{name}</span>
-        </button>
-        <IBtn sm icon="settings" label="Settings" onClick={() => nav('/settings')} />
-      </div>
+      <nav className="nav">
+        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')}><Icon name="settings" />Settings</NavLink>
+      </nav>
     </aside>
   )
 }
@@ -87,11 +72,7 @@ function MobileTop() {
 function BottomNav() {
   return (
     <nav className="m-nav" aria-label="Pages">
-      {NAV.filter((n) => n.to !== '/settings').map((n) => (
-        <NavLink key={n.to} to={n.to} end={n.end} className={({ isActive }) => cx(isActive && 'on')}>
-          <span className="ind"><Icon name={n.icon} /></span>{n.short ?? n.label}
-        </NavLink>
-      ))}
+      <NavItems cls="" ind />
     </nav>
   )
 }
@@ -131,11 +112,14 @@ function Shell() {
       <main className="main">
         <div className="content">
           <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/reports/day/:key" element={<DayReport />} />
-            <Route path="/reports/week/:key" element={<WeekReport />} />
-            <Route path="/reports/month/:key" element={<MonthReport />} />
+            <Route path="/" element={<TodayPage />} />
+            <Route path="/day/:key" element={<TodayPage />} />
+            <Route path="/trends" element={<TrendsPage />} />
+            <Route path="/trends/:span" element={<TrendsPage />} />
+            <Route path="/trends/:span/:key" element={<TrendsPage />} />
+            {/* Before Build 22 a day had its own report page next to the dashboard. */}
+            <Route path="/reports" element={<ReportsRedirect />} />
+            <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
             <Route path="/blocking" element={<Blocking side="computer" />} />
             <Route path="/blocking/phone" element={<Blocking side="phone" />} />
             <Route path="/blocking/browser/:id" element={<BlockSetEditor />} />
@@ -150,7 +134,7 @@ function Shell() {
             <Route path="/categories/:id" element={<Categories />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/settings/:section" element={<Settings />} />
-            <Route path="/activity" element={<Navigate to="/reports" replace />} />
+            <Route path="/activity" element={<Navigate to="/trends" replace />} />
             <Route path="/devices" element={<Navigate to="/settings/devices" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -180,4 +164,13 @@ function LegacyBlockSet() {
 
 function ProfilesRedirect() {
   return <Navigate to={location.pathname.replace(/^\/profiles/, '/blocking') + location.search} replace />
+}
+
+function ReportsRedirect() {
+  const { span, key } = useParams()
+  const view = new URLSearchParams(location.search).get('view')
+  if (span === 'day' && key) return <Navigate to={`/day/${key}`} replace />
+  if (span === 'week' && key) return <Navigate to={`/trends/week/${addKey(key, 6)}`} replace />
+  if (span === 'month' && key) return <Navigate to={`/trends/month/${key.slice(0, 7)}`} replace />
+  return <Navigate to={view === 'monthly' ? '/trends/month' : '/trends'} replace />
 }

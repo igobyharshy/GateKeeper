@@ -55,6 +55,10 @@ def handle(state):
                 rows.sort(key=lambda r: (r.get(f) is None, r.get(f)))
         headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Content-Range"}
         rng = req.headers.get("range")
+        qd = dict(q)
+        if isinstance(rows, list) and "offset" in qd and "limit" in qd and rpc:
+            o, l = int(qd["offset"]), int(qd["limit"])
+            rows = rows[o:o + l]
         if isinstance(rows, list):
             total = len(rows)
             if rng:
@@ -79,7 +83,7 @@ INIT = """
 })();
 """
 
-PAGES = [("dashboard", "/"), ("reports", "/reports"), ("day", "/reports/day/2026-11-29"), ("week", "/reports/week/2026-11-23"), ("month", "/reports/month/2026-11-01"),
+PAGES = [("today", "/"), ("day", "/day/2026-11-29"), ("week", "/trends"), ("month", "/trends/month/2026-11"),
          ("blocking", "/blocking"), ("blocking-phone", "/blocking/phone"), ("browser-editor", "/blocking/browser/" + FX["block_sets"][0]["id"]), ("hide-youtube", "/blocking/hide/youtube"), ("hide-instagram", "/blocking/hide/instagram"), ("hide-reddit", "/blocking/hide/reddit"), ("hide-twitter", "/blocking/hide/twitter"), ("phone-editor", f"/blocking/phone/{FX['devices'][4]['id']}/p2"),
          ("categories", "/categories"), ("set-general", "/settings/general"), ("set-appearance", "/settings/appearance"), ("strict", "/blocking/strict"),
          ("set-devices", "/settings/devices"), ("set-account", "/settings/account"), ("login", "/")]

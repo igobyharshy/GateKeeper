@@ -27,6 +27,15 @@ export function summary(c: BlockSetConfig): string {
   return parts.join(' · ')
 }
 
+/** "30 min a day · weekdays · 9 AM–6 PM", or "Always" when nothing narrows it. */
+export function shortSummary(c: BlockSetConfig): string {
+  const parts: string[] = [c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day` : 'Always']
+  const weekdays = c.days.slice(0, 5).every(Boolean) && !c.days[5] && !c.days[6]
+  if (!c.days.every(Boolean)) parts.push(weekdays ? 'weekdays' : `${c.days.filter(Boolean).length} days a week`)
+  if (c.from !== c.to) parts.push(`${clock12(c.from)}–${clock12(c.to)}`)
+  return parts.join(' · ')
+}
+
 export function BlockSetEditor() {
   const { id } = useParams()
   const { blockSets, blockSetsChanged, toast } = useStore()
@@ -123,9 +132,9 @@ export function BlockSetEditor() {
 
   return (
     <>
-      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+      <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
-        <div className="title"><h1 className="t-hl">{isNew ? 'New browser profile' : name || 'Browser profile'}</h1></div>
+        <div className="title"><h1 className="t-hl">{isNew ? 'New profile' : name || 'Profile'}</h1></div>
         <div className="actions">
           {existing && <ExportButton set={existing} />}
           {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}
@@ -136,17 +145,15 @@ export function BlockSetEditor() {
       <div className="grid report">
         <div className="col gap-16">
           <div className="card pad">
-            <Field label="Name" value={name} disabled={readOnly} placeholder="Short videos, News, Anime on Pinterest…" onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
+            <Field label="Name" value={name} disabled={readOnly} onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
           </div>
           <div className="card pad">
             <span className="t-tm">Block</span>
-            <span className="t-bs c-muted">Blocked when any rule matches. Tap a rule to edit it; “And also…” narrows it, like <b>Site contains pinterest</b> and also <b>Page text contains anime</b>.</span>
             <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]} bulk={bulkFor('block')}
-              emptyText="Add a site, a URL, a YouTube channel or category, or a keyword." />
+              emptyText="Nothing yet." />
           </div>
           <div className="card pad">
             <span className="t-tm">Never block</span>
-            <span className="t-bs c-muted">Exceptions win over the rules above, like YouTube channel is @3blue1brown.</span>
             <RuleList rules={cfg.allow} disabled={readOnly} onChange={(allow) => set({ allow })} fields={[...BROWSER_FIELDS]} bulk={bulkFor('allow')} emptyText="No exceptions." />
           </div>
         </div>
@@ -162,7 +169,7 @@ export function BlockSetEditor() {
               <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.from)} onChange={(e) => set({ from: mins(e.target.value) })} /></label>
               <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.to)} onChange={(e) => set({ to: mins(e.target.value) })} /></label>
             </div>
-            <span className="t-bs c-muted">{cfg.from === cfg.to ? 'Same start and end: all day.' : `${clock12(cfg.from)} to ${clock12(cfg.to)}${cfg.from > cfg.to ? ' (overnight)' : ''}.`}</span>
+            <span className="t-bs c-muted">{cfg.from === cfg.to ? 'All day' : `${clock12(cfg.from)} to ${clock12(cfg.to)}${cfg.from > cfg.to ? ', overnight' : ''}`}</span>
           </div>
           <div className="card pad">
             <span className="t-tm">Daily allowance</span>
@@ -174,9 +181,9 @@ export function BlockSetEditor() {
               </div>
               <label className="col gap-4 t-bs c-muted">Resets at<input className="time-input" type="time" disabled={readOnly} value={hhmm(cfg.resetMinute)} onChange={(e) => set({ resetMinute: mins(e.target.value) })} /></label>
             </div>
-            <span className="t-bs c-muted">{cfg.allowanceMinutes ? `Up to ${cfg.allowanceMinutes} minutes a day on matching pages, then blocked until ${clock12(cfg.resetMinute)}.` : 'No allowance: matching pages are blocked right away.'}</span>
+            <span className="t-bs c-muted">{cfg.allowanceMinutes ? `Then blocked until ${clock12(cfg.resetMinute)}` : 'Blocked right away'}</span>
             <div className="row gap-12">
-              <div className="col grow"><span className="t-bl">Count only active time</span><span className="t-bs c-muted">Only while the tab is in front and you're using the computer</span></div>
+              <div className="col grow"><span className="t-bl" data-tip="Only while the tab is in front and you're using the computer">Count only active time</span></div>
               <Switch on={cfg.activeOnly} disabled={readOnly} label="Count only active time" onChange={(activeOnly) => set({ activeOnly })} />
             </div>
           </div>

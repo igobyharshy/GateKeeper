@@ -10,6 +10,7 @@ import { describeRule, ruleMatches, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, fmtDuration, indexCategories, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
+import { WorthPicker } from '../activity/Where'
 import { Btn, Field, IBtn, Select, cx } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
@@ -31,12 +32,10 @@ export default function Categories() {
 
   return (
     <>
-      <div className="page-head">
-        <div className="title">
-          <h1 className="t-hl">Categories</h1>
-          <span className="t-bm c-muted">Group apps, sites and titles any way you like, then rate how you feel about time spent in each.</span>
-        </div>
-        <div className="actions"><Btn icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
+      <div className="page-head v2">
+        <IBtn icon="back" label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav('/settings'))} />
+        <div className="title"><h1 className="t-hl">Categories</h1></div>
+        <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
       </div>
       <StrictBanner what="Categories" />
       <div className="cat-layout">
@@ -75,7 +74,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
           }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>
           <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
           <span className="t-bm">{c.name}</span>
-          <RatingChip rating={ratingOf(c.id, catIndex)} label={String(ratingOf(c.id, catIndex))} />
+          <span className="t-bs" style={{ color: bandOf(ratingOf(c.id, catIndex)).color }}>{bandOf(ratingOf(c.id, catIndex)).name}</span>
           <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
         </div>,
       )
@@ -85,13 +84,13 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
   walk(null, 0)
   return (
     <div className="cat-tree">
-      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow">Category</span><span>Rating · last 7 days</span></div>
+      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
       {rows}
       <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} style={{ marginTop: 6 }}>
         <span className="tw" />
         <span className="sw" style={{ background: 'var(--outline-variant)' }} />
-        <span className="t-bm">Uncategorized</span>
-        <RatingChip rating={settings?.uncategorized_rating ?? 5} label={String(settings?.uncategorized_rating ?? 5)} />
+        <span className="t-bm">Not sorted</span>
+        <span className="t-bs" style={{ color: bandOf(settings?.uncategorized_rating ?? 5).color }}>{bandOf(settings?.uncategorized_rating ?? 5).name}</span>
         <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(UNCATEGORIZED) ? fmtDuration(week.get(UNCATEGORIZED)!) : ''}</span>
       </div>
     </div>
@@ -107,36 +106,15 @@ function Tester() {
   const rule = id && id !== UNCATEGORIZED ? catIndex.byId.get(id)!.rules.find((r) => ruleMatches(r, subject)) : null
   return (
     <div className="card pad tester">
-      <span className="t-tm">Which category is this?</span>
-      <Field value={q} onChange={setQ} placeholder="youtube.com, Asmongold TV, code.exe…" sm />
+      <span className="t-tm">Test</span>
+      <Field value={q} onChange={setQ} placeholder="An app, site or title" sm />
       {id && (
         <div className="result">
           <Icon name={id === UNCATEGORIZED ? 'info' : 'checkCircle'} size={18} className={id === UNCATEGORIZED ? 'c-muted' : 'c-primary'} />
-          <span className="grow">{id === UNCATEGORIZED ? 'Uncategorized' : pathOf(id, catIndex).map((c) => c.name).join(' › ')}{rule && <span className="c-muted"> · {describeRule(rule)}</span>}</span>
+          <span className="grow">{id === UNCATEGORIZED ? 'Not sorted' : pathOf(id, catIndex).map((c) => c.name).join(' › ')}{rule && <span className="c-muted"> · {describeRule(rule)}</span>}</span>
           {id !== UNCATEGORIZED && <RatingChip rating={ratingOf(id, catIndex)} />}
         </div>
       )}
-      <span className="t-bs c-muted">When several categories match, the most specific rule wins: a title, URL or channel beats a whole site, and a site beats a whole app.</span>
-    </div>
-  )
-}
-
-function RatingPicker({ value, inherited, onChange }: { value: number | null; inherited: number; onChange: (v: number | null) => void }) {
-  const eff = value ?? inherited
-  return (
-    <div className="rating">
-      <div className="rating-scale">
-        {Array.from({ length: 11 }, (_, r) => (
-          <button key={r} type="button" className={cx(r === eff && 'on', r === eff && value == null && 'inherit')}
-            style={r === eff ? { background: bandOf(r).color } : undefined} onClick={() => onChange(r)} aria-pressed={r === eff}>{r}</button>
-        ))}
-      </div>
-      <div className="rating-ends"><span>0 · pure brain rot</span><span>5 · neutral</span><span>10 · great use of time</span></div>
-      <div className="row gap-8 t-bm">
-        <RatingChip rating={eff} />
-        <span className="c-muted grow">{value == null ? `Same as its parent (${inherited})` : eff < 5 ? 'Counts against your daily budget, more the lower it is.' : eff > 5 ? "Doesn't count as screen time." : 'Counts as normal screen time.'}</span>
-        {value != null && <Btn kind="text" onClick={() => onChange(null)}>Use parent's</Btn>}
-      </div>
     </div>
   )
 }
@@ -193,7 +171,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
     const res = isNew ? await supabase.from('categories').insert(row).select('id').single() : await supabase.from('categories').update(row).eq('id', id)
     if (res.error) { toast(res.error.message); return }
     await reload()
-    toast('Saved. Reports use it right away.')
+    toast('Saved')
     if (isNew && res.data) nav(`/categories/${(res.data as { id: string }).id}`, { replace: true })
   }
   const remove = async () => {
@@ -214,7 +192,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         <Btn onClick={save} icon={locked ? 'lock' : 'check'} disabled={locked}>Save</Btn>
       </div>
       <div className="grid two" style={{ gap: 12 }}>
-        <Field label="Name" value={c.name ?? ''} onChange={(name) => setC({ ...c, name })} placeholder="Bad YouTube, Design apps, Anime…" autoFocus={isNew} />
+        <Field label="Name" value={c.name ?? ''} onChange={(name) => setC({ ...c, name })} autoFocus={isNew} />
         <Select value={c.parent_id ?? ''} onChange={(v) => setC({ ...c, parent_id: v || null })} options={parentOptions} label="Inside" />
       </div>
       <div className="col gap-8">
@@ -224,18 +202,17 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         </div>
       </div>
       <div className="col gap-8">
-        <span className="t-ts">How do you feel about time here?</span>
-        <RatingPicker value={c.rating ?? null} inherited={parentRating} onChange={(rating) => setC({ ...c, rating })} />
+        <WorthPicker value={c.rating ?? parentRating} inherited={c.rating == null} onChange={(rating) => setC({ ...c, rating })} />
+        {c.rating != null && c.parent_id && <Btn kind="text" style={{ alignSelf: 'flex-start' }} onClick={() => setC({ ...c, rating: null })}>Same as its parent</Btn>}
       </div>
       <div className="col gap-8">
         <span className="t-ts">Rules</span>
-        <span className="t-bs c-muted">Time matches this category when any rule matches. “And also…” narrows one rule, like <i>Site is youtube.com</i> and also <i>Title contains podcast</i>.</span>
         <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
-          emptyText="No rules yet. Without rules, a category only collects what's in its sub-categories." />
+          emptyText="No rules yet." />
       </div>
       <div className="col gap-8">
-        <span className="t-ts">Lands here (last 7 days, with these rules)</span>
-        {preview.length === 0 ? <span className="t-bm c-muted">Nothing yet. Check the spelling, or use “Anything contains”.</span> : (
+        <span className="t-ts">Last 7 days</span>
+        {preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
           <div className="rows flat">
             {preview.slice(0, 8).map((p) => {
               const site = p.it?.pages?.length ? socialSite(p.it.domain) : null
@@ -291,15 +268,11 @@ function UncategorizedPane({ items }: { items: Item[] }) {
     .filter((x) => x.it.categoryId === UNCATEGORIZED || x.channels.length > 0)
   return (
     <div className="card pad" style={{ gap: 18 }}>
-      <div className="card-head"><span className="t-tl grow">Uncategorized</span></div>
+      <div className="card-head"><span className="t-tl grow">Not sorted</span></div>
+      <WorthPicker value={settings?.uncategorized_rating ?? 5} onChange={(v) => saveSettings({ uncategorized_rating: v })} />
       <div className="col gap-8">
-        <span className="t-ts">How should uncategorized time count?</span>
-        <RatingPicker value={settings?.uncategorized_rating ?? 5} inherited={5} onChange={(v) => saveSettings({ uncategorized_rating: v ?? 5 })} />
-      </div>
-      <div className="col gap-8">
-        <span className="t-ts">Not in any category (last 7 days)</span>
-        <span className="t-bs c-muted">YouTube channels show under youtube.com, from Build 10 of the browser extension on.</span>
-        {rows.length === 0 ? <span className="t-bm c-muted">Everything is categorized.</span> : (
+        <span className="t-ts">Last 7 days</span>
+        {rows.length === 0 ? <span className="t-bm c-muted">Everything is sorted.</span> : (
           <div className="rows flat">
             {rows.slice(0, 40).map(({ it, channels }) => (
               <Fragment key={it.key}>

@@ -5,7 +5,7 @@ import { useStore } from '../store'
 import { openPath } from '../nav'
 import { supabase } from '../supabase'
 import { PhoneStrictCard, StrictBanner, StrictCard, useStrict } from '../strict'
-import { summary } from './Blocking'
+import { shortSummary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { AdultCard, DistractionCards } from './Distractions'
 import type { BlockSet, Device } from '../../../shared/model'
@@ -16,7 +16,8 @@ import {
   type PhoneCondition, type PhoneItem, type PhoneProfile, type PhoneProfileRow,
 } from '../../../shared/phone'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Chip, Dialog, Empty, Field, IBtn, Seg, Switch, Tabs, cx } from '../ui/kit'
+import { Btn, Chip, Dialog, Empty, Field, IBtn, Seg, Switch, cx } from '../ui/kit'
+import { MoreMenu } from '../ui/Menu'
 
 const ITEM_ICON: Record<PhoneItem['type'], IconName> = { keywords: 'label', apps: 'apps', websites: 'globe', sections: 'video' }
 const COND_ICON: Record<PhoneCondition['type'], IconName> = { time: 'schedule', usage_limit: 'hourglass', launch_count: 'touch', wifi: 'wifi' }
@@ -60,55 +61,48 @@ export default function Blocking({ side }: { side: Side }) {
 
   return (
     <>
-      <div className="page-head">
-        <div className="title">
-          <h1 className="t-hl">Blocking</h1>
-          <span className="t-bm c-muted">
-            {side === 'computer'
-              ? 'What Gatekeeper blocks in your browsers. Changes reach this browser in seconds, the others within a minute.'
-              : 'What Gatekeeper blocks on your phone. Changes reach it the next time Gatekeeper opens there.'}
-          </span>
+      <div className="page-head v2">
+        <div className="title"><h1 className="t-hl">Blocking</h1></div>
+        <div className="actions">
+          <Seg<Side> value={side} onChange={(v) => nav(v === 'computer' ? '/blocking' : '/blocking/phone', { replace: true })}
+            items={[{ value: 'computer', label: 'Computer', icon: 'pc' }, { value: 'phone', label: 'Phone', icon: 'phone' }]} />
+          {(side === 'computer' || phones.length > 0) && <Btn kind="tonal" icon="add" onClick={add}>New profile</Btn>}
+          {side === 'computer' && canTransfer() && (
+            <MoreMenu>
+              <ImportButton asMenuItem />
+              {blockSets.length > 0 && <button type="button" className="menu-item" onClick={() => downloadProfiles(blockSets, 'All browser profiles')}><Icon name="download" />Export all</button>}
+            </MoreMenu>
+          )}
         </div>
-        {side === 'computer' && canTransfer() && (
-          <div className="actions">
-            {blockSets.length > 0 && <Btn kind="text" icon="download" onClick={() => downloadProfiles(blockSets, 'All browser profiles')}>Export all</Btn>}
-            <ImportButton />
-          </div>
-        )}
       </div>
-      <Tabs<Side>
-        value={side}
-        onChange={(v) => nav(v === 'computer' ? '/blocking' : '/blocking/phone', { replace: true })}
-        items={[
-          { value: 'computer', label: <span className="row gap-6"><Icon name="pc" size={18} />Computer</span> },
-          { value: 'phone', label: <span className="row gap-6"><Icon name="phone" size={18} />Phone</span> },
-        ]}
-      />
       {side === 'computer' ? <StrictCard /> : locked && (
-        <div className="notice"><Icon name="lock" /><span className="t-bm">Your computers' Strict Mode is locked too, so phone profiles can't be paused or changed from this dashboard until you unlock it on the Computer tab. New ones are fine.</span></div>
+        <div className="notice"><Icon name="lock" /><span className="t-bm">Strict Mode on your computer is locked, so phone profiles can only be added from here.</span></div>
       )}
 
       {side === 'computer' ? (
         <>
-        {blockSets.length === 0 ? (
-          <div className="card pad"><Empty icon="web" title="Nothing blocked in your browsers yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest. On a YouTube page, the extension's button can block the channel in one click." /></div>
-        ) : (
-          <div className="profile-grid">
-            {blockSets.map((b) => (
-              <div key={b.id} className={cx('profile-card click state', !b.enabled && 'paused')} onClick={() => nav(`/blocking/browser/${b.id}`)}>
-                <div className="row gap-12">
-                  <span className={cx('lead-icon', b.enabled && 'on')}><Icon name="web" /></span>
-                  <div className="col grow" style={{ minWidth: 0 }}>
-                    <span className="t-tm ellipsis">{b.name}</span>
-                    <span className="t-bs c-muted ellipsis">{b.config.block.length ? b.config.block.map(describeRule).join(' · ') : 'Nothing added yet'}</span>
-                  </div>
-                  <Switch on={b.enabled} label="On" onChange={(v) => toggleSet(b, v)} />
+        <section className="col gap-8">
+          <h2 className="sec-label">Profiles</h2>
+          {blockSets.length === 0 ? (
+            <div className="card pad"><Empty icon="block" title="Nothing blocked yet" action={<Btn kind="tonal" icon="add" onClick={add}>New profile</Btn>} /></div>
+          ) : (
+            <div className="rows">
+              {blockSets.map((b) => (
+                <div key={b.id} className={cx('r click blk-row', !b.enabled && 'paused')} role="link" tabIndex={0}
+                  onClick={() => nav(`/blocking/browser/${b.id}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/blocking/browser/${b.id}`)}>
+                  <span className={cx('lead-icon', b.enabled && 'on')}><Icon name="block" /></span>
+                  <span className="text">
+                    <span className="t-bl ellipsis">{b.name}</span>
+                    <span className="t-bs c-muted ellipsis">{count(b.config.block.length, 'rule')}{b.enabled ? ` · ${shortSummary(b.config)}` : ' · Off'}</span>
+                  </span>
+                  <span className="end" onClick={(e) => e.stopPropagation()}>
+                    <Switch on={b.enabled} label={`${b.name} on`} onChange={(v) => toggleSet(b, v)} />
+                  </span>
                 </div>
-                <div className="row gap-8 wrap"><span className="status-chip"><Icon name="schedule" size={14} />{b.enabled ? summary(b.config) : 'Off'}</span></div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </section>
         <AdultCard />
         <DistractionCards />
         </>
@@ -131,29 +125,29 @@ export default function Blocking({ side }: { side: Side }) {
               {rows.length === 0 ? (
                 ph.meta?.profilesAt ? <div className="card pad"><Empty icon="phone" title="Nothing blocked on the phone yet" body="Block apps, keywords, sites, Reels or Shorts." /></div> : null
               ) : (
-                <div className="profile-grid">
-                  {rows.map((r) => {
-                    const p = r.data
-                    const paused = pausedLine(p)
-                    const blocks = ph.meta?.blocks?.[p.id] ?? 0
-                    const type = p.items[0]?.type
-                    return (
-                      <div key={r.id} className={cx('profile-card click state', paused && 'paused')} onClick={() => nav(`/blocking/phone/${ph.id}/${r.id}`)}>
-                        <div className="row gap-12">
+                <div className="col gap-8">
+                  <h2 className="sec-label">Profiles</h2>
+                  <div className="rows">
+                    {rows.map((r) => {
+                      const p = r.data
+                      const paused = pausedLine(p)
+                      const blocks = ph.meta?.blocks?.[p.id] ?? 0
+                      const type = p.items[0]?.type
+                      const to = `/blocking/phone/${ph.id}/${r.id}`
+                      return (
+                        <div key={r.id} className={cx('r click blk-row', paused && 'paused')} role="link" tabIndex={0} onClick={() => nav(to)} onKeyDown={(e) => e.key === 'Enter' && nav(to)}>
                           <span className={cx('lead-icon', !paused && 'on')}><Icon name={type ? ITEM_ICON[type] : 'folder'} /></span>
-                          <div className="col grow" style={{ minWidth: 0 }}>
-                            <span className="t-tm ellipsis">{p.name || 'Profile'}</span>
-                            <span className="t-bs c-muted ellipsis">{profileContents(p, ph.meta?.apps)}</span>
-                          </div>
-                          <Switch on={!paused} label="On" disabled={pl && !paused} onChange={(v) => togglePhone(r, v)} />
+                          <span className="text">
+                            <span className="t-bl ellipsis">{p.name || 'Profile'}</span>
+                            <span className="t-bs c-muted ellipsis">{[profileContents(p, ph.meta?.apps), paused ?? whenLine(p), blocks > 0 ? `${count(blocks, 'block')} this week` : ''].filter(Boolean).join(' · ')}</span>
+                          </span>
+                          <span className="end" onClick={(e) => e.stopPropagation()}>
+                            <Switch on={!paused} label="On" disabled={pl && !paused} onChange={(v) => togglePhone(r, v)} />
+                          </span>
                         </div>
-                        <div className="row gap-8 wrap">
-                          <span className="status-chip"><Icon name="schedule" size={14} />{paused ?? whenLine(p)}</span>
-                          {blocks > 0 && <span className="status-chip"><Icon name="block" size={14} />{count(blocks, 'block')} this week</span>}
-                        </div>
-                      </div>
-                    )
-                  })}
+                      )
+                    })}
+                  </div>
                 </div>
               )}
             </section>
@@ -161,7 +155,6 @@ export default function Blocking({ side }: { side: Side }) {
         })
       )}
 
-      {(side === 'computer' || phones.length > 0) && <button type="button" className="fab state" onClick={add}><Icon name="add" />New profile</button>}
       {pick && (
         <Dialog title="Which phone?" onClose={() => setPick(false)} width={400} actions={<Btn kind="text" onClick={() => setPick(false)}>Cancel</Btn>}>
           <div className="rows flat">
@@ -236,7 +229,7 @@ export function PhoneProfileEditor() {
 
   return (
     <>
-      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+      <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking/phone')} />
         <div className="title"><h1 className="t-hl">{isNew ? 'New phone profile' : p.name || 'Profile'}</h1><span className="t-bs c-muted">On {phone.name}</span></div>
         <div className="actions">

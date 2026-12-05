@@ -1,3 +1,20 @@
+## Gatekeeper Build 22 (web only; no reinstall needed)
+
+**A new dashboard: Today, Trends, Blocking**
+- Three places instead of five: **Today**, **Trends** and **Blocking**. Settings sits at the bottom of the sidebar, and Categories and Devices are inside it.
+- **Today** covers any day. Use ‹ › or Pick a day to move; Back to today returns. One card shows the total and the stars, plus one bar split into **Well spent / Neutral / Wasted**, with your wasted-time limit next to it. Until anything is rated, the bar splits time by device.
+- The **timeline** is now on Today: one lane per computer and phone, showing only the hours you used, with a line for now. Blocks are coloured by app, or by Worth. Point at a block to see the page or window; click it to pick that app below and dim everything else.
+- **Where your time went:** apps and sites on the left, the one you pick on the right. On YouTube the right side shows Home, Subscriptions, Search and each channel with its videos. On Reddit it shows the feeds and each community with its posts, and on Twitter the feeds and each account. Other apps show their window and tab titles. Switch to Categories to see time by category.
+- **Add to a category** right there: pick a category, or make one, and say whether it's worth it. No rule editor needed.
+- **Trends**: Last 7 days (or any 7 days) or a month. Bars split by Worth, a month calendar, your level, and the same "where your time went" for the whole period.
+- Ratings read as **Worth it?** with named steps (Brain rot, Bad, Meh, Neutral, Okay, Good, Great) instead of 0–10.
+- Apps and sites show their own logos.
+
+**Calmer everywhere**
+- Blocking: profiles as one list, adult content as one switch with two chips, Hide distractions as four tiles. Import / Export moved to the ⋮ menu. The floating New profile button is gone.
+- Most explanation lines are gone. Hide-distraction switches explain themselves on hover. The Strict Mode banner only appears when it changes what you can do.
+- Old links (/reports, day / week / month reports, /settings/categories) open their new places.
+
 ## Gatekeeper Build 21 (web + database; no reinstall needed)
 
 **Select rules and move them to another profile**

@@ -12,9 +12,10 @@ import { Btn, Dialog, Field, IBtn, Select, cx } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
-  { id: 'general', label: 'Goals and day', icon: 'tune' },
-  { id: 'appearance', label: 'Appearance', icon: 'palette' },
+  { id: 'general', label: 'Goals', icon: 'flag' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
+  { id: 'categories', label: 'Categories', icon: 'category' },
+  { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'account', label: 'Account', icon: 'person' },
 ]
 
@@ -22,13 +23,14 @@ export default function Settings() {
   const { section: raw = 'general' } = useParams()
   // Strict Mode moved to Blocking (the phone app and old links still open /settings/strict).
   if (raw === 'protection' || raw === 'strict') return <Navigate to={STRICT_PATH + location.search} replace />
+  if (raw === 'categories') return <Navigate to="/categories" replace />
   const section = raw
   return (
     <div className="set-page" style={{ display: "contents" }}>
-      <div className="page-head"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
+      <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
       <div className="set-layout">
         <nav className="set-nav">
-          {SECTIONS.map((s) => <NavLink key={s.id} to={`/settings/${s.id}`} className={() => cx('state', section === s.id && 'on')}><Icon name={s.icon} />{s.label}</NavLink>)}
+          {SECTIONS.map((s) => <NavLink key={s.id} to={s.id === 'categories' ? '/categories' : `/settings/${s.id}`} className={() => cx('state', section === s.id && 'on')}><Icon name={s.icon} />{s.label}</NavLink>)}
         </nav>
         <div className="col gap-16" style={{ maxWidth: 820 }}>
           {section === 'general' && <General />}
@@ -56,26 +58,26 @@ function General() {
   return (
     <>
       <div className="set-card">
-        <h3 className="t-tm">Daily goals</h3>
-        <span className="t-bs c-muted">They decide your stars. 5 stars at 90+ points: 50 for keeping low-rated time within its budget, 50 for screen time within its goal.</span>
+        <h3 className="t-tm">Daily limits</h3>
         <div className="set-row">
-          <div className="text"><span className="t-bl">Screen time goal</span><span className="t-bs c-muted">Time in categories you rated 6 or more doesn't count</span></div>
-          <Stepper value={goals.screenMinutes} onChange={(v) => saveSettings({ goals: { ...goals, screenMinutes: v } })} fmt={(v) => fmtDuration(v * 60)} />
-        </div>
-        <div className="set-row">
-          <div className="text"><span className="t-bl">Low-rated time budget</span><span className="t-bs c-muted">Time in categories rated below 5; a 0 counts fully, a 4 counts a fifth</span></div>
+          <div className="text"><span className="t-bl">Wasted time</span></div>
           <Stepper value={goals.distractingMinutes} step={5} onChange={(v) => saveSettings({ goals: { ...goals, distractingMinutes: v } })} fmt={(v) => fmtDuration(v * 60)} />
         </div>
+        <div className="set-row">
+          <div className="text"><span className="t-bl">Screen time</span><span className="t-bs c-muted">Well-spent time doesn't count</span></div>
+          <Stepper value={goals.screenMinutes} onChange={(v) => saveSettings({ goals: { ...goals, screenMinutes: v } })} fmt={(v) => fmtDuration(v * 60)} />
+        </div>
+        <span className="t-bs c-muted">Your stars come from these two.</span>
       </div>
       <div className="set-card">
         <h3 className="t-tm">Your day</h3>
         <div className="set-row">
-          <div className="text"><span className="t-bl">Day starts at</span><span className="t-bs c-muted">Late nights count toward the day before until {clock12(settings?.day_start_minute ?? 0)}. Time zone: {settings?.timezone}.</span></div>
+          <div className="text"><span className="t-bl">Day starts at</span><span className="t-bs c-muted">Late nights count toward the day before</span></div>
           <input className="time-input" type="time" value={`${String(Math.floor((settings?.day_start_minute ?? 0) / 60)).padStart(2, '0')}:${String((settings?.day_start_minute ?? 0) % 60).padStart(2, '0')}`}
             onChange={(e) => { const [h, m] = e.target.value.split(':').map(Number); saveSettings({ day_start_minute: (h || 0) * 60 + (m || 0) }) }} />
         </div>
         <div className="set-row">
-          <div className="text"><span className="t-bl">Your name</span><span className="t-bs c-muted">For the greeting on the dashboard</span></div>
+          <div className="text"><span className="t-bl">Your name</span></div>
           <div className="field sm" style={{ width: 220 }}><input defaultValue={settings?.display_name ?? ''} placeholder="Name" onBlur={(e) => saveSettings({ display_name: e.target.value.trim() || null })} /></div>
         </div>
       </div>
@@ -109,17 +111,16 @@ function AppearanceSection() {
           )
         })}
       </div>
-      <span className="t-bs c-muted">Applies to the dashboard here, in the Windows and Android apps, and in the browser extension.</span>
     </div>
   )
 }
 
 const REPO = 'https://github.com/igobyharshy/GateKeeper/releases'
 const DOWNLOADS: { key: string; icon: IconName; title: string; body: string; href: string; cta: string }[] = [
-  { key: 'android', icon: 'phone', title: 'Android', body: 'Blocks apps, keywords and sections, and sends your app time.', href: `${REPO}/download/latest/Gatekeeper.apk`, cta: 'Download APK' },
-  { key: 'windows', icon: 'pc', title: 'Windows', body: 'Tracks apps and windows, even offline, and opens this dashboard.', href: `${REPO}/download/desktop-latest/Gatekeeper-Setup.exe`, cta: 'Download for Windows' },
-  { key: 'chrome', icon: 'web', title: 'Chrome, Edge, Brave, Vivaldi', body: 'Site time and block sets. Unzip, then “Load unpacked” in the extensions page with Developer mode on.', href: `${REPO}/download/extension-latest/gatekeeper-chrome.zip`, cta: 'Download extension' },
-  { key: 'firefox', icon: 'web', title: 'Firefox', body: 'The same extension for Firefox.', href: `${REPO}/download/extension-latest/gatekeeper-firefox.xpi`, cta: 'Download for Firefox' },
+  { key: 'android', icon: 'phone', title: 'Android', body: 'Phone time and blocking.', href: `${REPO}/download/latest/Gatekeeper.apk`, cta: 'Download APK' },
+  { key: 'windows', icon: 'pc', title: 'Windows', body: 'App and window time.', href: `${REPO}/download/desktop-latest/Gatekeeper-Setup.exe`, cta: 'Download for Windows' },
+  { key: 'chrome', icon: 'web', title: 'Chrome, Edge, Brave, Vivaldi', body: 'Site time and blocking. Unzip, then Load unpacked with Developer mode on.', href: `${REPO}/download/extension-latest/gatekeeper-chrome.zip`, cta: 'Download extension' },
+  { key: 'firefox', icon: 'web', title: 'Firefox', body: 'Site time and blocking.', href: `${REPO}/download/extension-latest/gatekeeper-firefox.xpi`, cta: 'Download for Firefox' },
 ]
 
 export function ago(iso?: string | null): string {
@@ -143,7 +144,6 @@ function Devices() {
     <>
       <div className="set-card">
         <h3 className="t-tm">Your devices</h3>
-        <span className="t-bs c-muted">Each one keeps working offline and syncs when it's back online.</span>
         {devices.length === 0 && <span className="t-bm c-muted">Nothing connected yet.</span>}
         {machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => {
           const sub = !!d.parent_id && devices.some((x) => x.id === d.parent_id)
@@ -152,13 +152,14 @@ function Devices() {
               <span className="lead-icon"><Icon name={deviceIcon(d.kind)} /></span>
               <div className="text">
                 <span className="t-bl">{sub ? `${shortDevice(d)} on ${shortDevice(devices.find((x) => x.id === d.parent_id))}` : d.name}</span>
-                <span className="t-bs c-muted">{sub ? 'Browser extension · time counts toward this computer' : `${d.platform ?? d.kind}${d.app_version ? ` · ${d.app_version}` : ''}`} · {ago(d.last_seen_at)}</span>
+                <span className="t-bs c-muted">{sub ? 'Browser' : `${d.platform ?? d.kind}${d.app_version ? ` · ${d.app_version}` : ''}`} · {ago(d.last_seen_at)}</span>
               </div>
               <IBtn icon="edit" label="Rename or remove" onClick={() => { setEdit(d); setName(d.name); setParent(d.parent_id ?? '') }} />
             </div>
           )
         })}
       </div>
+      <h3 className="sec-label">Add a device</h3>
       <div className="grid two">
         {DOWNLOADS.map((d) => (
           <div key={d.key} className="card pad dl-card">

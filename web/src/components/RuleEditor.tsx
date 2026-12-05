@@ -198,14 +198,14 @@ function CondRow({ cond, fields, onChange, onRemove, disabled }: { cond: Cond; f
 function placeholder(f: Field, op: Op): string {
   if (op === 'regex') return 'reddit\\.com/r/(drama|news)'
   switch (f) {
-    case 'domain': return 'pinterest.com'
+    case 'domain': return 'example.com'
     case 'url': return 'youtube.com/shorts'
     case 'app': return 'Photoshop.exe or com.instagram.android'
     case 'title': return 'podcast'
-    case 'page': return 'anime'
-    case 'ytChannel': return '@AsmonTV'
+    case 'page': return 'spoiler'
+    case 'ytChannel': return '@handle'
     case 'ytCategory': return 'Gaming'
     case 'reddit': return 'r/AskReddit or u/spez'
-    default: return 'Asmongold'
+    default: return 'A word or name'
   }
 }
