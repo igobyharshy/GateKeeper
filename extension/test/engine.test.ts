@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { inSchedule, scheduleEnds, periodStart, evaluate, usageKey } from '../src/engine.ts'
 import { DEFAULT_BLOCK_CONFIG, type BlockSet } from '../../shared/model.ts'
+import { describeRule, ruleMatches, sameRule } from '../../shared/rules.ts'
 
 const d = (s: string) => new Date(s) // local time
 const cfg = (o: object) => ({ ...DEFAULT_BLOCK_CONFIG, ...o })
@@ -45,5 +46,14 @@ const v = evaluate([yt], ytS, used, now)[0]
 assert.equal(v.blocked, true)
 assert.equal(v.until, d('2026-12-01T00:00').getTime())
 assert.equal(evaluate([yt], { ...ytS, ytChannel: '3Blue1Brown @3blue1brown' }, used, now).length, 0)
+
+// The popup's "Block this channel": an exact @handle matches whichever line the page sends.
+const byHandle = { field: 'ytChannel' as const, op: 'equals' as const, value: '@AsmonTV', label: 'Asmongold TV' }
+assert.equal(ruleMatches(byHandle, { ytChannel: 'Asmongold TV\n@AsmonTV\nUC8ZQ5Ow' }), true)
+assert.equal(ruleMatches(byHandle, { ytChannel: 'Asmongold Clips\n@AsmonClips' }), false)
+assert.equal(ruleMatches({ ...byHandle, value: 'Asmongold TV' }, { ytChannel: 'Asmongold TV\n@AsmonTV' }), true)
+assert.equal(describeRule(byHandle), 'YouTube channel is “Asmongold TV” (@AsmonTV)')
+assert.equal(sameRule(byHandle, { field: 'ytChannel', op: 'equals', value: '@asmontv ' }), true)
+assert.equal(sameRule(byHandle, { field: 'ytChannel', op: 'contains', value: '@AsmonTV' }), false)
 
 console.log('engine tests passed')

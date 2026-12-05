@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { pausedLine, whenLine } from '../../../shared/phone'
+import { host } from '../supabase'
+import { openPath } from '../nav'
 import { addKey, dayLabel, todayKey, useDays, useEvents, parseIso, type DayData } from '../data'
 import { average, fmtDuration, levelFor, LEVELS, streak } from '../../../shared/stats'
 import { Icon } from '../ui/Icon'
@@ -16,6 +18,7 @@ function greeting() {
 export default function Dashboard() {
   const { settings, session, catIndex, deviceMap, devices, goals, blockSets, phoneProfiles } = useStore()
   const nav = useNavigate()
+  const onPhone = host() === 'android'
   const dsm = settings?.day_start_minute ?? 0
   const today = todayKey(dsm)
   const { days, loading, error } = useDays(addKey(today, -7), addKey(today, 1))
@@ -66,16 +69,18 @@ export default function Dashboard() {
               </div>
               <div className="o7">
                 <div className="card pad">
-                  <div className="card-head"><span className="t-tm">Profiles</span><Btn kind="text" onClick={() => nav('/profiles')}>Manage</Btn></div>
+                  <div className="card-head"><span className="t-tm">Blocking</span><Btn kind="text" onClick={() => openPath(nav, onPhone ? '/blocking/phone' : '/blocking')}>Manage</Btn></div>
                   {blockSets.length + phoneProfiles.length === 0 ? (
                     <div className="t-bm c-muted">Nothing blocked yet. Add a profile for your phone or your browsers.</div>
                   ) : (
                     <div className="rows flat">
-                      {[
-                        ...phoneProfiles.map((r) => ({ key: r.id, to: `/profiles/phone/${r.device_id}/${r.id}`, icon: 'phone' as const, name: r.data.name, on: !pausedLine(r.data), line: pausedLine(r.data) ?? whenLine(r.data) })),
-                        ...blockSets.map((b) => ({ key: b.id, to: `/profiles/browser/${b.id}`, icon: 'web' as const, name: b.name, on: b.enabled, line: b.enabled ? (b.config.allowanceMinutes ? `${b.config.allowanceMinutes} min a day` : 'Always blocked') : 'Off' })),
-                      ].slice(0, 6).map((x) => (
-                        <button key={x.key} className="r click" onClick={() => nav(x.to)}>
+                      {(() => {
+                        const phone = phoneProfiles.map((r) => ({ key: r.id, to: `/blocking/phone/${r.device_id}/${r.id}`, icon: 'phone' as const, name: r.data.name, on: !pausedLine(r.data), line: pausedLine(r.data) ?? whenLine(r.data) }))
+                        const computer = blockSets.map((b) => ({ key: b.id, to: `/blocking/browser/${b.id}`, icon: 'web' as const, name: b.name, on: b.enabled, line: b.enabled ? (b.config.allowanceMinutes ? `${b.config.allowanceMinutes} min a day` : 'Always blocked') : 'Off' }))
+                        // This device's blocking first.
+                        return onPhone ? [...phone, ...computer] : [...computer, ...phone]
+                      })().slice(0, 6).map((x) => (
+                        <button key={x.key} className="r click" onClick={() => openPath(nav, x.to)}>
                           <span className={cx('lead-icon sm', x.on && 'on')}><Icon name={x.icon} /></span>
                           <span className="text"><span className="t-bl ellipsis">{x.name}</span><span className="t-bs c-muted ellipsis">{x.line}</span></span>
                         </button>

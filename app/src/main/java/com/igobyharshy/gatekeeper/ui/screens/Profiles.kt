@@ -1,6 +1,9 @@
 package com.igobyharshy.gatekeeper.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import com.igobyharshy.gatekeeper.ui.BlockingSide
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Computer
@@ -91,8 +94,12 @@ import com.igobyharshy.gatekeeper.ui.theme.Gk
 import com.igobyharshy.gatekeeper.util.Permissions
 import kotlinx.coroutines.launch
 
+/**
+ * Blocking: one flow on every device. This phone's blocking comes first; your computers' is one
+ * tab away. The web app does the same the other way round.
+ */
 @Composable
-fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, startAdding: Boolean = false) {
+fun BlockingTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val remote by remember { ProfileSync.remote(context) }.collectAsStateWithLifecycle()
@@ -103,165 +110,152 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, st
     val settingsLeft = remember(key) { Permissions.checklist.count { !Permissions.granted(context, it) } }
     val signedIn = remember(key) { CloudStore(context).session != null }
     var pausing by remember { mutableStateOf<Profile?>(null) }
-    var adding by remember { mutableStateOf(startAdding) }
+    val side = vm.blockingSide
     // Coming back here (e.g. from the web editor) picks up changes from the other devices.
     LaunchedEffect(Unit) { ProfileSync.sync(context) }
 
     val profiles = state.profiles
-    val on = profiles.count { !it.isPaused() }
     val pc = remote.pcStrict
     val pcLocked = pc?.locked == true
+    val now = rememberNow()
 
     Box(modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val weekStart = java.time.LocalDate.now().minusDays(6).toString()
-            val week = state.stats.blocks.filterKeys { it.substringBefore('|') >= weekStart }
-            val weekCount = week.values.sum()
-            val byProfile = week.entries.groupBy { it.key.split('|').getOrNull(1).orEmpty() }.mapValues { (_, v) -> v.sumOf { it.value } }
-            TabHeader("Profiles", "What Gatekeeper blocks on this phone and in your browsers")
-
-            if (settingsLeft > 0) {
-                Banner(
-                    icon = { Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.primary) },
-                    title = "${Describe.count(settingsLeft, "setting")} left",
-                    body = "Blocking needs these to work everywhere",
-                    action = { SmallButton("Finish setup", { nav.navigate(Routes.SETUP) }, filled = true) },
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 96.dp)) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                TabHeader(
+                    "Blocking",
+                    if (side == BlockingSide.PHONE) "What Gatekeeper blocks on this phone"
+                    else "What Gatekeeper blocks in your browsers. They pick up changes within a minute.",
                 )
             }
+            WebTabs(
+                listOf(BlockingSide.PHONE to "Phone", BlockingSide.COMPUTER to "Computer"),
+                side,
+                icons = mapOf(BlockingSide.PHONE to Icons.Outlined.PhoneAndroid, BlockingSide.COMPUTER to Icons.Outlined.Computer),
+                onSelect = { vm.blockingSide = it },
+            )
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (side == BlockingSide.PHONE) {
+                    val weekStart = java.time.LocalDate.now().minusDays(6).toString()
+                    val week = state.stats.blocks.filterKeys { it.substringBefore('|') >= weekStart }
+                    val byProfile = week.entries.groupBy { it.key.split('|').getOrNull(1).orEmpty() }.mapValues { (_, v) -> v.sumOf { it.value } }
 
-            // Strict Mode is the phone's lock on all of this, so it lives here, not in its own tab.
-            Surface(onClick = { nav.navigate(Routes.STRICT) }, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LeadIcon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, on = state.strict.enabled)
-                    Column(Modifier.weight(1f)) {
-                        Text("Strict Mode", style = WebType.titleMedium)
-                        Text(
-                            when {
-                                !state.strict.enabled -> "Off · profiles can be changed any time"
-                                locked -> "On · this phone's profiles are locked"
-                                else -> "Unlocked for now · locks again soon"
-                            },
-                            style = WebType.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (settingsLeft > 0) {
+                        Banner(
+                            icon = { Icon(Icons.Rounded.Info, null, tint = MaterialTheme.colorScheme.primary) },
+                            title = "${Describe.count(settingsLeft, "setting")} left",
+                            body = "Blocking needs these to work everywhere",
+                            action = { SmallButton("Finish setup", { nav.navigate(Routes.SETUP) }, filled = true) },
                         )
                     }
-                    Chevron()
-                }
-            }
-
-            SectionHead(
-                Icons.Outlined.PhoneAndroid,
-                "On this phone",
-                if (profiles.isEmpty()) "Apps, keywords, sites, Reels and Shorts"
-                else "$on of ${profiles.size} on" + if (weekCount > 0) " · ${Describe.count(weekCount, "block")} this week" else "",
-            )
-            if (profiles.isEmpty()) {
-                EmptyState(Icons.Outlined.PhoneAndroid, "No phone profiles yet", "A profile is what to block (apps, keywords, sites, Reels, Shorts…) and when.")
-            } else {
-                profiles.forEach { p ->
-                    val paused = p.isPaused()
-                    ProfileCard(
-                        icon = Describe.typeIcon(Describe.profileType(p)),
-                        title = p.name,
-                        body = Describe.profileContents(context, p),
-                        on = !paused,
-                        chip = if (paused) (if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}") else Describe.whenChip(p),
-                        chipIcon = if (paused) Icons.Rounded.Pause else Icons.Outlined.Schedule,
-                        blocks = byProfile[p.id] ?: 0,
-                        // Strict Mode never stops more blocking, only less.
-                        switchEnabled = paused || !locked,
-                        onClick = { nav.navigate(Routes.profile(p.id)) },
-                        onSwitch = { v ->
-                            if (v) {
-                                vm.store.pauseProfile(p.id, null)
-                                scope.launch { snackbar.showSnackbar("${p.name} is on") }
-                            } else {
-                                pausing = p
-                            }
+                    StrictRow(
+                        on = state.strict.enabled,
+                        locked = locked,
+                        line = when {
+                            !state.strict.enabled -> "Off · profiles can be changed any time"
+                            locked -> "On · this phone's profiles are locked"
+                            else -> "Unlocked for now · locks again soon"
                         },
+                        onClick = { nav.navigate(Routes.STRICT) },
                     )
-                }
-            }
-
-            SectionHead(Icons.Outlined.Computer, "On your computers", "In every browser with the Gatekeeper extension")
-            if (pcLocked) Notice(Icons.Rounded.Lock, "Your computers are in Strict Mode, so these can't be turned off from here. New ones are fine.")
-            when {
-                !signedIn -> EmptyState(
-                    Icons.Outlined.Language, "Sign in to see them", "Sites, YouTube channels and keywords blocked in Chrome, Edge and Firefox.",
-                    button = "Sign in", onButton = { vm.tab = Tab.DASHBOARD },
-                )
-                remote.browserProfiles.isEmpty() -> EmptyState(
-                    Icons.Outlined.Language, "No browser profiles yet", "Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest.",
-                )
-                else -> remote.browserProfiles.forEach { b ->
-                    ProfileCard(
-                        icon = Icons.Outlined.Language,
-                        title = b.name.ifBlank { "Browser profile" },
-                        body = BrowserText.rules(b.cfg),
-                        on = b.enabled,
-                        chip = if (b.enabled) BrowserText.summary(b.cfg) else "Off",
-                        chipIcon = Icons.Outlined.Schedule,
-                        blocks = 0,
-                        switchEnabled = !b.enabled || !pcLocked,
-                        onClick = { nav.navigate(Routes.web("/profiles/browser/${b.id}", b.name.ifBlank { "Browser profile" })) },
-                        onSwitch = { v ->
-                            scope.launch {
-                                val ok = ProfileSync.setBrowserProfile(context, b.id, v)
-                                snackbar.showSnackbar(
-                                    when {
-                                        !ok && !v && pcLocked -> "Your computers are in Strict Mode. Unlock it there first."
-                                        !ok -> "Couldn't change it. Check your connection."
-                                        v -> "${b.name} is on. Browsers pick it up within a minute."
-                                        else -> "${b.name} is off. Browsers pick it up within a minute."
-                                    },
-                                )
-                            }
+                    if (profiles.isEmpty()) {
+                        EmptyState(Icons.Outlined.PhoneAndroid, "Nothing blocked on this phone yet", "A profile is what to block (apps, keywords, sites, Reels, Shorts…) and when.")
+                    } else {
+                        profiles.forEach { p ->
+                            val paused = p.isPaused()
+                            ProfileCard(
+                                icon = Describe.typeIcon(Describe.profileType(p)),
+                                title = p.name,
+                                body = Describe.profileContents(context, p),
+                                on = !paused,
+                                chip = if (paused) (if (Describe.isPausedForever(p)) "Paused" else "Paused until ${Describe.clockAt(p.pausedUntil ?: 0)}") else Describe.whenChip(p),
+                                chipIcon = if (paused) Icons.Rounded.Pause else Icons.Outlined.Schedule,
+                                blocks = byProfile[p.id] ?: 0,
+                                // Strict Mode never stops more blocking, only less.
+                                switchEnabled = paused || !locked,
+                                onClick = { nav.navigate(Routes.profile(p.id)) },
+                                onSwitch = { v ->
+                                    if (v) {
+                                        vm.store.pauseProfile(p.id, null)
+                                        scope.launch { snackbar.showSnackbar("${p.name} is on") }
+                                    } else {
+                                        pausing = p
+                                    }
+                                },
+                            )
+                        }
+                    }
+                } else {
+                    StrictRow(
+                        on = pc?.enabled == true,
+                        locked = pcLocked,
+                        line = when {
+                            !signedIn -> "Sign in to see it"
+                            pc == null -> "Not checked yet"
+                            !pc.enabled -> "Off on your computers"
+                            pcLocked -> "On · your computers' profiles are locked"
+                            (pc.unlockedUntil ?: 0) > now -> "Unlocked until ${Describe.clockAt(pc.unlockedUntil ?: 0)}"
+                            else -> "On · not locked right now"
                         },
+                        onClick = { nav.navigate(Routes.web("/settings/strict", "Strict Mode on computers")) },
                     )
+                    when {
+                        !signedIn -> EmptyState(
+                            Icons.Outlined.Language, "Sign in to see your computers' blocking", "Sites, YouTube channels and keywords blocked in Chrome, Edge and Firefox.",
+                            button = "Sign in", onButton = { vm.tab = Tab.DASHBOARD },
+                        )
+                        remote.browserProfiles.isEmpty() -> EmptyState(
+                            Icons.Outlined.Language, "Nothing blocked in your browsers yet", "Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest.",
+                        )
+                        else -> remote.browserProfiles.forEach { b ->
+                            ProfileCard(
+                                icon = Icons.Outlined.Language,
+                                title = b.name.ifBlank { "Browser profile" },
+                                body = BrowserText.rules(b.cfg),
+                                on = b.enabled,
+                                chip = if (b.enabled) BrowserText.summary(b.cfg) else "Off",
+                                chipIcon = Icons.Outlined.Schedule,
+                                blocks = 0,
+                                switchEnabled = !b.enabled || !pcLocked,
+                                onClick = { nav.navigate(Routes.web("/blocking/browser/${b.id}", b.name.ifBlank { "Browser profile" })) },
+                                onSwitch = { v ->
+                                    scope.launch {
+                                        val ok = ProfileSync.setBrowserProfile(context, b.id, v)
+                                        snackbar.showSnackbar(
+                                            when {
+                                                !ok && !v && pcLocked -> "Your computers are in Strict Mode. Unlock it there first."
+                                                !ok -> "Couldn't change it. Check your connection."
+                                                v -> "${b.name} is on. Browsers pick it up within a minute."
+                                                else -> "${b.name} is off. Browsers pick it up within a minute."
+                                            },
+                                        )
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // The same big button as on the web: one place to add any profile.
-        ExtendedFloatingActionButton(
-            onClick = { adding = true },
-            icon = { Icon(Icons.Rounded.Add, null) },
-            text = { Text("New profile", style = MaterialTheme.typography.labelLarge) },
-            containerColor = MaterialTheme.colorScheme.primaryContainer,
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-        )
-    }
-
-    if (adding) {
-        GkSheet(onDismiss = { adding = false }, title = "New profile", subtitle = "Where should it block?") {
-            ListGroup {
-                item {
-                    GkListItem(
-                        "On this phone",
-                        "Apps, keywords, sites, Reels and Shorts",
-                        leading = { IconTile(Icons.Outlined.PhoneAndroid, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 40.dp) },
-                        trailing = { Chevron() },
-                        onClick = { adding = false; vm.newDraft(); nav.navigate(Routes.editor(Routes.NEW)) },
-                    )
-                }
-                item {
-                    GkListItem(
-                        "In your browsers",
-                        if (signedIn) "Sites, YouTube channels and keywords on your computers" else "Sign in first to block in your browsers",
-                        leading = { IconTile(Icons.Outlined.Language, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 40.dp) },
-                        trailing = { Chevron() },
-                        onClick = {
-                            adding = false
-                            if (signedIn) nav.navigate(Routes.web("/profiles/browser/new", "New browser profile")) else { vm.tab = Tab.DASHBOARD }
-                        },
-                    )
-                }
-            }
+        // The same big button as on the web. It adds to the side you're looking at.
+        if (side == BlockingSide.PHONE || signedIn) {
+            ExtendedFloatingActionButton(
+                onClick = {
+                    if (side == BlockingSide.PHONE) {
+                        vm.newDraft()
+                        nav.navigate(Routes.editor(Routes.NEW))
+                    } else {
+                        nav.navigate(Routes.web("/blocking/browser/new", "New browser profile"))
+                    }
+                },
+                icon = { Icon(Icons.Rounded.Add, null) },
+                text = { Text("New profile", style = MaterialTheme.typography.labelLarge) },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+            )
         }
     }
 
@@ -274,6 +268,45 @@ fun ProfilesTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, st
                 if (r == SnackbarResult.ActionPerformed) vm.store.pauseProfile(p.id, null)
             }
         }
+    }
+}
+
+/** Strict Mode for this side (the phone's own, or your computers'), as a card row. */
+@Composable
+private fun StrictRow(on: Boolean, locked: Boolean, line: String, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(12.dp), color = Gk.colors.card, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LeadIcon(if (locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen, on = on)
+            Column(Modifier.weight(1f)) {
+                Text("Strict Mode", style = WebType.titleMedium)
+                Text(line, style = WebType.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Chevron()
+        }
+    }
+}
+
+/** The web's `.tabs`: left-aligned labels, a 3dp indicator under the selected one, a hairline below. */
+@Composable
+fun <T> WebTabs(items: List<Pair<T, String>>, selected: T, icons: Map<T, ImageVector> = emptyMap(), onSelect: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(horizontal = 16.dp)) {
+            items.forEach { (value, label) ->
+                val on = value == selected
+                val color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Box(
+                    Modifier.height(44.dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)).clickable(role = androidx.compose.ui.semantics.Role.Tab) { onSelect(value) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        icons[value]?.let { Icon(it, null, Modifier.size(18.dp), tint = color) }
+                        Text(label, style = WebType.titleMedium.copy(fontSize = 14.sp), color = color)
+                    }
+                    if (on) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(MaterialTheme.colorScheme.primary, RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
     }
 }
 

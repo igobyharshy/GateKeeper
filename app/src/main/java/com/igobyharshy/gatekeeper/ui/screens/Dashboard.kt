@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,11 @@ import org.json.JSONObject
 class DashboardWeb(context: Context) {
     var offline by mutableStateOf(false)
     var canGoBack by mutableStateOf(false)
+    /** Set by the app: handles `GatekeeperAndroid.open(path)`. Called on a WebView thread. */
+    @Volatile var opener: ((String) -> Boolean)? = null
+    /** True while the page is shown as a pushed screen (WebScreen) rather than a tab. */
+    @Volatile var pushed = false
+
     /** A confirm() or alert() from the page, shown as the app's own dialog. */
     var dialog by mutableStateOf<JsDialog?>(null)
     /** Signed in on the web side (the account). */
@@ -206,6 +212,13 @@ class DashboardWeb(context: Context) {
             view.post { ThemePrefs.set(app, mode = mode, accent = accent) }
         }
 
+        /**
+         * The page asks to go somewhere the app shows natively (Blocking, a phone profile, a
+         * browser profile's editor). True when the app took it; otherwise the page navigates itself.
+         */
+        @JavascriptInterface
+        fun open(path: String): Boolean = opener?.invoke(path) ?: false
+
         @JavascriptInterface
         fun info(): String {
             val store = CloudStore(app)
@@ -251,6 +264,10 @@ fun WebPane(web: DashboardWeb, path: String, modifier: Modifier) {
 @Composable
 fun WebScreen(web: DashboardWeb, path: String, title: String, onBack: () -> Unit) {
     LaunchedEffect(path) { web.go(path) }
+    DisposableEffect(web) {
+        web.pushed = true
+        onDispose { web.pushed = false }
+    }
     Column(Modifier.fillMaxSize().background(Gk.colors.background)) {
         GkTopBar(title, onBack)
         Box(Modifier.weight(1f)) {

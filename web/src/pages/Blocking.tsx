@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
+import { openPath } from '../nav'
 import { supabase } from '../supabase'
 import { RuleList } from '../components/RuleEditor'
 import { StrictBanner, clock12, useStrict } from '../strict'
@@ -46,21 +47,21 @@ export function BlockSetEditor() {
     if (res.error) { toast(res.error.message); return }
     await blockSetsChanged()
     toast('Saved. Blocking now in this browser, within a minute in the others.')
-    nav('/profiles')
+    openPath(nav, '/blocking')
   }
   const remove = async () => {
     if (!confirm(`Delete “${name || 'this profile'}”?`)) return
     await supabase.from('block_sets').delete().eq('id', id!)
     await blockSetsChanged()
     toast('Profile deleted')
-    nav('/profiles')
+    openPath(nav, '/blocking')
   }
   if (!isNew && !existing) return <div className="t-bm c-muted">Loading…</div>
 
   return (
     <>
-      <div className="page-head" style={{ alignItems: 'center' }}>
-        <IBtn icon="back" label="Back" onClick={() => nav('/profiles')} />
+      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+        <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title"><h1 className="t-hl">{isNew ? 'New browser profile' : name || 'Browser profile'}</h1></div>
         <div className="actions">
           {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}

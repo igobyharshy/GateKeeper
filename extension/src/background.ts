@@ -6,9 +6,9 @@
  */
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, StrictSettings } from '../../shared/model'
-import { domainOf, type Subject } from '../../shared/rules'
+import { domainOf, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
-import { normalizeBlockConfig, strictLocked } from '../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 
 declare const chrome: any
 
@@ -403,6 +403,41 @@ chrome.webNavigation.onBeforeNavigate.addListener((d: any) => {
   serial(async () => enforceTab(await load(), d.tabId, d.url))
 })
 
+/**
+ * Adds one rule to a browser profile from the popup ("Block this channel"), or makes a new profile
+ * with it. Reads the profile fresh first so an edit made on the dashboard isn't overwritten.
+ */
+async function addRule(msg: { setId?: string; newName?: string; list: 'block' | 'allow'; rule: Rule; remove?: boolean }) {
+  const st = await load()
+  const s = await session(st)
+  if (!s) return { error: 'Sign in first.' }
+  try {
+    let id = msg.setId
+    if (!id) {
+      id = crypto.randomUUID()
+      const position = Math.max(-1, ...(st.sets ?? []).map((x) => x.position ?? 0)) + 1
+      await sb.upsert(s.access_token, 'block_sets', [
+        { id, user_id: s.user.id, name: msg.newName || 'Blocked from the browser', enabled: true, position, config: { ...DEFAULT_BLOCK_CONFIG, [msg.list]: [msg.rule] } },
+      ])
+    } else {
+      const [set] = await sb.select<BlockSet>(s.access_token, 'block_sets', `select=id,config&id=eq.${encodeURIComponent(id)}`)
+      if (!set) return { error: 'That profile was deleted. Pick another one.' }
+      const c = normalizeBlockConfig(set.config)
+      const list = c[msg.list] ?? []
+      const has = list.some((r) => sameRule(r, msg.rule))
+      if (msg.remove ? !has : has) return { ok: true, id }
+      const next = msg.remove ? list.filter((r) => !sameRule(r, msg.rule)) : [...list, msg.rule]
+      await sb.patch(s.access_token, 'block_sets', `id=eq.${encodeURIComponent(id)}`, { config: { ...set.config, [msg.list]: next } })
+    }
+    await sync(true)
+    return { ok: true, id }
+  } catch (e: any) {
+    const m = String(e?.message ?? e)
+    if (/strict mode/i.test(m)) return { error: 'strict' }
+    return { error: m }
+  }
+}
+
 function needsYtCategory(sets: BlockSet[] | undefined): boolean {
   const uses = (r: any): boolean => r.field === 'ytCategory' || r.field === 'any' || (r.and ?? []).some(uses)
   return (sets ?? []).some((s) => s.enabled && [...(s.config?.block ?? []), ...(s.config?.allow ?? [])].some(uses))
@@ -436,7 +471,10 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           browser: BROWSER.name,
           version: VERSION,
           today: st.today?.day === localDay() ? st.today.sites : {},
-          sets: (st.sets ?? []).map((s) => ({ id: s.id, name: s.name, enabled: s.enabled, ...setStatus(s, usage, now) })),
+          sets: (st.sets ?? []).map((s) => {
+            const c = normalizeBlockConfig(s.config)
+            return { id: s.id, name: s.name, enabled: s.enabled, block: c.block, allow: c.allow, ...setStatus(s, usage, now) }
+          }),
           pending: Object.keys(st.queue ?? {}).length,
           syncedAt: st.syncedAt ?? null,
           syncError: st.syncError ?? null,
@@ -460,6 +498,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
       case 'sync':
         await sync(true)
         return { ok: true }
+      case 'addRule':
+        return addRule(msg)
       case 'blockInfo': {
         const st = await load()
         const set = (st.sets ?? []).find((s) => s.id === msg.setId)

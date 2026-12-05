@@ -61,29 +61,43 @@ function videoId(): string | null {
   }
 }
 
-function ytChannel(): string {
-  const names: string[] = []
+/** The channel of the video or channel page in front: its name, @handle and UC… id where the page shows them. */
+function ytChannelParts(): { name: string; handle: string; id: string } {
   const path = location.pathname
-  const handle = path.match(/^\/(@[\w.-]+)/)?.[1]
-  if (handle) names.push(handle)
+  let name = ''
+  let handle = path.match(/^\/(@[\w.-]+)/)?.[1] ?? ''
+  let id = path.match(/^\/channel\/(UC[\w-]{20,})/)?.[1] ?? ''
   const owner =
     document.querySelector('ytd-watch-metadata ytd-channel-name a') ??
     document.querySelector('#owner ytd-channel-name a') ??
     document.querySelector('ytd-reel-video-renderer[is-active] .ytReelChannelBarViewModelChannelName a, ytd-reel-video-renderer[is-active] ytd-channel-name a')
-  if (owner) {
-    names.push(text(owner))
-    const h = (owner as HTMLAnchorElement).getAttribute('href')?.match(/\/(@[\w.-]+)/)?.[1]
-    if (h) names.push(h)
+  const onChannelPage = !!handle || !!id || path.startsWith('/c/') || path.startsWith('/user/')
+  if (onChannelPage) {
+    name = text(document.querySelector('yt-dynamic-text-view-model h1, #channel-name #text, ytd-channel-name #text'))
+  } else if (owner) {
+    name = text(owner)
+    const href = (owner as HTMLAnchorElement).getAttribute('href') ?? ''
+    handle = href.match(/\/(@[\w.-]+)/)?.[1] ?? ''
+    id = href.match(/\/channel\/(UC[\w-]{20,})/)?.[1] ?? ''
   }
-  if (handle || path.startsWith('/channel/') || path.startsWith('/c/')) {
-    names.push(text(document.querySelector('yt-dynamic-text-view-model h1, #channel-name #text, ytd-channel-name #text')))
+  // The first page load also carries the channel in microdata; later navigations don't reload it.
+  if (!onChannelPage && document.querySelector('meta[itemprop="identifier"]')?.getAttribute('content') === videoId()) {
+    if (!name) name = document.querySelector('span[itemprop="author"] link[itemprop="name"]')?.getAttribute('content') ?? ''
+    if (!id) id = meta('meta[itemprop="channelId"]')
   }
-  const author = document.querySelector('span[itemprop="author"] link[itemprop="name"]')?.getAttribute('content')
-  if (author && document.querySelector('meta[itemprop="identifier"]')?.getAttribute('content') === videoId()) names.push(author)
-  return [...new Set(names.filter(Boolean))].join(' ')
+  if (onChannelPage && !id) {
+    id = document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href.match(/\/channel\/(UC[\w-]{20,})/)?.[1] ?? ''
+  }
+  return { name, handle, id }
 }
 
-async function ytCategory(): Promise<string> {
+/** Every name the channel goes by, one per line, so "is @handle" and "is Name" both match. */
+function ytChannel(): string {
+  const c = ytChannelParts()
+  return [...new Set([c.name, c.handle, c.id].filter(Boolean))].join('\n')
+}
+
+async function ytCategory(force = false): Promise<string> {
   const id = videoId()
   if (!id) return ''
   if (categoryCache.has(id)) return categoryCache.get(id)!
@@ -95,7 +109,7 @@ async function ytCategory(): Promise<string> {
       return g
     }
   }
-  if (!needYtCategory) return ''
+  if (!needYtCategory && !force) return ''
   try {
     const html = await (await fetch(`/watch?v=${encodeURIComponent(id)}`, { credentials: 'omit' })).text()
     const m = html.match(/"category":"([^"]+)"/) ?? html.match(/itemprop="genre" content="([^"]+)"/)
@@ -127,6 +141,20 @@ async function send() {
     // Extension reloaded: this script is orphaned.
   }
 }
+
+// The popup asks what's in front, to offer "Block this channel / category / site / page".
+chrome.runtime.onMessage.addListener((msg: any, _sender: any, reply: (r: any) => void) => {
+  if (msg?.t !== 'details') return false
+  ;(async () => {
+    const out: Record<string, unknown> = { url: location.href, title: document.title }
+    if (isYouTube) {
+      const c = ytChannelParts()
+      out.yt = { ...c, category: await ytCategory(true), video: !!videoId() }
+    }
+    reply(out)
+  })()
+  return true
+})
 
 let timer: number | undefined
 function schedule(ms = 400) {

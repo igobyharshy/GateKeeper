@@ -40,7 +40,8 @@ import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
 import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
-import com.igobyharshy.gatekeeper.ui.screens.ProfilesTab
+import com.igobyharshy.gatekeeper.ui.screens.BlockingTab
+import com.igobyharshy.gatekeeper.ui.BlockingSide
 import com.igobyharshy.gatekeeper.ui.screens.SettingsScreen
 import com.igobyharshy.gatekeeper.ui.MainShell
 import com.igobyharshy.gatekeeper.cloud.BrowserConfig
@@ -89,6 +90,7 @@ class ScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as Application
         vm = AppViewModel(app)
         vm.store.replace(sample())
+        vm.blockingSide = BlockingSide.PHONE
         CloudStore(app).session = null
         ProfileSync.showForTest(app, Remote())
     }
@@ -122,7 +124,7 @@ class ScreenshotTest {
         vm.tab = tab
         val nav = rememberNavController()
         when (tab) {
-            Tab.PROFILES -> ProfilesTab(vm, nav, Modifier)
+            Tab.BLOCKING -> BlockingTab(vm, nav, Modifier)
             else -> Unit // web pages in a WebView
         }
     }
@@ -130,7 +132,7 @@ class ScreenshotTest {
     /** The whole shell: logo top bar, the Profiles tab, the bottom bar. */
     private fun shell() = @Composable {
         val nav = rememberNavController()
-        MainShell(Tab.PROFILES, onTab = {}, onSettings = {}) { m -> ProfilesTab(vm, nav, m) }
+        MainShell(Tab.BLOCKING, onTab = {}, onSettings = {}) { m -> BlockingTab(vm, nav, m) }
     }
 
     private fun settings() = @Composable { SettingsScreen(vm, rememberNavController()) }
@@ -155,11 +157,12 @@ class ScreenshotTest {
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })
 
-    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.PROFILES)) }
-    @Test fun b1_home() = shot("2a_home", tabs(Tab.PROFILES))
+    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.BLOCKING)) }
+    @Test fun b1_home() = shot("2a_home", tabs(Tab.BLOCKING))
     @Test fun b1a_shell() { signedIn(); shot("0a_shell_profiles", shell()) }
-    @Test fun b1b_profiles_signed_in() { signedIn(pcLocked = true); strictOn(); shot("2a2_profiles_signed_in", tabs(Tab.PROFILES)) }
-    @Test fun b1c_new_profile_sheet() { signedIn(); shot("2a3_new_profile_sheet", { ProfilesTab(vm, rememberNavController(), Modifier, startAdding = true) }) }
+    @Test fun b1b_blocking_strict() { signedIn(pcLocked = true); strictOn(); shot("2a2_blocking_phone_strict", tabs(Tab.BLOCKING)) }
+    @Test fun b1c_blocking_computer() { signedIn(pcLocked = true); vm.blockingSide = BlockingSide.COMPUTER; shot("2a3_blocking_computer", tabs(Tab.BLOCKING)) }
+    @Test fun b1d_blocking_computer_signed_out() { vm.blockingSide = BlockingSide.COMPUTER; shot("2a4_blocking_computer_signed_out", tabs(Tab.BLOCKING)) }
 
     @Test fun b2_new_profile() {
         vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }

@@ -23,7 +23,7 @@ jobs:
       - name: Build
         working-directory: extension
         env:
-          BUILD_NUMBER: "8"
+          BUILD_NUMBER: "9"
         run: |
           npm ci
           npm test

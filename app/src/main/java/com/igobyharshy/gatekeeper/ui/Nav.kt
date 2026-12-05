@@ -68,7 +68,7 @@ import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
 import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
 import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
-import com.igobyharshy.gatekeeper.ui.screens.ProfilesTab
+import com.igobyharshy.gatekeeper.ui.screens.BlockingTab
 import com.igobyharshy.gatekeeper.ui.screens.SettingsScreen
 import com.igobyharshy.gatekeeper.ui.screens.SetupScreen
 import com.igobyharshy.gatekeeper.ui.screens.StrictScreen
@@ -104,14 +104,17 @@ object Routes {
     const val NEW = "new"
 }
 
+/** Which device's blocking the Blocking tab shows. The phone's own comes first. */
+enum class BlockingSide { PHONE, COMPUTER }
+
 /**
  * The same four tabs as the web app on a phone. Dashboard, Reports and Categories are web pages
- * (one shared WebView); Profiles is native. Settings opens from the gear in the top bar.
+ * (one shared WebView); Blocking is native. Settings opens from the gear in the top bar.
  */
 enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector, val path: String?) {
     DASHBOARD("Dashboard", Icons.Outlined.SpaceDashboard, Icons.Rounded.SpaceDashboard, "/"),
     REPORTS("Reports", Icons.Outlined.Insights, Icons.Rounded.Insights, "/reports"),
-    PROFILES("Profiles", Icons.Outlined.Block, Icons.Rounded.Block, null),
+    BLOCKING("Blocking", Icons.Outlined.Block, Icons.Rounded.Block, null),
     CATEGORIES("Categories", Icons.Outlined.Category, Icons.Rounded.Category, "/categories"),
 }
 
@@ -126,6 +129,45 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     val context = LocalContext.current
     val web = remember { DashboardWeb(context) }
     DisposableEffect(web) { onDispose { web.destroy() } }
+
+    // Addresses the page hands over (GatekeeperAndroid.open): Blocking and phone profiles are native.
+    DisposableEffect(web, nav) {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val phoneEditor = Regex("^/(?:blocking|profiles)/phone/([^/]+)/([^/?#]+)")
+        val browserEditor = Regex("^/(?:blocking|profiles)/browser/[^/?#]+")
+        web.opener = { path ->
+            val clean = path.substringBefore('?').substringBefore('#').trimEnd('/')
+            val ph = phoneEditor.find(clean)
+            when {
+                clean == "/blocking" || clean == "/blocking/phone" || clean == "/profiles" -> {
+                    main.post {
+                        // From a web screen (an editor's back or save), go back to the tab underneath.
+                        if (nav.currentBackStackEntry?.destination?.route == Routes.WEB) nav.popBackStack()
+                        vm.blockingSide = if (clean == "/blocking") BlockingSide.COMPUTER else BlockingSide.PHONE
+                        vm.tab = Tab.BLOCKING
+                    }
+                    true
+                }
+                ph != null && ph.groupValues[1] == com.igobyharshy.gatekeeper.cloud.CloudStore(context).deviceId -> {
+                    val id = ph.groupValues[2]
+                    main.post {
+                        if (id == Routes.NEW) {
+                            vm.newDraft()
+                            nav.navigate(Routes.editor(Routes.NEW))
+                        } else if (vm.store.current.profiles.any { it.id == id }) nav.navigate(Routes.profile(id))
+                    }
+                    true
+                }
+                // An editor opened from the Dashboard tab gets its own screen with a back arrow.
+                browserEditor.containsMatchIn(clean) && !web.pushed -> {
+                    main.post { nav.navigate(Routes.web(clean, if (clean.endsWith("/new")) "New browser profile" else "Browser profile")) }
+                    true
+                }
+                else -> false
+            }
+        }
+        onDispose { web.opener = null }
+    }
 
     // Profile and Strict Mode changes reach the dashboard a moment after they're made.
     LaunchedEffect(web) {
@@ -190,7 +232,7 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
 private fun MainTabs(vm: AppViewModel, nav: NavHostController, web: DashboardWeb) {
     MainShell(vm.tab, onTab = { vm.tab = it }, onSettings = { nav.navigate(Routes.SETTINGS) }) { m ->
         val path = vm.tab.path
-        if (path != null) WebPane(web, path, m) else ProfilesTab(vm, nav, m)
+        if (path != null) WebPane(web, path, m) else BlockingTab(vm, nav, m)
     }
 }
 

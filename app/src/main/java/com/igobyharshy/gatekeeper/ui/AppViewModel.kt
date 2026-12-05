@@ -30,6 +30,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Selected bottom tab; lives here so other screens can switch it ("Go to Strict Mode"). */
     var tab by mutableStateOf(Tab.DASHBOARD)
+    /** Which side the Blocking tab shows: this phone (default) or your computers. */
+    var blockingSide by mutableStateOf(BlockingSide.PHONE)
     val state: StateFlow<AppState> = store.state
 
     private val _draft = MutableStateFlow<Profile?>(null)

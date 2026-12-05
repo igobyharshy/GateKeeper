@@ -1,7 +1,8 @@
-// Profiles: everything Gatekeeper blocks, on the phone and in browsers, edited from any device.
+// Blocking: what Gatekeeper blocks on the computer (browser profiles) and on the phone, edited from any device.
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
+import { openPath } from '../nav'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { summary } from './Blocking'
@@ -13,7 +14,7 @@ import {
   type PhoneCondition, type PhoneItem, type PhoneProfile, type PhoneProfileRow,
 } from '../../../shared/phone'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Chip, Dialog, Empty, Field, IBtn, Seg, Switch, cx } from '../ui/kit'
+import { Btn, Chip, Dialog, Empty, Field, IBtn, Seg, Switch, Tabs, cx } from '../ui/kit'
 
 const ITEM_ICON: Record<PhoneItem['type'], IconName> = { keywords: 'label', apps: 'apps', websites: 'globe', sections: 'video' }
 const COND_ICON: Record<PhoneCondition['type'], IconName> = { time: 'schedule', usage_limit: 'hourglass', launch_count: 'touch', wifi: 'wifi' }
@@ -22,11 +23,17 @@ function phoneLocked(d?: Device) {
   return !!d?.meta?.strict?.locked
 }
 
-export default function Profiles() {
+type Side = 'computer' | 'phone'
+
+/**
+ * Blocking: one flow on every device. On a computer the computer's blocking comes first and the
+ * phone's is one tab away; the phone app does the same the other way round.
+ */
+export default function Blocking({ side }: { side: Side }) {
   const { devices, phoneProfiles, blockSets, blockSetsChanged, reloadPhoneProfiles, toast } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
-  const [menu, setMenu] = useState(false)
+  const [pick, setPick] = useState(false)
   const phones = devices.filter((d) => d.kind === 'android')
 
   const toggleSet = async (b: BlockSet, on: boolean) => {
@@ -42,73 +49,42 @@ export default function Profiles() {
     await reloadPhoneProfiles()
     toast(on ? 'Turned on. Reaches the phone next time Gatekeeper opens there.' : 'Paused. Reaches the phone next time Gatekeeper opens there.')
   }
-  const add = () => (phones.length ? setMenu(true) : nav('/profiles/browser/new'))
+  // The button adds to the side you're looking at; no "phone or browsers?" question.
+  const add = () => {
+    if (side === 'computer') nav('/blocking/browser/new')
+    else if (phones.length === 1) nav(`/blocking/phone/${phones[0].id}/new`)
+    else if (phones.length > 1) setPick(true)
+  }
 
   return (
     <>
       <div className="page-head">
         <div className="title">
-          <h1 className="t-hl">Profiles</h1>
-          <span className="t-bm c-muted">What Gatekeeper blocks on your phone and in your browsers. Edit any of them from here or from the phone.</span>
+          <h1 className="t-hl">Blocking</h1>
+          <span className="t-bm c-muted">
+            {side === 'computer'
+              ? 'What Gatekeeper blocks in your browsers. Changes reach this browser in seconds, the others within a minute.'
+              : 'What Gatekeeper blocks on your phone. Changes reach it the next time Gatekeeper opens there.'}
+          </span>
         </div>
       </div>
-      <StrictBanner what="Your profiles" />
+      <Tabs<Side>
+        value={side}
+        onChange={(v) => nav(v === 'computer' ? '/blocking' : '/blocking/phone', { replace: true })}
+        items={[
+          { value: 'computer', label: <span className="row gap-6"><Icon name="pc" size={18} />Computer</span> },
+          { value: 'phone', label: <span className="row gap-6"><Icon name="phone" size={18} />Phone</span> },
+        ]}
+      />
+      <StrictBanner what="Your blocking" />
 
-      {phones.map((ph) => {
-        const rows = phoneProfiles.filter((r) => r.device_id === ph.id)
-        const pl = phoneLocked(ph)
-        return (
-          <section key={ph.id} className="col gap-12">
-            <div className="section-head">
-              <Icon name="phone" />
-              <div className="col grow"><h2 className="t-tm">On your phone</h2><span className="t-bs c-muted">{ph.name}{ph.meta?.profilesAt ? '' : ' · update the phone app to sync its profiles'}</span></div>
-              <Btn kind="text" icon="add" onClick={() => nav(`/profiles/phone/${ph.id}/new`)}>Phone profile</Btn>
-            </div>
-            {pl && <div className="notice"><Icon name="lock" /><span className="t-bm">Strict Mode is on on this phone, so its profiles can't be changed from here. New ones are fine.</span></div>}
-            {rows.length === 0 ? (
-              <div className="card pad"><Empty icon="phone" title={ph.meta?.profilesAt ? 'No phone profiles yet' : 'Waiting for the phone'} body={ph.meta?.profilesAt ? 'Block apps, keywords, sites, Reels or Shorts on the phone.' : 'Open Gatekeeper on the phone once with the new version and its profiles show up here.'} /></div>
-            ) : (
-              <div className="profile-grid">
-                {rows.map((r) => {
-                  const p = r.data
-                  const paused = pausedLine(p)
-                  const blocks = ph.meta?.blocks?.[p.id] ?? 0
-                  const type = p.items[0]?.type
-                  return (
-                    <div key={r.id} className={cx('profile-card click state', paused && 'paused')} onClick={() => nav(`/profiles/phone/${ph.id}/${r.id}`)}>
-                      <div className="row gap-12">
-                        <span className={cx('lead-icon', !paused && 'on')}><Icon name={type ? ITEM_ICON[type] : 'folder'} /></span>
-                        <div className="col grow" style={{ minWidth: 0 }}>
-                          <span className="t-tm ellipsis">{p.name || 'Profile'}</span>
-                          <span className="t-bs c-muted ellipsis">{profileContents(p, ph.meta?.apps)}</span>
-                        </div>
-                        <Switch on={!paused} label="On" disabled={pl && !paused} onChange={(v) => togglePhone(r, v)} />
-                      </div>
-                      <div className="row gap-8 wrap">
-                        <span className="status-chip"><Icon name="schedule" size={14} />{paused ?? whenLine(p)}</span>
-                        {blocks > 0 && <span className="status-chip"><Icon name="block" size={14} />{count(blocks, 'block')} this week</span>}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
-        )
-      })}
-
-      <section className="col gap-12">
-        <div className="section-head">
-          <Icon name="pc" />
-          <div className="col grow"><h2 className="t-tm">On your computers</h2><span className="t-bs c-muted">In every browser with the Gatekeeper extension. Changes reach this browser in seconds, the others within a minute.</span></div>
-          <Btn kind="text" icon="add" onClick={() => nav('/profiles/browser/new')}>Browser profile</Btn>
-        </div>
-        {blockSets.length === 0 ? (
-          <div className="card pad"><Empty icon="web" title="No browser profiles yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest." /></div>
+      {side === 'computer' ? (
+        blockSets.length === 0 ? (
+          <div className="card pad"><Empty icon="web" title="Nothing blocked in your browsers yet" body="Block a site, a YouTube channel, or a keyword on one site only, like “anime” only on Pinterest. On a YouTube page, the extension's button can block the channel in one click." /></div>
         ) : (
           <div className="profile-grid">
             {blockSets.map((b) => (
-              <div key={b.id} className={cx('profile-card click state', !b.enabled && 'paused')} onClick={() => nav(`/profiles/browser/${b.id}`)}>
+              <div key={b.id} className={cx('profile-card click state', !b.enabled && 'paused')} onClick={() => nav(`/blocking/browser/${b.id}`)}>
                 <div className="row gap-12">
                   <span className={cx('lead-icon', b.enabled && 'on')}><Icon name="web" /></span>
                   <div className="col grow" style={{ minWidth: 0 }}>
@@ -121,27 +97,66 @@ export default function Profiles() {
               </div>
             ))}
           </div>
-        )}
-      </section>
-
-      {phones.length === 0 && (
-        <div className="notice"><Icon name="phone" /><span className="t-bm">Get the Android app to block apps, Reels and Shorts on your phone, and manage it from here. <a href="/settings/devices">Downloads</a></span></div>
+        )
+      ) : phones.length === 0 ? (
+        <div className="card pad"><Empty icon="phone" title="No phone yet" body="Get the Android app to block apps, keywords, sites, Reels and Shorts on your phone, and manage it from here." action={<Btn kind="tonal" onClick={() => nav('/settings/devices')}>Downloads</Btn>} /></div>
+      ) : (
+        phones.map((ph) => {
+          const rows = phoneProfiles.filter((r) => r.device_id === ph.id)
+          const pl = phoneLocked(ph)
+          return (
+            <section key={ph.id} className="col gap-12">
+              {phones.length > 1 && (
+                <div className="section-head">
+                  <Icon name="phone" />
+                  <div className="col grow"><h2 className="t-tm">{ph.name}</h2></div>
+                </div>
+              )}
+              {!ph.meta?.profilesAt && <div className="notice"><Icon name="info" /><span className="t-bm">Update Gatekeeper on {ph.name} and open it once; its profiles then show up here.</span></div>}
+              {pl && <div className="notice"><Icon name="lock" /><span className="t-bm">Strict Mode is locked on {phones.length > 1 ? ph.name : 'the phone'}, so these can't be changed from here. New ones are fine.</span></div>}
+              {rows.length === 0 ? (
+                ph.meta?.profilesAt ? <div className="card pad"><Empty icon="phone" title="Nothing blocked on the phone yet" body="Block apps, keywords, sites, Reels or Shorts." /></div> : null
+              ) : (
+                <div className="profile-grid">
+                  {rows.map((r) => {
+                    const p = r.data
+                    const paused = pausedLine(p)
+                    const blocks = ph.meta?.blocks?.[p.id] ?? 0
+                    const type = p.items[0]?.type
+                    return (
+                      <div key={r.id} className={cx('profile-card click state', paused && 'paused')} onClick={() => nav(`/blocking/phone/${ph.id}/${r.id}`)}>
+                        <div className="row gap-12">
+                          <span className={cx('lead-icon', !paused && 'on')}><Icon name={type ? ITEM_ICON[type] : 'folder'} /></span>
+                          <div className="col grow" style={{ minWidth: 0 }}>
+                            <span className="t-tm ellipsis">{p.name || 'Profile'}</span>
+                            <span className="t-bs c-muted ellipsis">{profileContents(p, ph.meta?.apps)}</span>
+                          </div>
+                          <Switch on={!paused} label="On" disabled={pl && !paused} onChange={(v) => togglePhone(r, v)} />
+                        </div>
+                        <div className="row gap-8 wrap">
+                          <span className="status-chip"><Icon name="schedule" size={14} />{paused ?? whenLine(p)}</span>
+                          {blocks > 0 && <span className="status-chip"><Icon name="block" size={14} />{count(blocks, 'block')} this week</span>}
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+          )
+        })
       )}
 
-      <button type="button" className="fab state" onClick={add}><Icon name="add" />New profile</button>
-      {menu && (
-        <Dialog title="New profile" onClose={() => setMenu(false)} width={440} actions={<Btn kind="text" onClick={() => setMenu(false)}>Cancel</Btn>}>
+      {(side === 'computer' || phones.length > 0) && <button type="button" className="fab state" onClick={add}><Icon name="add" />New profile</button>}
+      {pick && (
+        <Dialog title="Which phone?" onClose={() => setPick(false)} width={400} actions={<Btn kind="text" onClick={() => setPick(false)}>Cancel</Btn>}>
           <div className="rows flat">
             {phones.map((ph) => (
-              <button key={ph.id} type="button" className="r click" onClick={() => nav(`/profiles/phone/${ph.id}/new`)}>
+              <button key={ph.id} type="button" className="r click" onClick={() => nav(`/blocking/phone/${ph.id}/new`)}>
                 <Icon name="phone" className="c-muted" />
-                <span className="text"><span className="t-bl">On your phone</span><span className="t-bs c-muted">Apps, keywords, sites, Reels and Shorts · {ph.name}</span></span>
+                <span className="text"><span className="t-bl">{ph.name}</span></span>
               </button>
             ))}
-            <button type="button" className="r click" onClick={() => nav('/profiles/browser/new')}>
-              <Icon name="pc" className="c-muted" />
-              <span className="text"><span className="t-bl">In your browsers</span><span className="t-bs c-muted">Sites, YouTube channels, keywords, with daily allowances</span></span>
-            </button>
           </div>
         </Dialog>
       )}
@@ -185,7 +200,7 @@ export function PhoneProfileEditor() {
     if (r.error) { toast(r.error.message.includes('Strict') ? 'Strict Mode is on. Unlock it to change this profile.' : r.error.message); return }
     await reloadPhoneProfiles()
     toast('Saved. It reaches the phone the next time Gatekeeper opens there.')
-    nav('/profiles')
+    openPath(nav, '/blocking/phone')
   }
   const remove = async () => {
     if (!confirm(`Delete “${p.name || 'this profile'}” from the phone?`)) return
@@ -194,7 +209,7 @@ export function PhoneProfileEditor() {
     if (r.error) { toast(r.error.message); return }
     await reloadPhoneProfiles()
     toast('Deleted. The phone drops it next time Gatekeeper opens there.')
-    nav('/profiles')
+    openPath(nav, '/blocking/phone')
   }
   if (!phone) return <div className="t-bm c-muted">Loading…</div>
   if (!isNew && !row) return <div className="t-bm c-muted">Loading…</div>
@@ -207,8 +222,8 @@ export function PhoneProfileEditor() {
 
   return (
     <>
-      <div className="page-head" style={{ alignItems: 'center' }}>
-        <IBtn icon="back" label="Back" onClick={() => nav('/profiles')} />
+      <div className="page-head editor-head" style={{ alignItems: 'center' }}>
+        <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking/phone')} />
         <div className="title"><h1 className="t-hl">{isNew ? 'New phone profile' : p.name || 'Profile'}</h1><span className="t-bs c-muted">On {phone.name}</span></div>
         <div className="actions">
           {!isNew && !readOnly && <IBtn icon="trash" label="Delete" onClick={remove} />}

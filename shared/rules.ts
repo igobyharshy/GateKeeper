@@ -25,6 +25,8 @@ export interface Cond {
 export interface Rule extends Cond {
   /** Extra conditions that must all match too (meta-level blocking). */
   and?: Cond[]
+  /** What to call it, when the value alone says little (a channel's name for its @handle). */
+  label?: string
 }
 
 /** Something to test: an app session, a window, a tab. Missing fields never match. */
@@ -84,7 +86,8 @@ function values(s: Subject, field: Field): string[] {
     case 'domain': return pick(s.domain)
     case 'url': return pick(s.url)
     case 'page': return pick(s.page, s.title)
-    case 'ytChannel': return pick(s.ytChannel)
+    // The extension sends every name a channel goes by, one per line (name, @handle, UC… id).
+    case 'ytChannel': return pick(...(s.ytChannel ?? '').split('\n'), s.ytChannel)
     case 'ytCategory': return pick(s.ytCategory)
     case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory)
   }
@@ -135,7 +138,15 @@ export function describeCond(c: Cond): string {
 }
 
 export function describeRule(r: Rule): string {
-  return [r, ...(r.and ?? [])].map(describeCond).join(' and ')
+  const first = r.label && r.label !== r.value ? `${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]} “${r.label}” (${r.value})` : describeCond(r)
+  return [first, ...(r.and ?? []).map(describeCond)].join(' and ')
+}
+
+/** Same rule, ignoring case, labels and the order of its "and" conditions. */
+export function sameRule(a: Rule, b: Rule): boolean {
+  const key = (c: Cond) => `${c.field}|${c.op}|${c.value.trim().toLowerCase()}`
+  const ands = (r: Rule) => (r.and ?? []).map(key).sort().join(',')
+  return key(a) === key(b) && ands(a) === ands(b)
 }
 
 /** "https://www.reddit.com/r/x" -> "reddit.com" */

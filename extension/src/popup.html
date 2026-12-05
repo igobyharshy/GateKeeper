@@ -15,6 +15,22 @@
     .actions { display: flex; gap: 8px; margin-top: 14px; }
     .actions .btn { flex: 1; }
     footer { display: flex; align-items: center; gap: 4px; margin: 10px 2px 0; }
+    .qa { gap: 8px; margin-bottom: 10px; padding: 14px 12px 12px; }
+    .qa:empty { display: none; }
+    .qa-head { display: flex; align-items: center; padding: 0 4px; }
+    .qa-target { display: flex; align-items: center; gap: 8px; padding: 0 4px; }
+    .qa-target select { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--outline-variant); border-radius: 8px; background: var(--surface); font: 500 13px/18px var(--font); }
+    .qa-rows { display: flex; flex-direction: column; gap: 2px; }
+    .qa-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px 6px 8px; border-radius: 8px; }
+    .qa-row:hover { background: var(--surface-high); }
+    .qa-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-high); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
+    .qa-text { display: flex; flex-direction: column; min-width: 0; }
+    .sm-btn { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; }
+    .btn.text.sm-btn { padding: 0 8px; }
+    .qa-note { display: flex; align-items: center; gap: 6px; padding: 2px 4px 0; }
+    .qa-note svg { width: 16px; height: 16px; }
+    .tag.ok { background: var(--primary-container); color: var(--on-primary-container); }
+    .tag svg.icon { width: 14px; height: 14px; fill: currentColor; }
   </style>
 </head>
 <body>

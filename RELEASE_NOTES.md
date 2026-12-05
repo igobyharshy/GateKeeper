@@ -1,3 +1,16 @@
+## Gatekeeper Build 9
+
+**Block a YouTube channel in one click**
+- On any page, the extension's button now has **Block from this page**: the YouTube channel, the video's category, the whole site, or only this page. Pick which profile it goes into, and it's blocked right away.
+- **Allow** adds an exception instead, so that profile never blocks it. **Remove** takes it back out.
+- Channels are matched by their @handle, so a channel that renames itself stays blocked. The dashboard shows the channel's name next to it.
+
+**Blocking is one flow**
+- It's called **Blocking** again, everywhere. Each device shows its own blocking first, and the other device's is one tab away: **Phone | Computer** on the phone, **Computer | Phone** on the web and in the Windows app.
+- **New profile** adds to the side you're looking at. It no longer asks "phone or browsers?".
+- Each side has its own Strict Mode row: the phone's on Phone, your computers' on Computer.
+- Inside the phone app, the dashboard's Blocking card opens the native Blocking tab, and browser profiles open with one back arrow, not two.
+
 ## Gatekeeper Build 8
 
 **One Profiles system, on every device**

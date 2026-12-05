@@ -18,7 +18,11 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
       {rules.length === 0 && <div className="t-bm c-muted">{emptyText}</div>}
       {rules.map((r, i) => (
         <div className="rule" key={i}>
-          <CondRow cond={r} fields={fields} disabled={disabled} onChange={(c) => set(i, { ...r, ...c })} onRemove={() => onChange(rules.filter((_, j) => j !== i))} />
+          <CondRow cond={r} fields={fields} disabled={disabled}
+            // A label names what the value stands for (the channel behind an @handle); it goes when the value changes.
+            onChange={(c) => set(i, { ...r, ...c, label: c.value === r.value && c.field === r.field ? r.label : undefined })}
+            onRemove={() => onChange(rules.filter((_, j) => j !== i))} />
+          {r.label && <span className="field-help"><Icon name="video" size={14} style={{ verticalAlign: -2 }} /> {r.label}</span>}
           {(r.and ?? []).map((c, k) => (
             <div key={k} className="col gap-4">
               <span className="and-tag">AND</span>

@@ -56,6 +56,9 @@ a.state, button.state { cursor: pointer; }
 .embed .main { padding: 4px 16px 24px; }
 /* Inside the Android app: pages scroll with the app's own bars, no web chrome at all. */
 .embed .page-head .actions .btn { height: 32px; }
+/* Editors inside the app sit under the app's own bar (back arrow and title): keep only Delete and Save. */
+.embed .editor-head > .ibtn:first-child, .embed .editor-head > .title { display: none; }
+.embed .editor-head { justify-content: flex-end; }
 /* Settings pages inside the app: the native top bar already names the page, and the phone's own Settings is the menu. */
 .embed .set-page > .page-head, .embed .set-nav { display: none !important; }
 .embed .set-layout { display: block; }

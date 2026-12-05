@@ -10,7 +10,7 @@ import Dashboard from './pages/Dashboard'
 import Reports from './pages/Reports'
 import { DayReport, MonthReport, WeekReport } from './pages/ReportDetail'
 import { BlockSetEditor } from './pages/Blocking'
-import Profiles, { PhoneProfileEditor } from './pages/Profiles'
+import Blocking, { PhoneProfileEditor } from './pages/Profiles'
 import { StrictChip } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
@@ -19,7 +19,7 @@ import Login from './pages/Login'
 const NAV: { to: string; icon: IconName; label: string; short?: string; end?: boolean }[] = [
   { to: '/', icon: 'dashboard', label: 'Dashboard', end: true },
   { to: '/reports', icon: 'insights', label: 'Usage reports', short: 'Reports' },
-  { to: '/profiles', icon: 'block', label: 'Profiles' },
+  { to: '/blocking', icon: 'block', label: 'Blocking' },
   { to: '/categories', icon: 'category', label: 'Categories' },
   { to: '/settings', icon: 'settings', label: 'Settings' },
 ]
@@ -135,11 +135,14 @@ function Shell() {
             <Route path="/reports/day/:key" element={<DayReport />} />
             <Route path="/reports/week/:key" element={<WeekReport />} />
             <Route path="/reports/month/:key" element={<MonthReport />} />
-            <Route path="/profiles" element={<Profiles />} />
-            <Route path="/profiles/browser/:id" element={<BlockSetEditor />} />
-            <Route path="/profiles/phone/:device/:id" element={<PhoneProfileEditor />} />
-            <Route path="/blocking" element={<Navigate to="/profiles" replace />} />
+            <Route path="/blocking" element={<Blocking side="computer" />} />
+            <Route path="/blocking/phone" element={<Blocking side="phone" />} />
+            <Route path="/blocking/browser/:id" element={<BlockSetEditor />} />
+            <Route path="/blocking/phone/:device/:id" element={<PhoneProfileEditor />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />
+            {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
+            <Route path="/profiles" element={<Navigate to="/blocking" replace />} />
+            <Route path="/profiles/*" element={<ProfilesRedirect />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/categories/:id" element={<Categories />} />
             <Route path="/settings" element={<Settings />} />
@@ -169,5 +172,9 @@ export default function App() {
 
 function LegacyBlockSet() {
   const id = location.pathname.split('/').pop()
-  return <Navigate to={`/profiles/browser/${id}`} replace />
+  return <Navigate to={`/blocking/browser/${id}`} replace />
+}
+
+function ProfilesRedirect() {
+  return <Navigate to={location.pathname.replace(/^\/profiles/, '/blocking') + location.search} replace />
 }
