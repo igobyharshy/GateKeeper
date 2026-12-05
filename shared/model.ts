@@ -39,7 +39,8 @@ export interface UsageRow {
   day?: string
   hour?: string
   device_id: string
-  source: 'app' | 'window' | 'web'
+  /** 'background': an app you chose, counted while open but not in front (Windows app, Build 24). */
+  source: 'app' | 'window' | 'web' | 'background'
   app: string
   app_name: string | null
   domain: string | null
@@ -56,7 +57,7 @@ export interface UsageRow {
 export interface UsageEvent {
   id: string
   device_id: string
-  source: 'app' | 'window' | 'web'
+  source: 'app' | 'window' | 'web' | 'background'
   app: string
   app_name?: string | null
   title?: string | null
@@ -109,6 +110,24 @@ export interface Settings {
   uncategorized_rating: number
   /** Hide distractions on YouTube/Instagram (shared/declutter.ts); Strict Mode only lets switches turn on. */
   distractions?: import('./declutter').Distractions
+  /** What the Windows app counts besides the window in front (Build 24). */
+  tracking?: TrackingSettings
+}
+
+/**
+ * Apps you chose to count even when they aren't in front: a call in Discord, a video on the
+ * second monitor. "visible": while one of its windows is open and not minimized; "running": while
+ * it has any window, minimized or hidden in the tray too.
+ */
+export type BackgroundWhen = 'visible' | 'running'
+export interface BackgroundApp {
+  /** exe in lower case, as the Windows app records it ("discord.exe") */
+  app: string
+  name: string
+  when: BackgroundWhen
+}
+export interface TrackingSettings {
+  background?: BackgroundApp[]
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

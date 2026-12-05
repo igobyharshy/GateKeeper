@@ -1,3 +1,15 @@
+## Gatekeeper Build 24 (Windows app + web + database; install the new Windows app)
+
+**Windows app: block apps, count the ones you choose in the background**
+- **Block apps with profiles.** Add an app to a profile from the dashboard (an app's **Block** button), or with **Add an app** in a profile. Set its days, hours and daily allowance as for sites. When the allowance is used, or right away if the profile has none, the Windows app closes the app like clicking its X. If it's still open 8 seconds later, it ends it. Opening it again closes it again. You get a notice 5 minutes before, and one when it closes.
+- Only **App** rules close apps. Browsers, File Explorer and Gatekeeper itself are never closed, and a title or keyword rule never closes a desktop app.
+- **Count apps in the background.** Choose apps in Settings › Background apps, or on an app's details in the dashboard. **Visible** counts the app while it's open and not minimized on any monitor; **Running** counts it while it's minimized or in the tray too. It keeps counting without mouse or keyboard (a call, a video) for up to 30 minutes.
+- Background apps get their own row under the computer in the timeline. They're counted once in your total. When they overlap with what's in front, the lower-rated one takes those minutes.
+- Pausing tracking doesn't pause blocking.
+
+**Dashboard**
+- On an app or site: **Block** (add it to a profile, or start a new one) and, for computer apps, **Count in the background**.
+
 ## Gatekeeper Build 23 (web only; no reinstall needed)
 
 **Numbers you can trust: no minute counted twice**

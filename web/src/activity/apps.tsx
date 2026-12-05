@@ -1,0 +1,145 @@
+// Apps on your computers (as the Windows app recorded them), and the two things you can do with
+// one from the dashboard: count it in the background, and block it with a profile.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useStore } from '../store'
+import { supabase } from '../supabase'
+import { addKey, todayKey, useDays } from '../data'
+import { DEFAULT_BLOCK_CONFIG, type BackgroundApp, type BackgroundWhen, type BlockSetConfig } from '../../../shared/model'
+import { sameRule, type Rule } from '../../../shared/rules'
+import { browserOfWindow, fmtDuration, machineOf } from '../../../shared/stats'
+import { AppMark } from '../ui/AppMark'
+import { Icon } from '../ui/Icon'
+import { Btn, Dialog, Field, cx } from '../ui/kit'
+
+export interface ComputerApp { app: string; name: string; seconds: number }
+
+/** Apps seen on your Windows computers in the last two weeks, most used first. Browsers are left out. */
+export function useComputerApps(): { apps: ComputerApp[]; loading: boolean } {
+  const { settings, deviceMap } = useStore()
+  const today = todayKey(settings?.day_start_minute ?? 0)
+  const { days, loading } = useDays(addKey(today, -13), addKey(today, 1))
+  const apps = useMemo(() => {
+    const m = new Map<string, ComputerApp>()
+    for (const d of days) for (const r of d.rows) {
+      if ((r.source !== 'window' && r.source !== 'background') || browserOfWindow(r.app) || ['unknown', 'explorer.exe', 'gatekeeper.exe', 'lockapp.exe'].includes(r.app.toLowerCase())) continue
+      if (deviceMap.get(machineOf(r.device_id, deviceMap))?.kind !== 'windows') continue
+      const k = r.app.toLowerCase()
+      const a = m.get(k) ?? { app: k, name: r.app_name || k, seconds: 0 }
+      a.seconds += Number(r.seconds) || 0
+      m.set(k, a)
+    }
+    return [...m.values()].sort((a, b) => b.seconds - a.seconds)
+  }, [days, deviceMap])
+  return { apps, loading }
+}
+
+/** Pick one app from what your computers recorded. */
+export function AppPicker({ title, onPick, onClose, exclude }: { title: string; onPick: (a: ComputerApp) => void; onClose: () => void; exclude?: Set<string> }) {
+  const { apps, loading } = useComputerApps()
+  const [q, setQ] = useState('')
+  const needle = q.trim().toLowerCase()
+  const list = apps.filter((a) => !exclude?.has(a.app) && (!needle || a.name.toLowerCase().includes(needle) || a.app.includes(needle)))
+  return (
+    <Dialog title={title} onClose={onClose} width={480} actions={<Btn kind="text" onClick={onClose}>Cancel</Btn>}>
+      <Field value={q} onChange={setQ} placeholder="Search" autoFocus sm />
+      <div className="sort-list" style={{ maxHeight: 380 }}>
+        {loading && <span className="t-bm c-muted" style={{ padding: 12 }}>Loading…</span>}
+        {!loading && !list.length && <span className="t-bm c-muted" style={{ padding: 12 }}>{apps.length ? 'No match.' : 'No apps recorded on a Windows computer yet.'}</span>}
+        {list.slice(0, 80).map((a) => (
+          <button key={a.app} type="button" className="sort-row state" onClick={() => onPick(a)}>
+            <AppMark label={a.name} app={a.app} size={28} />
+            <span className="col grow" style={{ minWidth: 0 }}><span className="ellipsis">{a.name}</span><span className="t-bs c-faint ellipsis">{a.app}</span></span>
+            <span className="t-bs c-muted t-num">{fmtDuration(a.seconds)}</span>
+          </button>
+        ))}
+      </div>
+    </Dialog>
+  )
+}
+
+/** Saves the background apps and tells the Windows app (and the extension) in this window right away. */
+export function useBackgroundApps(): [BackgroundApp[], (next: BackgroundApp[]) => Promise<void>] {
+  const { settings, saveSettings } = useStore()
+  const list = settings?.tracking?.background ?? []
+  const save = async (next: BackgroundApp[]) => {
+    await saveSettings({ tracking: { ...(settings?.tracking ?? {}), background: next } })
+    window.postMessage({ type: 'gatekeeper:block-sets-changed' }, location.origin)
+  }
+  return [list, save]
+}
+
+/** "In the background: Off · Visible · Running" for one app. */
+export function BackgroundChoice({ app, name }: { app: string; name: string }) {
+  const [list, save] = useBackgroundApps()
+  const cur = list.find((b) => b.app === app.toLowerCase())?.when ?? 'off'
+  const set = (when: BackgroundWhen | 'off') => {
+    const rest = list.filter((b) => b.app !== app.toLowerCase())
+    void save(when === 'off' ? rest : [...rest, { app: app.toLowerCase(), name, when }])
+  }
+  const opts: { v: BackgroundWhen | 'off'; label: string; tip: string }[] = [
+    { v: 'off', label: 'Off', tip: 'Only while it’s the window in front' },
+    { v: 'visible', label: 'Visible', tip: 'Also while it’s open and not minimized, on any monitor' },
+    { v: 'running', label: 'Running', tip: 'Also while it’s minimized or in the tray' },
+  ]
+  return (
+    <span className="bg-choice">
+      <span className="t-bs c-muted">Count in the background</span>
+      <span className="mini-seg" role="radiogroup">
+        {opts.map((o) => <button key={o.v} type="button" role="radio" aria-checked={cur === o.v} className={cx('state', cur === o.v && 'on')} data-tip={o.tip} onClick={() => set(o.v)}>{o.label}</button>)}
+      </span>
+    </span>
+  )
+}
+
+/** "Block…": add an app or a site to a profile, or start a new profile with it. */
+export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
+  const { blockSets, blockSetsChanged, toast } = useStore()
+  const nav = useNavigate()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+  const inSet = new Set(blockSets.filter((b) => b.config.block.some((r) => sameRule(r, rule))).map((b) => b.id))
+  const add = async (id: string) => {
+    setOpen(false)
+    if (id === 'new') {
+      const config: BlockSetConfig = { ...DEFAULT_BLOCK_CONFIG, block: [rule], allow: [] }
+      const res = await supabase.from('block_sets').insert({ name: label, config, position: blockSets.length }).select('id').single()
+      if (res.error) { toast(res.error.message); return }
+      await blockSetsChanged()
+      // Straight to its days, hours and daily allowance.
+      nav(`/blocking/browser/${(res.data as { id: string }).id}`)
+      return
+    }
+    const b = blockSets.find((x) => x.id === id)!
+    const fresh = await supabase.from('block_sets').select('config').eq('id', id).single()
+    const cfg = (fresh.data as { config: BlockSetConfig } | null)?.config ?? b.config
+    const res = await supabase.from('block_sets').update({ config: { ...cfg, block: [...(cfg.block ?? []), rule] } }).eq('id', id)
+    if (res.error) { toast(res.error.message); return }
+    await blockSetsChanged()
+    toast(`${label} → ${b.name}`)
+  }
+  return (
+    <div className="pop-wrap" ref={ref}>
+      <button type="button" className={cx('cat-pill state', inSet.size > 0 && 'blocked')} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Icon name="block" size={16} />{inSet.size ? `In ${blockSets.filter((b) => inSet.has(b.id)).map((b) => b.name).join(', ')}` : 'Block'}
+      </button>
+      {open && (
+        <div className="menu" role="menu" style={{ left: 0, right: 'auto' }}>
+          <span className="menu-label">Add to a profile</span>
+          {blockSets.map((b) => (
+            <button key={b.id} type="button" className="menu-item" disabled={inSet.has(b.id)} onClick={() => add(b.id)}>
+              <Icon name={inSet.has(b.id) ? 'check' : 'block'} /><span className="grow ellipsis">{b.name}</span>
+            </button>
+          ))}
+          <button type="button" className="menu-item" onClick={() => add('new')}><Icon name="add" />New profile</button>
+        </div>
+      )}
+    </div>
+  )
+}

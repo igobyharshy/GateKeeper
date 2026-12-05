@@ -8,17 +8,21 @@
  * fight over Supabase's rotating refresh token. The window is hidden, not closed, so the web app
  * keeps running in the tray.
  */
-import { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
+import { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
-import { Tracker, type Ev } from './tracker'
-import { foreground, fullScreen, win32Error } from './win32'
+import type { BlockSet, TrackingSettings } from '../../shared/model'
+import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
+import { Blocker, appSets, type InUse } from './blocker'
+import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
 const AFK_MS = 3 * 60_000
+/** Apps counted in the background keep counting without mouse or keys (a call, a video) this long. */
+const BG_IDLE_MS = 30 * 60_000
 const SYNC_MS = 60_000
 const VERSION = `Build ${app.getVersion().split('.')[0]}`
 const WEB = process.env.GATEKEEPER_WEB_URL || sb.WEB_APP_URL
@@ -76,10 +80,18 @@ function saveSession(s: sb.Session | null) {
 let session: sb.Session | null = null
 let lastSync: { at: number; ok: boolean; message?: string } | null = null
 
+/** Profiles and background apps from the account, kept for offline use. */
+interface Rules { sets: BlockSet[]; background: Chosen[] }
+let rules: Rules = { sets: [], background: [], ...readJson<Partial<Rules>>('rules.json', {}) }
+const blocker = new Blocker(readJson('allowance.json', {}))
+let allowanceDirty = false
+
 // ---- tracking --------------------------------------------------------------------------------
 
 const tracker = new Tracker({ pollMs: POLL_MS, afkMs: AFK_MS })
+const background = new BackgroundTracker({ pollMs: POLL_MS, idleMs: BG_IDLE_MS })
 let locked = false
+let lastTick = 0
 
 function enqueue(evs: Ev[]) {
   if (!evs.length) return
@@ -88,21 +100,65 @@ function enqueue(evs: Ev[]) {
 }
 
 function poll() {
-  if (config.paused) return
   const now = Date.now()
+  const dt = lastTick && now - lastTick < POLL_MS * 5 ? (now - lastTick) / 1000 : 0
+  lastTick = now
   const sample = locked ? null : foreground()
-  const idleMs = sample && fullScreen() ? 0 : powerMonitor.getSystemIdleTime() * 1000
-  enqueue(tracker.beat(sample, now, idleMs))
+  const systemIdle = powerMonitor.getSystemIdleTime() * 1000
+  const idleMs = sample && fullScreen() ? 0 : systemIdle
+  if (!config.paused) enqueue(tracker.beat(sample, now, idleMs))
+
+  // The window list is only needed for background apps and app blocking.
+  const blocking = appSets(rules.sets).length > 0
+  if (locked || (!blocking && !rules.background.length)) {
+    if (background.cur.size) enqueue(background.flush(now))
+    return
+  }
+  const wins = windowList()
+  if (!config.paused) enqueue(background.beat(rules.background, seenApps(wins), sample?.app ?? null, now, systemIdle))
+  if (!blocking) return
+
+  // Allowances count the app in front (while you're at the computer) and apps counted in the background.
+  const inUse: InUse[] = [...background.cur.values()]
+  if (sample && idleMs < AFK_MS) inUse.push(sample)
+  if (dt > 0 && blocker.count(rules.sets, inUse, dt, new Date(now))) allowanceDirty = true
+  const act = blocker.check(rules.sets, wins, new Date(now))
+  for (const w of act.close) closeWindow(w)
+  for (const p of act.end) endProcess(p.pid)
+  for (const n of act.notices) notify(n.title, n.body)
+}
+
+function notify(title: string, body: string) {
+  try {
+    if (Notification.isSupported()) new Notification({ title, body, icon: asset('icon.png'), silent: false }).show()
+  } catch {
+    /* no notifications on this system */
+  }
 }
 
 /** Saves the open event too (it keeps its id, so it's updated in place later). */
 function checkpoint() {
-  const c = tracker.cur
-  if (c && c.end - c.start >= 1000) enqueue([c])
+  const open = [tracker.cur, ...background.cur.values()].filter((c): c is Ev => !!c && c.end - c.start >= 1000)
+  enqueue(open)
+  if (allowanceDirty) {
+    writeJson('allowance.json', blocker.usage)
+    allowanceDirty = false
+  }
 }
 
 function stopTracking() {
-  enqueue(tracker.flush(Date.now()))
+  const now = Date.now()
+  enqueue([...tracker.flush(now), ...background.flush(now)])
+}
+
+/** Profiles (for app blocking) and the apps to count in the background, from the account. */
+async function refreshRules(token: string) {
+  const [sets, st] = await Promise.all([
+    sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
+    sb.select<{ tracking: TrackingSettings | null }>(token, 'settings', 'select=tracking'),
+  ])
+  rules = { sets, background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
+  writeJson('rules.json', rules)
 }
 
 // ---- sync ------------------------------------------------------------------------------------
@@ -138,7 +194,7 @@ async function sync() {
             id: e.id,
             user_id: s.user.id,
             device_id: config.deviceId,
-            source: 'window',
+            source: e.source ?? 'window',
             app: e.app,
             app_name: e.appName,
             title: e.title,
@@ -156,6 +212,8 @@ async function sync() {
       for (const e of batch) if (queue[e.id] && queue[e.id].end === e.end) delete queue[e.id]
       saveQueue()
     }
+    // Profiles and background apps; a failure here keeps the last copy and doesn't fail the sync.
+    await refreshRules(s.access_token).catch(() => {})
     lastSync = { at: Date.now(), ok: true }
     // Let the dashboard pick up the new numbers right away.
     if (evs.length && win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
@@ -320,6 +378,12 @@ ipcMain.on('gk:info', (e) => {
 
 ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 
+// The dashboard changed a profile or the background apps: pick it up now, not at the next sync.
+ipcMain.on('gk:refresh', () => {
+  const s = session
+  if (s && s.expires_at - 30 > Date.now() / 1000) refreshRules(s.access_token).catch(() => {})
+})
+
 // ---- app lifecycle ---------------------------------------------------------------------------
 
 // CI check of the packaged app: can it load the Win32 functions from inside the installer build?
@@ -327,7 +391,8 @@ const selfTest = process.argv.find((a) => a.startsWith('--self-test='))?.slice('
 if (selfTest) {
   app.whenReady().then(() => {
     const error = win32Error()
-    writeFileSync(selfTest, JSON.stringify({ error, sample: foreground(), version: VERSION }))
+    const wins = error ? [] : windowList()
+    writeFileSync(selfTest, JSON.stringify({ error, sample: foreground(), windows: wins.length, visible: wins.filter((w) => w.visible).map((w) => w.app), version: VERSION }))
     app.exit(error ? 1 : 0)
   })
 } else if (!app.requestSingleInstanceLock()) {

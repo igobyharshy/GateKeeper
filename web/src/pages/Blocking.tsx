@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { openPath } from '../nav'
 import { supabase } from '../supabase'
+import { AppPicker } from '../activity/apps'
 import { RuleList } from '../components/RuleEditor'
 import { ExportButton } from '../components/ProfileTransfer'
 import { StrictBanner, clock12, useStrict } from '../strict'
@@ -14,7 +15,8 @@ import { Btn, Dialog, Field, IBtn, Switch, cx, useEsc } from '../ui/kit'
 
 type List = 'block' | 'allow'
 
-const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory', 'reddit'] as const
+// App rules are for the Windows app (Build 24); the rest for the browser extension.
+const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory', 'reddit', 'app'] as const
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 export function summary(c: BlockSetConfig): string {
@@ -46,6 +48,7 @@ export function BlockSetEditor() {
   const [name, setName] = useState(existing?.name ?? '')
   const [cfg, setCfg] = useState<BlockSetConfig>(existing?.config ?? DEFAULT_BLOCK_CONFIG)
   const [dirty, setDirty] = useState(false)
+  const [picking, setPicking] = useState(false)
   // What the editor started from, to keep rules added elsewhere (YouTube ✕, popup, import) on Save.
   const [base, setBase] = useState<BlockSetConfig | null>(existing?.config ?? null)
   useEffect(() => {
@@ -148,7 +151,7 @@ export function BlockSetEditor() {
             <Field label="Name" value={name} disabled={readOnly} onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
           </div>
           <div className="card pad">
-            <span className="t-tm">Block</span>
+            <div className="card-head"><span className="t-tm">Block</span>{!readOnly || isNew ? <Btn kind="text" icon="add" onClick={() => setPicking(true)}>Add an app</Btn> : null}</div>
             <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]} bulk={bulkFor('block')}
               emptyText="Nothing yet." />
           </div>
@@ -189,6 +192,8 @@ export function BlockSetEditor() {
           </div>
         </div>
       </div>
+      {picking && <AppPicker title="Add an app" exclude={new Set(cfg.block.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
+        onClose={() => setPicking(false)} onPick={(a) => { setPicking(false); set({ block: [...cfg.block, { field: 'app', op: 'equals', value: a.app, label: a.name }] }) }} />}
       {newFrom && <NewProfileDialog count={newFrom.rules.length} copy={newFrom.copy} onClose={() => setNewFrom(null)}
         onCreate={(n) => { const f = newFrom; setNewFrom(null); void sendTo(f.rules, f.list, 'new', f.copy, f.done, n) }} />}
     </>

@@ -8,7 +8,8 @@ import { supabase } from '../supabase'
 import type { Category, Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
 import { socialSite } from '../../../shared/breakdown'
-import { fmtDuration, groupOf, machineOf, pathOf, ratingOf, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
+import { browserOfWindow, fmtDuration, groupOf, machineOf, pathOf, ratingOf, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
+import { BackgroundChoice, BlockMenu } from './apps'
 import { SiteBreakdown } from '../report/breakdown'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
@@ -137,6 +138,11 @@ function ItemDetail({ it, total, idx, devices, period }: { it: Item; total: numb
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const rated = it.categoryId !== UNCATEGORIZED
   const path = rated ? pathOf(it.categoryId, idx) : []
+  // On a computer: an app can be blocked by a profile and counted in the background; a site can be blocked.
+  const onPc = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'windows')
+  const exe = onPc && it.source !== 'web' && /\.exe$|^uwp:/.test(it.app) && !browserOfWindow(it.app) ? it.app.toLowerCase() : null
+  const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
+    : exe ? { field: 'app', op: 'equals', value: exe, label: it.label } : null
   const band = bandOf(it.rating)
   return (
     <div className="detail">
@@ -153,10 +159,12 @@ function ItemDetail({ it, total, idx, devices, period }: { it: Item; total: numb
           {rated ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></>
             : <><Icon name="add" size={16} />Add to a category</>}
         </button>
+        {block && <BlockMenu rule={block} label={it.label} />}
         {byMachine.size > 1 && [...byMachine.entries()].sort((a, b) => b[1] - a[1]).map(([id, s]) => (
           <span key={id} className="dev-pill"><Icon name={deviceIcon(devices.get(id)?.kind)} size={14} />{shortDevice(devices.get(id))} {fmtDuration(s)}</span>
         ))}
       </div>
+      {exe && <BackgroundChoice app={exe} name={it.label} />}
       {site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (

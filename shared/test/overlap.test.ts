@@ -64,4 +64,20 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(mins(a.stats.byMachine.get('phone')!), 50)
 }
 
+// 4. Apps counted in the background (Build 24): their own lane, the computer's day stays as long as it was.
+{
+  const a = activityOf([
+    ev({ app: 'code.exe', s: 0, e: 60 }),
+    ev({ source: 'background', app: 'discord.exe', app_name: 'Discord', s: 0, e: 60 }),
+    ev({ source: 'background', app: 'mpv.exe', app_name: 'YouTube', s: 0, e: 30 }),
+  ], idx, devices)
+  assert.equal(mins(a.stats.totalS), 60)
+  assert.equal(mins(a.stats.byMachine.get('pc')!), 60, 'background apps run alongside, not after')
+  assert.equal(mins(a.stats.items.find((i) => i.app === 'discord.exe')!.seconds), 60, 'Discord gets its full hour')
+  assert.equal(mins(a.stats.items.find((i) => i.app === 'code.exe')!.seconds), 60)
+  assert.equal(mins(a.stats.lowS), 30, 'the video wins the half hour it played')
+  assert.equal(mins(a.stats.goodS), 0, 'then Discord (neutral) is lower than coding')
+  assert.equal(a.stats.sameTimeS, 0)
+}
+
 console.log('overlap: all passed')

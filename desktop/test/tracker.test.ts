@@ -60,3 +60,84 @@ assert.equal(fileDescription(Buffer.alloc(64)), null)
 assert.equal(exeName('C:\\Program Files\\Microsoft VS Code\\Code.exe'), 'code.exe')
 
 console.log('tracker tests passed')
+
+// ---- Build 24: background apps -----------------------------------------------------------------
+import { BackgroundTracker, seenApps } from '../src/tracker'
+import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
+{
+  const M = 60 * S
+  const discord = (visible: boolean, title = 'Voice - Discord') => ({ app: 'discord.exe', appName: 'Discord', title, visible })
+  const bg = new BackgroundTracker({ pollMs: 2 * S, idleMs: 30 * M })
+  const chosen = [{ app: 'discord.exe', when: 'visible' as const }]
+  let out: any[] = []
+  // Visible on the second monitor while you code: counts.
+  for (let t = 0; t <= 10 * M; t += 2 * S) out.push(...bg.beat(chosen, seenApps([discord(true)]), 'code.exe', t, 0))
+  assert.equal(out.length, 0)
+  assert.equal(bg.cur.get('discord.exe')!.end, 10 * M)
+  assert.equal(bg.cur.get('discord.exe')!.source, 'background')
+  // In front: the foreground tracker has it, so the background event ends.
+  out.push(...bg.beat(chosen, seenApps([discord(true)]), 'discord.exe', 10 * M + 2 * S, 0))
+  assert.equal(out.length, 1)
+  assert.equal(out[0].end - out[0].start, 10 * M + 2 * S)
+  // Minimized: "visible" stops counting, "running" goes on.
+  const run = (from: number, to: number, c: any, vis: boolean, idleFrom = Infinity) => {
+    const o: any[] = []
+    for (let t = from; t <= to; t += 2 * S) o.push(...bg.beat(c, seenApps([discord(vis)]), 'code.exe', t, t > idleFrom ? t - idleFrom : 0))
+    return o
+  }
+  run(10 * M + 4 * S, 11 * M, chosen, false)
+  assert.equal(bg.cur.size, 0)
+  const running = [{ app: 'discord.exe', when: 'running' as const }]
+  run(11 * M + 2 * S, 12 * M, running, false)
+  assert.equal(bg.cur.size, 1)
+  // No mouse for a while still counts (a call), up to 30 minutes after the last touch.
+  out = run(12 * M + 2 * S, 50 * M, running, false, 12 * M)
+  assert.equal(out.length, 1)
+  assert.equal(out[0].end, 42 * M, 'ends 30 minutes into the idle stretch')
+  // Not chosen, never counted.
+  const none = new BackgroundTracker({ pollMs: 2 * S, idleMs: 30 * M })
+  none.beat([], seenApps([discord(true)]), 'code.exe', 0, 0)
+  assert.equal(none.cur.size, 0)
+}
+
+// ---- Build 24: app blocking ---------------------------------------------------------------------
+{
+  const M = 60 * S
+  const cfg = (o: object) => ({ days: [true, true, true, true, true, true, true], from: 0, to: 0, allowanceMinutes: 0, resetMinute: 0, activeOnly: true, block: [], allow: [], ...o })
+  const games = { id: 'g', name: 'Games', enabled: true, position: 0, config: cfg({ allowanceMinutes: 60, block: [{ field: 'app', op: 'equals', value: 'eldenring.exe' }, { field: 'any', op: 'contains', value: 'drama' }] }) }
+  const sites = { id: 's', name: 'Sites', enabled: true, position: 1, config: cfg({ block: [{ field: 'domain', op: 'equals', value: 'reddit.com' }] }) }
+  const sets = [games, sites] as any
+  // Only App rules apply on the computer; a profile with none is ignored.
+  assert.deepEqual(appSets(sets).map((s) => s.id), ['g'])
+  assert.equal(appSets(sets)[0].config.block.length, 1)
+  assert.ok(protectedApp('chrome.exe') && protectedApp('vivaldi.exe') && protectedApp('explorer.exe') && !protectedApp('eldenring.exe'))
+  const er: AppWindow = { handle: 1, pid: 42, app: 'eldenring.exe', appName: 'ELDEN RING', title: 'ELDEN RING', visible: true }
+  const doc: AppWindow = { handle: 2, pid: 7, app: 'notepad.exe', appName: 'Notepad', title: 'drama.txt - Notepad', visible: true }
+  const now = new Date(2026, 11, 6, 20, 0)
+  const b = new Blocker({}, { graceMs: 8000, warnS: 300 })
+  // 56 minutes played: a warning, nothing closed. The "drama" title rule never closes Notepad.
+  for (let i = 0; i < 56 * 30; i++) b.count(sets, [er], 2, now)
+  let act = b.check(sets, [er, doc], now)
+  assert.equal(act.close.length, 0)
+  assert.equal(act.notices.length, 1)
+  assert.match(act.notices[0].title, /4 min left/)
+  // Hour used: closed politely, told once.
+  for (let i = 0; i < 4 * 30; i++) b.count(sets, [er], 2, now)
+  act = b.check(sets, [er, doc], now)
+  assert.deepEqual(act.close.map((w) => w.app), ['eldenring.exe'])
+  assert.equal(act.end.length, 0)
+  assert.equal(act.notices.filter((n) => /blocked/.test(n.title)).length, 1)
+  // Still open 8 seconds later: ended.
+  act = b.check(sets, [er], new Date(now.getTime() + 9000))
+  assert.deepEqual(act.end.map((p) => p.pid), [42])
+  // Next day: the allowance is back.
+  act = b.check(sets, [er], new Date(2026, 11, 7, 20, 0))
+  assert.equal(act.close.length, 0)
+  // Allowance 0: closed on sight; a Store app's shared host process is never ended.
+  const block = [{ ...games, config: cfg({ block: [{ field: 'app', op: 'equals', value: 'uwp:solitaire' }] }) }] as any
+  const sol: AppWindow = { handle: 3, pid: 9, app: 'uwp:solitaire', appName: 'Solitaire', title: 'Solitaire', visible: true, host: true }
+  const b2 = new Blocker()
+  assert.equal(b2.check(block, [sol], now).close.length, 1)
+  assert.equal(b2.check(block, [sol], new Date(now.getTime() + 20_000)).end.length, 0)
+}
+console.log('background + blocker tests passed')

@@ -23,7 +23,7 @@ import { browserOfWindow, computeDay, machineOf, makeCategorizer, NEUTRAL, ratin
 
 export interface Ev {
   device_id: string
-  source: 'app' | 'window' | 'web'
+  source: 'app' | 'window' | 'web' | 'background'
   app: string
   app_name: string | null
   title: string | null
@@ -107,12 +107,22 @@ function sweep(evs: { i: number; s: number; e: number }[], pick: (active: number
   return out
 }
 
+/**
+ * The lane an event runs in: its machine, or for an app counted in the background (you chose it:
+ * a call, a video on the second monitor) a lane of its own next to it, so it runs alongside
+ * whatever is in front instead of competing with it.
+ */
+export function laneOf(e: Ev, machine: Map<string, string>): string {
+  const m = machine.get(e.device_id) ?? e.device_id
+  return e.source === 'background' ? `${m}#bg:${e.app}` : m
+}
+
 /** Step 1: one thing at a time on each machine. */
 export function resolveMachines(events: Ev[], machine: Map<string, string>): Piece[] {
   const groups = new Map<string, { i: number; s: number; e: number }[]>()
   events.forEach((e, i) => {
     if (e.e <= e.s) return
-    const m = machine.get(e.device_id) ?? e.device_id
+    const m = laneOf(e, machine)
     let l = groups.get(m)
     if (!l) groups.set(m, (l = []))
     l.push({ i, s: e.s, e: e.e })
@@ -188,7 +198,6 @@ export function activityOf(events: Ev[], idx: CategoryIndex, devices: Map<string
     return r
   }
   const across = resolveAcross(pieces, rating)
-  const sumPieces = stats.totalS
   stats.totalS = 0
   stats.lowS = 0
   stats.goodS = 0
@@ -204,6 +213,28 @@ export function activityOf(events: Ev[], idx: CategoryIndex, devices: Map<string
       stats.lowWeightedS += (s * (NEUTRAL - r)) / NEUTRAL
     } else if (r > NEUTRAL) stats.goodS += s
   }
-  stats.sameTimeS = Math.max(0, sumPieces - stats.totalS)
+  // A machine's time is the time it was in use: an app in the background alongside the window in
+  // front doesn't make the computer's day longer.
+  const perMachine = new Map<string, Piece[]>()
+  for (const p of pieces) {
+    const m = machine.get(events[p.i].device_id) ?? events[p.i].device_id
+    let l = perMachine.get(m)
+    if (!l) perMachine.set(m, (l = []))
+    l.push(p)
+  }
+  stats.byMachine = new Map([...perMachine].map(([m, l]) => [m, unionMs(l) / 1000]))
+  stats.sameTimeS = Math.max(0, [...stats.byMachine.values()].reduce((a, b) => a + b, 0) - stats.totalS)
   return { events, machine, pieces, across, stats }
+}
+
+/** Length of the union of pieces, in ms. */
+export function unionMs(pieces: { s: number; e: number }[]): number {
+  const l = [...pieces].sort((a, b) => a.s - b.s)
+  let ms = 0, cs = -Infinity, ce = -Infinity
+  for (const p of l) {
+    if (p.s > ce) { if (ce > cs) ms += ce - cs; cs = p.s; ce = p.e }
+    else ce = Math.max(ce, p.e)
+  }
+  if (ce > cs) ms += ce - cs
+  return ms
 }

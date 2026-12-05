@@ -199,7 +199,7 @@ export const starsOf = (d: DayData | undefined): Stars | null => (d?.score ? d.s
 
 export interface RawEvent {
   device_id: string
-  source: 'app' | 'window' | 'web'
+  source: 'app' | 'window' | 'web' | 'background'
   app: string
   app_name: string | null
   title: string | null

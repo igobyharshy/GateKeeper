@@ -5,7 +5,9 @@ import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
 import { useIsDark } from '../theme'
 import { STRICT_PATH, clock12, useStrict } from '../strict'
-import type { Device, ThemeMode } from '../../../shared/model'
+import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
+import { AppPicker, useBackgroundApps } from '../activity/apps'
+import { AppMark } from '../ui/AppMark'
 import { fmtDuration } from '../../../shared/stats'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Select, cx } from '../ui/kit'
@@ -14,6 +16,7 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: 'general', label: 'Goals', icon: 'flag' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
+  { id: 'tracking', label: 'Background apps', icon: 'apps' },
   { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'account', label: 'Account', icon: 'person' },
@@ -36,6 +39,7 @@ export default function Settings() {
           {section === 'general' && <General />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'devices' && <Devices />}
+          {section === 'tracking' && <Tracking />}
           {section === 'account' && <Account />}
         </div>
       </div>
@@ -190,6 +194,33 @@ function Devices() {
         </Dialog>
       )}
     </>
+  )
+}
+
+/** Apps the Windows app counts even when they aren't the window in front. */
+function Tracking() {
+  const [list, save] = useBackgroundApps()
+  const [adding, setAdding] = useState(false)
+  const setWhen = (app: string, when: BackgroundWhen) => save(list.map((b) => (b.app === app ? { ...b, when } : b)))
+  return (
+    <div className="set-card">
+      <h3 className="t-tm">Count in the background</h3>
+      {list.length === 0 && <span className="t-bm c-muted">Only the window in front counts.</span>}
+      {list.map((b) => (
+        <div key={b.app} className="set-row">
+          <AppMark label={b.name} app={b.app} size={32} />
+          <div className="text"><span className="t-bl">{b.name}</span><span className="t-bs c-faint">{b.app}</span></div>
+          <span className="mini-seg" role="radiogroup">
+            <button type="button" role="radio" aria-checked={b.when === 'visible'} className={cx('state', b.when === 'visible' && 'on')} data-tip="While it’s open and not minimized, on any monitor" onClick={() => setWhen(b.app, 'visible')}>Visible</button>
+            <button type="button" role="radio" aria-checked={b.when === 'running'} className={cx('state', b.when === 'running' && 'on')} data-tip="Also while it’s minimized or in the tray" onClick={() => setWhen(b.app, 'running')}>Running</button>
+          </span>
+          <IBtn icon="close" label="Remove" onClick={() => save(list.filter((x) => x.app !== b.app))} />
+        </div>
+      ))}
+      <Btn kind="tonal" icon="add" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setAdding(true)}>Add an app</Btn>
+      {adding && <AppPicker title="Count in the background" exclude={new Set(list.map((b) => b.app))} onClose={() => setAdding(false)}
+        onPick={(a) => { setAdding(false); void save([...list, { app: a.app, name: a.name, when: 'visible' }]) }} />}
+    </div>
   )
 }
 

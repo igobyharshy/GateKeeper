@@ -6,3 +6,8 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   info: (): string => ipcRenderer.sendSync('gk:info'),
   retry: () => ipcRenderer.send('gk:retry'),
 })
+
+// The dashboard announces profile changes to the extension this way; the Windows app listens too.
+window.addEventListener('message', (e) => {
+  if (e.source === window && e.data?.type === 'gatekeeper:block-sets-changed') ipcRenderer.send('gk:refresh')
+})

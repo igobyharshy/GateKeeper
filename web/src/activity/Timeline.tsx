@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
 import { fmtDuration, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
-import { evRow, type Activity, type Ev } from '../../../shared/overlap'
+import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
@@ -63,7 +63,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       const key = itemKeyOf(e)
       const c = cat(evRow(e))
       const color = colorBy === 'worth' ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
-      const lane = act.machine.get(e.device_id) ?? e.device_id
+      // Apps counted in the background get a lane of their own under their computer.
+      const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
       list.push({ key, start: p.s, end: p.e, label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name), title: (e.title ?? '').trim(), cat: c, color })
       byLane.set(lane, list)
@@ -92,8 +93,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       if (to - from < 6 * HOUR && from > dayStartMs) from -= HOUR
       if (from <= dayStartMs && to >= dayStartMs + 24 * HOUR) break
     }
-    const order = (id: string) => (devices.get(id)?.kind === 'android' ? 1 : 0)
-    const lanes = [...byLane.entries()].sort((a, b) => order(a[0]) - order(b[0]))
+    const order = (id: string) => (devices.get(id.split('#')[0])?.kind === 'android' ? 2 : 0) + (id.includes('#bg:') ? 1 : 0)
+    const lanes = [...byLane.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
     return { lanes, from, to }
   }, [act, devices, idx, colorBy, rank, dayStartMs, isToday])
 
@@ -115,10 +116,13 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
         </div>
       </div>
       {lanes.map(([id, blocks]) => {
-        const d = devices.get(id)
+        const bg = id.includes('#bg:')
+        const d = devices.get(id.split('#')[0])
         return (
-          <div className="tl2-lane" key={id}>
-            <div className="who"><Icon name={deviceIcon(d?.kind)} size={16} /><span className="ellipsis">{shortDevice(d)}</span></div>
+          <div className={cx('tl2-lane', bg && 'bg')} key={id}>
+            <div className="who" data-tip={bg ? 'Counted in the background' : undefined}>
+              <Icon name={bg ? 'subdir' : deviceIcon(d?.kind)} size={16} /><span className="ellipsis">{bg ? blocks[0]?.label : shortDevice(d)}</span>
+            </div>
             <div className="track">
               {ticks.map((t) => <i key={t} className="grid" style={{ left: `${pct(t)}%` }} />)}
               {blocks.map((b, i) => (

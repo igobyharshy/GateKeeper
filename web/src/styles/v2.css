@@ -292,3 +292,16 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .hero-sub > * { white-space: nowrap; }
 .wk-row .tot .t-num { white-space: nowrap; }
 @media (max-width: 860px) { .wk-row { grid-template-columns: 36px minmax(0, 1fr) 62px; } .wk-row .tot { font-size: 12px; padding-right: 2px; } }
+
+/* Build 24: background apps and Block from the dashboard */
+.bg-choice { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mini-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 14px; background: var(--surface-container); }
+[data-theme='dark'] .mini-seg { background: var(--surface-high); }
+.mini-seg > button { height: 26px; padding: 0 10px; border-radius: 12px; font: 500 12px/16px var(--font); color: var(--on-surface-variant); }
+.mini-seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+[data-theme='dark'] .mini-seg > button.on { background: var(--surface-highest); box-shadow: none; }
+.cat-pill.blocked { background: var(--error-container); color: var(--on-error-container); }
+.cat-pill .icon { color: inherit; }
+.detail-meta .pop-wrap > .menu { top: calc(100% + 4px); }
+.tl2-lane.bg .track { height: 24px; }
+.tl2-lane.bg .who { font-weight: 400; padding-left: 4px; }

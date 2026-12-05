@@ -1,8 +1,11 @@
 /**
- * The foreground window on Windows, read through user32 / kernel32 / version.dll with koffi.
- * Everything is wrapped so a failure means "unknown", never a crash.
+ * Windows, read and acted on through user32 / kernel32 / version.dll / dwmapi.dll with koffi:
+ * the window in front, every top-level window (for apps counted in the background and for app
+ * blocking), and closing a window or ending a process. Everything is wrapped so a failure means
+ * "unknown" or "didn't work", never a crash.
  */
 import { exeName, fileDescription, type Sample } from './tracker'
+import type { AppWindow } from './blocker'
 
 let api: ReturnType<typeof load> | null = null
 let loadError: string | null = null
@@ -14,9 +17,20 @@ function load() {
   const kernel32 = koffi.load('kernel32.dll')
   const version = koffi.load('version.dll')
   const shell32 = koffi.load('shell32.dll')
+  const dwmapi = koffi.load('dwmapi.dll')
   const HANDLE = koffi.pointer('HANDLE', koffi.opaque())
   koffi.alias('HWND', HANDLE)
   return {
+    koffi,
+    GetTopWindow: user32.func('HWND __stdcall GetTopWindow(HWND hWnd)'),
+    GetWindow: user32.func('HWND __stdcall GetWindow(HWND hWnd, uint32_t uCmd)'),
+    IsWindow: user32.func('int __stdcall IsWindow(HWND hWnd)'),
+    IsWindowVisible: user32.func('int __stdcall IsWindowVisible(HWND hWnd)'),
+    IsIconic: user32.func('int __stdcall IsIconic(HWND hWnd)'),
+    GetWindowLongPtrW: user32.func('intptr_t __stdcall GetWindowLongPtrW(HWND hWnd, int nIndex)'),
+    PostMessageW: user32.func('int __stdcall PostMessageW(HWND hWnd, uint32_t Msg, uintptr_t wParam, intptr_t lParam)'),
+    TerminateProcess: kernel32.func('int __stdcall TerminateProcess(HANDLE hProcess, uint32_t uExitCode)'),
+    DwmGetWindowAttribute: dwmapi.func('int32_t __stdcall DwmGetWindowAttribute(HWND hwnd, uint32_t dwAttribute, _Out_ uint32_t *pvAttribute, uint32_t cbAttribute)'),
     GetForegroundWindow: user32.func('HWND __stdcall GetForegroundWindow()'),
     GetWindowTextW: user32.func('int __stdcall GetWindowTextW(HWND hWnd, _Out_ uint8_t *lpString, int nMaxCount)'),
     GetWindowThreadProcessId: user32.func('uint32_t __stdcall GetWindowThreadProcessId(HWND hWnd, _Out_ uint32_t *lpdwProcessId)'),
@@ -49,6 +63,7 @@ export function win32Error(): string | null {
 }
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+const PROCESS_TERMINATE = 0x0001
 const names = new Map<string, string>()
 
 function processPath(a: NonNullable<typeof api>, pid: number): string | null {
@@ -127,5 +142,98 @@ export function fullScreen(): boolean {
     return out[0] === 2 || out[0] === 3 || out[0] === 4
   } catch {
     return false
+  }
+}
+
+// Every window --------------------------------------------------------------------------------
+
+const GW_HWNDNEXT = 2
+const GW_OWNER = 4
+const GWL_EXSTYLE = -20
+const WS_EX_TOOLWINDOW = 0x80
+const DWMWA_CLOAKED = 14
+const WM_CLOSE = 0x0010
+
+/** The exe of a process, cached for a minute (process ids get reused, but not that fast). */
+const pidPaths = new Map<number, { path: string | null; at: number }>()
+function pathOf(a: NonNullable<typeof api>, pid: number, now: number): string | null {
+  const hit = pidPaths.get(pid)
+  if (hit && now - hit.at < 60_000) return hit.path
+  const path = processPath(a, pid)
+  pidPaths.set(pid, { path, at: now })
+  if (pidPaths.size > 2000) for (const [k, v] of pidPaths) if (now - v.at > 60_000) pidPaths.delete(k)
+  return path
+}
+
+/**
+ * Every top-level app window, front to back: its process, exe, title and whether you can see it
+ * (shown, not minimized, not cloaked on another virtual desktop). Tool windows and owned popups
+ * are left out; hidden windows are kept so an app sitting in the tray still counts as running.
+ */
+export function windowList(): AppWindow[] {
+  const a = getApi()
+  if (!a) return []
+  const out: AppWindow[] = []
+  const now = Date.now()
+  try {
+    let h = a.GetTopWindow(null)
+    for (let n = 0; h && n < 4000; n++) {
+      try {
+        const ex = Number(a.GetWindowLongPtrW(h, GWL_EXSTYLE))
+        if (!(ex & WS_EX_TOOLWINDOW) && !a.GetWindow(h, GW_OWNER)) {
+          const tbuf = Buffer.alloc(512)
+          const len = a.GetWindowTextW(h, tbuf, 256)
+          const title = len > 0 ? tbuf.toString('utf16le', 0, len * 2) : ''
+          const pidOut = [0]
+          a.GetWindowThreadProcessId(h, pidOut)
+          const pid = pidOut[0]
+          const path = pid ? pathOf(a, pid, now) : null
+          if (path) {
+            const cloaked = [0]
+            const isCloaked = a.DwmGetWindowAttribute(h, DWMWA_CLOAKED, cloaked, 4) === 0 && cloaked[0] !== 0
+            const shown = !!a.IsWindowVisible(h) && !a.IsIconic(h) && !isCloaked && title.length > 0
+            const exe = exeName(path)
+            const uwp = exe === 'applicationframehost.exe'
+            out.push({
+              handle: h, pid, title, visible: shown,
+              app: uwp ? `uwp:${(title || 'windows app').toLowerCase()}` : exe,
+              appName: uwp ? title || 'Windows app' : friendlyName(a, path),
+              host: uwp,
+            })
+          }
+        }
+      } catch {
+        /* a window that went away while we looked */
+      }
+      h = a.GetWindow(h, GW_HWNDNEXT)
+    }
+  } catch {
+    return out
+  }
+  return out
+}
+
+/** Asks a window to close, like clicking its X. */
+export function closeWindow(w: AppWindow): boolean {
+  const a = getApi()
+  if (!a) return false
+  try {
+    return !!a.IsWindow(w.handle) && !!a.PostMessageW(w.handle, WM_CLOSE, 0, 0)
+  } catch {
+    return false
+  }
+}
+
+/** Ends a process that didn't close when asked. False when Windows refuses (e.g. it runs as admin). */
+export function endProcess(pid: number): boolean {
+  const a = getApi()
+  if (!a) return false
+  const h = a.OpenProcess(PROCESS_TERMINATE, 0, pid)
+  if (!h) return false
+  try {
+    pidPaths.delete(pid)
+    return !!a.TerminateProcess(h, 1)
+  } finally {
+    a.CloseHandle(h)
   }
 }
