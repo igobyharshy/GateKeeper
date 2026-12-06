@@ -11,16 +11,17 @@ import java.util.concurrent.Executor
 /**
  * Calls (Build 31): phone calls and app calls (WhatsApp, Signal, Telegram, Meet…), also with the
  * screen off or locked. A call is the time the phone's audio is in call mode (no permission
- * needed): "in call" is the phone network, "in communication" is an app. Which app is told by
- * the call notification it shows (seen by the accessibility service), else the calling app last
- * on screen. Kept for a week and sent with the phone's usage as "background" rows.
+ * needed): "in call" is the phone network, "in communication" is an app. Voice typing and
+ * assistants use that mode too, so an app's call counts only when it showed a call notification
+ * (seen by the accessibility service) and lasted 20 seconds. Kept for a week and sent with the
+ * phone's usage as "background" rows.
  */
 data class CallSpan(val pkg: String, val start: Long, val end: Long, val phone: Boolean)
 
 class CallLog private constructor(private val file: File, private val context: Context) {
     private var spans: MutableList<CallSpan>? = null
-    /** The call going on now: (app, start, phone network?). */
-    private var open: Triple<String, Long, Boolean>? = null
+    /** The call going on now: (app, start, phone network?). App unknown until a call notification. */
+    private var open: Triple<String?, Long, Boolean>? = null
     private var callApp: Pair<String, Long>? = null
     private var lastVoip: Pair<String, Long>? = null
 
@@ -59,20 +60,23 @@ class CallLog private constructor(private val file: File, private val context: C
     }
 
     private fun close(now: Long) {
-        val (pkg, start, phone) = open ?: return
+        val (p0, start, phone) = open ?: return
         open = null
+        val pkg = p0 ?: callApp?.takeIf { it.second >= start - 3 * 60_000 }?.first ?: return
         if (now - start < MIN_MS) return
         val l = load()
+        // A call that dropped and came back within 15 seconds is one call.
+        val last = l.lastOrNull()
+        if (last != null && last.pkg == pkg && start - last.end < 15_000) { l[l.size - 1] = last.copy(end = now); save(l); return }
         l += CallSpan(pkg, start, now, phone)
         l.removeAll { it.end < now - KEEP_MS }
         save(l)
     }
 
-    private fun whoCalls(phone: Boolean, now: Long): String {
+    private fun whoCalls(phone: Boolean, now: Long): String? {
         callApp?.takeIf { now - it.second < 3 * 60_000 }?.let { return it.first }
         if (phone) return dialer()
-        lastVoip?.takeIf { now - it.second < 10 * 60_000 }?.let { return it.first }
-        return "call.unknown"
+        return null
     }
 
     private fun dialer(): String = runCatching {
@@ -81,7 +85,10 @@ class CallLog private constructor(private val file: File, private val context: C
 
     /** Calls in the last week, the one going on now included (up to now). */
     @Synchronized fun spans(now: Long = System.currentTimeMillis()): List<CallSpan> =
-        load().toList() + listOfNotNull(open?.let { (p, s, ph) -> CallSpan(p, s, now, ph).takeIf { now - s >= MIN_MS } })
+        load().toList() + listOfNotNull(open?.let { (p0, s, ph) ->
+            val p = p0 ?: callApp?.takeIf { it.second >= s - 3 * 60_000 }?.first
+            p?.let { CallSpan(it, s, now, ph).takeIf { now - s >= MIN_MS } }
+        })
 
     /** Starts listening to the audio mode (Android 12+), or checks it every 15 seconds. */
     fun start(handler: Handler, enabled: () -> Boolean) {
@@ -99,7 +106,7 @@ class CallLog private constructor(private val file: File, private val context: C
 
     companion object {
         private const val KEEP_MS = 8L * 24 * 3600_000
-        private const val MIN_MS = 5_000L
+        private const val MIN_MS = 20_000L
         private const val MODE_CALL_SCREENING = 4
         private const val MODE_CALL_REDIRECT = 5
         private const val MODE_COMMUNICATION_REDIRECT = 6

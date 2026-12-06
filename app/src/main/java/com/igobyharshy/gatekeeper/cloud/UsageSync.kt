@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import com.igobyharshy.gatekeeper.engine.PageLog
 import com.igobyharshy.gatekeeper.engine.CallLog
+import com.igobyharshy.gatekeeper.engine.MediaLog
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
@@ -48,6 +49,9 @@ data class Sessions(
  * extension's on a computer; the dashboard lets a site beat its browser, so nothing counts twice.
  */
 object UsageSync {
+    /** What the last sync sent (for the phone's report). */
+    @Volatile var lastCounts: Map<String, String> = emptyMap()
+
     private const val WEEK = 7L * 24 * 3600_000
     /** Bump to recount the last week with new rules. */
     private const val ALGO = 2
@@ -221,9 +225,30 @@ object UsageSync {
                         put("duration_s", ((c.end - c.start) / 1000).coerceIn(0, 86400))
                     }
                 }
+                // What played in the background: a browser's under its site (the title is the song or video).
+                val media = if (CloudStore(context).trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
+                val mediaRows = media.map { m ->
+                    val yt = m.domain == "youtube.com" || m.pkg.contains("youtube")
+                    buildJsonObject {
+                        put("id", UUID.nameUUIDFromBytes("${store.deviceId}|media|${m.pkg}|${m.start}".toByteArray()).toString())
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "background")
+                        put("app", m.pkg)
+                        put("app_name", label(m.pkg))
+                        put("domain", m.domain)
+                        put("url", null as String?)
+                        put("title", listOfNotNull(m.title, m.artist?.takeIf { !yt }).joinToString(" · ").ifEmpty { "Playing" })
+                        put("yt_channel", m.artist?.takeIf { yt })
+                        put("started_at", Instant.ofEpochMilli(m.start).toString())
+                        put("duration_s", ((m.end - m.start) / 1000).coerceIn(0, 86400))
+                    }
+                }
+                // Calls counted wrongly by Build 31's first APK (voice typing): gone.
+                if (!store.cleanedCalls) { runCatching { Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&app=eq.call.unknown") }; store.cleanedCalls = true }
                 // This phone's rows from `from` on are replaced by what was just counted.
                 Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&started_at=gte.${Instant.ofEpochMilli(from)}")
-                (rowsAll + callRows).chunked(300).forEach { batch ->
+                (rowsAll + callRows + mediaRows).chunked(300).forEach { batch ->
                     val rows = JsonArray(batch)
                     try {
                         Rest.upsert(s.access_token, "usage_events", rows.toString())
@@ -238,8 +263,11 @@ object UsageSync {
                 store.algo = ALGO
                 store.lastSyncAt = now
                 store.lastError = null
-                all.size + visits.size + calls.size
+                lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to visits.size.toString(),
+                    "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "error" to "")
+                all.size + visits.size + calls.size + media.size
             } catch (x: Exception) {
+                lastCounts = lastCounts + ("error" to (x.message ?: x.toString()).take(200))
                 store.lastError = x.message
                 null
             }

@@ -273,6 +273,11 @@ function Tracking() {
           <Switch on={t.calls !== false} label="Calls" onChange={(on) => void set({ calls: on })} />
         </label>
         <label className="r scope-r">
+          <Icon name="play" className="c-muted" />
+          <span className="text"><span className="t-bl">Playing in the background</span><span className="t-bs c-muted">Music and videos playing while you’re in another app or the screen is off</span></span>
+          <Switch on={t.media !== false} label="Playing in the background" onChange={(on) => void set({ media: on })} />
+        </label>
+        <label className="r scope-r">
           <Icon name="visibilityOff" className="c-muted" />
           <span className="text"><span className="t-bl">Private tabs</span><span className="t-bs c-muted">Count incognito and private tabs in browsers too</span></span>
           <Switch on={!!t.privateTabs} label="Private tabs" onChange={(on) => void set({ privateTabs: on })} />

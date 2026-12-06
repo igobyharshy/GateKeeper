@@ -17,6 +17,7 @@ import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.NodeScreen
 import com.igobyharshy.gatekeeper.engine.PageLog
 import com.igobyharshy.gatekeeper.engine.CallLog
+import com.igobyharshy.gatekeeper.engine.MediaLog
 import com.igobyharshy.gatekeeper.cloud.CloudStore
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.catalog.Catalog
@@ -91,6 +92,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         ready = true
         // Calls, also with the screen off (Build 31).
         CallLog.get(this).start(worker) { cloudPrefs.trackCalls }
+        // What plays in the background: music, videos (Build 31).
+        MediaLog.get(this).start(this, worker) { cloudPrefs.trackMedia }
         // Profiles edited on any device reach this phone while the app is closed.
         syncer.post(syncNow)
     }
@@ -108,8 +111,10 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val pkg = event.packageName?.toString() ?: return
         // A call notification says which app is calling (nothing else of notifications is used).
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
-            val n = event.parcelableData as? android.app.Notification
-            if (n?.category == android.app.Notification.CATEGORY_CALL) CallLog.get(this).callNotification(pkg)
+            val n = event.parcelableData as? android.app.Notification ?: return
+            if (n.category == android.app.Notification.CATEGORY_CALL) CallLog.get(this).callNotification(pkg)
+            // A player's notification: what's playing (counted while audio plays, in the background too).
+            MediaLog.get(this).notification(pkg, n, PageLog.get(this).last(pkg)?.domain)
             return
         }
         if (pkg == packageName) return
@@ -216,13 +221,20 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         var how = if (page != null) bar!!.how else "none"
         if (page == null) Pages.siteOfTitle(title)?.let { page = it to null; how = "title" }
         log.seen(pkg, now, how, if (page == null && log.wantsIds(pkg, now)) screen.toolbarIds() else null, screen.unparsed, title != null)
-        val domain = page?.first
-        val url = page?.second
+        var domain = page?.first
+        var url = page?.second
+        val last = log.last(pkg)
+        // No address bar at all: the toolbar is hidden (a video playing, scrolling). The page is the
+        // one it was, unless the title changed (then the same site, a new page).
+        if (bar == null && domain == null && last?.domain != null) {
+            if (title == null || title == last.title) return
+            domain = last.domain
+            url = null
+        }
         // Nothing to count: a new tab, the tab list, the browser's own screens.
         if (domain == null && title == null) { log.note(pkg, now, null, null, null); return }
         val key = "${bar?.text}|$title"
         if (key == privateText[pkg]) return
-        val last = log.last(pkg)
         val changed = last == null || last.domain != domain || last.url != url || (title != null && last.title != title)
         if (changed && !cloudPrefs.trackPrivate && screen.looksPrivate()) {
             privateText[pkg] = key

@@ -137,6 +137,8 @@ export interface TrackingSettings {
   privateTabs?: boolean
   /** Phones: count calls, also with the screen off (on unless turned off). Build 31. */
   calls?: boolean
+  /** Phones: count what plays in the background (music, videos) (on unless turned off). Build 31. */
+  media?: boolean
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

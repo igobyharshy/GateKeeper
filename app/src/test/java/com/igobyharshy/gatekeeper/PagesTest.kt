@@ -40,6 +40,17 @@ class PagesTest {
         assertEquals(listOf<String?>(null), Pages.visits(marks, listOf(AppSession(ff, 0, 10_000))).map { it.domain })
     }
 
+    @Test fun a_video_with_the_toolbar_hidden_stays_its_site() {
+        // Address read once, then only the title (toolbar hidden while it plays), every second.
+        val marks = listOf(PageMark(ff, 0, "youtube.com", null, null)) +
+            (1..30).map { PageMark(ff, it * 1000L, if (it % 2 == 0) "youtube.com" else null, null, "Speedboat Sunset - YouTube") }
+        val v = Pages.visits(marks, listOf(AppSession(ff, 0, 40_000)))
+        assertEquals(1, v.size)
+        assertEquals("youtube.com", v[0].domain)
+        assertEquals(40_000L, v[0].end - v[0].start)
+        assertEquals("Speedboat Sunset - YouTube", v[0].title)
+    }
+
     @Test fun searches_and_internal_pages_are_not_sites() {
         assertNull(Pages.parse("how to cook rice"))
         assertNull(Pages.parse("Search or enter address"))

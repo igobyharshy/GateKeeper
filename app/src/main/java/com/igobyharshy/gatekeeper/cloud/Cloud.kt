@@ -74,6 +74,11 @@ class CloudStore(context: Context) {
         get() = prefs.getBoolean("trackPrivate", false)
         set(v) = prefs.edit().putBoolean("trackPrivate", v).apply()
 
+    /** Count what plays in the background: music, videos (on by default). */
+    var trackMedia: Boolean
+        get() = prefs.getBoolean("trackMedia", true)
+        set(v) = prefs.edit().putBoolean("trackMedia", v).apply()
+
     /** Count calls (on by default). */
     var trackCalls: Boolean
         get() = prefs.getBoolean("trackCalls", true)
@@ -91,6 +96,11 @@ class CloudStore(context: Context) {
     var lastError: String?
         get() = prefs.getString("lastError", null)
         set(v) = prefs.edit().putString("lastError", v).apply()
+
+    /** The wrongly counted "calls" of Build 31's first APK have been removed. */
+    var cleanedCalls: Boolean
+        get() = prefs.getBoolean("cleanedCalls", false)
+        set(v) = prefs.edit().putBoolean("cleanedCalls", v).apply()
 }
 
 class RestError(val status: Int, message: String) : Exception(message)

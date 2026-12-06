@@ -95,28 +95,41 @@ object Pages {
 
     /**
      * Visits from marks and the browsers' sessions: each page lasts from its mark to the browser's
-     * next mark, and counts only while that browser was in front (screen on, unlocked). Pieces under
-     * two seconds are dropped; touching pieces of the same page are joined.
+     * next mark, and counts only while that browser was in front (screen on, unlocked).
+     * A piece known only by its title next to one with the same title and a site is that site
+     * (the toolbar hides while a video plays). Touching pieces of the same page are joined first,
+     * then pieces under two seconds are dropped.
      */
     fun visits(marks: List<PageMark>, sessions: List<AppSession>): List<WebVisit> {
         val byPkg = marks.groupBy { it.pkg }.mapValues { (_, l) -> l.sortedBy { it.t } }
-        val out = ArrayList<WebVisit>()
+        val raw = ArrayList<WebVisit>()
         for (s in sessions.sortedBy { it.start }) {
             val ms = byPkg[s.pkg] ?: continue
             for ((i, m) in ms.withIndex()) {
                 val end = ms.getOrNull(i + 1)?.t ?: Long.MAX_VALUE
                 val a = maxOf(m.t, s.start)
                 val b = minOf(end, s.end)
-                if ((m.domain == null && m.title == null) || b - a < MIN_MS) continue
-                val last = out.lastOrNull()
-                if (last != null && last.pkg == m.pkg && last.domain == m.domain && last.url == m.url && (last.title == m.title || m.title == null) && a - last.end < 3000) {
-                    out[out.size - 1] = last.copy(end = b, title = last.title ?: m.title, channel = last.channel ?: m.channel)
-                } else {
-                    out += WebVisit(m.pkg, a, b, m.domain, m.url, m.title, m.channel)
-                }
+                if ((m.domain == null && m.title == null) || b <= a) continue
+                raw += WebVisit(m.pkg, a, b, m.domain, m.url, m.title, m.channel)
             }
         }
-        return out
+        // Title-only pieces take the site of a neighbour with the same title.
+        for (i in raw.indices) {
+            val v = raw[i]
+            if (v.domain != null || v.title == null) continue
+            val n = listOfNotNull(raw.getOrNull(i - 1), raw.getOrNull(i + 1))
+                .firstOrNull { it.pkg == v.pkg && it.domain != null && it.title == v.title && (it.end - v.start in -3000..3000 || v.end - it.start in -3000..3000) }
+            if (n != null) raw[i] = v.copy(domain = n.domain, url = v.url ?: n.url, channel = v.channel ?: n.channel)
+        }
+        val out = ArrayList<WebVisit>()
+        for (v in raw) {
+            val last = out.lastOrNull()
+            if (last != null && last.pkg == v.pkg && last.domain == v.domain && (last.title == v.title || last.title == null || v.title == null) &&
+                (last.url == v.url || last.url == null || v.url == null) && v.start - last.end < 3000) {
+                out[out.size - 1] = last.copy(end = maxOf(last.end, v.end), title = last.title ?: v.title, url = last.url ?: v.url, channel = last.channel ?: v.channel)
+            } else out += v
+        }
+        return out.filter { it.end - it.start >= MIN_MS }
     }
 
     private const val MIN_MS = 2_000L
@@ -146,10 +159,11 @@ class PageLog private constructor(private val file: File) {
     @Synchronized fun note(pkg: String, t: Long, domain: String?, url: String?, title: String?, channel: String? = null) {
         val l = load()
         val prev = last[pkg]
-        if (prev != null && prev.domain == domain && prev.url == url && (title == null || prev.title == null || prev.title == title)) {
-            if ((domain != null || prev.title != null) && ((prev.title == null && title != null) || (prev.channel == null && channel != null))) {
+        // The same page: same site, an address that agrees (some reads show only the site), a title that agrees.
+        if (prev != null && prev.domain == domain && (prev.url == url || url == null || prev.url == null) && (title == null || prev.title == null || prev.title == title)) {
+            if ((domain != null || prev.title != null) && ((prev.title == null && title != null) || (prev.channel == null && channel != null) || (prev.url == null && url != null))) {
                 val i = l.indexOfLast { it === prev }
-                val next = prev.copy(title = prev.title ?: title, channel = prev.channel ?: channel)
+                val next = prev.copy(title = prev.title ?: title, channel = prev.channel ?: channel, url = prev.url ?: url)
                 if (i >= 0) l[i] = next
                 last[pkg] = next
                 save(l)
@@ -190,6 +204,10 @@ class PageLog private constructor(private val file: File) {
                 "at" to d.at, "how" to d.how, "ids" to d.ids, "unparsed" to d.unparsed, "titlesSeen" to d.titles,
                 "pages24h" to mine.size, "lastPageAt" to mine.lastOrNull()?.t,
                 "withPath" to mine.count { it.url != null }, "withTitle" to mine.count { it.title != null },
+                // The last few pages noted, to check against the dashboard (the owner's own data).
+                "recent" to day.filter { it.pkg == pkg }.takeLast(6).map { m ->
+                    "${java.time.Instant.ofEpochMilli(m.t)} ${m.domain ?: "-"} ${m.url?.take(80) ?: ""} | ${m.title?.take(60) ?: ""}"
+                },
             )
         }
     }

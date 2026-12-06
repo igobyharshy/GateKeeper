@@ -50,6 +50,8 @@ export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain
     const label = r.title === 'Phone call' ? 'Phone calls' : `${prettyApp(r.app, r.app_name)} calls`
     return { key: `call:${label.toLowerCase()}`, label, source: 'background', folded: false }
   }
+  // Played in the background from a site (a song from YouTube in a phone's browser): that site's line.
+  if (r.source === 'background' && r.domain) return lineOf({ ...r, source: 'web' }, c)
   if (r.source === 'web') {
     const own = !!r.domain && (OWN_LINE.test(r.domain) || c !== UNCATEGORIZED)
     if (own || !isPhoneBrowser(r.app)) return { key: `web:${r.domain}`, label: r.domain || 'Website', source: 'web', folded: false }

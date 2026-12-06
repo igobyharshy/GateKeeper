@@ -92,6 +92,7 @@ object ProfileSync {
         (pulled["tracking"] as? JsonObject)?.let { t ->
             cloud.trackPrivate = t.bool("privateTabs") == true
             cloud.trackCalls = t.bool("calls") != false
+            cloud.trackMedia = t.bool("media") != false
         }
 
         val before = store.current
@@ -327,6 +328,8 @@ object ProfileSync {
             put("profilesAt", System.currentTimeMillis())
             // From Build 31 the dashboard tells you (and your partners) when this phone goes quiet.
             put("watch", true)
+            // The last sync's counts, for checking from the dashboard's side.
+            putJsonObject("usageSync") { UsageSync.lastCounts.forEach { (k, v) -> put(k, v) } }
             // How the browsers' pages are read (Build 29 checks): no page text, only how and how many.
             val pages = runCatching { com.igobyharshy.gatekeeper.engine.PageLog.get(context).report(System.currentTimeMillis()) }.getOrDefault(emptyMap())
             putJsonObject("browsers") {
