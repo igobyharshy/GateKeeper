@@ -1,68 +1,104 @@
 package com.igobyharshy.gatekeeper
 
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
-import com.igobyharshy.gatekeeper.cloud.RemoteProfile
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
+import com.igobyharshy.gatekeeper.model.Mode
 import com.igobyharshy.gatekeeper.model.Profile
+import com.igobyharshy.gatekeeper.model.Redirect
+import com.igobyharshy.gatekeeper.model.SiteRule
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The JSON the phone and the web (shared/phone.ts) exchange through `phone_profiles`. */
+/** Build 26: the account's profiles (`block_sets`, the same JSON the web writes) as the phone enforces them. */
 class ProfileSyncTest {
 
-    @Test fun pausedForeverTravelsAsASafeNumber() {
-        val p = Profile(id = "a", name = "Games", pausedUntil = Long.MAX_VALUE, updatedAt = 5)
-        val wire = ProfileSync.toWire(p).jsonObject
-        assertEquals(ProfileSync.PAUSED_FOREVER, wire["pausedUntil"]!!.jsonPrimitive.long)
-        val back = ProfileSync.fromWire(RemoteProfile("a", wire, updated_ms = 9, updated_by = "web"))!!
-        assertEquals(Long.MAX_VALUE, back.pausedUntil)
-        assertEquals(9, back.updatedAt)
-    }
+    private fun obj(s: String) = Store.json.parseToJsonElement(s).jsonObject
 
-    @Test fun roundTripKeepsEverything() {
-        val p = Profile(
-            id = "b",
-            name = "Creators",
-            items = listOf(Item.Keywords(listOf("drama")), Item.Apps(listOf("com.instagram.android"))),
-            conditions = listOf(Condition.UsageLimit(45), Condition.Time(emptyList())),
-            updatedAt = 42,
-        )
-        val back = ProfileSync.fromWire(RemoteProfile("b", ProfileSync.toWire(p).jsonObject, updated_ms = 42))
-        assertEquals(p, back)
-    }
+    private val youtube = obj(
+        """
+        {"id":"p1","name":"YouTube rabbit holes","enabled":true,"config":{
+          "days":[true,true,true,true,true,false,false],"from":540,"to":1080,"allowanceMinutes":30,
+          "block":[
+            {"field":"ytChannel","op":"equals","value":"UCX6OQ3DkcsbYNE6H8uQQuVA","label":"MrBeast"},
+            {"field":"ytChannel","op":"contains","value":"@AsmonTV"},
+            {"field":"reddit","op":"equals","value":"/r/Drama/"},
+            {"field":"domain","op":"equals","value":"reddit.com"},
+            {"field":"url","op":"prefix","value":"youtube.com/shorts"},
+            {"field":"page","op":"contains","value":"drama"},
+            {"field":"app","op":"equals","value":"victory.exe","label":"Victory"},
+            {"field":"app","op":"equals","value":"com.instagram.android","label":"Instagram"},
+            {"field":"domain","op":"contains","value":"pinterest","and":[{"field":"page","op":"contains","value":"anime"}]},
+            {"field":"ytCategory","op":"equals","value":"Gaming"}
+          ],
+          "phone":{"sections":["ig_reels"],"opens":5,"wifi":["Home"]}}}
+        """,
+    )
 
-    @Test fun readsWhatTheWebWrites() {
-        // newPhoneProfile() + an edit in the web editor, as JSON.stringify writes it.
-        val web = """
-            {"id":"c","name":"Shorts","mode":"BLOCK","icon":"folder",
-             "items":[{"type":"sections","sections":[{"sectionId":"yt_shorts","redirect":"BLOCK_SCREEN"}]},
-                      {"type":"keywords","words":["anime"],"targets":{"browsersOn":true,"disabledBrowsers":[],"socialOn":false,"disabledSocial":[],"customApps":[],"disabledCustomApps":[]}}],
-             "conditions":[{"type":"usage_limit","minutes":30,"perHour":false,"days":[1,2,3,4,5,6,7],"warnMinutesBefore":null},
-                           {"type":"time","ranges":[{"startMinute":540,"endMinute":1080}],"days":[1,2,3,4,5]}],
-             "pausedUntil":null,"createdAt":1764460800000,"updatedAt":1764460900000}
-        """.trimIndent()
-        val obj = Store.json.parseToJsonElement(web) as JsonObject
-        val p = ProfileSync.fromWire(RemoteProfile("c", obj, updated_ms = 1764460900000, updated_by = "web"))
-        assertNotNull(p)
-        p!!
+    @Test fun everyRuleThePhoneCanEnforce() {
+        val p = ProfileSync.toProfile(youtube)!!
+        assertEquals("YouTube rabbit holes", p.name)
+        assertEquals(listOf("mrbeast", "@asmontv"), p.items.filterIsInstance<Item.Channels>().single().names)
+        assertEquals(listOf("r/drama"), p.items.filterIsInstance<Item.Communities>().single().names)
+        assertEquals(listOf(SiteRule("domain", "equals", "reddit.com"), SiteRule("url", "prefix", "youtube.com/shorts")), p.items.filterIsInstance<Item.Sites>().single().rules)
+        assertEquals(listOf("drama"), p.items.filterIsInstance<Item.Keywords>().single().words)
+        // Windows apps stay on the computer; "and" rules and YouTube categories need a browser extension.
+        assertEquals(listOf("com.instagram.android"), p.items.filterIsInstance<Item.Apps>().single().packages)
+        assertEquals("ig_reels", p.items.filterIsInstance<Item.Sections>().single().sections.single().sectionId)
+        val time = p.conditions.filterIsInstance<Condition.Time>().single()
+        assertEquals(setOf(1, 2, 3, 4, 5), time.days)
+        assertEquals(540, time.ranges.single().startMinute)
+        assertEquals(30, p.conditions.filterIsInstance<Condition.UsageLimit>().single().minutes)
+        assertEquals(5, p.conditions.filterIsInstance<Condition.LaunchCount>().single().opens)
+        assertEquals(setOf("Home"), p.conditions.filterIsInstance<Condition.Wifi>().single().ssids)
         assertNull(p.pausedUntil)
-        assertEquals(2, p.items.size)
-        assertEquals(false, (p.items[1] as Item.Keywords).targets.socialOn)
-        assertEquals(setOf(1, 2, 3, 4, 5), (p.conditions[1] as Condition.Time).days)
-        assertEquals(null, (p.conditions[0] as Condition.UsageLimit).warnMinutesBefore)
     }
 
-    @Test fun brokenRowsAreSkipped() {
-        assertNull(ProfileSync.fromWire(RemoteProfile("d", null)))
-        val bad = Store.json.parseToJsonElement("""{"name":"x","items":[{"type":"nope"}]}""") as JsonObject
-        assertNull(ProfileSync.fromWire(RemoteProfile("d", bad)))
+    @Test fun offIsPausedAndAllowOnlyIsTheMode() {
+        val p = ProfileSync.toProfile(obj("""{"id":"x","name":"Focus","enabled":false,"config":{"block":[],"phone":{"allowOnly":true,"allSites":true}}}"""))!!
+        assertEquals(Long.MAX_VALUE, p.pausedUntil)
+        assertEquals(Mode.ALLOW_ONLY, p.mode)
+        assertTrue(p.items.any { it is Item.Websites && "*" in it.entries })
+        assertTrue(p.conditions.isEmpty())
+    }
+
+    @Test fun hideDistractionsBecomeQuietBacksAndFeedSwitches() {
+        val d = obj("""{"youtube":{"on":true,"feed":true,"shorts":true},"instagram":{"on":false,"reels":true},"twitter":{"following":true}}""")
+        val rules = ProfileSync.hideProfile(d)!!.items.filterIsInstance<Item.Sections>().single().sections.associate { it.sectionId to it.redirect }
+        assertEquals(Redirect.OPEN_SUBSCRIPTIONS, rules["yt_home"])
+        assertEquals(Redirect.QUIET_BACK, rules["yt_shorts"])
+        assertNull(rules["ig_reels"]) // Instagram is switched off as a whole
+        assertEquals(Redirect.OPEN_FOLLOWING, rules["tw_foryou"])
+        assertNull(ProfileSync.hideProfile(JsonObject(emptyMap())))
+    }
+
+    @Test fun whileLockedNothingIsGivenUp() {
+        val old = listOf(
+            Profile(id = "a", name = "A", items = listOf(Item.Keywords(listOf("drama", "gossip")))),
+            Profile(id = "b", name = "B", items = listOf(Item.Apps(listOf("com.x")))),
+        )
+        val incoming = listOf(
+            Profile(id = "a", name = "A", items = listOf(Item.Keywords(listOf("drama", "prank"))), pausedUntil = Long.MAX_VALUE),
+            Profile(id = "c", name = "New", items = listOf(Item.Apps(listOf("com.y")))),
+        )
+        val out = ProfileSync.keepWhileLocked(old, incoming).associateBy { it.id }
+        assertEquals(setOf("drama", "prank", "gossip"), out["a"]!!.items.filterIsInstance<Item.Keywords>().single().words.toSet())
+        assertNull(out["a"]!!.pausedUntil) // turned off elsewhere: stays on here
+        assertTrue("b" in out) // deleted elsewhere: kept here
+        assertTrue("c" in out) // new: taken
+    }
+
+    @Test fun redditNamesAndPhoneApps() {
+        assertEquals("r/askreddit", ProfileSync.normReddit("https://www.reddit.com/r/AskReddit/"))
+        assertEquals("u/spez", ProfileSync.normReddit("user/spez"))
+        assertNull(ProfileSync.normReddit("just words"))
+        assertTrue(ProfileSync.isPhoneApp("com.instagram.android"))
+        assertTrue(!ProfileSync.isPhoneApp("victory.exe"))
+        assertTrue(!ProfileSync.isPhoneApp("uwp:Microsoft.Photos"))
     }
 }

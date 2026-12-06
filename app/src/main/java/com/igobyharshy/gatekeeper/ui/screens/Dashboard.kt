@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
@@ -70,8 +72,6 @@ class DashboardWeb(context: Context) {
     var canGoBack by mutableStateOf(false)
     /** Set by the app: handles `GatekeeperAndroid.open(path)`. Called on a WebView thread. */
     @Volatile var opener: ((String) -> Boolean)? = null
-    /** True while the page is shown as a pushed screen (WebScreen) rather than a tab. */
-    @Volatile var pushed = false
 
     /** A confirm() or alert() from the page, shown as the app's own dialog. */
     var dialog by mutableStateOf<JsDialog?>(null)
@@ -194,7 +194,8 @@ class DashboardWeb(context: Context) {
                 // Signed out or another account: start over for that account.
                 store.registered = false
                 store.syncFrom = 0
-                store.profileSync = null
+                store.deviceKey = null
+                store.reportedSig = null
                 store.algo = 0
             }
             store.session = next
@@ -219,10 +220,34 @@ class DashboardWeb(context: Context) {
         @JavascriptInterface
         fun open(path: String): Boolean = opener?.invoke(path) ?: false
 
+        /** How this phone is doing, for the web's Blocking and Settings › This phone (web/src/phone.ts). */
         @JavascriptInterface
         fun info(): String {
-            val store = CloudStore(app)
-            return """{"platform":"android","deviceId":"${store.deviceId}","lastSyncAt":${store.lastSyncAt}}"""
+            val cloud = CloudStore(app)
+            val st = com.igobyharshy.gatekeeper.data.Store.get(app).current
+            val left = com.igobyharshy.gatekeeper.util.Permissions.checklist.count { !com.igobyharshy.gatekeeper.util.Permissions.granted(app, it) }
+            val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: ""
+            return JSONObject().apply {
+                put("platform", "android")
+                put("deviceId", cloud.deviceId)
+                put("lastSyncAt", cloud.lastSyncAt)
+                put("version", version)
+                put("permissionsLeft", left)
+                put("blockSeconds", st.settings.blockCountdownSeconds)
+                put("browsers", com.igobyharshy.gatekeeper.catalog.Catalog.browsers.size + st.settings.addedBrowsers.size)
+                put("strict", JSONObject().apply {
+                    put("on", st.strict.enabled)
+                    put("locked", st.strict.isLocked())
+                    put("method", ProfileSync.methodName(st.strict.method))
+                    st.strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() }?.let { put("unlockedUntil", it) }
+                })
+            }.toString()
+        }
+
+        /** A profile or setting changed on the web: pick it up now. */
+        @JavascriptInterface
+        fun syncNow() {
+            view.post { syncProfiles() }
         }
     }
 }
@@ -245,35 +270,20 @@ private fun JsDialogHost(web: DashboardWeb) {
     )
 }
 
-/** A web page as a tab (Dashboard, Reports, Categories). */
+/**
+ * The whole app (Build 26): the web app's own phone layout, the same as on a computer, between the
+ * status bar and the gesture bar. Back goes back through its pages, then leaves the app.
+ */
 @Composable
-fun WebPane(web: DashboardWeb, path: String, modifier: Modifier) {
-    LaunchedEffect(path) { web.go(path) }
+fun AppWeb(web: DashboardWeb, start: String = "/") {
+    LaunchedEffect(Unit) { web.go(start) }
     BackHandler(enabled = web.canGoBack && !web.offline) { web.view.goBack() }
-    Box(modifier.fillMaxSize().background(Gk.colors.background)) {
+    Box(Modifier.fillMaxSize().background(Gk.colors.background).systemBarsPadding().imePadding()) {
         AndroidView(
             factory = { (web.view.parent as? ViewGroup)?.removeView(web.view); web.view },
             modifier = Modifier.fillMaxSize(),
         )
-        if (web.offline) OfflinePane(onRetry = { web.retry(path) })
-    }
-    JsDialogHost(web)
-}
-
-/** A web page pushed as its own screen (account settings, browser block sets). */
-@Composable
-fun WebScreen(web: DashboardWeb, path: String, title: String, onBack: () -> Unit) {
-    LaunchedEffect(path) { web.go(path) }
-    DisposableEffect(web) {
-        web.pushed = true
-        onDispose { web.pushed = false }
-    }
-    Column(Modifier.fillMaxSize().background(Gk.colors.background)) {
-        GkTopBar(title, onBack)
-        Box(Modifier.weight(1f)) {
-            AndroidView(factory = { (web.view.parent as? ViewGroup)?.removeView(web.view); web.view }, modifier = Modifier.fillMaxSize())
-            if (web.offline) OfflinePane(onRetry = { web.retry(path) })
-        }
+        if (web.offline) OfflinePane(onRetry = { web.retry(start) })
     }
     JsDialogHost(web)
 }

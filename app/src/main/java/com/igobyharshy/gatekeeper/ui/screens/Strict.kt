@@ -138,7 +138,6 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     val strict = state.strict
-    val remote by remember { com.igobyharshy.gatekeeper.cloud.ProfileSync.remote(context) }.collectAsStateWithLifecycle()
     val now = rememberNow()
     LaunchedEffect(now) { StrictModeManager.tick(vm.store) }
     val locked = strict.isLocked(now)
@@ -185,29 +184,9 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                     GkListItem("Advanced options", "Settings, App info, uninstall", leading = { PlainIcon(Icons.Rounded.Tune) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.ADVANCED) })
                 }
             }
-            // Computers have their own Strict Mode (set on the web); the phone shows how it stands.
-            val pc = remote.pcStrict
-            SectionLabel("Your computers")
-            ListGroup {
-                item {
-                    GkListItem(
-                        "Strict Mode on your computers",
-                        when {
-                            pc == null -> "Sign in to see it"
-                            !pc.enabled -> "Off"
-                            pc.locked -> "On · locked"
-                            (pc.unlockedUntil ?: 0) > now -> "On · unlocked until ${Describe.clockAt(pc.unlockedUntil ?: 0)}"
-                            else -> "On · not locked right now"
-                        } + " · separate from this phone",
-                        leading = { PlainIcon(if (pc?.locked == true) Icons.Rounded.Lock else Icons.Outlined.Computer) },
-                        trailing = { Chevron() },
-                        onClick = { nav.navigate(Routes.web("/settings/strict", "Strict Mode on computers")) },
-                    )
-                }
-            }
             if (!strict.enabled) {
                 SectionLabel("When it's on, you can't")
-                listOf("Edit or pause profiles", "Remove apps, keywords or sites", "Change these settings").forEach {
+                listOf("Let this phone drop a rule or a profile", "Get around blocking in Settings", "Change these settings").forEach {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(Icons.Rounded.Close, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

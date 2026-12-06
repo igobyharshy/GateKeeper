@@ -7,6 +7,7 @@ import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
+import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, hiddenSummary, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
 import { IBtn, Switch, cx } from '../ui/kit'
@@ -39,6 +40,7 @@ function useDistractions() {
       return
     }
     window.postMessage({ type: 'gatekeeper:block-sets-changed' }, location.origin)
+    phoneSyncNow()
   }
   return { d, save, locked }
 }
@@ -85,7 +87,7 @@ export function AdultCard() {
 
 const SITE_DOMAIN: Record<SiteId, string> = { youtube: 'youtube.com', instagram: 'instagram.com', reddit: 'reddit.com', twitter: 'x.com' }
 
-/** On Blocking › Computer, under the browser profiles. */
+/** On Blocking, under the profiles. */
 export function DistractionCards() {
   const { d, save, locked } = useDistractions()
   const nav = useNavigate()
@@ -116,11 +118,21 @@ export function DistractionCards() {
   )
 }
 
+/** What the phone app does too (Build 26): close it, or switch to another tab. Android can't hide
+ *  part of another app's screen, so the rest is only in browsers with the extension. */
+const ON_PHONE: Record<string, string[]> = {
+  youtube: ['feed', 'shorts', 'comments'],
+  instagram: ['reels', 'explore', 'storiesAll', 'homeToInbox'],
+  twitter: ['following'],
+}
+
 /** /blocking/hide/:site — every switch for one site, grouped. */
 export function HideSiteEditor() {
   const { site: id = '' } = useParams()
   const site = siteById(id)
   const { d, save, locked } = useDistractions()
+  const { devices } = useStore()
+  const phone = devices.some((x) => x.kind === 'android')
   const nav = useNavigate()
   if (!site) return <Navigate to="/blocking" replace />
   const s = d[site.id] ?? {}
@@ -142,7 +154,7 @@ export function HideSiteEditor() {
       <div key={o.key} className={cx('r', (o.parent || o.needs) && 'sub', (covered || waiting) && 'covered')}>
         {(o.parent || o.needs) && <Icon name="subdir" size={18} className="c-faint" />}
         <span className="text">
-          <span className="t-bl" data-tip={o.sub || undefined}>{o.label}</span>
+          <span className="t-bl" data-tip={o.sub || undefined}>{o.label}{phone && ON_PHONE[site.id]?.includes(o.key) && <span className="on-phone" data-tip="Also on your phone"><Icon name="phone" size={16} className="c-faint" /></span>}</span>
           {line && <span className="t-bs c-muted">{line}</span>}
         </span>
         <span className="end">

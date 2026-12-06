@@ -4,7 +4,7 @@ import { supabase, shareSession } from './supabase'
 import type { Appearance, BlockSet, Category, Device, Protection, Settings } from '../../shared/model'
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
-import { normalizePhoneProfile, type PhoneProfileRow } from '../../shared/phone'
+import { phoneSyncNow } from './phone'
 
 const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
 
@@ -25,9 +25,6 @@ interface Store {
   saveSettings: (patch: Partial<Settings>) => Promise<void>
   /** Updates settings here only (after a server function already changed them). */
   patchSettings: (patch: Partial<Settings>) => void
-  /** Phone profiles synced from phones, by device. */
-  phoneProfiles: PhoneProfileRow[]
-  reloadPhoneProfiles: () => Promise<void>
   /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
   blockSetsChanged: () => Promise<void>
   toast: (msg: string) => void
@@ -97,19 +94,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(t)
   }, [reload])
 
-  const [phoneProfiles, setPhoneProfiles] = useState<PhoneProfileRow[]>([])
-  const reloadPhoneProfiles = useCallback(async () => {
-    if (!session) return
-    const { data } = await supabase.from('phone_profiles').select('*').eq('deleted', false).order('position')
-    setPhoneProfiles(((data ?? []) as PhoneProfileRow[]).map((r) => ({ ...r, data: normalizePhoneProfile({ ...r.data, id: r.id }) })))
-  }, [session])
-  useEffect(() => { reloadPhoneProfiles() }, [reloadPhoneProfiles])
-  // The Android app synced (usage, its profiles, its status): show the new state.
+  // The Android app synced (usage, its status): show the new state.
   useEffect(() => {
-    const on = () => { reloadPhoneProfiles(); reload() }
+    const on = () => { reload() }
     window.addEventListener('gatekeeper:synced', on)
     return () => window.removeEventListener('gatekeeper:synced', on)
-  }, [reloadPhoneProfiles, reload])
+  }, [reload])
   const patchSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...patch } : s)), [])
 
   const saveSettings = useCallback(
@@ -124,6 +114,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const blockSetsChanged = useCallback(async () => {
     await reload()
     window.postMessage({ type: 'gatekeeper:block-sets-changed' }, location.origin)
+    phoneSyncNow()
   }, [reload])
 
   const toast = useCallback((msg: string) => {
@@ -150,13 +141,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       reload,
       saveSettings,
       patchSettings,
-      phoneProfiles,
-      reloadPhoneProfiles,
       blockSetsChanged,
       toast,
       message,
     }
-  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, phoneProfiles, reloadPhoneProfiles, blockSetsChanged, toast, message])
+  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, message])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

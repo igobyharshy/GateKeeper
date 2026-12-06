@@ -8,6 +8,7 @@ import { supabase } from './supabase'
 import { activityOf, type Activity, type Ev } from '../../shared/overlap'
 import type { DayScore } from '../../shared/stats'
 import { useStore } from './store'
+import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
 import { computeDay, makeCategorizer, scoreDay, starsFor, type DayStats, type Stars } from '../../shared/stats'
@@ -224,25 +225,21 @@ export interface ActDay {
 }
 
 const evCache = new Map<string, Ev[]>()
-let evUser = ''
-const EV_COLS = 'device_id,source,app,app_name,title,domain,url,yt_channel,yt_category,started_at,duration_s'
 
 /** One day's events, cut to the day (a session running past midnight counts on both sides). */
-async function fetchDayEvents(key: string, dsm: number): Promise<Ev[]> {
-  const a = dayStartAt(key, dsm).getTime()
-  const b = dayStartAt(addKey(key, 1), dsm).getTime()
+async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
+  const a = dayStartAt(key, lens.dsm).getTime()
+  const b = dayStartAt(addKey(key, 1), lens.dsm).getTime()
   const out: Ev[] = []
+  const from = new Date(a - 3 * 3600_000).toISOString(), to = new Date(b).toISOString()
   for (let i = 0; i < 100; i++) {
-    const { data, error } = await supabase.from('usage_events').select(EV_COLS)
-      .gte('started_at', new Date(a - 3 * 3600_000).toISOString()).lt('started_at', new Date(b).toISOString())
-      .order('started_at').range(i * 1000, i * 1000 + 999)
-    if (error) throw new Error(error.message)
-    for (const r of (data ?? []) as (RawEvent & { yt_channel: string | null; yt_category: string | null })[]) {
+    const data = await lens.page(from, to, i)
+    for (const r of data) {
       const s0 = Date.parse(r.started_at)
       const s = Math.max(a, s0), e = Math.min(b, s0 + r.duration_s * 1000)
       if (e > s) out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, s, e })
     }
-    if (!data || data.length < 1000) break
+    if (data.length < 1000) break
   }
   return out
 }
@@ -252,29 +249,29 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {
   await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()!) }))
 }
 
-/** Days in [from, to): events, resolved activity, stats and stars. Finished days are fetched once. */
+/** Days in [from, to): events, resolved activity, stats and stars. Finished days are fetched once.
+ *  Whose days: the dashboard's lens (yours, or a partner's). */
 export function useActivity(from: string, toExclusive: string): { days: ActDay[]; loading: boolean; error: string | null } {
-  const { session, settings, catIndex, deviceMap, aliases } = useStore()
+  const lens = useLens()
+  const { owner, dsm, catIndex, deviceMap, aliases } = lens
   const [evs, setEvs] = useState<Map<string, Ev[]> | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const tick = useLiveTick()
-  const dsm = settings?.day_start_minute ?? 0
   const today = todayKey(dsm)
-  const uid = session?.user.id ?? ''
   useEffect(() => {
-    if (!uid) return
-    if (evUser !== uid) { evCache.clear(); evUser = uid }
+    if (!owner) return
     let cancelled = false
     setLoading(true)
+    const ck = (k: string) => `${owner}|${dsm}|${k}`
     const keys = range(from, toExclusive).filter((k) => k <= today)
-    const missing = keys.filter((k) => k >= today || !evCache.has(`${dsm}|${k}`))
-    pool(missing, 6, async (k) => { evCache.set(`${dsm}|${k}`, await fetchDayEvents(k, dsm)) })
-      .then(() => { if (!cancelled) { setEvs(new Map(keys.map((k) => [k, evCache.get(`${dsm}|${k}`) ?? []]))); setError(null) } })
+    const missing = keys.filter((k) => k >= today || !evCache.has(ck(k)))
+    pool(missing, 6, async (k) => { evCache.set(ck(k), await fetchDayEvents(lens, k)) })
+      .then(() => { if (!cancelled) { setEvs(new Map(keys.map((k) => [k, evCache.get(ck(k)) ?? []]))); setError(null) } })
       .catch((e) => { if (!cancelled) setError(String(e.message ?? e)) })
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
-  }, [uid, from, toExclusive, today, dsm, tick])
+  }, [owner, from, toExclusive, today, dsm, tick]) // eslint-disable-line react-hooks/exhaustive-deps
   const days = useMemo(() => {
     if (!evs) return []
     const cat = makeCategorizer(catIndex)

@@ -3,6 +3,7 @@ package com.igobyharshy.gatekeeper
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.RuleEngine
+import com.igobyharshy.gatekeeper.engine.Label
 import com.igobyharshy.gatekeeper.engine.Screen
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
 import com.igobyharshy.gatekeeper.engine.UsageTracker
@@ -14,6 +15,8 @@ import com.igobyharshy.gatekeeper.model.KeywordTargets
 import com.igobyharshy.gatekeeper.model.Mode
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.model.SectionRule
+import com.igobyharshy.gatekeeper.model.SiteRule
+import com.igobyharshy.gatekeeper.model.Redirect
 import com.igobyharshy.gatekeeper.model.StrictMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,6 +36,7 @@ private class FakeScreen(
     private val title: String? = null,
     private val ids: Set<String> = emptySet(),
     private val selectedTabs: Set<String> = emptySet(),
+    private val labels: List<Label> = emptyList(),
     override val className: String? = null,
     override val eventTexts: List<String> = emptyList(),
     override val windowChange: Boolean = true,
@@ -43,6 +47,7 @@ private class FakeScreen(
     override fun hasViewId(fullId: String) = fullId in ids
     override fun isTabSelected(label: String) = selectedTabs.any { it.startsWith(label, ignoreCase = true) }
     override fun entityHeader(): String? = null
+    override fun labels() = labels
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -162,5 +167,59 @@ class RuleEngineTest {
         assertEquals(BlockReason.Kind.PROTECTED_SETTING, (d as Decision.Block).reason.kind)
         // Other Settings pages stay usable.
         assertNull(engine.decide(FakeScreen("com.android.settings", title = "Display"), state(strict = strict)))
+    }
+
+    // Synced profiles (Build 26) -----------------------------------------------------------------
+
+    @Test fun synced_site_rules_match_the_address_bar() {
+        val p = Profile(id = "s", name = "Sites", items = listOf(Item.Sites(listOf(SiteRule("domain", "equals", "reddit.com"), SiteRule("url", "equals", "https://www.youtube.com/@DJPeachCobbler")))))
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "old.reddit.com/r/x"), state(p)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/@DJPeachCobbler"), state(p)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("com.android.chrome", url = "youtube.com/@Someone"), state(p)))
+        assertNull(engine.decide(FakeScreen("com.android.chrome", url = "notreddit.com"), state(p)))
+    }
+
+    private val channels = Profile(id = "c", name = "Channels", items = listOf(Item.Channels(listOf("mrbeast", "@asmontv"))))
+
+    @Test fun a_blocked_channel_under_a_video_blocks() {
+        val watch = FakeScreen("org.schabi.newpipe", labels = listOf(Label("mrbeast", "org.schabi.newpipe:id/detail_uploader_text_view", 0.4f)))
+        assertTrue(engine.decide(watch, state(channels)) is Decision.Block)
+        val yt = FakeScreen("app.revanced.android.youtube", labels = listOf(Label("@asmontv", null, 0.2f)))
+        assertTrue(engine.decide(yt, state(channels)) is Decision.Block)
+    }
+
+    @Test fun a_blocked_channel_in_a_feed_does_not_close_the_app() {
+        val list = FakeScreen("org.schabi.newpipe", labels = listOf(Label("mrbeast", "org.schabi.newpipe:id/itemUploaderView", 0.6f)))
+        assertNull(engine.decide(list, state(channels)))
+        val feed = FakeScreen("com.google.android.youtube", labels = listOf(Label("mrbeast · 2m views · 3 days ago", null, 0.6f)))
+        assertNull(engine.decide(feed, state(channels)))
+        // Other apps are never searched for channel names.
+        assertNull(engine.decide(FakeScreen("com.whatsapp", labels = listOf(Label("mrbeast", null, 0.1f))), state(channels)))
+    }
+
+    @Test fun channels_in_a_browser_only_on_video_and_channel_pages() {
+        val l = listOf(Label("mrbeast", null, 0.4f))
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/watch?v=1", labels = l), state(channels)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/", labels = l), state(channels)))
+    }
+
+    private val reddit = Profile(id = "r", name = "Reddit", items = listOf(Item.Communities(listOf("r/drama"))))
+
+    @Test fun a_blocked_community_by_address_or_at_the_top_of_a_reddit_app() {
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "reddit.com/r/Drama/comments/1"), state(reddit)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("com.android.chrome", url = "reddit.com/r/aww"), state(reddit)))
+        assertTrue(engine.decide(FakeScreen("com.reddit.frontpage", labels = listOf(Label("r/drama", null, 0.08f))), state(reddit)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("com.reddit.frontpage", labels = listOf(Label("r/drama", null, 0.55f))), state(reddit)))
+    }
+
+    @Test fun hide_distractions_backs_out_quietly_and_switches_feeds() {
+        val hide = Profile(id = "hide-distractions", name = "Hide distractions", items = listOf(Item.Sections(listOf(
+            SectionRule("yt_shorts", Redirect.QUIET_BACK), SectionRule("yt_home", Redirect.OPEN_SUBSCRIPTIONS),
+        ))))
+        val shorts = engine.decide(FakeScreen("com.google.android.youtube", ids = setOf("com.google.android.youtube:id/reel_watch_player")), state(hide))
+        assertTrue(shorts is Decision.QuietBack)
+        val home = engine.decide(FakeScreen("app.revanced.android.youtube", selectedTabs = setOf("Home")), state(hide))
+        assertTrue(home is Decision.RedirectTab)
+        assertEquals(listOf("Subscriptions"), (home as Decision.RedirectTab).tabHints)
     }
 }

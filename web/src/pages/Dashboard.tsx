@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
-import { useStore } from '../store'
+import { useLens, lensPath } from '../lens'
 import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
 import { fmtDuration, levelFor, makeCategorizer, prettyApp, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
@@ -30,22 +30,23 @@ const daysBetween = (a: string, b: string) => {
 /** Routes: / and /day/:key, /week[/:last-day], /month[/:yyyy-mm], /range/:from/:to. */
 export function DashboardPage({ span }: { span: Span }) {
   const { key = '', from = '', to = '' } = useParams()
-  const { settings } = useStore()
-  const today = todayKey(settings?.day_start_minute ?? 0)
+  const lens = useLens()
+  const at = (p: string) => lensPath(lens, p)
+  const today = todayKey(lens.dsm)
   if (span === 'custom') {
-    if (!validKey(from) || !validKey(to)) return <Navigate to="/" replace />
+    if (!validKey(from) || !validKey(to)) return <Navigate to={at('/')} replace />
     let a = from <= to ? from : to
     let b = from <= to ? to : from
     if (b > today) b = today
     if (a > b) a = b
     if (daysBetween(a, b) + 1 > MAX_RANGE) a = addKey(b, -(MAX_RANGE - 1))
-    if (a === b) return <Navigate to={b >= today ? '/' : `/day/${b}`} replace />
-    if (a !== from || b !== to) return <Navigate to={`/range/${a}/${b}`} replace />
+    if (a === b) return <Navigate to={at(b >= today ? '/' : `/day/${b}`)} replace />
+    if (a !== from || b !== to) return <Navigate to={at(`/range/${a}/${b}`)} replace />
     return <View key={`custom${a}${b}`} span="custom" start={a} last={b} today={today} />
   }
   const k = key.length === 7 ? `${key}-01` : key || today
-  if (!validKey(k)) return <Navigate to="/" replace />
-  if (span === 'day' && (k > today || (key && k === today))) return <Navigate to="/" replace />
+  if (!validKey(k)) return <Navigate to={at('/')} replace />
+  if (span === 'day' && (k > today || (key && k === today))) return <Navigate to={at('/')} replace />
   // A week is the seven days ending on its date; a month is a calendar month.
   const last = span === 'week' ? (k > today ? today : k) : span === 'month' ? addKey(monthStart(k), daysInMonth(k) - 1) : k
   const start = span === 'week' ? addKey(last, -6) : span === 'month' ? monthStart(k) : k
@@ -59,10 +60,10 @@ function nextMonth(start: string, n: number) {
 }
 
 function View({ span, start, last, today }: { span: Span; start: string; last: string; today: string }) {
-  const ctx = useStore()
-  const { settings, catIndex, deviceMap } = ctx
-  const nav = useNavigate()
-  const dsm = settings?.day_start_minute ?? 0
+  const lens = useLens()
+  const { catIndex, deviceMap, dsm } = lens
+  const navigate = useNavigate()
+  const nav = (p: string) => navigate(lensPath(lens, p))
   const [device, setDevice] = useState('all')
   const [colorBy, setColorBy] = useState<ColorBy>('apps')
   const [selected, setSelected] = useState<string | null>(null)
@@ -124,6 +125,14 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
 
   return (
     <>
+      {lens.readOnly && (
+        <div className="partner-bar">
+          <button type="button" className="back state" onClick={() => navigate('/partners')}><Icon name="back" size={18} />Partners</button>
+          <Icon name="chevRight" size={16} className="c-faint" />
+          <span className="pav sm">{(lens.name?.trim()[0] ?? '?').toUpperCase()}</span>
+          <span className="t-ts">{lens.name ?? 'Someone'}</span>
+        </div>
+      )}
       <div className="page-head v2">
         <div className="title">
           <h1 className="t-hl">{title}</h1>
@@ -150,10 +159,11 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
 
-      {ctx.devices.length === 0 && !loading ? (
+      {lens.devices.length === 0 && !loading ? (
         <div className="card pad">
-          <Empty icon="devices" title="No devices yet" body="Install Gatekeeper on your computer, browser or phone and sign in."
-            action={<Btn icon="download" onClick={() => nav('/settings/devices')} style={{ marginTop: 12 }}>Get Gatekeeper</Btn>} />
+          {lens.readOnly ? <Empty icon="devices" title="No devices yet" />
+            : <Empty icon="devices" title="No devices yet" body="Install Gatekeeper on your computer, browser or phone and sign in."
+              action={<Btn icon="download" onClick={() => nav('/settings/devices')} style={{ marginTop: 12 }}>Get Gatekeeper</Btn>} />}
         </div>
       ) : loading || !d ? (
         <><div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>
@@ -249,7 +259,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, periodWord, extra, worth, 
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
   worth: Worth | null; onWorth: (w: Worth | null) => void
 }) {
-  const { devices } = useStore()
+  const { devices } = useLens()
   const k = 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   const rated = anyRated(d.stats)
@@ -313,7 +323,7 @@ interface Strip { key: string; s: number; e: number; label: string; title: strin
 function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, onDay }: {
   days: ActDay[]; keys: string[]; today: string; dsm: number; items: { key: string }[]; colorBy: ColorBy; selected: string | null; locate: Locate | null; onDay: (k: string) => void
 }) {
-  const { catIndex } = useStore()
+  const { catIndex } = useLens()
   const [tip, setTip] = useState<{ b: Strip; x: number; y: number } | null>(null)
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
   const byKey = new Map(days.map((x) => [x.key, x]))

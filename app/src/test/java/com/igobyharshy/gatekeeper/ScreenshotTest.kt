@@ -30,31 +30,14 @@ import com.igobyharshy.gatekeeper.model.TimeRange
 import com.igobyharshy.gatekeeper.model.UnlockAction
 import com.igobyharshy.gatekeeper.model.WEEKDAYS
 import com.igobyharshy.gatekeeper.ui.AppViewModel
-import com.igobyharshy.gatekeeper.ui.Tab
 import com.igobyharshy.gatekeeper.ui.components.LocalSnackbar
 import com.igobyharshy.gatekeeper.ui.screens.AdvancedOptionsScreen
 import com.igobyharshy.gatekeeper.ui.screens.BlockScreenSettings
-import com.igobyharshy.gatekeeper.ui.screens.ConditionEditor
 import com.igobyharshy.gatekeeper.ui.screens.CooldownScreen
-import com.igobyharshy.gatekeeper.ui.screens.ItemEditor
 import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
-import com.igobyharshy.gatekeeper.ui.screens.ProfileDetailScreen
-import com.igobyharshy.gatekeeper.ui.screens.ProfileEditorScreen
-import com.igobyharshy.gatekeeper.ui.screens.BlockingTab
-import com.igobyharshy.gatekeeper.ui.BlockingSide
-import com.igobyharshy.gatekeeper.ui.screens.SettingsScreen
-import com.igobyharshy.gatekeeper.ui.MainShell
-import com.igobyharshy.gatekeeper.cloud.BrowserConfig
-import com.igobyharshy.gatekeeper.cloud.BrowserProfile
-import com.igobyharshy.gatekeeper.cloud.BrowserRule
-import com.igobyharshy.gatekeeper.cloud.CloudSession
 import com.igobyharshy.gatekeeper.cloud.CloudStore
-import com.igobyharshy.gatekeeper.cloud.CloudUser
-import com.igobyharshy.gatekeeper.cloud.PcStrict
-import com.igobyharshy.gatekeeper.cloud.ProfileSync
-import com.igobyharshy.gatekeeper.cloud.Remote
 import com.igobyharshy.gatekeeper.ui.screens.StrictTab
-import com.igobyharshy.gatekeeper.ui.screens.SupportedAppsScreen
+import com.igobyharshy.gatekeeper.ui.screens.SupportedBrowsersScreen
 import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
 import com.igobyharshy.gatekeeper.ui.screens.WelcomeScreen
 import com.igobyharshy.gatekeeper.ui.theme.FontConfig
@@ -71,7 +54,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
-/** Renders every main screen in light and dark to build/outputs/roborazzi for design review. */
+/** Renders the phone's own screens (the rest is the web app) in light and dark to build/outputs/roborazzi. */
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -90,9 +73,7 @@ class ScreenshotTest {
         val app = RuntimeEnvironment.getApplication() as Application
         vm = AppViewModel(app)
         vm.store.replace(sample())
-        vm.blockingSide = BlockingSide.PHONE
         CloudStore(app).session = null
-        ProfileSync.showForTest(app, Remote())
     }
 
     private fun shot(name: String, content: @Composable () -> Unit, before: () -> Unit = {}) {
@@ -120,83 +101,10 @@ class ScreenshotTest {
         StrictTab(vm, rememberNavController(), Modifier)
     }
 
-    private fun tabs(tab: Tab) = @Composable {
-        vm.tab = tab
-        val nav = rememberNavController()
-        when (tab) {
-            Tab.BLOCKING -> BlockingTab(vm, nav, Modifier)
-            else -> Unit // web pages in a WebView
-        }
-    }
-
-    /** The whole shell: logo top bar, the Profiles tab, the bottom bar. */
-    private fun shell() = @Composable {
-        val nav = rememberNavController()
-        MainShell(Tab.BLOCKING, onTab = {}, onSettings = {}) { m -> BlockingTab(vm, nav, m) }
-    }
-
-    private fun settings() = @Composable { SettingsScreen(vm, rememberNavController()) }
-
-    /** Signed in (an expired token, so nothing syncs in tests) with two browser profiles and the PC locked. */
-    private fun signedIn(pcLocked: Boolean = false) {
-        val app = RuntimeEnvironment.getApplication()
-        CloudStore(app).session = CloudSession("t", "r", 0, CloudUser("u", "harshy@example.com"))
-        ProfileSync.showForTest(
-            app,
-            Remote(
-                browserProfiles = listOf(
-                    BrowserProfile("b1", "YouTube rabbit holes", true, 0, BrowserConfig(allowanceMinutes = 30, block = listOf(BrowserRule("ytChannel", "equals", "@AsmonTV"), BrowserRule("domain", "contains", "youtube.com", and = listOf(BrowserRule("page", "contains", "corridor")))))),
-                    BrowserProfile("b2", "Anime on Pinterest", false, 1, BrowserConfig(from = 9 * 60, to = 18 * 60, days = listOf(true, true, true, true, true, false, false), block = listOf(BrowserRule("domain", "contains", "pinterest.com", and = listOf(BrowserRule("page", "contains", "anime")))))),
-                ),
-                pcStrict = PcStrict(enabled = true, method = "cooldown", locked = pcLocked),
-                at = 1,
-            ),
-        )
-    }
-
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })
 
-    @Test fun b0_home_empty() { vm.store.replace(AppState()); shot("1f_home_empty", tabs(Tab.BLOCKING)) }
-    @Test fun b1_home() = shot("2a_home", tabs(Tab.BLOCKING))
-    @Test fun b1a_shell() { signedIn(); shot("0a_shell_profiles", shell()) }
-    @Test fun b1b_blocking_strict() { signedIn(pcLocked = true); strictOn(); shot("2a2_blocking_phone_strict", tabs(Tab.BLOCKING)) }
-    @Test fun b1c_blocking_computer() { signedIn(pcLocked = true); vm.blockingSide = BlockingSide.COMPUTER; shot("2a3_blocking_computer", tabs(Tab.BLOCKING)) }
-    @Test fun b1d_blocking_computer_signed_out() { vm.blockingSide = BlockingSide.COMPUTER; shot("2a4_blocking_computer_signed_out", tabs(Tab.BLOCKING)) }
-
-    @Test fun b2_new_profile() {
-        vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }
-        shot("2b_new_profile", { ProfileEditorScreen(vm, "new", rememberNavController()) })
-    }
-
-    @Test fun b3_add_item_sheet() {
-        vm.newDraft(); vm.updateDraft { it.copy(name = "Games") }
-        shot("2c_add_item", { ProfileEditorScreen(vm, "new", rememberNavController()) }, before = { compose.onNodeWithText("Add item").performClick() })
-    }
-
-    @Test fun b4_profile_ready() {
-        vm.newDraft()
-        vm.updateDraft { games().copy(id = it.id) }
-        shot("2h_profile_ready", { ProfileEditorScreen(vm, "new", rememberNavController()) })
-    }
-
-    @Test fun c1_keywords() {
-        vm.editDraft(CREATORS)
-        shot("2d_keywords", { ItemEditor(vm, "keywords", 0) {} })
-    }
-
-    @Test fun c2_browsers() = shot("2d1_browsers", {
-        SupportedAppsScreen(vm, browsers = true, targets = com.igobyharshy.gatekeeper.model.KeywordTargets(), onTargets = {}, onBack = {})
-    })
-
-    @Test fun c3_websites() { vm.editDraft(CREATORS); shot("2f_websites", { ItemEditor(vm, "websites", 1) {} }) }
-    @Test fun c4_sections() { vm.editDraft(SHORTS); shot("4a_sections", { ItemEditor(vm, "sections", 0) {} }) }
-    @Test fun c5_time() { vm.editDraft(SHORTS); shot("2g1_time", { ConditionEditor(vm, "time", 0) {} }) }
-    @Test fun c6_usage() { vm.editDraft(GAMES); shot("2g2_usage", { ConditionEditor(vm, "usage", 0) {} }) }
-    @Test fun c7_launch() { vm.newDraft(); shot("2g3_launch", { ConditionEditor(vm, "launch", -1) {} }) }
-    @Test fun c8_wifi() { vm.newDraft(); shot("2g5_wifi", { ConditionEditor(vm, "wifi", -1) {} }) }
-
-    @Test fun d1_profile_detail() = shot("3b_profile", { ProfileDetailScreen(vm, CREATORS, false, rememberNavController()) })
+    @Test fun c2_browsers() = shot("2d1_browsers", { SupportedBrowsersScreen(vm) {} })
 
     @Test fun e1_strict_off() = shot("5a_strict_off", strict())
     @Test fun e2_turn_on_dialog() = shot("5e_turn_on", strict(), before = { compose.onNodeWithText("Turn on").performClick() })
@@ -211,9 +119,7 @@ class ScreenshotTest {
         shot("6b_cooldown", { CooldownScreen(vm) {} })
     }
 
-    @Test fun f1_settings_teal() { ThemePrefs.accent = "teal"; try { shot("settings_teal", settings()) } finally { ThemePrefs.accent = "purple" } }
-    @Test fun f2_settings() = shot("settings", settings())
-    @Test fun e8_strict_pc() { signedIn(pcLocked = true); shot("5g_strict_with_pc", strict()) }
+    @Test fun f1_strict_teal() { ThemePrefs.accent = "teal"; try { shot("5h_strict_teal", strict()) } finally { ThemePrefs.accent = "purple" } }
     @Test fun f3_block_settings() = shot("settings_block_screen", { BlockScreenSettings(vm) {} })
 
     @Test fun g1_block_screen() = shot("7a_block_screen", {

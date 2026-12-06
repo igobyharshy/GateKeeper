@@ -34,23 +34,52 @@ export function useComputerApps(): { apps: ComputerApp[]; loading: boolean } {
   return { apps, loading }
 }
 
-/** Pick one app from what your computers recorded. */
-export function AppPicker({ title, onPick, onClose, exclude }: { title: string; onPick: (a: ComputerApp) => void; onClose: () => void; exclude?: Set<string> }) {
-  const { apps, loading } = useComputerApps()
+/** Apps on your Android phones (as each phone reported them), most used in the last two weeks first. */
+export function usePhoneApps(): { apps: ComputerApp[]; loading: boolean } {
+  const { settings, devices, deviceMap } = useStore()
+  const today = todayKey(settings?.day_start_minute ?? 0)
+  const { days, loading } = useDays(addKey(today, -13), addKey(today, 1))
+  const apps = useMemo(() => {
+    const m = new Map<string, ComputerApp>()
+    for (const d of devices) if (d.kind === 'android') for (const a of d.meta?.apps ?? []) m.set(a.pkg, { app: a.pkg, name: a.label, seconds: 0 })
+    for (const d of days) for (const r of d.rows) {
+      if (deviceMap.get(r.device_id)?.kind !== 'android') continue
+      const a = m.get(r.app) ?? { app: r.app, name: r.app_name || r.app, seconds: 0 }
+      a.seconds += Number(r.seconds) || 0
+      m.set(r.app, a)
+    }
+    return [...m.values()].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
+  }, [days, devices, deviceMap])
+  return { apps, loading }
+}
+
+/** Pick one app: from what your computers recorded, or (with phones) from your phone's apps. */
+export function AppPicker({ title, onPick, onClose, exclude, kinds = ['pc'] }: {
+  title: string; onPick: (a: ComputerApp, kind: 'pc' | 'phone') => void; onClose: () => void; exclude?: Set<string>; kinds?: ('pc' | 'phone')[]
+}) {
+  const [kind, setKind] = useState(kinds[0])
+  const pc = useComputerApps()
+  const phone = usePhoneApps()
+  const { apps, loading } = kind === 'phone' ? phone : pc
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
-  const list = apps.filter((a) => !exclude?.has(a.app) && (!needle || a.name.toLowerCase().includes(needle) || a.app.includes(needle)))
+  const list = apps.filter((a) => !exclude?.has(a.app.toLowerCase()) && (!needle || a.name.toLowerCase().includes(needle) || a.app.toLowerCase().includes(needle)))
   return (
     <Dialog title={title} onClose={onClose} width={480} actions={<Btn kind="text" onClick={onClose}>Cancel</Btn>}>
+      {kinds.length > 1 && (
+        <span className="mini-seg" role="radiogroup" style={{ alignSelf: 'flex-start' }}>
+          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('state', kind === k && 'on')} onClick={() => setKind(k)}>{k === 'phone' ? 'Phone' : 'PC'}</button>)}
+        </span>
+      )}
       <Field value={q} onChange={setQ} placeholder="Search" autoFocus sm />
       <div className="sort-list" style={{ maxHeight: 380 }}>
-        {loading && <span className="t-bm c-muted" style={{ padding: 12 }}>Loading…</span>}
-        {!loading && !list.length && <span className="t-bm c-muted" style={{ padding: 12 }}>{apps.length ? 'No match.' : 'No apps recorded on a Windows computer yet.'}</span>}
-        {list.slice(0, 80).map((a) => (
-          <button key={a.app} type="button" className="sort-row state" onClick={() => onPick(a)}>
+        {loading && !apps.length && <span className="t-bm c-muted" style={{ padding: 12 }}>Loading…</span>}
+        {!loading && !list.length && <span className="t-bm c-muted" style={{ padding: 12 }}>{apps.length ? 'No match.' : kind === 'phone' ? 'Open Gatekeeper on your phone once to list its apps.' : 'No apps recorded on a Windows computer yet.'}</span>}
+        {list.slice(0, 120).map((a) => (
+          <button key={a.app} type="button" className="sort-row state" onClick={() => onPick(a, kind)}>
             <AppMark label={a.name} app={a.app} size={28} />
             <span className="col grow" style={{ minWidth: 0 }}><span className="ellipsis">{a.name}</span><span className="t-bs c-faint ellipsis">{a.app}</span></span>
-            <span className="t-bs c-muted t-num">{fmtDuration(a.seconds)}</span>
+            {a.seconds > 0 && <span className="t-bs c-muted t-num">{fmtDuration(a.seconds)}</span>}
           </button>
         ))}
       </div>

@@ -3,6 +3,7 @@ import { NavLink, Navigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
+import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { useIsDark } from '../theme'
 import { STRICT_PATH, clock12, useStrict } from '../strict'
 import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
@@ -13,6 +14,7 @@ import { Btn, Dialog, Field, IBtn, Select, cx } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
+  ...(inPhoneApp() ? [{ id: 'phone', label: 'This phone', icon: 'phone' as IconName }] : []),
   { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'tracking', label: 'Background apps', icon: 'apps' },
@@ -22,7 +24,7 @@ const SECTIONS: { id: string; label: string; icon: IconName }[] = [
 ]
 
 export default function Settings() {
-  const { section: raw = 'general' } = useParams()
+  const { section: raw = inPhoneApp() ? 'phone' : 'general' } = useParams()
   // Strict Mode moved to Blocking (the phone app and old links still open /settings/strict).
   if (raw === 'protection' || raw === 'strict') return <Navigate to={STRICT_PATH + location.search} replace />
   if (raw === 'categories') return <Navigate to="/categories" replace />
@@ -35,12 +37,36 @@ export default function Settings() {
           {SECTIONS.map((s) => <NavLink key={s.id} to={s.id === 'categories' ? '/categories' : `/settings/${s.id}`} className={() => cx('state', section === s.id && 'on')}><Icon name={s.icon} />{s.label}</NavLink>)}
         </nav>
         <div className="col gap-16" style={{ maxWidth: 820 }}>
+          {section === 'phone' && <ThisPhone />}
           {section === 'general' && <General />}
           {section === 'appearance' && <AppearanceSection />}
           {section === 'devices' && <Devices />}
           {section === 'tracking' && <Tracking />}
           {section === 'account' && <Account />}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** The phone app's own settings: what only this phone has. Each opens the phone's screen for it. */
+function ThisPhone() {
+  const info = usePhoneInfo()
+  const row = (icon: IconName, title: string, sub: string, path?: string) => (
+    <button type="button" className="r click" disabled={!path} onClick={() => path && openPhone(path)}>
+      <Icon name={icon} className="c-muted" />
+      <span className="text"><span className="t-bl">{title}</span><span className="t-bs c-muted">{sub}</span></span>
+      {path && <Icon name="chevRight" className="c-faint" />}
+    </button>
+  )
+  const left = info?.permissionsLeft ?? 0
+  return (
+    <div className="set-card">
+      <div className="rows flat">
+        {row('shield', 'Permissions', left ? `${left} left` : 'All set', '/phone/setup')}
+        {row('block', 'Block screen', `Close after ${info?.blockSeconds ?? 10} s`, '/phone/block-screen')}
+        {row('globe', 'Browsers', `${info?.browsers ?? 8} supported`, '/phone/browsers')}
+        {row('info', 'Version', info?.version ?? '—')}
       </div>
     </div>
   )

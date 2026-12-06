@@ -8,19 +8,18 @@ import { IBtn, TooltipLayer, cx } from './ui/kit'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
 import { BlockSetEditor } from './pages/Blocking'
-import Blocking, { PhoneProfileEditor } from './pages/Profiles'
+import Blocking from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
 import { StrictChip, StrictPage } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
-import { JoinPage, PartnerPage, ShareablesPage } from './pages/Shareables'
-import { SharePublisher, useShares } from './share'
+import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 
 const NAV: { to: string; icon: IconName; label: string; match: RegExp }[] = [
   { to: '/', icon: 'dashboard', label: 'Dashboard', match: /^\/((day|week|month|range)(\/.*)?)?$/ },
   { to: '/blocking', icon: 'block', label: 'Blocking', match: /^\/blocking/ },
-  { to: '/shareables', icon: 'group', label: 'Shareables', match: /^\/(shareables|join)/ },
+  { to: '/partners', icon: 'group', label: 'Partners', match: /^\/(partners|join)/ },
 ]
 const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
 
@@ -99,25 +98,20 @@ function NativeBridge() {
   return null
 }
 
-/** While someone can see me, keep my summaries up to date for them. */
-function ShareGate() {
-  const { shares } = useShares()
-  const mine = (shares ?? []).filter((s) => s.role === 'owner' && s.status === 'active')
-  return mine.length ? <SharePublisher withApps={mine.some((s) => s.scope.apps)} /> : null
-}
-
 function Shell() {
   const { session, ready, message, appearance } = useStore()
   useApplyAppearance(appearance)
-  const embed = host() === 'android'
+  // Android apps from before Build 26 drew their own bars around the page; newer ones show the
+  // web app's own mobile layout, the same as in a phone's browser.
+  const android = host() === 'android'
+  const embed = android && !window.GatekeeperAndroid?.syncNow
   if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />
   return (
     <div className={cx('app', embed && 'embed')}>
       <Sidebar />
       <MobileTop />
-      {embed && <NativeBridge />}
-      <ShareGate />
+      {android && <NativeBridge />}
       <main className="main">
         <div className="content">
           <Routes>
@@ -135,24 +129,19 @@ function Shell() {
             {/* Before Build 22 a day had its own report page next to the dashboard. */}
             <Route path="/reports" element={<ReportsRedirect />} />
             <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
-            <Route path="/blocking" element={<Blocking side="computer" />} />
-            <Route path="/blocking/phone" element={<Blocking side="phone" />} />
+            <Route path="/blocking" element={<Blocking />} />
+            <Route path="/blocking/phone/*" element={<Navigate to="/blocking" replace />} />
             <Route path="/blocking/browser/:id" element={<BlockSetEditor />} />
-            <Route path="/blocking/phone/:device/:id" element={<PhoneProfileEditor />} />
             <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
             <Route path="/blocking/strict" element={<StrictPage />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />
             {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />
             <Route path="/profiles/*" element={<ProfilesRedirect />} />
-            <Route path="/shareables" element={<ShareablesPage />} />
-            <Route path="/shareables/:id" element={<PartnerPage span="day" />} />
-            <Route path="/shareables/:id/day/:key" element={<PartnerPage span="day" />} />
-            <Route path="/shareables/:id/week" element={<PartnerPage span="week" />} />
-            <Route path="/shareables/:id/week/:key" element={<PartnerPage span="week" />} />
-            <Route path="/shareables/:id/month" element={<PartnerPage span="month" />} />
-            <Route path="/shareables/:id/month/:key" element={<PartnerPage span="month" />} />
-            <Route path="/join" element={<Navigate to="/shareables" replace />} />
+            <Route path="/partners" element={<PartnersPage />} />
+            <Route path="/partners/:id/*" element={<PartnerRoutes />} />
+            <Route path="/shareables/*" element={<Navigate to="/partners" replace />} />
+            <Route path="/join" element={<Navigate to="/partners" replace />} />
             <Route path="/join/:code" element={<JoinPage />} />
             <Route path="/categories" element={<Categories />} />
             <Route path="/categories/:id" element={<Categories />} />

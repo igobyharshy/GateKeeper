@@ -1,13 +1,13 @@
 // "All devices ▾": narrows a day or period to one computer or phone.
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../store'
+import { useLens } from '../lens'
 import { fmtDuration, type DayStats } from '../../../shared/stats'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
 
 export function DeviceMenu({ value, onChange, stats }: { value: string; onChange: (v: string) => void; stats?: DayStats }) {
-  const { devices } = useStore()
+  const { devices } = useLens()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {

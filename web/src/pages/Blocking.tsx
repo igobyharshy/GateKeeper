@@ -8,14 +8,16 @@ import { AppPicker } from '../activity/apps'
 import { RuleList } from '../components/RuleEditor'
 import { ExportButton } from '../components/ProfileTransfer'
 import { StrictBanner, clock12, useStrict } from '../strict'
-import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, type BlockSetConfig } from '../../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, type BlockSetConfig, type PhoneExtras } from '../../../shared/model'
+import { SECTIONS } from '../../../shared/phone'
 import { sameRule, type Rule } from '../../../shared/rules'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Switch, cx, useEsc } from '../ui/kit'
 
 type List = 'block' | 'allow'
 
-// App rules are for the Windows app (Build 24); the rest for the browser extension.
+// Every rule applies everywhere it can: app rules on Windows (an exe) or Android (a package name);
+// sites, keywords, channels and communities in every browser and on phones.
 const BROWSER_FIELDS = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory', 'reddit', 'app'] as const
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
@@ -40,8 +42,10 @@ export function shortSummary(c: BlockSetConfig): string {
 
 export function BlockSetEditor() {
   const { id } = useParams()
-  const { blockSets, blockSetsChanged, toast } = useStore()
+  const { blockSets, blockSetsChanged, toast, devices } = useStore()
   const nav = useNavigate()
+  const hasPhone = devices.some((d) => d.kind === 'android')
+  const appKinds: ('pc' | 'phone')[] = [...(devices.some((d) => d.kind === 'windows') ? ['pc' as const] : []), ...(hasPhone ? ['phone' as const] : [])]
   const { locked } = useStrict()
   const existing = blockSets.find((b) => b.id === id)
   const isNew = id === 'new'
@@ -151,7 +155,7 @@ export function BlockSetEditor() {
             <Field label="Name" value={name} disabled={readOnly} onChange={(v) => { setName(v); setDirty(true) }} style={{ ['--label-bg' as string]: 'var(--surface-low)' }} />
           </div>
           <div className="card pad">
-            <div className="card-head"><span className="t-tm">Block</span>{!readOnly || isNew ? <Btn kind="text" icon="add" onClick={() => setPicking(true)}>Add a PC app</Btn> : null}</div>
+            <div className="card-head"><span className="t-tm">Block</span>{(!readOnly || isNew) && appKinds.length ? <Btn kind="text" icon="add" onClick={() => setPicking(true)}>Add an app</Btn> : null}</div>
             <RuleList rules={cfg.block} disabled={readOnly} onChange={(block) => set({ block })} fields={[...BROWSER_FIELDS]} bulk={bulkFor('block')}
               emptyText="Nothing yet." />
           </div>
@@ -190,9 +194,10 @@ export function BlockSetEditor() {
               <Switch on={cfg.activeOnly} disabled={readOnly} label="Count only active time" onChange={(activeOnly) => set({ activeOnly })} />
             </div>
           </div>
+          {(hasPhone || cfg.phone) && <PhoneCard p={cfg.phone ?? {}} disabled={readOnly} onChange={(phone) => set({ phone })} />}
         </div>
       </div>
-      {picking && <AppPicker title="Add a PC app" exclude={new Set(cfg.block.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
+      {picking && <AppPicker title="Add an app" kinds={appKinds} exclude={new Set(cfg.block.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
         onClose={() => setPicking(false)} onPick={(a) => { setPicking(false); set({ block: [...cfg.block, { field: 'app', op: 'equals', value: a.app, label: a.name }] }) }} />}
       {newFrom && <NewProfileDialog count={newFrom.rules.length} copy={newFrom.copy} onClose={() => setNewFrom(null)}
         onCreate={(n) => { const f = newFrom; setNewFrom(null); void sendTo(f.rules, f.list, 'new', f.copy, f.done, n) }} />}
@@ -253,3 +258,56 @@ function NewProfileDialog({ count, copy, onClose, onCreate }: { count: number; c
 
 const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 const mins = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
+
+/** What only phones do with a profile: app sections, every website, opens a day, Wi-Fi, allow-only. */
+function PhoneCard({ p, onChange, disabled }: { p: PhoneExtras; onChange: (p: PhoneExtras) => void; disabled?: boolean }) {
+  const secs = new Set(p.sections ?? [])
+  const apps = [...new Set(SECTIONS.map((d) => d.appName))]
+  const [wifi, setWifi] = useState('')
+  const flip = (id: string) => { const n = new Set(secs); if (n.has(id)) n.delete(id); else n.add(id); onChange({ ...p, sections: [...n] }) }
+  const addWifi = () => { const v = wifi.trim(); if (v && !(p.wifi ?? []).includes(v)) onChange({ ...p, wifi: [...(p.wifi ?? []), v] }); setWifi('') }
+  return (
+    <div className="card pad">
+      <div className="card-head"><span className="t-tm">On the phone</span><Icon name="phone" className="c-faint" /></div>
+      <div className="col gap-12">
+        {apps.map((app) => (
+          <div key={app} className="col gap-4">
+            <span className="t-bs c-muted">{app}</span>
+            <div className="row gap-8 wrap">
+              {SECTIONS.filter((d) => d.appName === app).map((d) => (
+                <button key={d.id} type="button" className={cx('opt-chip state', secs.has(d.id) && 'on')} aria-pressed={secs.has(d.id)} disabled={disabled} onClick={() => flip(d.id)}>
+                  {secs.has(d.id) && <Icon name="check" size={16} />}{d.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="row gap-12">
+        <span className="t-bl grow">Every website</span>
+        <Switch on={!!p.allSites} disabled={disabled} label="Every website" onChange={(allSites) => onChange({ ...p, allSites })} />
+      </div>
+      <div className="row gap-12">
+        <span className="t-bl grow" data-tip="Block every phone app except the ones in this profile">Only allow this profile's apps</span>
+        <Switch on={!!p.allowOnly} disabled={disabled} label="Only allow this profile's apps" onChange={(allowOnly) => onChange({ ...p, allowOnly })} />
+      </div>
+      <div className="row gap-12 wrap">
+        <span className="t-bl grow">Opens a day</span>
+        <div className="stepper">
+          <IBtn icon="remove" label="Fewer" kind="tonal" disabled={disabled} onClick={() => onChange({ ...p, opens: Math.max(0, (p.opens ?? 0) - 1) })} />
+          <span className="v">{p.opens ? p.opens : 'Any'}</span>
+          <IBtn icon="add" label="More" kind="tonal" disabled={disabled} onClick={() => onChange({ ...p, opens: Math.min(200, (p.opens ?? 0) + 1) })} />
+        </div>
+      </div>
+      <div className="col gap-8">
+        <span className="t-bl">Only on Wi-Fi</span>
+        {(p.wifi ?? []).length > 0 && (
+          <div className="row gap-8 wrap">
+            {(p.wifi ?? []).map((w) => <span key={w} className="opt-chip on">{w}<button type="button" className="ibtn sm" aria-label={`Remove ${w}`} disabled={disabled} onClick={() => onChange({ ...p, wifi: (p.wifi ?? []).filter((x) => x !== w) })}><Icon name="close" size={16} /></button></span>)}
+          </div>
+        )}
+        <Field label="Network name" value={wifi} disabled={disabled} onChange={setWifi} sm onKeyDown={(e) => e.key === 'Enter' && addWifi()} />
+      </div>
+    </div>
+  )
+}

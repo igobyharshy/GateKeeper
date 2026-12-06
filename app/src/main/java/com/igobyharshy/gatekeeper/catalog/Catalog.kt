@@ -72,6 +72,31 @@ object Catalog {
         /** Matches if a *selected* tab/button has one of these descriptions. */
         val selectedTabHints: List<String> = emptyList(),
         val isHomeFeed: Boolean = false,
+        /** The same app under other packages (ReVanced and other YouTube builds). */
+        val otherPkgs: List<String> = emptyList(),
+    ) {
+        fun covers(p: String) = p == pkg || p in otherPkgs
+        /** View ids are named after the app's own package, also in a rebuilt app. */
+        fun idPkgs(p: String) = listOf(p, pkg).distinct()
+    }
+
+    /** YouTube rebuilt under another package name: the same screens. */
+    val youtubeBuilds = listOf("app.revanced.android.youtube", "app.rvx.android.youtube", "com.vanced.android.youtube")
+
+    /**
+     * Apps that play YouTube: the official app, rebuilt ones, and other clients (NewPipe, Tubular,
+     * LibreTube, Grayjay, SkyTube). A blocked channel is looked for in these and in browsers.
+     */
+    val videoApps = setOf(
+        "com.google.android.youtube", "org.schabi.newpipe", "org.schabi.newpipe.debug", "org.polymorphicshade.tubular",
+        "org.polymorphicshade.newpipe", "com.github.libretube", "com.futo.platformplayer", "free.rm.skytube.oss", "free.rm.skytube.extra",
+    ) + youtubeBuilds
+
+    /** Reddit apps: the official one and third-party readers. A blocked community is looked for in these and in browsers. */
+    val redditApps = setOf(
+        "com.reddit.frontpage", "ml.docilealligator.infinityforreddit", "com.rubenmayayo.reddit", "org.quantumbadger.redreader",
+        "com.laurencedawson.reddit_sync", "com.laurencedawson.reddit_sync.pro", "com.laurencedawson.reddit_sync.dev", "free.reddit.news",
+        "reddit.news", "com.onelouder.baconreader", "me.edgan.redditslide", "me.ccrama.redditslide", "org.cygnusx1.continuum",
     )
 
     val sections = listOf(
@@ -80,15 +105,17 @@ object Catalog {
         SectionDef("ig_search", "com.instagram.android", "Instagram", "Search", viewIdHints = listOf("action_bar_search_edit_text")),
         SectionDef("ig_stories", "com.instagram.android", "Instagram", "Stories", viewIdHints = listOf("reel_viewer")),
         SectionDef("ig_home", "com.instagram.android", "Instagram", "Home feed", viewIdHints = listOf("row_feed"), selectedTabHints = listOf("Home"), isHomeFeed = true),
-        SectionDef("yt_shorts", "com.google.android.youtube", "YouTube", "Shorts", viewIdHints = listOf("reel_watch_player", "reel_recycler"), selectedTabHints = listOf("Shorts")),
-        SectionDef("yt_search", "com.google.android.youtube", "YouTube", "Search", viewIdHints = listOf("search_edit_text")),
-        SectionDef("yt_home", "com.google.android.youtube", "YouTube", "Home feed", selectedTabHints = listOf("Home"), isHomeFeed = true),
-        SectionDef("yt_comments", "com.google.android.youtube", "YouTube", "Comments", viewIdHints = listOf("comments_entry_point", "engagement_panel")),
+        SectionDef("yt_shorts", "com.google.android.youtube", "YouTube", "Shorts", viewIdHints = listOf("reel_watch_player", "reel_recycler"), selectedTabHints = listOf("Shorts"), otherPkgs = youtubeBuilds),
+        SectionDef("yt_search", "com.google.android.youtube", "YouTube", "Search", viewIdHints = listOf("search_edit_text"), otherPkgs = youtubeBuilds),
+        SectionDef("yt_home", "com.google.android.youtube", "YouTube", "Home feed", selectedTabHints = listOf("Home"), isHomeFeed = true, otherPkgs = youtubeBuilds),
+        SectionDef("yt_comments", "com.google.android.youtube", "YouTube", "Comments", viewIdHints = listOf("comments_entry_point", "engagement_panel"), otherPkgs = youtubeBuilds),
         SectionDef("wa_status", "com.whatsapp", "WhatsApp", "Status", selectedTabHints = listOf("Updates", "Status")),
         SectionDef("sc_spotlight", "com.snapchat.android", "Snapchat", "Spotlight", selectedTabHints = listOf("Spotlight")),
         SectionDef("sc_stories", "com.snapchat.android", "Snapchat", "Stories", selectedTabHints = listOf("Stories")),
         SectionDef("tg_search", "org.telegram.messenger", "Telegram", "Search", selectedTabHints = listOf("Search")),
         SectionDef("fb_reels", "com.facebook.katana", "Facebook", "Reels", selectedTabHints = listOf("Reels", "Video")),
+        // Hide distractions only (not offered in profiles): Twitter's "For you" timeline.
+        SectionDef("tw_foryou", "com.twitter.android", "Twitter", "For you", selectedTabHints = listOf("For you"), isHomeFeed = true),
     )
 
     fun section(id: String) = sections.firstOrNull { it.id == id }
@@ -96,4 +123,6 @@ object Catalog {
     /** Descriptions of the tab Gatekeeper taps when a home feed redirects instead of blocking. */
     val messagesTabHints = listOf("Messages", "Messenger", "Direct", "Inbox")
     val profileTabHints = listOf("Profile", "You")
+    val subscriptionsTabHints = listOf("Subscriptions")
+    val followingTabHints = listOf("Following")
 }

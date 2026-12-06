@@ -148,7 +148,30 @@ export interface BlockSetConfig {
   activeOnly: boolean
   block: Rule[]
   allow: Rule[]
+  /** What only phones do with this profile (Build 26); computers ignore it. */
+  phone?: PhoneExtras
 }
+
+/**
+ * Phone-only parts of a profile. Everything else in a profile applies on phones too: sites and
+ * URLs in any browser, keywords on screen, YouTube channels and Reddit communities in their apps,
+ * and phone apps (app rules whose value is a package name, see isPhoneApp).
+ */
+export interface PhoneExtras {
+  /** App sections to close: catalog ids like 'ig_reels', 'yt_shorts' (shared/phone.ts SECTIONS). */
+  sections?: string[]
+  /** Every website, in every phone browser. */
+  allSites?: boolean
+  /** Also block the profile's phone apps after this many opens a day (0 or missing = no limit). */
+  opens?: number
+  /** Only while connected to one of these Wi-Fi networks. */
+  wifi?: string[]
+  /** Block every phone app except the profile's phone apps. */
+  allowOnly?: boolean
+}
+
+/** An app rule for Android (a package name like com.instagram.android), not a Windows exe. */
+export const isPhoneApp = (value: string) => /^[a-z][\w]*(\.[\w]+)+$/i.test(value) && !/\.exe$/i.test(value)
 
 export interface BlockSet {
   id: string

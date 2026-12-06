@@ -37,6 +37,9 @@ object Describe {
         is Item.Apps -> "Apps"
         is Item.Websites -> "Websites"
         is Item.Sections -> "App sections"
+        is Item.Sites -> "Websites"
+        is Item.Channels -> "YouTube channels"
+        is Item.Communities -> "Reddit"
     }
 
     fun itemIcon(i: Item): ImageVector = typeIcon(itemType(i))
@@ -63,6 +66,9 @@ object Describe {
         is Item.Apps -> "apps"
         is Item.Websites -> "websites"
         is Item.Sections -> "sections"
+        is Item.Sites -> "websites"
+        is Item.Channels -> "channels"
+        is Item.Communities -> "communities"
     }
 
     fun itemSummary(context: Context, i: Item): String = when (i) {
@@ -74,6 +80,9 @@ object Describe {
             else -> count(i.entries.size, "website")
         }
         is Item.Sections -> names(i.sections.mapNotNull { Catalog.section(it.sectionId)?.let { d -> "${d.appName} ${d.name}" } })
+        is Item.Sites -> count(i.rules.size, "website")
+        is Item.Channels -> count(i.names.size, "channel name")
+        is Item.Communities -> count(i.names.size, "community")
     }
 
     /** "6 keywords · 1 website · 1 section" on profile cards. */
@@ -86,6 +95,9 @@ object Describe {
                 is Item.Apps -> count(i.packages.size, "app")
                 is Item.Websites -> if ("*" in i.entries) "all websites" else count(i.entries.size, "website")
                 is Item.Sections -> count(i.sections.size, "section")
+                is Item.Sites -> count(i.rules.size, "website")
+                is Item.Channels -> count(i.names.size, "channel name")
+                is Item.Communities -> count(i.names.size, "community")
             }
         }
     }

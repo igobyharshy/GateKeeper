@@ -356,3 +356,10 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .wk-row .track.pbar i { display: block; border-radius: 2px; }
 .page-head.v2 .title > .t-bm { min-height: 24px; align-items: center; }
 .wk-row .tot { align-items: flex-end; }
+
+/* Partners (Build 26): a partner's dashboard has a breadcrumb back to the list. */
+.partner-bar { display: flex; align-items: center; gap: 8px; margin: -4px 0 -8px; }
+.partner-bar .back { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 6px; border-radius: 16px; color: var(--on-surface-variant); font: 500 14px/20px var(--font); }
+.pav.sm { width: 24px; height: 24px; font-size: 12px; }
+.pav.wait { background: var(--surface-container-high); color: var(--on-surface-variant); }
+.on-phone { display: inline-flex; vertical-align: -3px; margin-left: 6px; }

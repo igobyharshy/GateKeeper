@@ -3,7 +3,6 @@ package com.igobyharshy.gatekeeper.ui.screens
 import com.igobyharshy.gatekeeper.ui.theme.ACCENTS
 import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
 import com.igobyharshy.gatekeeper.ui.components.GkCard
-import com.igobyharshy.gatekeeper.ui.Tab
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
@@ -77,104 +76,6 @@ import com.igobyharshy.gatekeeper.ui.components.ShapeIcon
 import com.igobyharshy.gatekeeper.ui.components.TabHeader
 import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDate
-
-/** Settings, pushed from the gear in the top bar. */
-@Composable
-fun SettingsScreen(vm: AppViewModel, nav: NavHostController, web: DashboardWeb? = null) {
-    Column(Modifier.fillMaxSize().background(com.igobyharshy.gatekeeper.ui.theme.Gk.colors.background)) {
-        com.igobyharshy.gatekeeper.ui.components.GkTopBar("Settings", onNav = { nav.popBackStack() })
-        SettingsTab(vm, nav, Modifier.weight(1f), web)
-    }
-}
-
-/**
- * One Settings for the whole app. Your account and dashboard settings (the same as on the web)
- * open the web pages; theme and colour are native so they apply instantly; the rest is this
- * phone's blocking.
- */
-@Composable
-fun SettingsTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, web: DashboardWeb? = null) {
-    val context = LocalContext.current
-    val state by vm.state.collectAsStateWithLifecycle()
-    val s = state.settings
-    // Settings that make blocking weaker stay fixed while Strict Mode is locked.
-    val editable = !state.strict.isLocked()
-    val key = resumeKey()
-    val left = remember(key) { Permissions.checklist.count { !Permissions.granted(context, it) } }
-    val email = remember(key, web?.signedIn) { com.igobyharshy.gatekeeper.cloud.CloudStore(context).session?.user?.email }
-
-    fun setTheme(mode: String? = null, accent: String? = null) {
-        ThemePrefs.set(context, mode = mode, accent = accent)
-        web?.setAppearance(ThemePrefs.mode, ThemePrefs.accent)
-    }
-
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (!editable) Hint("Some phone settings are locked by Strict Mode.", Modifier.padding(start = 4.dp))
-
-        SectionLabel("Account")
-        ListGroup {
-            item {
-                if (email != null) {
-                    GkListItem(email, "Signed in · your dashboard, reports and categories", leading = { PlainIcon(Icons.Rounded.AccountCircle) }, trailing = { Chevron() },
-                        onClick = { nav.navigate(Routes.web("/settings/account", "Account")) })
-                } else {
-                    GkListItem("Sign in", "To see your phone, PC and browsers together", leading = { PlainIcon(Icons.Rounded.AccountCircle) }, trailing = { Chevron() },
-                        onClick = { vm.tab = Tab.DASHBOARD; nav.popBackStack() })
-                }
-            }
-            item { GkListItem("Goals and day", "Screen time goal, budget for low-rated time, when your day starts", leading = { PlainIcon(Icons.Rounded.Flag) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.web("/settings/general", "Goals and day")) }) }
-            item { GkListItem("Devices", "Phone, PC and browsers on your account", leading = { PlainIcon(Icons.Rounded.Devices) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.web("/settings/devices", "Devices")) }) }
-        }
-
-        SectionLabel("Appearance")
-        GkCard {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SegmentedChoice(
-                    listOf("light" to "Light", "dark" to "Dark", "system" to "System"),
-                    ThemePrefs.mode,
-                ) { setTheme(mode = it) }
-                AccentGrid(ThemePrefs.accent) { setTheme(accent = it) }
-                Hint("The same on the dashboard, the Windows app and the browser extension.")
-            }
-        }
-
-        SectionLabel("Blocking on this phone")
-        ListGroup {
-            item {
-                GkListItem("Block screen", "Close after ${s.blockCountdownSeconds} s", leading = { PlainIcon(Icons.Rounded.Shield) }, trailing = { Chevron() }, enabled = editable, onClick = { nav.navigate(Routes.BLOCK_SCREEN) })
-            }
-            item {
-                SwitchItem("Mindful edits", "Wait 10 s before editing a profile", Icons.Rounded.SelfImprovement, s.mindfulEdits, editable) { v ->
-                    vm.store.updateSettings { it.copy(mindfulEdits = v) }
-                }
-            }
-            item {
-                val added = s.addedBrowsers.size
-                GkListItem(
-                    "Supported browsers",
-                    "${Catalog.browsers.size} built in" + if (added > 0) " · $added added" else "",
-                    leading = { PlainIcon(Icons.Rounded.Public) },
-                    trailing = { Chevron() },
-                    onClick = { nav.navigate(Routes.BROWSERS) },
-                )
-            }
-        }
-
-        SectionLabel("App")
-        ListGroup {
-            item {
-                GkListItem("Permissions", if (left == 0) "All set" else "${Describe.count(left, "setting")} left", leading = { PlainIcon(Icons.Rounded.VerifiedUser) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.SETUP) })
-            }
-            item {
-                val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—"
-                GkListItem("Version", version, leading = { PlainIcon(Icons.Rounded.Info) })
-            }
-        }
-    }
-}
 
 /** Ontrack's segmented button. */
 @Composable

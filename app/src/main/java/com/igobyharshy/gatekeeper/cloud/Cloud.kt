@@ -64,10 +64,19 @@ class CloudStore(context: Context) {
         get() = prefs.getLong("lastSyncAt", 0)
         set(v) = prefs.edit().putLong("lastSyncAt", v).apply()
 
-    /** Profile sync: profile id -> the updatedAt this phone last sent (JSON). */
-    var profileSync: String?
-        get() = prefs.getString("profileSync", null)
-        set(v) = prefs.edit().putString("profileSync", v).apply()
+    /** This phone's own key for reading the account's profiles while signed-out of the web (Build 26). */
+    var deviceKey: String?
+        get() = prefs.getString("deviceKey", null)
+        set(v) = prefs.edit().putString("deviceKey", v).apply()
+
+    /** What was last told to the dashboard about this phone, and when (ProfileSync.report). */
+    var reportedSig: String?
+        get() = prefs.getString("reportedSig", null)
+        set(v) = prefs.edit().putString("reportedSig", v).apply()
+
+    var reportedAt: Long
+        get() = prefs.getLong("reportedAt", 0)
+        set(v) = prefs.edit().putLong("reportedAt", v).apply()
 
     var lastError: String?
         get() = prefs.getString("lastError", null)
@@ -92,6 +101,26 @@ object Rest {
                 c.doOutput = true
                 c.outputStream.use { it.write(body.toByteArray()) }
             }
+            val code = c.responseCode
+            val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) throw RestError(code, text.take(300))
+            return text
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** A database function anyone may call (the device key is the proof), without a sign-in. */
+    fun anon(path: String, body: String): String {
+        val c = URL(Cloud.SUPABASE_URL + path).openConnection() as HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 15_000
+            c.readTimeout = 30_000
+            c.setRequestProperty("apikey", Cloud.SUPABASE_KEY)
+            c.setRequestProperty("Content-Type", "application/json")
+            c.doOutput = true
+            c.outputStream.use { it.write(body.toByteArray()) }
             val code = c.responseCode
             val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw RestError(code, text.take(300))

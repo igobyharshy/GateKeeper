@@ -34,7 +34,16 @@ interface Screen {
 
     /** App name in a Settings "App info" header, or null. */
     fun entityHeader(): String?
+
+    /**
+     * The visible texts on screen, each on its own (one per view), with the view's id and how far
+     * down the screen it starts (0 = top, 1 = bottom). Read once per check and capped, for rules
+     * that look for a name standing alone, like a channel's name under a video.
+     */
+    fun labels(): List<Label> = emptyList()
 }
+
+data class Label(val text: String, val id: String?, val top: Float)
 
 private val wordCache = HashMap<String, Regex>()
 
@@ -49,6 +58,8 @@ fun containsPhrase(text: String, phrase: String): Boolean {
     }
     return re.containsMatchIn(t)
 }
+
+private const val MAX_NODES = 700
 
 /** [Screen] backed by the active window's root node. Use from a background thread. */
 class NodeScreen(
@@ -119,6 +130,33 @@ class NodeScreen(
             repeat(3) { if (c?.isSelected == true) return@any true; c = c?.parent }
             false
         }
+    }
+
+    private var labelCache: List<Label>? = null
+
+    override fun labels(): List<Label> {
+        labelCache?.let { return it }
+        val out = ArrayList<Label>()
+        val screen = android.graphics.Rect()
+        root.getBoundsInScreen(screen)
+        val height = screen.height().coerceAtLeast(1).toFloat()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        val r = android.graphics.Rect()
+        while (queue.isNotEmpty() && seen < MAX_NODES) {
+            val n = queue.removeFirst()
+            seen++
+            if (!n.isVisibleToUser) continue
+            val t = (n.text ?: n.contentDescription)?.toString()?.trim()
+            if (!t.isNullOrEmpty() && t.length <= 120) {
+                n.getBoundsInScreen(r)
+                out += Label(t.lowercase(), n.viewIdResourceName, ((r.top - screen.top) / height).coerceIn(0f, 1f))
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        labelCache = out
+        return out
     }
 
     override fun entityHeader(): String? =

@@ -369,3 +369,15 @@ export interface AdultSettings {
 }
 export const adultOn = (d: { adult?: AdultSettings } | null | undefined) => d?.adult?.on === true
 export const adultPart = (d: { adult?: AdultSettings } | null | undefined, k: 'safeSearch' | 'redditNsfw') => adultOn(d) && d?.adult?.[k] !== false
+
+/** What the Android app needs to block adult sites the same way (tools/adult/phone-asset.mjs writes it out). */
+export function phoneAdultLists() {
+  return {
+    domains: [...new Set([...LISTED, ...EXTRA_DOMAINS])].sort(),
+    hostTerms: HOST,
+    hostExcept: HOST_EXCEPT,
+    allowHosts: ALLOW_HOSTS,
+    /** Words that make a search adult on their own. */
+    strong: STRONG.filter((w) => !/\s/.test(w)).map((w) => w.toLowerCase()),
+  }
+}

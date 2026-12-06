@@ -10,6 +10,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
+import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.NodeScreen
@@ -43,6 +45,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("gatekeeper-rules").apply { start() }
     private val worker = Handler(thread.looper)
+    /** Network work (syncing profiles) runs here, never on the rules thread. */
+    private val syncThread = HandlerThread("gatekeeper-sync").apply { start() }
+    private val syncer = Handler(syncThread.looper)
 
     /** The newest event waiting to be checked; older ones are dropped. */
     private val latest = AtomicReference<Pending?>(null)
@@ -72,10 +77,20 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             guard = SettingsGuard(ownAppName = Apps.label(this, packageName)),
             essentials = ::currentEssentials,
             appLabel = { Apps.label(this, it) },
+            adult = { AdultSites.get(this) },
         )
         overlay = BlockOverlay(this) { overlayUp = false }
         notifier = LimitNotifier(this)
         ready = true
+        // Profiles edited on any device reach this phone while the app is closed.
+        syncer.post(syncNow)
+    }
+
+    private val syncNow: Runnable = object : Runnable {
+        override fun run() {
+            runCatching { kotlinx.coroutines.runBlocking { ProfileSync.sync(this@GatekeeperAccessibilityService) } }
+            syncer.postDelayed(this, SYNC_MS)
+        }
     }
 
     /** Main thread: copy what's needed and hand off. Must stay cheap. */
@@ -105,6 +120,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         ready = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
+        syncer.removeCallbacks(syncNow)
+        syncThread.quitSafely()
         thread.quitSafely()
         super.onDestroy()
     }
@@ -141,6 +158,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         when (val d = engine.decide(screen, state)) {
             is Decision.Block -> act(d, rootPkg)
             is Decision.RedirectTab -> redirect(root, d)
+            is Decision.QuietBack -> quietBack(d, rootPkg)
             null -> warnIfNearLimit(rootPkg)
         }
     }
@@ -168,6 +186,17 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         } else {
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
+        store.recordBlock(d.profileId, d.label)
+    }
+
+    /** Hide distractions: one Back out of Shorts, Reels or comments, and nothing else. */
+    private fun quietBack(d: Decision.QuietBack, pkg: String) {
+        val now = SystemClock.uptimeMillis()
+        val key = "$pkg|${d.label}"
+        if (key == lastActionKey && now - lastActionAt < QUIET_REPEAT_MS) return
+        lastActionKey = key
+        lastActionAt = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
         store.recordBlock(d.profileId, d.label)
     }
 
@@ -240,6 +269,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         const val CONTENT_DELAY_MS = 250L
         const val REPEAT_MS = 2000L
         const val HOME_DELAY_MS = 300L
+        const val QUIET_REPEAT_MS = 800L
+        const val SYNC_MS = 10 * 60_000L
         const val SYSTEM_UI = "com.android.systemui"
     }
 }

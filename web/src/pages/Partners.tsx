@@ -1,0 +1,194 @@
+// Partners: the people who keep you honest. A partner sees your whole dashboard (apps, sites,
+// titles, timeline) exactly as you do, and you see theirs if they share. Consent is built in: an
+// invite does nothing until the other person accepts, and either side can stop at any time.
+import { useEffect, useState } from 'react'
+import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
+import { useStore } from '../store'
+import { inviteLink, shareApi, useShares, type Share } from '../share'
+import { PartnerLens } from '../lens'
+import { DashboardPage } from './Dashboard'
+import { Icon } from '../ui/Icon'
+import { MoreMenu } from '../ui/Menu'
+import { Btn, Dialog, Empty, Field, IBtn, cx } from '../ui/kit'
+
+const initial = (name: string | null) => (name?.trim()[0] ?? '?').toUpperCase()
+const since = (s: Share) => new Date(s.accepted_at ?? s.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' })
+
+export function PartnersPage() {
+  const { toast } = useStore()
+  const nav = useNavigate()
+  const { shares, error, reload } = useShares()
+  const [inviting, setInviting] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const [ending, setEnding] = useState<Share | null>(null)
+  const iSee = (shares ?? []).filter((s) => s.role === 'viewer')
+  const seeMe = (shares ?? []).filter((s) => s.role === 'owner')
+
+  const end = async (s: Share) => {
+    try { await shareApi.end(s.id); toast(s.status === 'pending' ? 'Invite cancelled' : 'Stopped'); await reload() } catch (e) { toast(String((e as Error).message)) }
+    setEnding(null)
+  }
+  const row = (s: Share) => (
+    <div key={s.id} className="share-row">
+      <button type="button" className="share-main state" disabled={s.status === 'pending' || s.role === 'owner'} onClick={() => nav(`/partners/${s.id}`)}>
+        <span className={cx('pav', s.status === 'pending' && 'wait')}>{s.status === 'pending' ? <Icon name="clock" size={18} /> : initial(s.partner)}</span>
+        <span className="text">
+          <span className="t-bl">{s.status === 'pending' ? 'Invite sent' : s.partner}</span>
+          <span className="t-bs c-muted">{s.status === 'pending' ? 'Waiting for them to accept' : `Since ${since(s)}`}</span>
+        </span>
+      </button>
+      {s.status === 'pending' ? <InviteBits s={s} onCancel={() => end(s)} /> : (
+        <MoreMenu label="More">
+          <button type="button" className="menu-item" onClick={() => setEnding(s)}><Icon name="close" />{s.role === 'owner' ? 'Stop sharing' : 'Stop seeing'}</button>
+        </MoreMenu>
+      )}
+      {s.role === 'viewer' && s.status === 'active' && <Icon name="chevRight" className="c-faint" />}
+    </div>
+  )
+
+  return (
+    <>
+      <div className="page-head v2">
+        <div className="title"><h1 className="t-hl">Partners</h1></div>
+        <div className="actions">
+          <Btn kind="text" onClick={() => setJoining(true)}>Enter a code</Btn>
+          <Btn icon="add" onClick={() => setInviting(true)}>Invite</Btn>
+        </div>
+      </div>
+      {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load: {error}</span></div>}
+      {!shares && !error ? <div className="skeleton" style={{ height: 160, maxWidth: 820 }} />
+        : shares && !shares.length ? (
+          <div className="card pad"><Empty icon="group" title="No partners yet" body="Share your days with someone who keeps you honest, or ask to see theirs."
+            action={<Btn icon="add" onClick={() => setInviting(true)} style={{ marginTop: 12 }}>Invite</Btn>} /></div>
+        ) : (
+          <div className="col gap-16" style={{ maxWidth: 820 }}>
+            {iSee.length > 0 && <section className="set-card"><h3 className="t-tm">You see</h3><div className="rows flat">{iSee.map(row)}</div></section>}
+            {seeMe.length > 0 && <section className="set-card"><h3 className="t-tm">See you</h3><div className="rows flat">{seeMe.map(row)}</div></section>}
+          </div>
+        )}
+      {inviting && <InviteDialog onClose={() => setInviting(false)} onDone={reload} />}
+      {joining && <JoinDialog onClose={() => setJoining(false)} />}
+      {ending && (
+        <Dialog title={ending.role === 'owner' ? `Stop sharing with ${ending.partner}?` : `Stop seeing ${ending.partner}?`} onClose={() => setEnding(null)}
+          actions={<><Btn kind="text" onClick={() => setEnding(null)}>Keep</Btn><Btn onClick={() => end(ending)}>{ending.role === 'owner' ? 'Stop sharing' : 'Stop seeing'}</Btn></>}>
+          <span className="t-bm">{ending.role === 'owner' ? 'They won’t see your days any more.' : 'They’ll need to invite you again.'}</span>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+/** Copy link and cancel, for an invite nobody has answered yet. */
+function InviteBits({ s, onCancel }: { s: Share; onCancel: () => void }) {
+  const { toast } = useStore()
+  return (
+    <span className="row gap-4">
+      {s.code && <Btn kind="text" icon="copy" onClick={() => { void navigator.clipboard?.writeText(inviteLink(s.code!)); toast('Link copied') }}>{s.code}</Btn>}
+      <IBtn icon="close" label="Cancel invite" onClick={onCancel} />
+    </span>
+  )
+}
+
+/** Which way the invite goes, then its link. */
+function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { toast } = useStore()
+  const [kind, setKind] = useState<'give' | 'ask'>('give')
+  const [made, setMade] = useState<{ code: string } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const make = async () => {
+    setBusy(true)
+    try { setMade(await shareApi.invite(kind)); onDone() } catch (e) { toast(String((e as Error).message)) }
+    setBusy(false)
+  }
+  const link = made ? inviteLink(made.code) : ''
+  return (
+    <Dialog title="Invite a partner" onClose={onClose} width={480}
+      actions={made ? <Btn onClick={onClose}>Done</Btn> : <><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn onClick={make} disabled={busy}>Create link</Btn></>}>
+      {!made ? (
+        <div className="sort-list" role="radiogroup">
+          {([['give', 'They see my days', 'visibility'], ['ask', 'I see their days', 'group']] as const).map(([k, label, icon]) => (
+            <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('sort-row state', kind === k && 'on')} onClick={() => setKind(k)}>
+              <Icon name={icon} size={20} /><span className="grow">{label}</span>{kind === k && <Icon name="check" size={18} />}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="col gap-12">
+          <div className="share-link"><Icon name="link" size={18} /><span className="ellipsis grow t-bm">{link}</span>
+            <Btn kind="tonal" icon="copy" onClick={() => { void navigator.clipboard?.writeText(link); toast('Link copied') }}>Copy</Btn></div>
+          <span className="t-bs c-muted">Or the code <b className="t-num">{made.code}</b>. Works once, for 14 days.</span>
+        </div>
+      )}
+    </Dialog>
+  )
+}
+
+function JoinDialog({ onClose }: { onClose: () => void }) {
+  const nav = useNavigate()
+  const [code, setCode] = useState('')
+  const go = () => { const c = code.trim().split('/').pop()!.toUpperCase(); if (c) nav(`/join/${c}`) }
+  return (
+    <Dialog title="Enter a code" onClose={onClose} width={400} actions={<><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn onClick={go} disabled={code.trim().length < 6}>Continue</Btn></>}>
+      <Field label="Code or link" value={code} onChange={setCode} autoFocus onKeyDown={(e) => e.key === 'Enter' && code.trim().length >= 6 && go()} />
+    </Dialog>
+  )
+}
+
+/** /join/:code: what the invite is, and accept or decline. Accepting is the consent. */
+export function JoinPage() {
+  const { code = '' } = useParams()
+  const nav = useNavigate()
+  const { toast } = useStore()
+  const [info, setInfo] = useState<{ kind: 'give' | 'ask'; from: string; mine: boolean } | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { shareApi.peek(code).then(setInfo).catch((e) => setErr(String(e.message))) }, [code])
+  const accept = async () => {
+    setBusy(true)
+    try {
+      const r = await shareApi.accept(code)
+      toast(info?.kind === 'give' ? `You can see ${info.from}’s days` : `${info?.from} can see your days`)
+      nav(info?.kind === 'give' ? `/partners/${r.id}` : '/partners', { replace: true })
+    } catch (e) { toast(String((e as Error).message)); setBusy(false) }
+  }
+  const back = <Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>
+  return (
+    <div className="col gap-16" style={{ width: '100%', maxWidth: 520, margin: '40px auto 0' }}>
+      <div className="set-card">
+        {err ? <Empty icon="warn" title={err} action={back} />
+          : !info ? <div className="skeleton" style={{ height: 120 }} />
+            : info.mine ? <Empty icon="group" title="This is your own invite" body="Send the link to your partner." action={back} />
+              : (
+                <>
+                  <div className="row gap-12"><span className="pav big">{initial(info.from)}</span>
+                    <span className="t-tl">{info.kind === 'give' ? `${info.from} wants to share their days with you` : `${info.from} asks to see your days`}</span></div>
+                  <span className="t-bm c-muted">{info.kind === 'give' ? 'You’ll see their dashboard.' : 'They’ll see your dashboard: apps, sites, titles and when. You can stop any time.'}</span>
+                  <div className="row gap-8"><span className="spacer" /><Btn kind="text" onClick={() => nav('/partners')}>Not now</Btn><Btn onClick={accept} disabled={busy}>{info.kind === 'give' ? 'Accept' : 'Share my days'}</Btn></div>
+                </>
+              )}
+      </div>
+    </div>
+  )
+}
+
+/** /partners/:id/…: their dashboard, the same pages as yours, read-only. */
+export function PartnerRoutes() {
+  const { id = '' } = useParams()
+  const nav = useNavigate()
+  return (
+    <PartnerLens id={id} fallback={(err) => err ? (
+      <div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div>
+    ) : <><div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>}>
+      <Routes>
+        <Route index element={<DashboardPage span="day" />} />
+        <Route path="day/:key" element={<DashboardPage span="day" />} />
+        <Route path="week" element={<DashboardPage span="week" />} />
+        <Route path="week/:key" element={<DashboardPage span="week" />} />
+        <Route path="month" element={<DashboardPage span="month" />} />
+        <Route path="month/:key" element={<DashboardPage span="month" />} />
+        <Route path="range/:from/:to" element={<DashboardPage span="custom" />} />
+        <Route path="*" element={<Navigate to={`/partners/${id}`} replace />} />
+      </Routes>
+    </PartnerLens>
+  )
+}

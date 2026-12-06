@@ -52,6 +52,8 @@ const manifests = {
         strict_min_version: '128.0',
         data_collection_permissions: { required: ['browsingActivity', 'websiteActivity', 'websiteContent'] },
       },
+      // Firefox for Android takes the same add-on (it must be signed by Mozilla to install there).
+      gecko_android: { strict_min_version: '128.0' },
     },
   },
 }

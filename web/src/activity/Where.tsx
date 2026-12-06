@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { useLens } from '../lens'
 import { useStrict } from '../strict'
 import { supabase } from '../supabase'
 import type { Category, Device } from '../../../shared/model'
@@ -38,7 +39,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   /** Hovering an item in the list: show where it was on the timeline. */
   onHover?: (key: string | null) => void
 }) {
-  const { catIndex: idx, deviceMap } = useStore()
+  const { catIndex: idx, deviceMap, readOnly } = useLens()
   const nav = useNavigate()
   const [mode, setMode] = useState<Mode>('items')
   const [more, setMore] = useState(false)
@@ -67,7 +68,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         <div className="card-head">
           <span className="t-tm">Where your time went</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
-          {mode === 'categories' && <button type="button" className="ibtn state sm" aria-label="Edit categories" data-tip="Edit categories" onClick={() => nav('/categories')}><Icon name="edit" /></button>}
+          {mode === 'categories' && !readOnly && <button type="button" className="ibtn state sm" aria-label="Edit categories" data-tip="Edit categories" onClick={() => nav('/categories')}><Icon name="edit" /></button>}
           <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />
         </div>
@@ -102,8 +103,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         )}
       </div>
       <div className="where-detail">
-        {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} />
-          : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} />
+        {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} />
+          : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />
             : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
       </div>
     </div>
@@ -133,7 +134,7 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
   return out
 }
 
-function ItemDetail({ it, total, idx, devices, period, onLocate }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void }) {
+function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean }) {
   const [sorting, setSorting] = useState(false)
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) : null
@@ -163,16 +164,22 @@ function ItemDetail({ it, total, idx, devices, period, onLocate }: { it: Item; t
         {it.source === 'web' && it.domain && <a className="ibtn state sm" href={`https://${it.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${it.domain}`} data-tip="Open site"><Icon name="open" /></a>}
       </div>
       <div className="detail-meta">
-        <button type="button" className={cx('cat-pill state', !rated && 'unsorted')} onClick={() => setSorting(true)}>
-          {rated ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></>
-            : <><Icon name="add" size={16} />Add to a category</>}
-        </button>
-        {block && <BlockMenu rule={block} label={it.label} />}
+        {readOnly ? (
+          <span className={cx('cat-pill', !rated && 'unsorted')}>
+            {rated ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></> : 'Not sorted'}
+          </span>
+        ) : (
+          <button type="button" className={cx('cat-pill state', !rated && 'unsorted')} onClick={() => setSorting(true)}>
+            {rated ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></>
+              : <><Icon name="add" size={16} />Add to a category</>}
+          </button>
+        )}
+        {block && !readOnly && <BlockMenu rule={block} label={it.label} />}
         {byMachine.size > 1 && [...byMachine.entries()].sort((a, b) => b[1] - a[1]).map(([id, s]) => (
           <span key={id} className="dev-pill"><Icon name={deviceIcon(devices.get(id)?.kind)} size={14} />{shortDevice(devices.get(id))} {fmtDuration(s)}</span>
         ))}
       </div>
-      {exe && <BackgroundChoice app={exe} name={it.label} />}
+      {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
       {site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
@@ -190,7 +197,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate }: { it: Item; t
   )
 }
 
-function CategoryDetail({ id, stats, idx, onPick }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void }) {
+function CategoryDetail({ id, stats, idx, onPick, readOnly }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void; readOnly?: boolean }) {
   const nav = useNavigate()
   const isU = id === UNCATEGORIZED
   const cat = idx.byId.get(id)
@@ -206,7 +213,7 @@ function CategoryDetail({ id, stats, idx, onPick }: { id: string; stats: DayStat
           <span className="t-tl ellipsis">{cat?.name ?? 'Not sorted'}</span>
           <span className="t-bm c-muted">{fmtDuration(s)}{!isU && <> · <span style={{ color: band.color }}>{band.name}</span></>}</span>
         </div>
-        {!isU && <button type="button" className="ibtn state sm" aria-label="Edit category" data-tip="Edit" onClick={() => nav(`/categories/${id}`)}><Icon name="edit" /></button>}
+        {!isU && !readOnly && <button type="button" className="ibtn state sm" aria-label="Edit category" data-tip="Edit" onClick={() => nav(`/categories/${id}`)}><Icon name="edit" /></button>}
       </div>
       <div className="wl">
         {list.map((it) => (

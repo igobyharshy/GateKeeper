@@ -53,7 +53,28 @@ sealed interface Item {
     @Serializable
     @SerialName("sections")
     data class Sections(val sections: List<SectionRule>) : Item
+
+    /**
+     * Sites and pages from a synced profile (Build 26), matched like the extension does:
+     * [field] "domain" or "url", [op] equals / contains / prefix / suffix / regex.
+     */
+    @Serializable
+    @SerialName("sites")
+    data class Sites(val rules: List<SiteRule>) : Item
+
+    /** YouTube channels: every name a channel goes by (name, @handle), lower-cased. */
+    @Serializable
+    @SerialName("channels")
+    data class Channels(val names: List<String>) : Item
+
+    /** Reddit communities and users, lower-cased: "r/drama", "u/spez". */
+    @Serializable
+    @SerialName("communities")
+    data class Communities(val names: List<String>) : Item
 }
+
+@Serializable
+data class SiteRule(val field: String, val op: String, val value: String)
 
 /**
  * Where keywords apply. Groups are on by default; individual apps inside a group
@@ -77,7 +98,13 @@ data class SectionRule(
 )
 
 @Serializable
-enum class Redirect { BLOCK_SCREEN, OPEN_MESSAGES, OPEN_PROFILE }
+enum class Redirect {
+    BLOCK_SCREEN, OPEN_MESSAGES, OPEN_PROFILE,
+    /** Hide distractions (Build 26): no block screen, a quiet Back out of it. */
+    QUIET_BACK,
+    /** YouTube's home feed → Subscriptions; Twitter's For you → Following. */
+    OPEN_SUBSCRIPTIONS, OPEN_FOLLOWING,
+}
 
 /** When a profile blocks. */
 @Serializable
@@ -199,7 +226,12 @@ data class AppSettings(
 /** Everything Gatekeeper persists, stored as one JSON document. */
 @Serializable
 data class AppState(
+    /** Since Build 26 these are the account's profiles (block_sets), synced from the server. */
     val profiles: List<Profile> = emptyList(),
+    /** Block adult content (settings.distractions.adult), on every device. */
+    val adult: Boolean = false,
+    /** Your own profiles from before Build 26, moved to your account once. */
+    val migrated: Boolean = false,
     val strict: StrictMode = StrictMode(),
     val settings: AppSettings = AppSettings(),
     val stats: Stats = Stats(),

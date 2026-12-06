@@ -8,6 +8,7 @@ import com.igobyharshy.gatekeeper.model.KeywordTargets
 import com.igobyharshy.gatekeeper.model.Mode
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.model.Redirect
+import com.igobyharshy.gatekeeper.model.SiteRule
 
 sealed interface Decision {
     data class Block(
@@ -19,6 +20,9 @@ sealed interface Decision {
 
     /** Home feed sections: tap another tab instead of showing the block screen. */
     data class RedirectTab(val profileId: String, val label: String, val tabHints: List<String>) : Decision
+
+    /** Hide distractions: one Back out of it (Shorts, Reels, comments), no block screen. */
+    data class QuietBack(val profileId: String, val label: String) : Decision
 
     enum class Action {
         /** Leave the app (apps, allow-only, limits). */
@@ -35,11 +39,20 @@ class RuleEngine(
     /** Apps that are never blocked (Gatekeeper, launcher, keyboard, phone, system UI). */
     private val essentials: () -> Set<String>,
     private val appLabel: (String) -> String,
+    /** Adult sites (null when the lists couldn't be read). */
+    private val adult: () -> AdultSites? = { null },
 ) {
 
     fun decide(s: Screen, state: AppState): Decision? {
         guard.check(s, state.strict)?.let { return it }
         if (s.pkg in essentials()) return null
+        if (state.adult && isBrowser(s.pkg, state)) {
+            val url = s.url()
+            val term = url?.let { adult()?.verdict(it) }
+            if (term != null) {
+                return Decision.Block(ADULT_ID, term, BlockReason("Adult content", term, appLabel(s.pkg), BlockReason.Kind.WEBSITE), Decision.Action.BACK)
+            }
+        }
 
         val now = System.currentTimeMillis()
         for (profile in state.profiles) {
@@ -79,6 +92,7 @@ class RuleEngine(
         val trigger = conditions.evaluate(p, counted, state.stats) ?: return null
         return when (hit) {
             is Hit.Redirect -> Decision.RedirectTab(p.id, hit.label, hit.tabs)
+            is Hit.Quiet -> Decision.QuietBack(p.id, hit.label)
             is Hit.Match -> {
                 val kind = when (trigger) {
                     ConditionEvaluator.Trigger.USAGE_LIMIT -> BlockReason.Kind.USAGE_LIMIT
@@ -93,6 +107,7 @@ class RuleEngine(
     private sealed interface Hit {
         data class Match(val label: String, val where: String, val kind: BlockReason.Kind, val action: Decision.Action) : Hit
         data class Redirect(val label: String, val tabs: List<String>) : Hit
+        data class Quiet(val label: String) : Hit
     }
 
     private fun firstHit(p: Profile, s: Screen, state: AppState): Hit? {
@@ -119,13 +134,33 @@ class RuleEngine(
 
                 is Item.Sections -> for (rule in item.sections) {
                     val def = Catalog.section(rule.sectionId) ?: continue
-                    if (def.pkg != s.pkg || !sectionVisible(def, s)) continue
+                    if (!def.covers(s.pkg) || !sectionVisible(def, s)) continue
                     val label = "${def.appName} ${def.name}"
                     return when {
+                        rule.redirect == Redirect.QUIET_BACK -> Hit.Quiet(label)
+                        rule.redirect == Redirect.OPEN_SUBSCRIPTIONS -> Hit.Redirect(label, Catalog.subscriptionsTabHints)
+                        rule.redirect == Redirect.OPEN_FOLLOWING -> Hit.Redirect(label, Catalog.followingTabHints)
                         def.isHomeFeed && rule.redirect == Redirect.OPEN_MESSAGES -> Hit.Redirect(label, Catalog.messagesTabHints)
                         def.isHomeFeed && rule.redirect == Redirect.OPEN_PROFILE -> Hit.Redirect(label, Catalog.profileTabHints)
                         else -> Hit.Match(label, def.appName, BlockReason.Kind.SECTION, Decision.Action.BACK)
                     }
+                }
+
+                is Item.Sites -> {
+                    if (!isBrowser(s.pkg, state)) continue
+                    val url = s.url() ?: continue
+                    val r = item.rules.firstOrNull { siteMatches(it, url) } ?: continue
+                    return Hit.Match(r.value.removePrefix("https://").removePrefix("http://").removePrefix("www."), where, BlockReason.Kind.WEBSITE, Decision.Action.BACK)
+                }
+
+                is Item.Channels -> {
+                    val name = channelOnScreen(item.names.toHashSet(), s, state) ?: continue
+                    return Hit.Match(name, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
+                }
+
+                is Item.Communities -> {
+                    val name = communityOnScreen(item.names.toHashSet(), s, state) ?: continue
+                    return Hit.Match(name, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
                 }
             }
         }
@@ -172,6 +207,76 @@ class RuleEngine(
     }
 
     private fun sectionVisible(def: Catalog.SectionDef, s: Screen): Boolean =
-        def.viewIdHints.any { s.hasViewId("${def.pkg}:id/$it") } ||
+        def.viewIdHints.any { id -> def.idPkgs(s.pkg).any { s.hasViewId("$it:id/$id") } } ||
             def.selectedTabHints.any { s.isTabSelected(it) }
+
+    // Synced profiles (Build 26) ---------------------------------------------------------------
+
+    /** A site rule from the account, against the address bar ("reddit.com/r/x", scheme usually hidden). */
+    private fun siteMatches(r: SiteRule, rawUrl: String): Boolean {
+        val url = bareUrl(rawUrl)
+        val v = r.value.trim().lowercase()
+        if (v.isEmpty()) return false
+        if (r.op == "regex") return runCatching { Regex(r.value, RegexOption.IGNORE_CASE).containsMatchIn(rawUrl) }.getOrDefault(false)
+        return if (r.field == "domain") {
+            val host = url.substringBefore('/').substringBefore('?').substringBefore('#')
+            val want = bareUrl(v).trimEnd('/')
+            when (r.op) {
+                "equals" -> host == want || host.endsWith(".$want")
+                "contains" -> want in host
+                "prefix" -> host.startsWith(want)
+                "suffix" -> host.endsWith(want)
+                else -> false
+            }
+        } else {
+            val want = bareUrl(v)
+            val u = url.trimEnd('/')
+            when (r.op) {
+                "equals" -> u == want.trimEnd('/')
+                "contains" -> want in url || v in rawUrl.lowercase()
+                "prefix" -> url.startsWith(want)
+                "suffix" -> u.endsWith(want.trimEnd('/'))
+                else -> false
+            }
+        }
+    }
+
+    private fun bareUrl(u: String) = u.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").removePrefix("m.")
+
+    /**
+     * A blocked channel you opened: its name standing alone on screen (under a video, on its page),
+     * in a YouTube app or a YouTube page in a browser. Names inside feed and list rows don't count
+     * (YouTube writes "Name · 1M views" as one line; NewPipe's list rows are "item…" views), so a
+     * blocked channel in your recommendations doesn't close the app.
+     */
+    private fun channelOnScreen(names: Set<String>, s: Screen, state: AppState): String? {
+        if (names.isEmpty()) return null
+        val inApp = s.pkg in Catalog.videoApps
+        if (!inApp) {
+            if (!isBrowser(s.pkg, state)) return null
+            val url = s.url()?.let(::bareUrl) ?: return null
+            if (!url.startsWith("youtube.com/") || !Regex("^youtube\\.com/(watch|shorts/|@|channel/|c/|user/)").containsMatchIn(url)) return null
+        }
+        return s.labels().firstOrNull { l -> l.text in names && l.id?.contains("item", ignoreCase = true) != true }?.text
+    }
+
+    /**
+     * A blocked Reddit community or user you opened: in a browser by its address, in a Reddit app by
+     * its name at the top of the screen (a community's page or a post from it), not in a feed.
+     */
+    private fun communityOnScreen(names: Set<String>, s: Screen, state: AppState): String? {
+        if (names.isEmpty()) return null
+        if (isBrowser(s.pkg, state)) {
+            val url = s.url()?.let(::bareUrl) ?: return null
+            val m = Regex("^(?:[a-z]+\\.)?reddit\\.com/(r|u|user)/([\\w-]+)").find(url) ?: return null
+            val key = (if (m.groupValues[1] == "r") "r/" else "u/") + m.groupValues[2]
+            return key.takeIf { it in names }
+        }
+        if (s.pkg !in Catalog.redditApps) return null
+        return s.labels().firstOrNull { l -> l.top < 0.22f && (l.text in names || l.text.removePrefix("/") in names) }?.text
+    }
+
+    companion object {
+        const val ADULT_ID = "adult"
+    }
 }

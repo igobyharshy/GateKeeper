@@ -372,7 +372,7 @@ function toLocalInput(ms: number) {
  * Blocking › Computer: Strict Mode for computers and browsers, always in view (on or off), with the
  * one action that fits now. Its settings open on their own page (/blocking/strict).
  */
-export function StrictCard() {
+export function StrictCard({ title, icon }: { title?: string; icon?: IconName } = {}) {
   const { st, locked, line, apply } = useStrict()
   const nav = useNavigate()
   const [open, setOpen] = useState(false)
@@ -382,11 +382,18 @@ export function StrictCard() {
     <>
       <div className={cx('lock-banner strict-card click state', locked && 'locked')} role="link" tabIndex={0}
         onClick={() => nav(STRICT_PATH)} onKeyDown={(e) => e.key === 'Enter' && nav(STRICT_PATH)}>
-        <Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} />
-        <div className="col grow">
-          <span className="t-tm">Strict Mode{st.enabled ? (locked ? ' is locked' : ` · ${line.replace(/^On · /, '')}`) : ''}</span>
-          {sub && <span className="t-bs c-muted">{sub}</span>}
-        </div>
+        <Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : icon ?? 'shield'} />
+        {title ? (
+          <div className="col grow">
+            <span className="t-tm">{title}</span>
+            <span className="t-bs c-muted">{!st.enabled ? 'Off' : locked ? `Locked · you can add, not remove` : line}</span>
+          </div>
+        ) : (
+          <div className="col grow">
+            <span className="t-tm">Strict Mode{st.enabled ? (locked ? ' is locked' : ` · ${line.replace(/^On · /, '')}`) : ''}</span>
+            {sub && <span className="t-bs c-muted">{sub}</span>}
+          </div>
+        )}
         <span className="row gap-8" onClick={(e) => e.stopPropagation()}>
           {!st.enabled && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Set up</Btn>}
           {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
