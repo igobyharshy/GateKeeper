@@ -225,6 +225,21 @@ class RuleEngineTest {
         assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "example.com", eventTexts = listOf("speedboat sunset - justice")), state(keywords("speedboat"))) is Decision.Block)
     }
 
+    @Test fun channel_and_community_names_count_like_keywords_in_browsers() {
+        // Like NopoX: the name in the page title or what just changed, on any site.
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com", pageTitle = "MrBeast new video - Google Search"), state(channels)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("app.vanadium.browser", url = "example.com", eventTexts = listOf("watch @asmontv live")), state(channels)) is Decision.Block)
+        // Browsers left out of the profile's keyword places don't count.
+        val off = Profile(id = "c2", name = "Channels", items = listOf(Item.Keywords(emptyList(), KeywordTargets(disabledBrowsers = setOf("org.mozilla.firefox"))), Item.Channels(listOf("mrbeast"))))
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com", pageTitle = "MrBeast - Google Search"), state(off)))
+    }
+
+    @Test fun keywords_in_your_apps_only_where_added() {
+        val p = keywords("spoiler", targets = KeywordTargets(customApps = setOf("com.whatsapp")))
+        assertTrue(engine.decide(FakeScreen("com.whatsapp", visible = listOf("big spoiler inside")), state(p)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("org.thoughtcrime.securesms", visible = listOf("big spoiler inside")), state(p)))
+    }
+
     private val reddit = Profile(id = "r", name = "Reddit", items = listOf(Item.Communities(listOf("r/drama"))))
 
     @Test fun a_blocked_community_in_firefox_by_its_title() {

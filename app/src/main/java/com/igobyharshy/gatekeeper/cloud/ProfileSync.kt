@@ -5,6 +5,7 @@ import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.model.ALL_DAYS
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
+import com.igobyharshy.gatekeeper.model.KeywordTargets
 import com.igobyharshy.gatekeeper.model.Mode
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.model.Redirect
@@ -173,8 +174,19 @@ object ProfileSync {
                 "reddit" -> normReddit(value)?.let { communities += it }
             }
         }
+        // Where keywords count (Build 34; the dashboard's "On your phone, look for them in").
+        val ka = phone?.get("keywordApps") as? JsonObject
+        fun strs(k: String) = (ka?.get(k) as? JsonArray).arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val targets = KeywordTargets(
+            browsersOn = ka?.bool("browsers") != false,
+            disabledBrowsers = strs("offBrowsers").toSet(),
+            socialOn = ka?.bool("social") != false,
+            disabledSocial = strs("offSocial").toSet(),
+            customApps = strs("apps").map { it.substringBefore('|') }.filter { it.isNotBlank() }.toSet(),
+        )
         val items = buildList {
-            if (words.isNotEmpty()) add(Item.Keywords(words.distinct()))
+            // Kept even without words: channel and community names count where keywords do.
+            if (words.isNotEmpty() || ka != null) add(Item.Keywords(words.distinct(), targets))
             if (apps.isNotEmpty()) add(Item.Apps(apps.distinct()))
             if (sites.isNotEmpty()) add(Item.Sites(sites))
             if (phone?.bool("allSites") == true) add(Item.Websites(listOf("*")))

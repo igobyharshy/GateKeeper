@@ -104,7 +104,16 @@ class NodeScreen(
     override fun url(): String? {
         if (urlDone) return urlValue
         urlDone = true
-        urlValue = (address()?.text ?: lastAddress)?.let(Pages::clean)?.lowercase()?.takeIf { it.isNotEmpty() }
+        val a = address()
+        // Firefox mostly shows just the site; when this browser last showed the same site with
+        // its full address (a page loading shows it), that address says more: use it.
+        val shown = a?.text?.let(Pages::clean)
+        val fuller = if (a != null && !a.focused && shown != null && lastAddress != null) {
+            val s = Pages.parse(shown)
+            val l = Pages.parse(lastAddress)
+            if (s != null && s.second == null && l?.second != null && l.first == s.first) lastAddress else null
+        } else null
+        urlValue = (fuller ?: shown ?: lastAddress)?.let(Pages::clean)?.lowercase()?.takeIf { it.isNotEmpty() }
         return urlValue
     }
 

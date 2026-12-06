@@ -154,12 +154,12 @@ class RuleEngine(
                 }
 
                 is Item.Channels -> {
-                    val name = channelOnScreen(item.names.toHashSet(), s, state) ?: continue
+                    val name = channelOnScreen(item.names.toHashSet(), s, state) ?: nameAsKeyword(item.names, p, s, state) ?: continue
                     return Hit.Match(name, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
                 }
 
                 is Item.Communities -> {
-                    val name = communityOnScreen(item.names.toHashSet(), s, state) ?: continue
+                    val name = communityOnScreen(item.names.toHashSet(), s, state) ?: nameAsKeyword(item.names, p, s, state) ?: continue
                     return Hit.Match(name, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
                 }
             }
@@ -184,6 +184,21 @@ class RuleEngine(
         Catalog.social.any { it.pkg == pkg } -> if (t.socialOn && pkg !in t.disabledSocial) Scope.APP else null
         pkg in t.customApps && pkg !in t.disabledCustomApps -> Scope.APP
         else -> null
+    }
+
+    /**
+     * A YouTube channel or Reddit community name used like a keyword (NopoX does the same): in the
+     * browsers the profile's keywords count in, its name in the page title, the address or what
+     * just changed on the page blocks it, on any site. Short names (3 letters or fewer) don't.
+     */
+    private fun nameAsKeyword(names: List<String>, p: Profile, s: Screen, state: AppState): String? {
+        val targets = p.items.filterIsInstance<Item.Keywords>().firstOrNull()?.targets ?: KeywordTargets()
+        if (keywordScope(targets, s.pkg, state) != Scope.BROWSER) return null
+        val texts = listOfNotNull(s.pageTitleLower(), s.url()) + s.eventTexts
+        return names.firstOrNull { n ->
+            val bare = n.removePrefix("@")
+            bare.length > 3 && texts.any { t -> containsPhrase(t, n) || (n.startsWith("@") && t.contains(n)) }
+        }
     }
 
     private fun keywordOnScreen(scope: Scope, s: Screen, word: String): Boolean = when (scope) {

@@ -12,9 +12,10 @@ import { RuleList } from '../components/RuleEditor'
 import { canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { StrictBanner, clock12, useStrict } from '../strict'
 import { MoveMenu, NewProfileDialog, summary } from './Blocking'
-import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type PhoneExtras } from '../../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type KeywordApps, type PhoneExtras } from '../../../shared/model'
 import { normReddit, sameRule, type Field, type Rule } from '../../../shared/rules'
-import { SECTIONS } from '../../../shared/sections'
+import { PHONE_BROWSERS, PHONE_SOCIAL, SECTIONS } from '../../../shared/sections'
+import { inPhoneApp, openPhone } from '../phone'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
@@ -426,7 +427,102 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
         </div>
       )}
       <RuleList rules={rules} plain hideAdd disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} />
+      {def.id === 'keywords' && hasPhone && <KeywordWhere cfg={cfg} locked={locked} save={save} />}
       {newDialog}
+    </div>
+  )
+}
+
+/**
+ * Where a profile's keywords count on phones (Build 8's "Block these keywords in", back in
+ * Build 34): every supported browser and social app unless left out, and any other app you add
+ * (Settings by its page title, like NopoX's title-based blocker). YouTube channel and Reddit
+ * names count the same way in browsers.
+ */
+function KeywordWhere({ cfg, locked, save }: { cfg: BlockSetConfig; locked: boolean; save: (c: BlockSetConfig) => void }) {
+  const phone = cfg.phone ?? {}
+  const k: KeywordApps = phone.keywordApps ?? {}
+  const [open, setOpen] = useState<'browsers' | 'social' | 'apps' | null>(null)
+  const set = (next: KeywordApps) => save({ ...cfg, phone: { ...phone, keywordApps: next } })
+  const apps = k.apps ?? []
+  const group = (kind: 'browsers' | 'social') => {
+    const list = kind === 'browsers' ? PHONE_BROWSERS : PHONE_SOCIAL
+    const on = (kind === 'browsers' ? k.browsers : k.social) !== false
+    const off = new Set((kind === 'browsers' ? k.offBrowsers : k.offSocial) ?? [])
+    const n = on ? list.filter(([p]) => !off.has(p)).length : 0
+    const setOn = (v: boolean) => set(kind === 'browsers' ? { ...k, browsers: v } : { ...k, social: v })
+    const flip = (pkg: string) => {
+      const next = new Set(off)
+      if (next.has(pkg)) next.delete(pkg)
+      else { if (locked) return; next.add(pkg) }
+      set(kind === 'browsers' ? { ...k, offBrowsers: [...next] } : { ...k, offSocial: [...next] })
+    }
+    return (
+      <div className="kw-group">
+        <div className="r kw-row">
+          <button type="button" className="kw-open state" aria-expanded={open === kind} onClick={() => setOpen(open === kind ? null : kind)}>
+            <Icon name={kind === 'browsers' ? 'globe' : 'group'} className="c-muted" />
+            <span className="text">
+              <span className="t-bl">{kind === 'browsers' ? 'Browsers' : 'Social apps'}</span>
+              <span className="t-bs c-muted">{!on ? 'Off' : n === list.length ? `All ${n}` : `${n} of ${list.length}`}</span>
+            </span>
+            <Icon name={open === kind ? 'chevUp' : 'chevDown'} className="c-faint" />
+          </button>
+          <Switch on={on} disabled={locked && on} label={kind === 'browsers' ? 'Browsers' : 'Social apps'} onChange={setOn} />
+        </div>
+        {open === kind && (
+          <div className="kw-list">
+            {list.map(([pkg, name]) => {
+              const sel = on && !off.has(pkg)
+              return (
+                <button key={pkg} type="button" className={cx('kw-app state', sel && 'on')} disabled={!on || (locked && sel)} aria-pressed={sel} onClick={() => flip(pkg)}>
+                  <Icon name={sel ? 'checkBox' : 'checkBoxOff'} size={20} /><span className="ellipsis">{name}</span>
+                </button>
+              )
+            })}
+            {kind === 'browsers' && inPhoneApp() && (
+              <button type="button" className="kw-app state add" onClick={() => openPhone('/phone/browsers')}><Icon name="add" size={20} />Another browser</button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="kw-where">
+      <span className="t-ls c-muted row gap-4">On your phone, look for them in<PhoneTag /></span>
+      <div className="rows flat">
+        {group('browsers')}
+        {group('social')}
+        <div className="kw-group">
+          <div className="r kw-row">
+            <button type="button" className="kw-open state" aria-expanded={open === 'apps'} onClick={() => setOpen(open === 'apps' ? null : 'apps')}>
+              <Icon name="apps" className="c-muted" />
+              <span className="text">
+                <span className="t-bl">Your apps</span>
+                <span className="t-bs c-muted ellipsis">{apps.length ? apps.map((a) => a.split('|')[1] ?? a).join(', ') : 'Any other app, like Settings (by page title)'}</span>
+              </span>
+              <Icon name={open === 'apps' ? 'chevUp' : 'chevDown'} className="c-faint" />
+            </button>
+          </div>
+          {open === 'apps' && (
+            <div className="col gap-8 kw-yours">
+              {apps.map((a) => {
+                const [pkg, name] = a.split('|')
+                return (
+                  <div key={pkg} className="r">
+                    <AppMark label={name ?? pkg} app={pkg} size={28} />
+                    <span className="text"><span className="t-bl ellipsis">{name ?? pkg}</span></span>
+                    {!locked && <IBtn icon="close" label="Remove" onClick={() => set({ ...k, apps: apps.filter((x) => x !== a) })} />}
+                  </div>
+                )
+              })}
+              <AppChooser kinds={['phone']} height={260} exclude={new Set([...apps.map((a) => a.split('|')[0].toLowerCase()), ...PHONE_BROWSERS.map(([p]) => p), ...PHONE_SOCIAL.map(([p]) => p)])}
+                onPick={(a) => set({ ...k, apps: [...apps, `${a.app}|${a.name}`] })} />
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

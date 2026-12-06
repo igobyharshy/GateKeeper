@@ -174,6 +174,22 @@ export interface PhoneExtras {
   wifi?: string[]
   /** Block every phone app except the profile's phone apps. */
   allowOnly?: boolean
+  /** Where the profile's keywords (and channel and community names) are looked for on phones. */
+  keywordApps?: KeywordApps
+}
+
+/**
+ * Where keywords count on a phone (Build 34; Build 8 had it as "Block these keywords in").
+ * Browsers and social apps are on unless turned off, each one can be left out; "your apps" are
+ * any other apps (Settings blocks by page title, like NopoX's title-based blocker).
+ */
+export interface KeywordApps {
+  browsers?: boolean
+  offBrowsers?: string[]
+  social?: boolean
+  offSocial?: string[]
+  /** Other phone apps, as "package|name". */
+  apps?: string[]
 }
 
 /** An app rule for Android (a package name like com.instagram.android), not a Windows exe. */
