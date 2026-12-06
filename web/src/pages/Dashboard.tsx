@@ -5,13 +5,14 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
+import { levelOf, scopeLabel } from '../share'
 import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
-import { fmtDuration, levelFor, makeCategorizer, prettyApp, ratingOf } from '../../../shared/stats'
+import { fmtDuration, levelFor, makeCategorizer, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
 import { Icon } from '../ui/Icon'
 import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, cx, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
-import { Timeline, appColor, itemKeyOf, type ColorBy, type Locate } from '../activity/Timeline'
+import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
 import { DeviceMenu } from '../activity/DeviceMenu'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
@@ -89,6 +90,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const prevAvg = prevTracked.length ? prevTracked.reduce((a, x) => a + x.stats.totalS, 0) / prevTracked.length : 0
   const rated = !!d && (anyRated(d.stats) || days.some((x) => anyRated(x.stats)))
   const isNow = start <= today && today <= last
+  // A partner's dashboard shows only what they share (Build 29).
+  const { scope } = lens
+  const showLine = scope.timeline || (span !== 'day' && !strips0(span, n))
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
@@ -139,6 +143,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           <Icon name="chevRight" size={16} className="c-faint" />
           <span className="pav sm">{(lens.name?.trim()[0] ?? '?').toUpperCase()}</span>
           <span className="t-ts">{lens.name ?? 'Someone'}</span>
+          {levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted partner-sees">Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}
         </div>
       )}
       <div className="page-head v2">
@@ -182,21 +187,21 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
-          <section className="card pad">
+          {showLine && <section className="card pad">
             <div className="card-head">
               <span className="t-tm">{span === 'day' ? 'Timeline' : strips ? 'Day by day' : 'Calendar'}</span>
-              {rated && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
+              {rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
             </div>
             {span === 'day' ? (
               <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
-                colorBy={rated ? colorBy : 'apps'} selected={selected?.startsWith('cat:') ? null : selected} onSelect={pick} locate={locate} hover={hover} />
+                colorBy={rated ? colorBy : 'apps'} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
             ) : strips ? (
               <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'}
                 selected={hover ?? (selected?.startsWith('cat:') ? null : selected)} locate={locate} onDay={(k) => go('day', k)} />
             ) : (
               <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
             )}
-          </section>
+          </section>}
           {(span === 'week' || span === 'month') && <PeriodList kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
@@ -207,6 +212,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     </>
   )
 }
+
+const strips0 = (span: Span, n: number) => span === 'week' || (span === 'custom' && n <= 14)
 
 /** Two arrows, always in the same place: one period back, one forward. */
 function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
@@ -363,7 +370,7 @@ interface Strip { key: string; s: number; e: number; label: string; title: strin
 function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, onDay }: {
   days: ActDay[]; keys: string[]; today: string; dsm: number; items: { key: string }[]; colorBy: ColorBy; selected: string | null; locate: Locate | null; onDay: (k: string) => void
 }) {
-  const { catIndex } = useLens()
+  const { catIndex, scope } = useLens()
   const [tip, setTip] = useState<{ b: Strip; x: number; y: number } | null>(null)
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
   const byKey = new Map(days.map((x) => [x.key, x]))
@@ -377,11 +384,12 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, 
       const out: Strip[] = []
       for (const p of d?.act.across ?? []) {
         const e = d!.act.events[p.i]
-        const key = itemKeyOf(e)
-        const color = colorBy === 'worth' ? WORTH[worthOf(ratingOf(cat(evRow(e)), catIndex))].color : appColor(rank.get(key) ?? -1)
+        const c = cat(evRow(e))
+        const { key, label } = blockOf(e, c, catIndex, scope)
+        const color = colorBy === 'worth' || !scope.apps ? WORTH[worthOf(ratingOf(c, catIndex))].color : appColor(rank.get(key) ?? -1)
         const last = out[out.length - 1]
         if (last && last.key === key && p.s - base - last.e < 120_000) { last.e = p.e - base; continue }
-        out.push({ key, s: p.s - base, e: p.e - base, label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name), title: (e.title ?? '').trim(), color })
+        out.push({ key, s: p.s - base, e: p.e - base, label, title: (e.title ?? '').trim(), color })
         lo = Math.min(lo, p.s - base)
         hi = Math.max(hi, p.e - base)
       }
@@ -391,7 +399,7 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, 
     let from = Math.floor(lo / HOUR) * HOUR, to = Math.ceil(hi / HOUR) * HOUR
     while (to - from < 8 * HOUR) { if (to < 24 * HOUR) to += HOUR; if (to - from < 8 * HOUR && from > 0) from -= HOUR; if (from <= 0 && to >= 24 * HOUR) break }
     return { rows, from, to }
-  }, [days, keys, dsm, colorBy, rank, catIndex]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [days, keys, dsm, colorBy, rank, catIndex, scope]) // eslint-disable-line react-hooks/exhaustive-deps
   const span = to - from
   const pct = (t: number) => ((t - from) / span) * 100
   const step = span / HOUR <= 12 ? 2 : 3

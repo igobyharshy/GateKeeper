@@ -81,6 +81,9 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 /* ---------- Timeline ---------- */
 .tl2 { display: flex; flex-direction: column; gap: 8px; user-select: none; }
+.tl2-lanes { display: flex; flex-direction: column; gap: 8px; }
+/* Sideways swipes and pinches on the lanes move and zoom the timeline (Build 29); up and down still scrolls. */
+.tl2-lanes .track { touch-action: pan-y; }
 .tl2-axis, .tl2-lane { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; }
 .tl2-axis .ticks { position: relative; height: 16px; }
 .tl2-axis .ticks span { position: absolute; transform: translateX(-50%); font: 400 11px/16px var(--font); color: var(--outline); white-space: nowrap; }
@@ -361,7 +364,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .partner-bar { display: flex; align-items: center; gap: 8px; margin: -4px 0 -8px; }
 .partner-bar .back { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px 0 6px; border-radius: 16px; color: var(--on-surface-variant); font: 500 14px/20px var(--font); }
 .pav.sm { width: 24px; height: 24px; font-size: 12px; }
-.pav.wait { background: var(--surface-container-high); color: var(--on-surface-variant); }
+.pav.wait { background: var(--surface-high); color: var(--on-surface-variant); }
 .on-phone { display: inline-flex; vertical-align: -3px; margin-left: 6px; }
 
 /* ---------- Build 27: phone-first ---------- */
@@ -535,3 +538,44 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
   .cat-tree { padding: 4px; }
 }
 .strict-row { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; }
+
+/* ---------- Build 29 ---------- */
+/* Strict Mode: every device as one list; on a computer the picked one shows beside it. */
+.strict-split { display: grid; grid-template-columns: minmax(260px, 320px) minmax(0, 1fr); gap: 24px; align-items: start; max-width: 1180px; }
+.strict-split > .strict-devs { position: sticky; top: 16px; }
+.strict-devs { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: var(--card-r); background: var(--surface-low); }
+.sd-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 8px 10px; border-radius: 14px; text-align: left; color: var(--on-surface); width: 100%; }
+.sd-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.sd-row .text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.sd-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-high); color: var(--on-surface-variant); }
+.sd-row.on .sd-ic { background: var(--surface-lowest); }
+.sd-row.locked .sd-ic { background: var(--primary-container); color: var(--on-primary-container); }
+.sd-state { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 2px 10px; border-radius: 999px; font: 500 12px/20px var(--font); background: var(--surface-high); color: var(--on-surface-variant); white-space: nowrap; }
+.sd-state.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.sd-state.locked { background: var(--primary); color: var(--on-primary); }
+@media (max-width: 860px) {
+  .strict-devs { padding: 4px; }
+  .sd-row { min-height: 68px; }
+}
+
+/* Partners: what each partner sees. */
+.share-item { border-radius: 14px; }
+.share-item.open { background: var(--surface-container); }
+.share-main .sees { color: var(--on-surface-variant); font-weight: 500; }
+.share-scope { padding: 4px 12px 12px 60px; }
+.scope-ed { display: flex; flex-direction: column; gap: 12px; }
+.scope-ed .seg { align-self: flex-start; }
+.scope-ed .rows.flat > .r.scope-r { cursor: pointer; min-height: 48px; }
+.scope-ed .rows.flat > .r.scope-r:hover { background: var(--hover); }
+.scope-ed .scope-r.sub { padding-left: 40px; }
+.scope-ed .scope-r.off { cursor: default; }
+.scope-ed .scope-r.off .t-bl, .scope-ed .scope-r.off .icon { opacity: 0.45; }
+.partner-sees { margin-left: auto; }
+@media (max-width: 860px) {
+  .share-scope { padding: 4px 4px 12px; }
+  .scope-ed .seg { align-self: stretch; }
+  .scope-ed .seg > button { flex: 1; }
+  .scope-ed .rows.flat > .r.scope-r { min-height: 52px; }
+  .scope-ed .scope-r.sub { padding-left: 28px; }
+}
+.share-main > .text { flex: 1; }

@@ -266,6 +266,7 @@ export function emptyDay(): DayStats {
 export function makeCategorizer(idx: CategoryIndex) {
   const cache = new Map<string, string>()
   return (r: UsageRow): string => {
+    if (r.cat) return r.cat
     const k = `${r.source}|${r.app}|${r.app_name}|${r.domain}|${r.title}|${r.url}|${r.yt_channel ?? ''}|${r.yt_category ?? ''}`
     let c = cache.get(k)
     if (c === undefined) {

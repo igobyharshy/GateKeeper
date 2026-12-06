@@ -1,18 +1,68 @@
-// Partners: the people who keep you honest. A partner sees your whole dashboard (apps, sites,
-// titles, timeline) exactly as you do, and you see theirs if they share. Consent is built in: an
-// invite does nothing until the other person accepts, and either side can stop at any time.
+// Partners: the people who keep you honest. A partner sees your dashboard as you do, as much of it
+// as you choose for them (Build 29): everything, your categories, or only your score, or switch each
+// part yourself. Consent is built in: an invite does nothing until the other person accepts, and
+// either side can stop at any time.
 import { useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
-import { inviteLink, shareApi, useShares, type Share } from '../share'
-import { PartnerLens } from '../lens'
+import { LEVELS, fullScope, inviteLink, levelOf, scopeLabel, seesLine, shareApi, useShares, type Level, type Share } from '../share'
+import { FULL_SCOPE, PartnerLens, type Scope } from '../lens'
 import { DashboardPage } from './Dashboard'
 import { Icon } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
-import { Btn, Dialog, Empty, Field, IBtn, cx } from '../ui/kit'
+import { Btn, Dialog, Empty, Field, IBtn, Seg, Switch, cx, useNarrow } from '../ui/kit'
+import type { IconName } from '../ui/Icon'
 
 const initial = (name: string | null) => (name?.trim()[0] ?? '?').toUpperCase()
 const since = (s: Share) => new Date(s.accepted_at ?? s.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' })
+
+// What a partner sees ------------------------------------------------------------------------
+
+const PARTS: { k: keyof Scope; label: string; icon: IconName; needsApps?: boolean }[] = [
+  { k: 'apps', label: 'Apps and sites', icon: 'apps' },
+  { k: 'titles', label: 'Titles, videos and channels', icon: 'label', needsApps: true },
+  { k: 'addresses', label: 'Page addresses', icon: 'link', needsApps: true },
+  { k: 'categories', label: 'Category names', icon: 'category' },
+  { k: 'timeline', label: 'Timeline', icon: 'timeline' },
+  { k: 'devices', label: 'Device names', icon: 'devices' },
+]
+
+/** A level in one tap, or each part on its own. Titles and addresses go with apps. */
+function ScopeEditor({ value, onChange }: { value: Scope; onChange: (s: Scope) => void }) {
+  const level = levelOf(value)
+  const set = (k: keyof Scope, on: boolean) => {
+    const next = { ...value, [k]: on }
+    if (k === 'apps' && !on) { next.titles = false; next.addresses = false }
+    onChange(next)
+  }
+  return (
+    <div className="scope-ed">
+      <Seg<Level | 'custom'> value={level ?? 'custom'} onChange={(l) => l !== 'custom' && onChange(LEVELS[l])}
+        items={[{ value: 'all', label: 'Everything' }, { value: 'categories', label: 'Categories' }, { value: 'score', label: 'Score only' }]} />
+      <div className="rows flat">
+        {PARTS.map(({ k, label, icon, needsApps }) => (
+          <label key={k} className={cx('r scope-r', needsApps && 'sub', needsApps && !value.apps && 'off')}>
+            <Icon name={icon} size={20} className="c-muted" />
+            <span className="t-bl grow">{label}</span>
+            <Switch on={value[k] && (!needsApps || value.apps)} disabled={needsApps && !value.apps} label={label} onChange={(on) => set(k, on)} />
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Changing what someone who sees you can see: saved as you switch. */
+function ScopeLive({ s, onSaved }: { s: Share; onSaved: () => void }) {
+  const { toast } = useStore()
+  const [v, setV] = useState(() => fullScope(s.scope))
+  const change = async (next: Scope) => {
+    const before = v
+    setV(next)
+    try { await shareApi.setScope(s.id, next); onSaved() } catch (e) { setV(before); toast(String((e as Error).message)) }
+  }
+  return <ScopeEditor value={v} onChange={change} />
+}
 
 export function PartnersPage() {
   const { toast } = useStore()
@@ -21,6 +71,9 @@ export function PartnersPage() {
   const [inviting, setInviting] = useState(false)
   const [joining, setJoining] = useState(false)
   const [ending, setEnding] = useState<Share | null>(null)
+  // What a partner sees: opens under their row on a computer, in a sheet on a phone.
+  const [scoping, setScoping] = useState<string | null>(null)
+  const phone = useNarrow()
   const iSee = (shares ?? []).filter((s) => s.role === 'viewer')
   const seeMe = (shares ?? []).filter((s) => s.role === 'owner')
 
@@ -28,23 +81,38 @@ export function PartnersPage() {
     try { await shareApi.end(s.id); toast(s.status === 'pending' ? 'Invite cancelled' : 'Stopped'); await reload() } catch (e) { toast(String((e as Error).message)) }
     setEnding(null)
   }
-  const row = (s: Share) => (
-    <div key={s.id} className="share-row">
-      <button type="button" className="share-main state" disabled={s.status === 'pending' || s.role === 'owner'} onClick={() => nav(`/partners/${s.id}`)}>
-        <span className={cx('pav', s.status === 'pending' && 'wait')}>{s.status === 'pending' ? <Icon name="clock" size={18} /> : initial(s.partner)}</span>
-        <span className="text">
-          <span className="t-bl">{s.status === 'pending' ? 'Invite sent' : s.partner}</span>
-          <span className="t-bs c-muted">{s.status === 'pending' ? 'Waiting for them to accept' : `Since ${since(s)}`}</span>
-        </span>
-      </button>
-      {s.status === 'pending' ? <InviteBits s={s} onCancel={() => end(s)} /> : (
-        <MoreMenu label="More">
-          <button type="button" className="menu-item" onClick={() => setEnding(s)}><Icon name="close" />{s.role === 'owner' ? 'Stop sharing' : 'Stop seeing'}</button>
-        </MoreMenu>
-      )}
-      {s.role === 'viewer' && s.status === 'active' && <Icon name="chevRight" className="c-faint" />}
-    </div>
-  )
+  const canScope = (s: Share) => s.role === 'owner'
+  const open = (s: Share) => (canScope(s) ? setScoping(scoping === s.id ? null : s.id) : nav(`/partners/${s.id}`))
+  const row = (s: Share) => {
+    const sees = fullScope(s.scope)
+    const isOpen = scoping === s.id
+    return (
+      <div key={s.id} className={cx('share-item', isOpen && !phone && 'open')}>
+        <div className="share-row">
+          <button type="button" className="share-main state" disabled={s.status === 'pending' && !canScope(s)} onClick={() => open(s)} aria-expanded={canScope(s) ? isOpen : undefined}>
+            <span className={cx('pav', s.status === 'pending' && 'wait')}>{s.status === 'pending' ? <Icon name="clock" size={18} /> : initial(s.partner)}</span>
+            <span className="text">
+              <span className="t-bl">{s.status === 'pending' ? 'Invite sent' : s.partner}</span>
+              <span className="t-bs c-muted">
+                {s.status === 'pending' ? 'Waiting for them to accept' : `Since ${since(s)}`}
+                {canScope(s) && <> · <span className="sees">{seesLine(sees)}</span></>}
+              </span>
+            </span>
+            {canScope(s) && <Icon name={phone ? 'chevRight' : isOpen ? 'chevUp' : 'chevDown'} className="c-faint" />}
+          </button>
+          {s.status === 'pending' ? <InviteBits s={s} onCancel={() => end(s)} /> : (
+            <MoreMenu label="More">
+              {canScope(s) && <button type="button" className="menu-item" onClick={() => setScoping(s.id)}><Icon name="visibility" />What they see</button>}
+              <button type="button" className="menu-item" onClick={() => setEnding(s)}><Icon name="close" />{s.role === 'owner' ? 'Stop sharing' : 'Stop seeing'}</button>
+            </MoreMenu>
+          )}
+          {s.role === 'viewer' && s.status === 'active' && <Icon name="chevRight" className="c-faint" />}
+        </div>
+        {isOpen && !phone && <div className="share-scope"><ScopeLive s={s} onSaved={reload} /></div>}
+      </div>
+    )
+  }
+  const scoped = phone ? (shares ?? []).find((s) => s.id === scoping) : undefined
 
   return (
     <>
@@ -68,6 +136,11 @@ export function PartnersPage() {
         )}
       {inviting && <InviteDialog onClose={() => setInviting(false)} onDone={reload} />}
       {joining && <JoinDialog onClose={() => setJoining(false)} />}
+      {scoped && (
+        <Dialog title={`What ${scoped.partner ?? 'they'} see${scoped.partner ? 's' : ''}`} close onClose={() => setScoping(null)}>
+          <ScopeLive s={scoped} onSaved={reload} />
+        </Dialog>
+      )}
       {ending && (
         <Dialog title={ending.role === 'owner' ? `Stop sharing with ${ending.partner}?` : `Stop seeing ${ending.partner}?`} onClose={() => setEnding(null)}
           actions={<><Btn kind="text" onClick={() => setEnding(null)}>Keep</Btn><Btn onClick={() => end(ending)}>{ending.role === 'owner' ? 'Stop sharing' : 'Stop seeing'}</Btn></>}>
@@ -93,11 +166,12 @@ function InviteBits({ s, onCancel }: { s: Share; onCancel: () => void }) {
 function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast } = useStore()
   const [kind, setKind] = useState<'give' | 'ask'>('give')
+  const [scope, setScope] = useState<Scope>(FULL_SCOPE)
   const [made, setMade] = useState<{ code: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const make = async () => {
     setBusy(true)
-    try { setMade(await shareApi.invite(kind)); onDone() } catch (e) { toast(String((e as Error).message)) }
+    try { setMade(await shareApi.invite(kind, kind === 'give' ? scope : undefined)); onDone() } catch (e) { toast(String((e as Error).message)) }
     setBusy(false)
   }
   const link = made ? inviteLink(made.code) : ''
@@ -105,12 +179,15 @@ function InviteDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     <Dialog title="Invite a partner" onClose={onClose} width={480}
       actions={made ? <Btn onClick={onClose}>Done</Btn> : <><Btn kind="text" onClick={onClose}>Cancel</Btn><Btn onClick={make} disabled={busy}>Create link</Btn></>}>
       {!made ? (
-        <div className="sort-list" role="radiogroup">
-          {([['give', 'They see my days', 'visibility'], ['ask', 'I see their days', 'group']] as const).map(([k, label, icon]) => (
-            <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('sort-row state', kind === k && 'on')} onClick={() => setKind(k)}>
-              <Icon name={icon} size={20} /><span className="grow">{label}</span>{kind === k && <Icon name="check" size={18} />}
-            </button>
-          ))}
+        <div className="col gap-16">
+          <div className="sort-list" role="radiogroup">
+            {([['give', 'They see my days', 'visibility'], ['ask', 'I see their days', 'group']] as const).map(([k, label, icon]) => (
+              <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('sort-row state', kind === k && 'on')} onClick={() => setKind(k)}>
+                <Icon name={icon} size={20} /><span className="grow">{label}</span>{kind === k && <Icon name="check" size={18} />}
+              </button>
+            ))}
+          </div>
+          {kind === 'give' && <div className="col gap-8"><span className="t-ls c-muted">What they see</span><ScopeEditor value={scope} onChange={setScope} /></div>}
         </div>
       ) : (
         <div className="col gap-12">
@@ -139,14 +216,15 @@ export function JoinPage() {
   const { code = '' } = useParams()
   const nav = useNavigate()
   const { toast } = useStore()
-  const [info, setInfo] = useState<{ kind: 'give' | 'ask'; from: string; mine: boolean } | null>(null)
+  const [info, setInfo] = useState<{ kind: 'give' | 'ask'; from: string; mine: boolean; scope?: Partial<Scope> } | null>(null)
+  const [scope, setScope] = useState<Scope>(FULL_SCOPE)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => { shareApi.peek(code).then(setInfo).catch((e) => setErr(String(e.message))) }, [code])
   const accept = async () => {
     setBusy(true)
     try {
-      const r = await shareApi.accept(code)
+      const r = await shareApi.accept(code, info?.kind === 'ask' ? scope : undefined)
       toast(info?.kind === 'give' ? `You can see ${info.from}’s days` : `${info?.from} can see your days`)
       nav(info?.kind === 'give' ? `/partners/${r.id}` : '/partners', { replace: true })
     } catch (e) { toast(String((e as Error).message)); setBusy(false) }
@@ -162,7 +240,10 @@ export function JoinPage() {
                 <>
                   <div className="row gap-12"><span className="pav big">{initial(info.from)}</span>
                     <span className="t-tl">{info.kind === 'give' ? `${info.from} wants to share their days with you` : `${info.from} asks to see your days`}</span></div>
-                  <span className="t-bm c-muted">{info.kind === 'give' ? 'You’ll see their dashboard.' : 'They’ll see your dashboard: apps, sites, titles and when. You can stop any time.'}</span>
+                  {info.kind === 'give' ? <span className="t-bm c-muted">You’ll see {scopeLabel(fullScope(info.scope)) === 'Everything' ? 'their dashboard' : `their dashboard (${scopeLabel(fullScope(info.scope)).toLowerCase()})`}.</span> : (
+                    <div className="col gap-8"><span className="t-ls c-muted">What they see</span><ScopeEditor value={scope} onChange={setScope} />
+                      <span className="t-bs c-muted">You can change this or stop any time.</span></div>
+                  )}
                   <div className="row gap-8"><span className="spacer" /><Btn kind="text" onClick={() => nav('/partners')}>Not now</Btn><Btn onClick={accept} disabled={busy}>{info.kind === 'give' ? 'Accept' : 'Share my days'}</Btn></div>
                 </>
               )}

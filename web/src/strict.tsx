@@ -1,12 +1,12 @@
 // Strict Mode for computers and browsers: the banner on protected pages, the unlock flow, and its settings.
 // The database enforces it (strict_* functions and guards), so this UI only explains and asks.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Seg, Switch, cx } from './ui/kit'
+import { Btn, Chip, Dialog, Field, IBtn, Switch, cx, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 
@@ -425,34 +425,96 @@ export function PhoneStrictCard({ phone, named }: { phone: Device; named: boolea
   )
 }
 
-/** /blocking/strict: Strict Mode for computers and browsers, under Blocking. */
+/** How long ago a device last checked in, in a few words. */
+function seen(iso?: string | null) {
+  if (!iso) return 'Never seen'
+  const s = (Date.now() - new Date(iso).getTime()) / 1000
+  return s < 600 ? 'Active now' : s < 3600 ? `Seen ${Math.round(s / 60)} min ago` : s < 86400 ? `Seen ${Math.round(s / 3600)} h ago` : `Seen ${Math.round(s / 86400)} d ago`
+}
+
+interface StrictDev { id: string; name: string; icon: IconName; state: string; locked: boolean; on: boolean; sub: string; phone?: Device; here?: boolean }
+
+/**
+ * /blocking/strict: every device and its Strict Mode, as one list (Build 29). Your computers and
+ * browsers share one; each phone has its own. On a computer the one you pick shows beside the list;
+ * on a phone it opens as its own page (and this phone's opens the app's Strict Mode screen).
+ */
 export function StrictPage() {
   const nav = useNavigate()
   const { devices } = useStore()
+  const { st, locked } = useStrict()
   const info = usePhoneInfo()
-  const phones = devices.filter((d) => d.kind === 'android')
+  const narrow = useNarrow()
+  const [params, setParams] = useSearchParams()
+  const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
   const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
-  // One Strict Mode per device: your computers share one, each phone has its own. The one you're on comes first.
   const thisPhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
-  const tabs = [
-    ...(thisPhone ? [{ id: thisPhone.id, label: 'This phone' }] : []),
-    ...(hasPc ? [{ id: 'pc', label: 'Computers' }] : []),
-    ...phones.filter((p) => p !== thisPhone).map((p) => ({ id: p.id, label: p.name })),
+  const pcCount = devices.filter((d) => d.kind !== 'android' && !d.parent_id).length
+  const phoneRow = (p: Device): StrictDev => {
+    const here = p === thisPhone
+    const s = here && info?.strict ? info.strict : p.meta?.strict
+    // Two phones with the same name: the one seen most recently is the phone; say which is which.
+    const twin = phones.some((q) => q !== p && q.name === p.name)
+    const older = twin && phones.find((q) => q.name === p.name) !== p
+    return {
+      id: p.id, name: here ? 'This phone' : p.name, icon: 'phone', phone: p, here,
+      on: !!s?.on, locked: !!s?.on && !!s?.locked,
+      state: !s ? 'Not reported' : !s.on ? 'Off' : s.locked ? 'Locked' : 'Unlocked for now',
+      sub: here ? p.name : older ? `Older install · ${seen(p.last_seen_at).toLowerCase()}` : seen(p.last_seen_at),
+    }
+  }
+  const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
+  const rows: StrictDev[] = [
+    ...(thisPhone ? [phoneRow(thisPhone)] : []),
+    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: !st.enabled ? 'Off' : locked ? 'Locked' : temp ? 'Unlocked for now' : 'On', sub: pcCount ? `${pcCount} computer${pcCount === 1 ? '' : 's'}, one Strict Mode` : 'One Strict Mode for all' }] : []),
+    ...phones.filter((p) => p !== thisPhone).map(phoneRow),
   ]
-  // Until you pick one, the device you're on (the list fills in once devices have loaded).
-  const [picked, setTab] = useState<string | null>(null)
-  const tab = picked && tabs.some((t) => t.id === picked) ? picked : tabs[0]?.id ?? 'pc'
-  const phone = phones.find((p) => p.id === tab)
+  const asked = params.get('d')
+  const pick = narrow ? (rows.find((r) => r.id === asked) ?? null) : (rows.find((r) => r.id === asked) ?? rows[0])
+  const choose = (r: StrictDev) => {
+    if (r.here) { openPhone('/phone/strict'); return }
+    // On a phone the pick is a page of its own, so Back returns to the list.
+    setParams({ d: r.id }, { replace: !narrow })
+  }
+  const pane = (r: StrictDev) => (r.phone ? <PhoneStrictPane phone={r.phone} here={!!r.here} /> : <StrictSection />)
+  const list = (
+    <div className="strict-devs" role="list">
+      {rows.map((r) => (
+        <button key={r.id} type="button" role="listitem" className={cx('sd-row state', !narrow && pick?.id === r.id && 'on', r.locked && 'locked')} onClick={() => choose(r)} aria-current={!narrow && pick?.id === r.id ? 'true' : undefined}>
+          <span className="sd-ic"><Icon name={r.icon} size={22} /></span>
+          <span className="text">
+            <span className="t-bl ellipsis">{r.name}</span>
+            <span className="t-bs c-muted ellipsis">{r.sub}</span>
+          </span>
+          <span className={cx('sd-state', r.on && 'on', r.locked && 'locked')}>{r.locked && <Icon name="lock" size={14} />}{r.state}</span>
+          {(narrow || r.here) && <Icon name="chevRight" className="c-faint" />}
+        </button>
+      ))}
+    </div>
+  )
+  if (narrow && pick) return (
+    <>
+      <div className="page-head v2 editor-head">
+        <IBtn icon="back" label="Back" onClick={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
+        <div className="title"><h1 className="t-hl ellipsis">{pick.name}</h1></div>
+      </div>
+      <div className="col gap-16">{pane(pick)}</div>
+    </>
+  )
   return (
     <>
       <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
       </div>
-      <div className="col gap-16" style={{ maxWidth: 820 }}>
-        {tabs.length > 1 && <Seg<string> value={tab} onChange={setTab} items={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.id === 'pc' ? 'pc' : 'phone' }))} />}
-        {phone ? <PhoneStrictPane phone={phone} here={phone === thisPhone} /> : <StrictSection />}
-      </div>
+      {narrow || rows.length < 2 ? (
+        <div className="col gap-16" style={{ maxWidth: 820 }}>{rows.length === 1 && !rows[0].here ? pane(rows[0]) : list}</div>
+      ) : (
+        <div className="strict-split">
+          {list}
+          <div className="col gap-16 grow" style={{ minWidth: 0 }}>{pick && pane(pick)}</div>
+        </div>
+      )}
     </>
   )
 }

@@ -41,46 +41,47 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   /** Phones: the list only; what you tap opens in a sheet. */
   sheet?: boolean
 }) {
-  const { catIndex: idx, deviceMap, readOnly } = useLens()
+  const { catIndex: idx, deviceMap, readOnly, scope } = useLens()
   const nav = useNavigate()
-  const [mode, setMode] = useState<Mode>('items')
+  // A partner shows apps, categories or both (Build 29).
+  const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
   const all = stats.items
   const items = worth ? all.filter((it) => worthOf(it.rating) === worth) : all
   const total = stats.totalS || 1
   // Colours follow the rank among everything (as on the timeline), also while filtered.
   const rank = useMemo(() => new Map(all.map((it, i) => [it.key, i])), [all])
+  const cats = useMemo(() => categoryRows(stats, idx), [stats, idx])
+  const firstCat = cats[0]?.id
   // Keep a selection: the timeline picks items; categories mode picks "cat:<id>".
-  const sel = selected ?? (sheet ? null : mode === 'items' ? items[0]?.key ?? null : null)
+  const sel = selected ?? (sheet ? null : mode === 'items' ? items[0]?.key ?? null : scope.apps ? null : cats[0] ? `cat:${cats[0].id}` : null)
   const selItem = items.find((it) => it.key === sel)
   const selCat = sel?.startsWith('cat:') ? sel.slice(4) : null
   // The category tree shows apps too: picking an app there (or on the timeline while it's open) stays in it.
   const [open, setOpen] = useState<Set<string>>(new Set())
   useEffect(() => {
     if (!selected || selected.startsWith('cat:')) return
-    if (mode !== 'categories') { setMode('items'); return }
+    if (mode !== 'categories') { if (scope.apps) setMode('items'); return }
     const it = all.find((x) => x.key === selected)
     if (!it) return
     const path = it.categoryId === UNCATEGORIZED ? [UNCATEGORIZED] : pathOf(it.categoryId, idx).map((c) => c.id)
     setOpen((o) => (path.every((p) => o.has(p)) ? o : new Set([...o, ...path])))
   }, [selected]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (worth) setMode('items') }, [worth])
+  useEffect(() => { if (worth && scope.apps) setMode('items') }, [worth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const limit = 12
   const shown = more ? items : items.slice(0, Math.max(limit, (rank.get(sel ?? '') ?? 0) + 1))
   const max = items[0]?.seconds || 1
-  const cats = useMemo(() => categoryRows(stats, idx), [stats, idx])
-  const firstCat = cats[0]?.id
 
-  if (!all.length) return null
+  if (!all.length || (!scope.apps && !scope.categories)) return null
   return (
     <div className="where">
       <div className="where-list">
         <div className="card-head">
           <span className="t-tm">Where your time went</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
-          <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
-            items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />
+          {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
+            items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
         </div>
         {mode === 'items' ? (
           <div className="wl">
@@ -100,7 +101,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
             {items.length > shown.length && <button type="button" className="wl-more" onClick={() => setMore(true)}>{items.length - shown.length} more</button>}
           </div>
         ) : (
-          <CategoryTree stats={stats} idx={idx} open={open} setOpen={setOpen} sel={sel} onSelect={onSelect} onHover={onHover} total={total} />
+          <CategoryTree stats={stats} idx={idx} open={open} setOpen={setOpen} sel={sel} onSelect={onSelect} onHover={onHover} total={total} withItems={scope.apps} />
         )}
       </div>
       {!sheet && (
@@ -146,6 +147,7 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
 }
 
 function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean }) {
+  const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) : null
@@ -181,7 +183,8 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
       <div className="detail-meta">
         {readOnly ? (
           <span className={cx('cat-pill', !rated && 'unsorted')}>
-            {rated ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></> : 'Not sorted'}
+            {rated && scope.categories ? <><span className="cat-dot" style={{ background: path[path.length - 1]?.color ?? band.color }} />{path.map((c) => c.name).join(' › ')}<span className="worth" style={{ color: band.color }}>{band.name}</span></>
+              : rated ? <><span className="cat-dot" style={{ background: band.color }} /><span style={{ color: band.color }}>{band.name}</span></> : 'Not sorted'}
           </span>
         ) : (
           <button type="button" className={cx('cat-pill state', !rated && 'unsorted')} onClick={() => setSorting(true)}>
@@ -195,7 +198,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
         ))}
       </div>
       {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
-      {site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
             <div key={t} className="tt" {...locate(it.spans?.get(t))}>
@@ -216,12 +219,12 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
  * Categories as a tree you can open, like ActivityWatch's: each category with its sub-categories and
  * the apps and sites in it, all with their time. A category or an app opens on the right.
  */
-function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total }: {
+function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total, withItems = true }: {
   stats: DayStats; idx: CategoryIndex; open: Set<string>; setOpen: (f: (o: Set<string>) => Set<string>) => void
-  sel: string | null; onSelect: (k: string | null) => void; onHover?: (key: string | null) => void; total: number
+  sel: string | null; onSelect: (k: string | null) => void; onHover?: (key: string | null) => void; total: number; withItems?: boolean
 }) {
   const flip = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
-  const direct = (id: string) => stats.items.filter((it) => it.categoryId === id).sort((a, b) => b.seconds - a.seconds)
+  const direct = (id: string) => !withItems ? [] : stats.items.filter((it) => it.categoryId === id).sort((a, b) => b.seconds - a.seconds)
   const kids = (parent: string | null) => (idx.children.get(parent) ?? []).filter((c) => (stats.byCategory.get(c.id) ?? 0) > 0)
     .sort((a, b) => (stats.byCategory.get(b.id) ?? 0) - (stats.byCategory.get(a.id) ?? 0))
   const rows: ReactNode[] = []
@@ -266,6 +269,7 @@ function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total
 /** A category: how much, how it's rated, and what's in it, broken down. Edit it from here. */
 function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void; readOnly?: boolean; total: number; period: string }) {
   const nav = useNavigate()
+  const { scope } = useLens()
   const isU = id === UNCATEGORIZED
   const cat = idx.byId.get(id)
   const inside = (it: Item) => (isU ? it.categoryId === UNCATEGORIZED : pathOf(it.categoryId, idx).some((c) => c.id === id))
@@ -298,7 +302,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
           ))}
         </div>
       )}
-      <div className="col gap-4">
+      {scope.apps && <div className="col gap-4">
         <span className="t-ls c-muted">Apps and sites</span>
         <div className="wl">
           {list.map((it) => (
@@ -310,7 +314,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
             </button>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   )
 }

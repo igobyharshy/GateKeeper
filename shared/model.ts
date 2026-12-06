@@ -49,6 +49,8 @@ export interface UsageRow {
   /** YouTube only: every name the channel goes by, one per line (name, @handle, UC… id). */
   yt_channel?: string | null
   yt_category?: string | null
+  /** Category already worked out (a partner's events come categorized by their owner's rules). */
+  cat?: string
   seconds: number
   /** ms start and end of the piece this row came from (events only), so the dashboard can show where on the timeline it was. */
   s?: number

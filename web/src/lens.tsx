@@ -1,5 +1,6 @@
 // Whose days the dashboard shows. Normally your own; inside /partners/:id it is a partner's, read
-// through the share_view / share_events database functions (only while they share with you).
+// through share_view and the share-events function (only while they share with you, and only what
+// they chose to share: Build 29).
 // Everything the dashboard draws comes from here, so a partner's days look exactly like yours.
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
@@ -19,7 +20,13 @@ export interface EventRow {
   yt_category: string | null
   started_at: string
   duration_s: number
+  /** A partner's events come with their category (worked out from their rules before anything is hidden). */
+  cat?: string
 }
+
+/** What a partner chose to let you see. Your own dashboard sees everything. */
+export interface Scope { categories: boolean; apps: boolean; titles: boolean; addresses: boolean; devices: boolean; timeline: boolean }
+export const FULL_SCOPE: Scope = { categories: true, apps: true, titles: true, addresses: true, devices: true, timeline: true }
 
 export interface Lens {
   /** Whose events (cache identity). */
@@ -34,6 +41,7 @@ export interface Lens {
   deviceMap: Map<string, Device>
   aliases: Map<string, string>
   catIndex: CategoryIndex
+  scope: Scope
   /** One page (1000 rows) of events that started in [from, to), oldest first. */
   page: (from: string, to: string, n: number) => Promise<EventRow[]>
 }
@@ -52,6 +60,7 @@ export function useLens(): Lens {
     name: settings?.display_name ?? null,
     dsm: settings?.day_start_minute ?? 0,
     devices, deviceMap, aliases, catIndex,
+    scope: FULL_SCOPE,
     page: async (from, to, n) => {
       const { data, error } = await supabase.from('usage_events').select(EV_COLS)
         .gte('started_at', from).lt('started_at', to).order('started_at').order('id').range(n * 1000, n * 1000 + 999)
@@ -67,6 +76,7 @@ export const lensPath = (l: Lens, p: string) => (l.base ? (p === '/' ? l.base : 
 
 interface View {
   name: string | null
+  scope?: Partial<Scope>
   settings: { timezone: string | null; day_start_minute: number | null; uncategorized_rating: number | null } | null
   categories: Category[]
   devices: Device[]
@@ -105,10 +115,16 @@ export function PartnerLens({ id, children, fallback }: { id: string; children: 
       deviceMap: new Map(devices.map((d) => [d.id, d])),
       aliases: new Map(view.devices.filter(into).map((d) => [d.id, into(d)!])),
       catIndex: indexCategories(cats, view.settings?.uncategorized_rating ?? 5),
+      scope: { ...FULL_SCOPE, ...view.scope },
+      // One call per day: categorized with their rules, then stripped of what they don't share.
       page: async (from, to, n) => {
-        const { data, error } = await supabase.rpc('share_events', { p_id: id, p_from: from, p_to: to }).range(n * 1000, n * 1000 + 999)
-        if (error) throw new Error(error.message)
-        return (data ?? []) as EventRow[]
+        if (n > 0) return []
+        const { data, error } = await supabase.functions.invoke('share-events', { body: { id, from, to } })
+        if (error) {
+          const body = await (error as { context?: Response }).context?.json?.().catch(() => null)
+          throw new Error(body?.error ?? error.message)
+        }
+        return ((data as { events?: EventRow[] })?.events ?? [])
       },
     }
   }, [view, id])

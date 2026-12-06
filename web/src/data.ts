@@ -237,7 +237,7 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
     for (const r of data) {
       const s0 = Date.parse(r.started_at)
       const s = Math.max(a, s0), e = Math.min(b, s0 + r.duration_s * 1000)
-      if (e > s) out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, s, e })
+      if (e > s) out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, cat: r.cat, s, e })
     }
     if (data.length < 1000) break
   }

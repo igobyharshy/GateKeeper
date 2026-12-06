@@ -31,6 +31,8 @@ export interface Ev {
   url: string | null
   yt_channel?: string | null
   yt_category?: string | null
+  /** Category already worked out (a partner's events, Build 29). */
+  cat?: string
   /** ms */
   s: number
   e: number
@@ -160,7 +162,7 @@ export function resolveAcross(pieces: Piece[], rating: (i: number) => number): P
 export function pieceRow(e: Ev, p: Piece, machineId: string): UsageRow & { machine: string } {
   return {
     device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title,
-    url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (p.e - p.s) / 1000, day: 'd', s: p.s, e: p.e, machine: machineId,
+    url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, cat: e.cat, seconds: (p.e - p.s) / 1000, day: 'd', s: p.s, e: p.e, machine: machineId,
   }
 }
 
@@ -179,7 +181,7 @@ export interface Activity {
 }
 
 export function evRow(e: Ev): UsageRow {
-  return { device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title, url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, seconds: (e.e - e.s) / 1000, day: 'd' }
+  return { device_id: e.device_id, source: e.source, app: e.app, app_name: e.app_name, domain: e.domain, title: e.title, url: e.url, yt_channel: e.yt_channel ?? null, yt_category: e.yt_category ?? null, cat: e.cat, seconds: (e.e - e.s) / 1000, day: 'd' }
 }
 
 /**

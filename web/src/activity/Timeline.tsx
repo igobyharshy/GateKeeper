@@ -1,7 +1,8 @@
 // The day in order: one lane per computer or phone, every app and site where it happened.
 // Coloured by app (the top ones get their own colour) or by how you rated the time.
 // A zoom bar under it works like an editor's timeline: stretch it to see more of the day (all 24 hours
-// at the widest), shrink it to look closer, drag it along.
+// at the widest), shrink it to look closer, drag it along. On a phone, swipe the lanes to move along
+// and pinch them to zoom (Build 29).
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
@@ -11,6 +12,7 @@ import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
 import { WORTH, worthOf } from './worth'
+import { useLens, type Scope } from '../lens'
 
 export type ColorBy = 'apps' | 'worth' | 'plain'
 export const TOP_COLORS = 8
@@ -20,6 +22,17 @@ export interface Locate { key: string; spans: [number, number][] }
 
 export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>): string {
   return e.source === 'web' ? `web:${e.domain}` : `app:${prettyApp(e.app, e.app_name).toLowerCase()}`
+}
+
+/**
+ * What a block of time is called and what it belongs to. A partner who doesn't share apps shows
+ * their categories instead (or only how the time was rated, if they don't share categories either).
+ */
+export function blockOf(e: Ev, c: string, idx: CategoryIndex, scope: Scope): { key: string; label: string } {
+  if (scope.apps) return { key: itemKeyOf(e), label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name) }
+  const w = worthOf(ratingOf(c, idx))
+  if (!scope.categories) return { key: `w:${w}`, label: WORTH[w].label }
+  return { key: `cat:${c}`, label: c === UNCATEGORIZED ? 'Not sorted' : pathOf(c, idx).map((x) => x.name).join(' › ') }
 }
 
 /** Colour for an item in "apps" mode: its rank among the day's top items. */
@@ -60,6 +73,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   locate?: Locate | null
   hover?: string | null
 }) {
+  const { scope } = useLens()
   const [tip, setTip] = useState<{ b: Block; x: number; y: number } | null>(null)
   /** The stretched view, or null for "fit what happened". */
   const [win, setWin] = useState<[number, number] | null>(null)
@@ -75,13 +89,13 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     // Pieces are already one thing at a time per machine (shared/overlap.ts).
     for (const p of act.pieces) {
       const e = act.events[p.i]
-      const key = itemKeyOf(e)
       const c = cat(evRow(e))
-      const color = colorBy === 'worth' ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
+      const { key, label } = blockOf(e, c, idx, scope)
+      const color = colorBy === 'worth' || !scope.apps ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
       // Apps counted in the background get a lane of their own under their computer.
       const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
-      list.push({ key, start: p.s, end: p.e, label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name), title: (e.title ?? '').trim(), cat: c, color })
+      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color })
       byLane.set(lane, list)
       lo = Math.min(lo, p.s)
       hi = Math.max(hi, p.e)
@@ -111,7 +125,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     const order = (id: string) => (devices.get(id.split('#')[0])?.kind === 'android' ? 2 : 0) + (id.includes('#bg:') ? 1 : 0)
     const lanes = [...byLane.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
     return { lanes, from, to }
-  }, [act, devices, idx, colorBy, rank, dayStartMs, isToday])
+  }, [act, devices, idx, colorBy, rank, dayStartMs, isToday, scope])
 
   const [vFrom, vTo] = win ?? [from, to]
   const vSpan = vTo - vFrom
@@ -151,6 +165,60 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     return () => el.removeEventListener('wheel', h)
   }, [lanes.length])
 
+  // Touch: swipe sideways on the lanes to move along the day, pinch to zoom. An up-and-down swipe
+  // still scrolls the page; a tap still picks a block.
+  const swiped = useRef(false)
+  useEffect(() => {
+    const el = axisRef.current?.closest('.tl2')?.querySelector('.tl2-lanes') as HTMLElement | null
+    if (!el) return
+    const pts = new Map<number, number>()
+    let g: { mode: 'pan' | 'pinch' | null; x0: number; y0: number; from: number; span: number; d0: number; mid: number } | null = null
+    const width = () => axisRef.current?.getBoundingClientRect() ?? null
+    const down = (e: PointerEvent) => {
+      if (e.pointerType !== 'touch') return
+      pts.set(e.pointerId, e.clientX)
+      const L = latest.current
+      if (pts.size === 1) { g = { mode: null, x0: e.clientX, y0: e.clientY, from: L.vFrom, span: L.vSpan, d0: 0, mid: 0 }; swiped.current = false }
+      else if (pts.size === 2 && g) {
+        const [a, b] = [...pts.values()]
+        const tr = width()
+        g = { ...g, mode: 'pinch', from: L.vFrom, span: L.vSpan, d0: Math.max(24, Math.abs(a - b)), mid: tr ? ((a + b) / 2 - tr.left) / tr.width : 0.5 }
+        swiped.current = true
+      }
+    }
+    const move = (e: PointerEvent) => {
+      if (!g || !pts.has(e.pointerId)) return
+      pts.set(e.pointerId, e.clientX)
+      const tr = width()
+      if (!tr?.width) return
+      const L = latest.current
+      if (g.mode === null) {
+        const dx = e.clientX - g.x0, dy = e.clientY - g.y0
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { g = null; pts.clear(); return }
+        if (Math.abs(dx) > 8) { g.mode = 'pan'; swiped.current = true; setTip(null) }
+      }
+      if (g.mode === 'pan') {
+        const dt = -((e.clientX - g.x0) / tr.width) * g.span
+        L.setView(g.from + dt, g.from + dt + g.span)
+      } else if (g.mode === 'pinch' && pts.size >= 2) {
+        const [a, b] = [...pts.values()]
+        const w = Math.min(24 * HOUR, Math.max(MIN_VIEW, g.span * (g.d0 / Math.max(24, Math.abs(a - b)))))
+        const at = g.from + g.mid * g.span
+        L.setView(at - g.mid * w, at - g.mid * w + w)
+      }
+    }
+    const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId)
+      if (!pts.size) g = null
+      else if (g?.mode === 'pinch') { const L = latest.current; const [x] = [...pts.values()]; g = { ...g, mode: 'pan', x0: x, from: L.vFrom, span: L.vSpan } }
+    }
+    el.addEventListener('pointerdown', down)
+    el.addEventListener('pointermove', move)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up) }
+  }, [lanes.length])
+
   if (!lanes.length) return <div className="tl2-empty t-bm c-muted">Nothing yet.</div>
   const pct = (t: number) => ((t - vFrom) / vSpan) * 100
   const step = STEPS.find((s) => vSpan / s <= 10) ?? 6 * HOUR
@@ -169,6 +237,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
           {ticks.map((t) => <span key={t} style={{ left: `${pct(t)}%` }}>{label(t)}</span>)}
         </div>
       </div>
+      <div className="tl2-lanes">
       {lanes.map(([id, blocks]) => {
         const bg = id.includes('#bg:')
         const d = devices.get(id.split('#')[0])
@@ -183,7 +252,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
                 <button type="button" key={i} className={cx('blk', focus && b.key !== focus && 'dim', selected === b.key && 'sel')}
                   style={{ left: `${pct(b.start)}%`, width: `${((b.end - b.start) / vSpan) * 100}%`, background: b.color }}
                   onMouseMove={(e) => setTip({ b, x: e.clientX, y: e.clientY })}
-                  onClick={() => onSelect(selected === b.key ? null : b.key)}
+                  onClick={() => { if (swiped.current) { swiped.current = false; return } if (!b.key.startsWith('w:')) onSelect(selected === b.key ? null : b.key) }}
                   aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`} />
               ))}
               {locate && blocks.filter((b) => b.key === locate.key).flatMap((b, bi) => locate.spans.map(([a, z], si) => {
@@ -195,12 +264,13 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
           </div>
         )
       })}
+      </div>
       <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => setWin(null)} />
       {tip && createPortal(
         <div className="tl2-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 336), top: tip.y + 16 }}>
           <div className="row gap-8"><i className="sw" style={{ background: tip.b.color }} /><b className="ellipsis">{tip.b.label}</b><span className="spacer" /><span className="t-num">{fmtDuration((tip.b.end - tip.b.start) / 1000)}</span></div>
           {tip.b.title && tip.b.title !== tip.b.label && <div className="ttl">{tip.b.title}</div>}
-          <div className="meta">{clock(tip.b.start)} – {clock(tip.b.end)}{tip.b.cat !== UNCATEGORIZED ? ` · ${pathOf(tip.b.cat, idx).map((c) => c.name).join(' › ')}` : ''}</div>
+          <div className="meta">{clock(tip.b.start)} – {clock(tip.b.end)}{tip.b.cat !== UNCATEGORIZED && scope.categories && scope.apps ? ` · ${pathOf(tip.b.cat, idx).map((c) => c.name).join(' › ')}` : ''}</div>
         </div>,
         document.body,
       )}
