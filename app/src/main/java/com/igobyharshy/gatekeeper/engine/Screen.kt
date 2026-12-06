@@ -45,6 +45,9 @@ interface Screen {
 
 data class Label(val text: String, val id: String?, val top: Float)
 
+/** A browser's address bar: its text, whether you're typing in it, and how it was found ("id" or "scan"). */
+data class Address(val text: String, val focused: Boolean, val how: String)
+
 private val wordCache = HashMap<String, Regex>()
 
 /** Whole-word / whole-phrase match, so "admin" matches "Device admin apps" but not "badminton". */
@@ -98,15 +101,66 @@ class NodeScreen(
     /**
      * The address bar as written (not lower-cased: paths can be case-sensitive) and whether it has
      * focus (then it holds what you're typing, not the page). Null when there's no address bar.
+     * Known view ids first; then, for browsers whose toolbar has none (Firefox's newer toolbar is
+     * drawn without view ids), any text outside the web page that reads as an address. Where both a
+     * label and a description read as one, the longer wins (it has the path).
      */
-    fun addressBar(): Pair<String, Boolean>? {
+    fun addressBar(): Address? {
         val ids = Catalog.browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty() +
             Catalog.genericUrlBarIds.filter { it != "url" }.map { "$pkg:id/$it" }
         for (id in ids) {
             val n = byId(id).firstOrNull { nodeText(it) != null } ?: continue
-            return nodeText(n)!!.trim() to n.isFocused
+            return Address(best(n) ?: nodeText(n)!!.trim(), n.isFocused, "id")
         }
-        return null
+        // Scan the browser's own views (not the page) for an address.
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        var found: Pair<AccessibilityNodeInfo, String>? = null
+        val screen = android.graphics.Rect().also(root::getBoundsInScreen)
+        val r = android.graphics.Rect()
+        // A toolbar sits at the top or the bottom; links in the middle (a new tab's shortcuts) aren't the address.
+        fun atEdge(n: AccessibilityNodeInfo): Boolean {
+            n.getBoundsInScreen(r)
+            val h = screen.height().coerceAtLeast(1)
+            return r.bottom - screen.top <= h * 0.2 || screen.bottom - r.top <= h * 0.2
+        }
+        while (queue.isNotEmpty() && seen < 500) {
+            val n = queue.removeFirst()
+            seen++
+            if (n.className?.toString()?.endsWith("WebView") == true) continue
+            val t = best(n)?.takeIf { n.isVisibleToUser && atEdge(n) }
+            if (t != null) {
+                val id = n.viewIdResourceName.orEmpty().lowercase()
+                val toolbarish = listOf("url", "address", "toolbar", "omnibar", "location").any { it in id }
+                if (found == null || toolbarish) found = n to t
+                if (toolbarish) break
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return found?.let { (n, t) -> Address(t, n.isFocused || n.parent?.isFocused == true, "scan") }
+    }
+
+    /** The node's text or description that reads as an address (the longer one if both do). */
+    private fun best(n: AccessibilityNodeInfo): String? =
+        listOfNotNull(n.text?.toString()?.trim(), n.contentDescription?.toString()?.trim())
+            .filter { Pages.parse(it) != null }
+            .maxByOrNull { it.length }
+
+    /** View ids of the browser's own labelled views (no text), for the dashboard's checks when no address is found. */
+    fun toolbarIds(): List<String> {
+        val out = LinkedHashSet<String>()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 300 && out.size < 20) {
+            val n = queue.removeFirst()
+            seen++
+            if (n.className?.toString()?.endsWith("WebView") == true) continue
+            if (nodeText(n) != null) out += (n.viewIdResourceName ?: n.className?.toString()?.substringAfterLast('.') ?: "?")
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return out.toList()
     }
 
     /** The web page's title: the page node's own label (Chromium and Gecko both give it), else Firefox's toolbar title. */
@@ -124,6 +178,50 @@ class NodeScreen(
             for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
         }
         return byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
+    }
+
+    /**
+     * The channel of a YouTube video open in a browser: the name beside the page's Subscribe
+     * button (m.youtube.com lays out avatar, name, subscriber count, Subscribe). Null when unsure.
+     */
+    fun youtubeChannel(): String? {
+        fun isSub(t: String) = t == "subscribe" || t == "subscribed" || t.startsWith("subscribe to ") || t.startsWith("unsubscribe from ")
+        var buttons = runCatching { root.findAccessibilityNodeInfosByText("Subscribe") }.getOrNull().orEmpty()
+            .filter { n -> nodeText(n)?.trim()?.lowercase()?.let(::isSub) == true }
+        if (buttons.isEmpty()) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>()
+            queue.add(root)
+            var seen = 0
+            val found = ArrayList<AccessibilityNodeInfo>()
+            while (queue.isNotEmpty() && seen < 900 && found.isEmpty()) {
+                val n = queue.removeFirst()
+                seen++
+                if (nodeText(n)?.trim()?.lowercase()?.let(::isSub) == true) found += n
+                for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+            }
+            buttons = found
+        }
+        val count = Regex("^[\\d.,]+\\s*[kmb]?\\s*(subscribers?)?$|subscribers?$|^@", RegexOption.IGNORE_CASE)
+        for (b in buttons) {
+            // "Subscribe to Name." names it outright.
+            nodeText(b)?.trim()?.let { t ->
+                Regex("^(?:un)?subscribe (?:to|from) (.+?)\\.?$", RegexOption.IGNORE_CASE).find(t)?.groupValues?.get(1)?.let { return it.trim() }
+            }
+            var box: AccessibilityNodeInfo? = b.parent
+            repeat(3) {
+                val c = box ?: return@repeat
+                val texts = ArrayList<String>()
+                fun walk(n: AccessibilityNodeInfo, depth: Int) {
+                    if (texts.size > 12 || depth > 5 || n == b) return
+                    nodeText(n)?.trim()?.let { if (it.length in 1..60) texts += it }
+                    for (i in 0 until n.childCount) n.getChild(i)?.let { walk(it, depth + 1) }
+                }
+                walk(c, 0)
+                texts.firstOrNull { t -> !count.containsMatchIn(t) && !isSub(t.lowercase()) && t.lowercase() != "join" }?.let { return it }
+                box = c.parent
+            }
+        }
+        return null
     }
 
     /** Private tabs (incognito, private browsing) are never written down. Checked by view ids and labels. */

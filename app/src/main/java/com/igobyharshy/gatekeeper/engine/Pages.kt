@@ -11,10 +11,10 @@ import java.io.File
  */
 
 /** From [t] on, browser [pkg] showed this page (until its next mark). No [domain] = no page to count. */
-data class PageMark(val pkg: String, val t: Long, val domain: String?, val url: String?, val title: String?)
+data class PageMark(val pkg: String, val t: Long, val domain: String?, val url: String?, val title: String?, val channel: String? = null)
 
 /** Time on one page, inside the browser's time in front. */
-data class WebVisit(val pkg: String, val start: Long, val end: Long, val domain: String, val url: String?, val title: String?)
+data class WebVisit(val pkg: String, val start: Long, val end: Long, val domain: String, val url: String?, val title: String?, val channel: String? = null)
 
 object Pages {
     /** Browsers whose address bar isn't found by the generic ids, or that aren't in the catalog. */
@@ -65,9 +65,9 @@ object Pages {
                 if (m.domain == null || b - a < MIN_MS) continue
                 val last = out.lastOrNull()
                 if (last != null && last.pkg == m.pkg && last.domain == m.domain && last.url == m.url && a - last.end < 3000) {
-                    out[out.size - 1] = last.copy(end = b, title = last.title ?: m.title)
+                    out[out.size - 1] = last.copy(end = b, title = last.title ?: m.title, channel = last.channel ?: m.channel)
                 } else {
-                    out += WebVisit(m.pkg, a, b, m.domain, m.url, m.title)
+                    out += WebVisit(m.pkg, a, b, m.domain, m.url, m.title, m.channel)
                 }
             }
         }
@@ -93,21 +93,25 @@ class PageLog private constructor(private val file: File) {
         l
     }
 
-    /** What [pkg] shows now. Writes only when the page changes, or when its title first arrives. */
-    @Synchronized fun note(pkg: String, t: Long, domain: String?, url: String?, title: String?) {
+    /**
+     * What [pkg] shows now. Writes only when the page changes, or when its title or channel first
+     * arrives (pages load after their address shows). A new title on the same address (Firefox
+     * shows only the site, so every page of a site has the same address) is a new page.
+     */
+    @Synchronized fun note(pkg: String, t: Long, domain: String?, url: String?, title: String?, channel: String? = null) {
         val l = load()
         val prev = last[pkg]
-        if (prev != null && prev.domain == domain && prev.url == url) {
-            if (prev.title == null && title != null && domain != null) {
+        if (prev != null && prev.domain == domain && prev.url == url && (title == null || prev.title == null || prev.title == title)) {
+            if (domain != null && ((prev.title == null && title != null) || (prev.channel == null && channel != null))) {
                 val i = l.indexOfLast { it === prev }
-                val next = prev.copy(title = title)
+                val next = prev.copy(title = prev.title ?: title, channel = prev.channel ?: channel)
                 if (i >= 0) l[i] = next
                 last[pkg] = next
                 save(l)
             }
             return
         }
-        val m = PageMark(pkg, t, domain, url, title?.takeIf { domain != null })
+        val m = PageMark(pkg, t, domain, url, title?.takeIf { domain != null }, channel?.takeIf { domain != null })
         l += m
         last[pkg] = m
         // Drop a week-old start now and then.
@@ -116,6 +120,32 @@ class PageLog private constructor(private val file: File) {
     }
 
     @Synchronized fun marks(): List<PageMark> = load().toList()
+
+    // What the dashboard's checks see: per browser, how its address bar was last found ("id",
+    // "scan" or "none"), when, and (when none) which views it has. No page text.
+    private class Diag(var at: Long, var how: String, var ids: List<String>?, var idsAt: Long)
+    private val diags = HashMap<String, Diag>()
+
+    @Synchronized fun seen(pkg: String, t: Long, how: String, ids: List<String>?) {
+        val d = diags.getOrPut(pkg) { Diag(t, how, null, 0) }
+        d.at = t; d.how = how
+        if (ids != null) { d.ids = ids; d.idsAt = t }
+    }
+
+    @Synchronized fun wantsIds(pkg: String, t: Long): Boolean = t - (diags[pkg]?.idsAt ?: 0) > 60_000
+
+    /** For the phone's report: browsers seen, how, and pages noted in the last day. */
+    @Synchronized fun report(now: Long): Map<String, Map<String, Any?>> {
+        val day = load().filter { it.t > now - 86_400_000 }
+        return diags.mapValues { (pkg, d) ->
+            val mine = day.filter { it.pkg == pkg && it.domain != null }
+            mapOf(
+                "at" to d.at, "how" to d.how, "ids" to d.ids,
+                "pages24h" to mine.size, "lastPageAt" to mine.lastOrNull()?.t,
+                "withPath" to mine.count { it.url != null }, "withTitle" to mine.count { it.title != null },
+            )
+        }
+    }
 
     /** The page [pkg] showed last. */
     @Synchronized fun last(pkg: String): PageMark? { load(); return last[pkg] }
@@ -129,12 +159,12 @@ class PageLog private constructor(private val file: File) {
     }
 
     private fun clean(s: String?) = s?.replace('\t', ' ')?.replace('\n', ' ')?.take(500).orEmpty()
-    private fun encode(m: PageMark) = listOf(m.pkg, m.t.toString(), clean(m.domain), clean(m.url), clean(m.title)).joinToString("\t")
+    private fun encode(m: PageMark) = listOf(m.pkg, m.t.toString(), clean(m.domain), clean(m.url), clean(m.title), clean(m.channel)).joinToString("\t")
     private fun decode(line: String): PageMark? {
         val p = line.split('\t')
         if (p.size < 5) return null
         val t = p[1].toLongOrNull() ?: return null
-        return PageMark(p[0], t, p[2].ifEmpty { null }, p[3].ifEmpty { null }, p[4].ifEmpty { null })
+        return PageMark(p[0], t, p[2].ifEmpty { null }, p[3].ifEmpty { null }, p[4].ifEmpty { null }, p.getOrNull(5)?.ifEmpty { null })
     }
 
     companion object {

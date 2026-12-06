@@ -177,7 +177,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private fun isBrowser(pkg: String, root: AccessibilityNodeInfo?): Boolean = browserPkgs.getOrPut(pkg) {
         if (Catalog.browsers.any { it.pkg == pkg } || pkg in Pages.extraBrowsers) return@getOrPut true
         if (root == null) return false
-        NodeScreen(root, pkg, null, emptyList(), false).addressBar()?.let { Pages.parse(it.first) } != null
+        NodeScreen(root, pkg, null, emptyList(), false).addressBar()?.let { Pages.parse(it.text) } != null
     }
 
     /** Notes the page in front when it's a browser's. Typing in the address bar changes nothing. */
@@ -187,27 +187,39 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val pkg = root.packageName?.toString() ?: return
         if (pkg != p.pkg || pkg == packageName || !isBrowser(pkg, root)) return
         val screen = NodeScreen(root, pkg, null, emptyList(), false)
-        val bar = screen.addressBar() ?: return
-        if (bar.second) return
-        val log = PageLog.get(this)
         val now = System.currentTimeMillis()
-        val page = Pages.parse(bar.first)
-        // Same page as last time: only the title may still be missing. Same private page: nothing to do.
+        val log = PageLog.get(this)
+        val bar = screen.addressBar()
+        log.seen(pkg, now, bar?.how ?: "none", if (bar == null && log.wantsIds(pkg, now)) screen.toolbarIds() else null)
+        if (bar == null || bar.focused) return
+        val page = Pages.parse(bar.text)
+        if (page == null) { log.note(pkg, now, null, null, null); return }
+        // The page title changes without the address on browsers that show only the site
+        // (Firefox), so it's read on every check, at most once a second.
         val last = log.last(pkg)
-        if (page != null && last != null && last.domain == page.first && last.url == page.second) {
-            if (last.title == null) screen.pageTitle()?.let { log.note(pkg, now, page.first, page.second, it) }
-            return
-        }
-        if (bar.first == privateText[pkg]) return
-        if (page == null || screen.looksPrivate()) {
-            if (page != null) privateText[pkg] = bar.first
+        val sameAddress = last != null && last.domain == page.first && last.url == page.second
+        if (sameAddress && now - (titleAt[pkg] ?: 0) < 1000) return
+        titleAt[pkg] = now
+        val title = screen.pageTitle()
+        // A private tab stays private until its address or title changes.
+        val key = "${bar.text}|$title"
+        if (key == privateText[pkg]) return
+        val changed = !sameAddress || (title != null && title != last?.title)
+        if (changed && screen.looksPrivate()) {
+            privateText[pkg] = key
             log.note(pkg, now, null, null, null)
             return
         }
         privateText.remove(pkg)
-        log.note(pkg, now, page.first, page.second, screen.pageTitle())
+        val wantChannel = page.first == "youtube.com" && title != null &&
+            (changed || (last?.channel == null && now - (channelAt[pkg] ?: 0) > 5000))
+        if (wantChannel) channelAt[pkg] = now
+        val channel = if (wantChannel) screen.youtubeChannel() else null
+        log.note(pkg, now, page.first, page.second, title, channel)
     }
 
+    private val titleAt = HashMap<String, Long>()
+    private val channelAt = HashMap<String, Long>()
     private val privateText = HashMap<String, String>()
 
     private fun act(d: Decision.Block, pkg: String) {

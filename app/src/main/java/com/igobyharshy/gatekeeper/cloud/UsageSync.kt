@@ -181,6 +181,7 @@ object UsageSync {
                         put("domain", null as String?)
                         put("url", null as String?)
                         put("title", null as String?)
+                        put("yt_channel", null as String?)
                         put("started_at", Instant.ofEpochMilli(a.start).toString())
                         put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
                     }
@@ -195,6 +196,7 @@ object UsageSync {
                         put("domain", v.domain)
                         put("url", v.url)
                         put("title", v.title)
+                        put("yt_channel", v.channel)
                         put("started_at", Instant.ofEpochMilli(v.start).toString())
                         put("duration_s", ((v.end - v.start) / 1000).coerceIn(0, 86400))
                     }

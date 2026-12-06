@@ -316,6 +316,22 @@ object ProfileSync {
             }
             put("blocks", buildJsonObject { perProfile.forEach { (k, v) -> put(k, v) } })
             put("profilesAt", System.currentTimeMillis())
+            // How the browsers' pages are read (Build 29 checks): no page text, only how and how many.
+            val pages = runCatching { com.igobyharshy.gatekeeper.engine.PageLog.get(context).report(System.currentTimeMillis()) }.getOrDefault(emptyMap())
+            putJsonObject("browsers") {
+                pages.forEach { (pkg, d) ->
+                    putJsonObject(pkg) {
+                        d.forEach { (k, v) ->
+                            when (v) {
+                                null -> put(k, null as String?)
+                                is Number -> put(k, v)
+                                is List<*> -> put(k, buildJsonArray { v.forEach { add(JsonPrimitive(it.toString())) } })
+                                else -> put(k, v.toString())
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
