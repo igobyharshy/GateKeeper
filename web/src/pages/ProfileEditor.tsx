@@ -377,6 +377,25 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
                 </button>
               ))}
             </div>
+            {SECTIONS.filter((d) => d.appName === app && d.isHomeFeed && secs.has(d.id)).map((d) => {
+              const cur = phone.feedInstead?.[d.id] ?? 'block'
+              const setInstead = (v: 'block' | 'messages' | 'profile') => {
+                const next = { ...(phone.feedInstead ?? {}) }
+                if (v === 'block') delete next[d.id]
+                else next[d.id] = v
+                save({ ...cfg, phone: { ...phone, feedInstead: next } })
+              }
+              return (
+                <div key={d.id} className="row gap-8 wrap feed-instead">
+                  <span className="t-bs c-muted">Home feed:</span>
+                  {(['block', 'messages', 'profile'] as const).map((v) => (
+                    <button key={v} type="button" className={cx('mini-chip state', cur === v && 'on')} aria-pressed={cur === v} onClick={() => setInstead(v)}>
+                      {v === 'block' ? 'Block it' : v === 'messages' ? 'Open messages' : 'Open my profile'}
+                    </button>
+                  ))}
+                </div>
+              )
+            })}
           </div>
         ))}
       </div>

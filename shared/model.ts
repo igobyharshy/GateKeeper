@@ -176,6 +176,8 @@ export interface PhoneExtras {
   allowOnly?: boolean
   /** Where the profile's keywords (and channel and community names) are looked for on phones. */
   keywordApps?: KeywordApps
+  /** A home feed section: open messages or your profile instead of the block screen. */
+  feedInstead?: Record<string, 'messages' | 'profile'>
 }
 
 /**

@@ -193,7 +193,11 @@ object ProfileSync {
             if (channels.isNotEmpty()) add(Item.Channels(channels.distinct()))
             if (communities.isNotEmpty()) add(Item.Communities(communities.distinct()))
             val secs = (phone?.get("sections") as? JsonArray).arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
-            if (secs.isNotEmpty()) add(Item.Sections(secs.map { SectionRule(it) }))
+            // A home feed can open messages or your profile instead of the block screen (Build 8's choice, back in 34).
+            val instead = phone?.get("feedInstead") as? JsonObject
+            if (secs.isNotEmpty()) add(Item.Sections(secs.map { id ->
+                SectionRule(id, when ((instead?.get(id) as? JsonPrimitive)?.contentOrNull) { "messages" -> Redirect.OPEN_MESSAGES; "profile" -> Redirect.OPEN_PROFILE; else -> Redirect.BLOCK_SCREEN })
+            }))
         }
         val dayFlags = (cfg["days"] as? JsonArray)?.map { (it as? JsonPrimitive)?.booleanOrNull != false }?.takeIf { it.size == 7 } ?: List(7) { true }
         val days = dayFlags.withIndex().filter { it.value }.map { it.index + 1 }.toSet()

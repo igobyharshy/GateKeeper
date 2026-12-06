@@ -609,3 +609,7 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
   .kw-app { min-height: 44px; }
   .kw-yours { padding-left: 8px; }
 }
+.feed-instead { align-items: center; }
+.mini-chip { height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--outline-variant); font: 500 13px/20px var(--font); color: var(--on-surface-variant); }
+.mini-chip.on { background: var(--secondary-container); color: var(--on-secondary-container); border-color: transparent; }
+@media (max-width: 860px) { .mini-chip { height: 40px; } }
