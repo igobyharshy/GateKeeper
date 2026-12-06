@@ -286,7 +286,7 @@ export function StrictSection() {
           <span className="hero-icon"><Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} size={28} /></span>
           <div className="col grow">
             <span className="t-tl">{st.enabled ? (locked ? 'Strict Mode is on' : line) : 'Strict Mode is off'}</span>
-            <span className="t-bm c-muted">For your computers and browsers. Your phone has its own, on Blocking › Phone.</span>
+            <span className="t-bm c-muted">For your computers and browsers. Each phone has its own.</span>
           </div>
           {!st.enabled && <Btn icon="lock" onClick={() => setConfirmOn(true)}>Turn on</Btn>}
           {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}

@@ -6,7 +6,7 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
 
-export function DeviceMenu({ value, onChange, stats }: { value: string; onChange: (v: string) => void; stats?: DayStats }) {
+export function DeviceMenu({ value, onChange, stats, compact }: { value: string; onChange: (v: string) => void; stats?: DayStats; compact?: boolean }) {
   const { devices } = useLens()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -24,10 +24,10 @@ export function DeviceMenu({ value, onChange, stats }: { value: string; onChange
   return (
     <div className="pop-wrap" ref={ref}>
       <button type="button" className={cx('menu-btn state', value !== 'all' && 'set')} onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
-        <Icon name={cur ? deviceIcon(cur.kind) : 'devices'} size={18} />{cur ? shortDevice(cur) : 'All devices'}<Icon name="chevDown" size={18} />
+        <Icon name={cur ? deviceIcon(cur.kind) : 'devices'} size={18} />{compact ? (cur ? shortDevice(cur) : 'All') : cur ? shortDevice(cur) : 'All devices'}<Icon name="chevDown" size={18} />
       </button>
       {open && (
-        <div className="menu" role="menu">
+        <div className={cx('menu', compact && 'right')} role="menu">
           {[{ id: 'all', label: 'All devices', icon: 'devices' as const, s: stats?.totalS }, ...machines.map((d) => ({ id: d.id, label: shortDevice(d), icon: deviceIcon(d.kind), s: stats?.byMachine.get(d.id) }))].map((o) => (
             <button key={o.id} type="button" role="menuitemradio" aria-checked={value === o.id} className={cx('menu-item', value === o.id && 'sel')} onClick={() => { onChange(o.id); setOpen(false) }}>
               <Icon name={o.icon} /><span className="grow">{o.label}</span>

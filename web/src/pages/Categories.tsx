@@ -11,7 +11,7 @@ import { bandOf, categorize, fmtDuration, indexCategories, pathOf, ratingOf, sub
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Field, IBtn, Select, cx } from '../ui/kit'
+import { Btn, Field, IBtn, Select, cx, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { socialSite } from '../../../shared/breakdown'
@@ -29,6 +29,21 @@ export default function Categories() {
   const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
   const { locked } = useStrict()
+  // A phone: the list, and a category on its own page (not an editor far down the list).
+  const phone = useNarrow()
+  if (phone && id) {
+    const name = id === NEW ? 'New category' : id === UNCATEGORIZED ? 'Not sorted' : categories.find((c) => c.id === id)?.name ?? 'Category'
+    return (
+      <>
+        <div className="page-head v2 editor-head">
+          <IBtn icon="back" label="Categories" onClick={() => nav('/categories', { replace: true })} />
+          <div className="title"><h1 className="t-hl ellipsis">{name}</h1></div>
+        </div>
+        <StrictBanner what="Categories" />
+        {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} />}
+      </>
+    )
+  }
 
   return (
     <>
@@ -41,11 +56,11 @@ export default function Categories() {
       <div className="cat-layout">
         <div className="col gap-16">
           <div className="card">
-            <Tree selected={selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
+            <Tree selected={phone ? '' : selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
           </div>
           <Tester />
         </div>
-        {selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
+        {phone ? null : selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
           <Editor key={selected} id={selected} items={week.stats.items} />
         )}
       </div>

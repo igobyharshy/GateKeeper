@@ -1,7 +1,9 @@
 // Blocking (Build 26): one page on every device. Profiles belong to the account and apply on
 // computers, browsers and phones alike; adult content and hide distractions too. Only Strict Mode
 // is per device: your computers share one, each phone has its own.
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { NewProfileSheet } from './ProfileEditor'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictCard, useStrict } from '../strict'
@@ -21,6 +23,9 @@ export default function Blocking() {
   const { locked } = useStrict()
   const nav = useNavigate()
   const phones = devices.filter((d) => d.kind === 'android')
+  const loc = useLocation()
+  const [creating, setCreating] = useState(!!(loc.state as { create?: boolean } | null)?.create)
+  const newProfile = () => setCreating(true)
   const hasPc = devices.some((d) => d.kind !== 'android')
 
   const toggleSet = async (b: BlockSet, on: boolean) => {
@@ -34,7 +39,7 @@ export default function Blocking() {
       <div className="page-head v2">
         <div className="title"><h1 className="t-hl">Blocking</h1></div>
         <div className="actions">
-          <Btn kind="tonal" icon="add" onClick={() => nav('/blocking/browser/new')}>New profile</Btn>
+          <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>
           {canTransfer() && (
             <MoreMenu>
               <ImportButton asMenuItem />
@@ -55,7 +60,7 @@ export default function Blocking() {
       <section className="col gap-8">
         <h2 className="sec-label">Profiles</h2>
         {blockSets.length === 0 ? (
-          <div className="card pad"><Empty icon="block" title="Nothing blocked yet" action={<Btn kind="tonal" icon="add" onClick={() => nav('/blocking/browser/new')}>New profile</Btn>} /></div>
+          <div className="card pad"><Empty icon="block" title="Nothing blocked yet" action={<Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>} /></div>
         ) : (
           <div className="rows">
             {blockSets.map((b) => (
@@ -76,6 +81,7 @@ export default function Blocking() {
       </section>
       <AdultCard />
       <DistractionCards />
+      {creating && <NewProfileSheet onClose={() => setCreating(false)} />}
     </>
   )
 }

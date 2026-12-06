@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Navigate, useParams } from 'react-router-dom'
+import { NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
@@ -10,7 +10,7 @@ import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Dialog, Field, IBtn, Select, cx } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Select, cx, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
@@ -24,11 +24,39 @@ const SECTIONS: { id: string; label: string; icon: IconName }[] = [
 ]
 
 export default function Settings() {
-  const { section: raw = inPhoneApp() ? 'phone' : 'general' } = useParams()
+  const { section: param } = useParams()
+  const phone = useNarrow()
+  const navigate = useNavigate()
+  const loc = useLocation()
+  const raw = param ?? (phone ? '' : inPhoneApp() ? 'phone' : 'general')
   // Strict Mode moved to Blocking (the phone app and old links still open /settings/strict).
   if (raw === 'protection' || raw === 'strict') return <Navigate to={STRICT_PATH + location.search} replace />
   if (raw === 'categories') return <Navigate to="/categories" replace />
   const section = raw
+  const content = (
+    <>
+      {section === 'phone' && <ThisPhone />}
+      {section === 'general' && <General />}
+      {section === 'appearance' && <AppearanceSection />}
+      {section === 'devices' && <Devices />}
+      {section === 'tracking' && <Tracking />}
+      {section === 'account' && <Account />}
+    </>
+  )
+  // A phone: a list of sections, each its own page.
+  if (phone) {
+    const cur = SECTIONS.find((x) => x.id === section)
+    if (!cur) return <SettingsIndex />
+    return (
+      <>
+        <div className="page-head v2 editor-head">
+          <IBtn icon="back" label="Settings" onClick={() => (loc.key !== 'default' ? navigate(-1) : navigate('/settings', { replace: true }))} />
+          <div className="title"><h1 className="t-hl">{cur.label}</h1></div>
+        </div>
+        <div className="col gap-12">{content}</div>
+      </>
+    )
+  }
   return (
     <div className="set-page" style={{ display: "contents" }}>
       <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
@@ -36,16 +64,42 @@ export default function Settings() {
         <nav className="set-nav">
           {SECTIONS.map((s) => <NavLink key={s.id} to={s.id === 'categories' ? '/categories' : `/settings/${s.id}`} className={() => cx('state', section === s.id && 'on')}><Icon name={s.icon} />{s.label}</NavLink>)}
         </nav>
-        <div className="col gap-16" style={{ maxWidth: 820 }}>
-          {section === 'phone' && <ThisPhone />}
-          {section === 'general' && <General />}
-          {section === 'appearance' && <AppearanceSection />}
-          {section === 'devices' && <Devices />}
-          {section === 'tracking' && <Tracking />}
-          {section === 'account' && <Account />}
-        </div>
+        <div className="col gap-16" style={{ maxWidth: 820 }}>{content}</div>
       </div>
     </div>
+  )
+}
+
+/** Settings on a phone: one row per section, with what's set in it. */
+function SettingsIndex() {
+  const { settings, devices, categories, appearance, session } = useStore()
+  const nav = useNavigate()
+  const info = usePhoneInfo()
+  const bg = settings?.tracking?.background?.length ?? 0
+  const dsm = settings?.day_start_minute ?? 0
+  const sub: Record<string, string> = {
+    phone: info?.permissionsLeft ? `${info.permissionsLeft} permission${info.permissionsLeft === 1 ? '' : 's'} left` : 'Permissions, block screen, browsers',
+    general: [`Day starts ${clock12(dsm)}`, settings?.display_name].filter(Boolean).join(' · '),
+    devices: `${devices.length} device${devices.length === 1 ? '' : 's'}`,
+    tracking: bg ? `${bg} app${bg === 1 ? '' : 's'}` : 'Only the window in front',
+    categories: `${categories.filter((c) => !c.parent_id).length} categories`,
+    appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
+    account: session?.user.email ?? '',
+  }
+  const hasPc = devices.some((d) => d.kind === 'windows')
+  return (
+    <>
+      <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
+      <div className="rows">
+        {SECTIONS.filter((x) => x.id !== 'tracking' || hasPc).map((x) => (
+          <button key={x.id} type="button" className="r click" onClick={() => nav(x.id === 'categories' ? '/categories' : `/settings/${x.id}`)}>
+            <span className="lead-icon"><Icon name={x.icon} /></span>
+            <span className="text"><span className="t-bl">{x.label}</span><span className="t-bs c-muted ellipsis">{sub[x.id]}</span></span>
+            <Icon name="chevRight" className="c-faint" />
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 

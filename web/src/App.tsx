@@ -7,7 +7,7 @@ import { Icon, type IconName } from './ui/Icon'
 import { IBtn, TooltipLayer, cx } from './ui/kit'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
-import { BlockSetEditor } from './pages/Blocking'
+import { ProfileEditor } from './pages/ProfileEditor'
 import Blocking from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
 import { StrictChip, StrictPage } from './strict'
@@ -131,7 +131,8 @@ function Shell() {
             <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
             <Route path="/blocking" element={<Blocking />} />
             <Route path="/blocking/phone/*" element={<Navigate to="/blocking" replace />} />
-            <Route path="/blocking/browser/:id" element={<BlockSetEditor />} />
+            <Route path="/blocking/browser/new" element={<Navigate to="/blocking" state={{ create: true }} replace />} />
+            <Route path="/blocking/browser/:id" element={<ProfileEditor />} />
             <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
             <Route path="/blocking/strict" element={<StrictPage />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />

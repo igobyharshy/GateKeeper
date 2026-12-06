@@ -116,13 +116,67 @@ export function useEsc(fn: () => void, active = true) {
   }, [fn, active])
 }
 
-export function Dialog({ title, onClose, children, actions, width = 520 }: { title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; width?: number }) {
+/** True on phone-sized screens, where the layout is built for a phone (not a narrow computer page). */
+export function useNarrow(query = '(max-width: 860px)'): boolean {
+  const [on, setOn] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const m = window.matchMedia(query)
+    const h = () => setOn(m.matches)
+    m.addEventListener('change', h)
+    return () => m.removeEventListener('change', h)
+  }, [query])
+  return on
+}
+
+let sheetIds = 0
+/**
+ * On a phone, the system Back button closes an open sheet instead of leaving the page: the sheet
+ * adds a history entry (same address) and closes when it's popped.
+ */
+function useBackCloses(onClose: () => void) {
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 860px)').matches) return
+    const id = ++sheetIds
+    history.pushState({ ...(history.state ?? {}), gkSheet: id }, '')
+    let popped = false
+    // A sheet on top of this one closing pops back to this sheet's own entry: stay open then.
+    const pop = () => { if ((history.state?.gkSheet ?? 0) >= id) return; popped = true; close.current() }
+    window.addEventListener('popstate', pop)
+    return () => {
+      window.removeEventListener('popstate', pop)
+      if (!popped && history.state?.gkSheet === id) history.back()
+    }
+  }, [])
+}
+
+/**
+ * A dialog on a computer, a bottom sheet on a phone (drag the handle down, or tap outside, to close).
+ * [close] adds an ✕ in the title row, for sheets that have no Cancel button.
+ */
+export function Dialog({ title, onClose, children, actions, width = 520, close, className }: {
+  title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; width?: number; close?: boolean; className?: string
+}) {
   useEsc(onClose)
+  useBackCloses(onClose)
+  const [dy, setDy] = useState(0)
+  const start = useRef<number | null>(null)
+  const drag = {
+    onPointerDown: (e: React.PointerEvent) => { start.current = e.clientY; (e.target as HTMLElement).setPointerCapture?.(e.pointerId) },
+    onPointerMove: (e: React.PointerEvent) => { if (start.current != null) setDy(Math.max(0, e.clientY - start.current)) },
+    onPointerUp: () => { if (start.current != null && dy > 90) onClose(); start.current = null; setDy(0) },
+    onPointerCancel: () => { start.current = null; setDy(0) },
+  }
   return createPortal(
-    <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog" role="dialog" aria-modal style={{ width, maxWidth: 'calc(100vw - 32px)' }}>
-        <div className="t-hs">{title}</div>
-        <div className="col gap-12">{children}</div>
+    <div className="scrim sheet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={cx('dialog', className)} role="dialog" aria-modal style={{ width, maxWidth: 'calc(100vw - 32px)', transform: dy ? `translateY(${dy}px)` : undefined }}>
+        <div className="sheet-handle" {...drag}><i /></div>
+        <div className="dialog-title">
+          <div className="t-hs grow">{title}</div>
+          {close && <IBtn icon="close" label="Close" onClick={onClose} />}
+        </div>
+        <div className="col gap-12 dialog-body">{children}</div>
         {actions && <div className="dialog-actions"><span className="spacer" />{actions}</div>}
       </div>
     </div>,

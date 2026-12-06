@@ -25,7 +25,7 @@ export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
@@ -38,6 +38,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   onLocate?: (l: Locate | null) => void
   /** Hovering an item in the list: show where it was on the timeline. */
   onHover?: (key: string | null) => void
+  /** Phones: the list only; what you tap opens in a sheet. */
+  sheet?: boolean
 }) {
   const { catIndex: idx, deviceMap, readOnly } = useLens()
   const nav = useNavigate()
@@ -49,7 +51,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   // Colours follow the rank among everything (as on the timeline), also while filtered.
   const rank = useMemo(() => new Map(all.map((it, i) => [it.key, i])), [all])
   // Keep a selection: the timeline picks items; categories mode picks "cat:<id>".
-  const sel = selected ?? (mode === 'items' ? items[0]?.key ?? null : null)
+  const sel = selected ?? (sheet ? null : mode === 'items' ? items[0]?.key ?? null : null)
   const selItem = items.find((it) => it.key === sel)
   const selCat = sel?.startsWith('cat:') ? sel.slice(4) : null
   useEffect(() => { if (selected && !selected.startsWith('cat:')) setMode('items') }, [selected])
@@ -69,7 +71,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           <span className="t-tm">Where your time went</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
           {mode === 'categories' && !readOnly && <button type="button" className="ibtn state sm" aria-label="Edit categories" data-tip="Edit categories" onClick={() => nav('/categories')}><Icon name="edit" /></button>}
-          <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
+          <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />
         </div>
         {mode === 'items' ? (
@@ -102,11 +104,21 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           </div>
         )}
       </div>
-      <div className="where-detail">
-        {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} />
-          : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />
-            : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
-      </div>
+      {!sheet && (
+        <div className="where-detail">
+          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} />
+            : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />
+              : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
+        </div>
+      )}
+      {sheet && (selItem || selCat) && (
+        <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
+          title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
+            : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
+          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} readOnly={readOnly} />
+            : <CategoryDetail id={selCat!} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />}
+        </Dialog>
+      )}
     </div>
   )
 }

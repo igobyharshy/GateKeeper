@@ -14,8 +14,12 @@ const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
  * Select like a file list: Ctrl-click (⌘ on a Mac) picks lines one by one, Shift-click picks a run,
  * the box at the start of a line picks it too. Then remove them, or hand them to `bulk` (Move to…).
  */
-export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk }: {
+export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk, hideAdd, plain }: {
   rules: Rule[]; onChange: (r: Rule[]) => void; fields: Field[]; disabled?: boolean; emptyText: string; addLabel?: string; andHint?: string
+  /** The list only: the page has its own way to add (profile sheets). */
+  hideAdd?: boolean
+  /** One kind of rule (all channels, all sites): no "YouTube channel is" on every line. */
+  plain?: boolean
   /** Extra actions for the selected rules; call `done` once they're handled. */
   bulk?: (picked: Rule[], done: () => void) => ReactNode
 }) {
@@ -89,8 +93,8 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const picked = rules.filter((_, i) => sel.has(i))
 
   return (
-    <div className="col gap-8 rule-list">
-      {!disabled && (
+    <div className={cx('col gap-8 rule-list', plain && 'plain')}>
+      {!disabled && !hideAdd && (
         <div className="col gap-4">
           <form className="rule-add" onSubmit={(e) => { e.preventDefault(); add() }}>
             <Select<Field> value={draft.field} onChange={(field) => setDraft({ ...draft, field })} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
@@ -161,7 +165,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
                   <Icon name={sel.has(i) ? 'checkBox' : 'checkBoxOff'} size={18} />
                 </span>
               )}
-              <span className="k">{FIELD_LABELS[r.field]} {OP_LABELS[r.op]}</span>
+              {!plain && <span className="k">{FIELD_LABELS[r.field]} {OP_LABELS[r.op]}</span>}
               <span className="v">
                 <span className="val">{r.label || r.value || <i className="c-muted">empty</i>}</span>
                 {r.label && r.label !== r.value && <span className="sub mono">{r.value}</span>}

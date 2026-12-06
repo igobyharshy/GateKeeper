@@ -9,7 +9,7 @@ import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, 
 import { fmtDuration, levelFor, makeCategorizer, prettyApp, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
 import { Icon } from '../ui/Icon'
-import { Btn, Chip, Empty, IBtn, Seg, Stars, cx } from '../ui/kit'
+import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, cx, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, itemKeyOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
@@ -73,6 +73,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const [locate, setLocate] = useState<Locate | null>(null)
   const [hover, setHover] = useState<string | null>(null)
   const whereRef = useRef<HTMLDivElement>(null)
+  const phone = useNarrow()
 
   const n = daysBetween(start, last) + 1
   const end = addKey(last, 1)
@@ -99,6 +100,11 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     else nav(k.slice(0, 7) >= today.slice(0, 7) ? '/month' : `/month/${k.slice(0, 7)}`)
   }
   const anchor = last > today ? today : last
+  const pickSpan = (s: Span) => {
+    if (s === 'custom') setRangeOpen(!rangeOpen)
+    else if (s === span && !isNow) go(s, today)
+    else go(s, anchor)
+  }
   const range = `${parseIso(start).toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${parseIso(last).toLocaleDateString([], { day: 'numeric', month: 'short' })}`
   const title = span === 'day' ? dayLabel(start, today) : span === 'week' ? (last === today ? 'Last 7 days' : range) : span === 'custom' ? range : monthLabel(start, today)
   const sub = span === 'day'
@@ -107,6 +113,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
       : span === 'custom' ? `${n} days` : parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
   const pick = (k: string | null) => {
     setSelected(k)
+    // On a phone the item opens in a sheet right where you are.
+    if (phone) return
     if (k && whereRef.current && whereRef.current.getBoundingClientRect().top > window.innerHeight - 120) whereRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
   const level = span !== 'day' && tracked.filter((x) => x.key < today).length >= 3 ? levelFor(d?.score?.score ?? 0) : null
@@ -141,17 +149,16 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             {!isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>}
           </span>
         </div>
-        <div className="actions">
+        <div className={cx('actions', phone && 'dash-bar')}>
           <div className="pop-wrap">
-            <Seg<Span> value={span} onChange={(s) => {
-              if (s === 'custom') setRangeOpen(!rangeOpen)
-              else if (s === span && !isNow) go(s, today)
-              else go(s, anchor)
-            }} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
-            {rangeOpen && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
+            {phone ? <SpanMenu span={span} onPick={pickSpan} /> : (
+              <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
+            )}
+            {rangeOpen && <RangePicker asSheet={phone} start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
               onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
           </div>
-          <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} />
+          {phone && <span className="spacer" />}
+          <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
           <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
             onGo={(k) => go(span, k)} onRange={goRange} />
         </div>
@@ -173,7 +180,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <>
           <Hero d={d} per={span === 'day' ? 1 : tracked.length} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
-            soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
+            soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
           <section className="card pad">
             <div className="card-head">
@@ -192,7 +199,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           </section>
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
-              period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} />
+              period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
           </section>
         </>
       )}
@@ -221,24 +228,54 @@ function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
   )
 }
 
-/** Custom range: a few quick ones, or any two dates. */
-function RangePicker({ start, last, today, onApply, onClose }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
+/** Day / Week / Month / Custom as one dropdown (phones). */
+function SpanMenu({ span, onPick }: { span: Span; onPick: (s: Span) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', h)
+    return () => document.removeEventListener('pointerdown', h)
+  }, [open])
+  const items: [Span, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom range']]
+  return (
+    <div className="pop-wrap" ref={ref}>
+      <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
+        {span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]}<Icon name="chevDown" size={18} />
+      </button>
+      {open && (
+        <div className="menu" role="menu">
+          {items.map(([v, l]) => (
+            <button key={v} type="button" role="menuitemradio" aria-checked={span === v} className={cx('menu-item', span === v && 'sel')} onClick={() => { setOpen(false); onPick(v) }}>
+              <Icon name={v === 'day' ? 'today' : v === 'week' ? 'week' : v === 'month' ? 'month' : 'tune'} /><span className="grow">{l}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Custom range: a few quick ones, or any two dates. A sheet on phones. */
+function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void; asSheet?: boolean }) {
   const [a, setA] = useState(start)
   const [b, setB] = useState(last)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (asSheet) return
     const h = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose() }
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', h)
     document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
-  }, [onClose])
+  }, [onClose, asSheet])
   const ok = validKey(a) && validKey(b)
   const [lo, hi] = a <= b ? [a, b] : [b, a]
   const days = ok ? daysBetween(lo, hi > today ? today : hi) + 1 : 0
   const preset = (n: number) => onApply(addKey(today, -(n - 1)), today)
-  return (
-    <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">
+  const body = (
+    <>
       <div className="row gap-8 wrap">
         {[[14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} onClick={() => preset(n as number)}>{l}</Chip>)}
       </div>
@@ -250,8 +287,10 @@ function RangePicker({ start, last, today, onApply, onClose }: { start: string; 
         <span className="t-bs c-faint grow">{days > MAX_RANGE ? `Up to ${MAX_RANGE} days` : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : ''}</span>
         <Btn disabled={!ok} onClick={() => onApply(lo, hi > today ? today : hi)}>Apply</Btn>
       </div>
-    </div>
+    </>
   )
+  if (asSheet) return <Dialog title="Custom range" onClose={onClose} close>{body}</Dialog>
+  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">{body}</div>
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
