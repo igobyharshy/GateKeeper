@@ -139,6 +139,11 @@ class DashboardWeb(context: Context) {
         navigate(path)
     }
 
+    /** Loads the app the first time; coming back from a phone screen keeps the page you were on. */
+    fun start(path: String) {
+        if (!loaded || offline) go(path)
+    }
+
     private fun navigate(path: String) {
         // The web app replaces the page instead of adding history, so Back stays meaningful.
         view.evaluateJavascript("window.gkNavigate ? (window.gkNavigate(${JSONObject.quote(path)}, true), 1) : 0") { r ->
@@ -276,7 +281,7 @@ private fun JsDialogHost(web: DashboardWeb) {
  */
 @Composable
 fun AppWeb(web: DashboardWeb, start: String = "/") {
-    LaunchedEffect(Unit) { web.go(start) }
+    LaunchedEffect(Unit) { web.start(start) }
     BackHandler(enabled = web.canGoBack && !web.offline) { web.view.goBack() }
     Box(Modifier.fillMaxSize().background(Gk.colors.background).systemBarsPadding().imePadding()) {
         AndroidView(
