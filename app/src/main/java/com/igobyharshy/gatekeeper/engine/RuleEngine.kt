@@ -172,7 +172,7 @@ class RuleEngine(
 
     // Matching helpers -----------------------------------------------------------------------
 
-    private fun isBrowser(pkg: String, state: AppState) = Catalog.isKnownBrowser(pkg) || pkg in state.settings.addedBrowsers
+    private fun isBrowser(pkg: String, state: AppState) = Catalog.isKnownBrowser(pkg) || pkg in state.settings.addedBrowsers || pkg in detectedBrowsers
 
     /** Where keywords are looked for in this app, or null when the profile doesn't cover it. */
     private enum class Scope { SETTINGS_TITLE, BROWSER, APP }
@@ -255,7 +255,18 @@ class RuleEngine(
         if (!inApp) {
             if (!isBrowser(s.pkg, state)) return null
             val url = s.url()?.let(::bareUrl) ?: return null
-            if (!url.startsWith("youtube.com/") || !Regex("^youtube\\.com/(watch|shorts/|@|channel/|c/|user/)").containsMatchIn(url)) return null
+            if (!url.startsWith("youtube.com")) return null
+            // A video's page names its channel beside the Subscribe button.
+            s.pageChannel()?.let { if (it in names) return it }
+            val path = url.removePrefix("youtube.com").trim('/')
+            if (path.isNotEmpty()) {
+                // The address has the path (Chrome, Vanadium): only a video's or a channel's page.
+                if (!Regex("^(watch|shorts/|@|channel/|c/|user/)").containsMatchIn(path)) return null
+            } else {
+                // Only the site shows (Firefox): not the home feed, whose title is just "YouTube".
+                val title = s.pageTitleLower() ?: return null
+                if (title == "youtube" || !title.endsWith("- youtube")) return null
+            }
         }
         return s.labels().firstOrNull { l -> l.text in names && l.id?.contains("item", ignoreCase = true) != true }?.text
     }
@@ -268,9 +279,12 @@ class RuleEngine(
         if (names.isEmpty()) return null
         if (isBrowser(s.pkg, state)) {
             val url = s.url()?.let(::bareUrl) ?: return null
-            val m = Regex("^(?:[a-z]+\\.)?reddit\\.com/(r|u|user)/([\\w-]+)").find(url) ?: return null
-            val key = (if (m.groupValues[1] == "r") "r/" else "u/") + m.groupValues[2]
-            return key.takeIf { it in names }
+            val m = Regex("^(?:[a-z]+\\.)?reddit\\.com/(r|u|user)/([\\w-]+)").find(url)
+            if (m != null) return ((if (m.groupValues[1] == "r") "r/" else "u/") + m.groupValues[2]).takeIf { it in names }
+            // Only the site shows (Firefox): a community's page or post says "r/name" in its title.
+            if (!Regex("^(?:[a-z]+\\.)?reddit\\.com/?$").matches(url)) return null
+            val title = s.pageTitleLower() ?: return null
+            return Regex("(?:^|[\\s:(])(r|u)/([\\w-]+)").findAll(title).map { "${it.groupValues[1]}/${it.groupValues[2]}" }.firstOrNull { it in names }
         }
         if (s.pkg !in Catalog.redditApps) return null
         return s.labels().firstOrNull { l -> l.top < 0.22f && (l.text in names || l.text.removePrefix("/") in names) }?.text
@@ -278,5 +292,8 @@ class RuleEngine(
 
     companion object {
         const val ADULT_ID = "adult"
+
+        /** Apps found to have a browser's address bar (the service checks each app once). */
+        val detectedBrowsers: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     }
 }

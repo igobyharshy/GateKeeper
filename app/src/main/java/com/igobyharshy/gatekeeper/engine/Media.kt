@@ -55,7 +55,7 @@ class MediaLog private constructor(private val file: File) {
         val title = ex.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim()?.ifEmpty { null }
         val artist = ex.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()?.ifEmpty { null }
         val sub = ex.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.trim()
-        val browser = lastPageDomain != null || Pages.extraBrowsers.contains(pkg) || pkg.startsWith("org.mozilla.") || pkg == "com.android.chrome"
+        val browser = lastPageDomain != null || com.igobyharshy.gatekeeper.catalog.Catalog.isKnownBrowser(pkg)
         val domain = if (!browser) null else
             listOfNotNull(sub, artist).firstNotNullOfOrNull { Pages.find(it)?.let { a -> Pages.parse(a)?.first } }
                 ?: Pages.siteOfTitle(title) ?: lastPageDomain

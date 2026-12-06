@@ -8,16 +8,40 @@ data class KnownApp(val pkg: String, val name: String, val urlBarIds: List<Strin
 
 object Catalog {
 
+    /**
+     * Browsers, with where each one's address bar is. One list for blocking and for counting
+     * sites (Build 33). Firefox and its forks draw their toolbar with Compose and tag the address
+     * box ADDRESSBAR_URL_BOX instead of giving it a view id (NopoX and StayFree read it the same
+     * way); NodeScreen also finds it by walking the browser's own views when a lookup misses.
+     */
     val browsers = listOf(
-        KnownApp("com.android.chrome", "Chrome", listOf("com.android.chrome:id/url_bar", "com.android.chrome:id/title_bar")),
-        KnownApp("org.mozilla.firefox", "Firefox", listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view")),
+        KnownApp("com.android.chrome", "Chrome", listOf("com.android.chrome:id/url_bar")),
+        KnownApp("org.mozilla.firefox", "Firefox", firefox("org.mozilla.firefox")),
+        KnownApp("app.vanadium.browser", "Vanadium", listOf("app.vanadium.browser:id/url_bar")),
+        KnownApp("com.brave.browser", "Brave", listOf("com.brave.browser:id/url_bar")),
         KnownApp("com.microsoft.emmx", "Edge", listOf("com.microsoft.emmx:id/url_bar")),
         KnownApp("com.sec.android.app.sbrowser", "Samsung Internet", listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text")),
-        KnownApp("com.brave.browser", "Brave", listOf("com.brave.browser:id/url_bar")),
-        KnownApp("com.opera.browser", "Opera", listOf("com.opera.browser:id/url_field")),
         KnownApp("com.duckduckgo.mobile.android", "DuckDuckGo", listOf("com.duckduckgo.mobile.android:id/omnibarTextInput")),
         KnownApp("com.vivaldi.browser", "Vivaldi", listOf("com.vivaldi.browser:id/url_bar")),
+        KnownApp("com.opera.browser", "Opera", listOf("com.opera.browser:id/url_field")),
+        KnownApp("com.opera.gx", "Opera GX", listOf("com.opera.gx:id/addressbarEdit")),
+        KnownApp("com.opera.mini.native", "Opera Mini", listOf("com.opera.mini.native:id/url_field")),
+        KnownApp("org.mozilla.firefox_beta", "Firefox Beta", firefox("org.mozilla.firefox_beta")),
+        KnownApp("org.mozilla.fenix", "Firefox Nightly", firefox("org.mozilla.fenix")),
+        KnownApp("org.mozilla.focus", "Firefox Focus", listOf("org.mozilla.focus:id/display_url", "ADDRESSBAR_URL_BOX")),
+        KnownApp("org.torproject.torbrowser", "Tor Browser", firefox("org.torproject.torbrowser")),
+        KnownApp("io.github.forkmaintainers.iceraven", "Iceraven", firefox("io.github.forkmaintainers.iceraven")),
+        KnownApp("us.spotco.fennec_dos", "Mull", firefox("us.spotco.fennec_dos")),
+        KnownApp("org.ironfoxoss.ironfox", "IronFox", firefox("org.ironfoxoss.ironfox")),
+        KnownApp("com.chrome.beta", "Chrome Beta", listOf("com.chrome.beta:id/url_bar")),
+        KnownApp("com.chrome.dev", "Chrome Dev", listOf("com.chrome.dev:id/url_bar")),
+        KnownApp("com.kiwibrowser.browser", "Kiwi", listOf("com.kiwibrowser.browser:id/url_bar")),
+        KnownApp("org.cromite.cromite", "Cromite", listOf("org.cromite.cromite:id/url_bar")),
+        KnownApp("com.ecosia.android", "Ecosia", listOf("com.ecosia.android:id/url_bar")),
+        KnownApp("com.sec.android.app.sbrowser.beta", "Samsung Internet Beta", listOf("com.sec.android.app.sbrowser.beta:id/location_bar_edit_text")),
     )
+
+    private fun firefox(pkg: String) = listOf("$pkg:id/mozac_browser_toolbar_url_view", "ADDRESSBAR_URL_BOX")
 
     val social = listOf(
         KnownApp("com.instagram.android", "Instagram"),
@@ -47,7 +71,8 @@ object Catalog {
     fun brandColor(pkg: String): Long? = brands[pkg]
 
     /** Address bar ids tried in any browser, including ones the user added. */
-    val genericUrlBarIds = listOf("url_bar", "url_field", "address_bar", "addressBar", "addressbarEdit", "location_bar_edit_text", "mozac_browser_toolbar_url_view", "url")
+    /** Address bar ids most browsers built on Chromium or Firefox use, for browsers not listed above. */
+    val genericUrlBarIds = listOf("url_bar", "url_field", "address_bar", "addressBar", "addressbarEdit", "location_bar_edit_text", "mozac_browser_toolbar_url_view")
 
     /** Where page titles live: Settings collapsing toolbars, dialogs and common app bars. */
     fun titleIds(pkg: String) = listOf(
@@ -59,7 +84,12 @@ object Catalog {
         "$pkg:id/alertTitle",
     )
 
-    fun isKnownBrowser(pkg: String) = browsers.any { it.pkg == pkg }
+    private val browserPkgs = browsers.map { it.pkg }.toSet()
+
+    fun isKnownBrowser(pkg: String) = pkg in browserPkgs
+
+    fun urlBarIds(pkg: String): List<String> =
+        (browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty() + genericUrlBarIds.map { "$pkg:id/$it" }).distinct()
 
     /** A section of another app that can be blocked on its own (Reels, Shorts, Status…). */
     data class SectionDef(

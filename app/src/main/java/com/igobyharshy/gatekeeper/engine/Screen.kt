@@ -41,6 +41,12 @@ interface Screen {
      * that look for a name standing alone, like a channel's name under a video.
      */
     fun labels(): List<Label> = emptyList()
+
+    /** On a YouTube video page in a browser: the channel's name beside its Subscribe button, lower-cased. */
+    fun pageChannel(): String? = null
+
+    /** A browser's page title (the web page's own), lower-cased. */
+    fun pageTitleLower(): String? = null
 }
 
 data class Label(val text: String, val id: String?, val top: Float)
@@ -71,6 +77,10 @@ class NodeScreen(
     override val className: String?,
     override val eventTexts: List<String>,
     override val windowChange: Boolean,
+    /** A browser: its address bar is read, and keywords are looked for in the page too. */
+    private val browser: Boolean = Catalog.isKnownBrowser(pkg),
+    /** The address this browser showed last, for while its toolbar is hidden (a video playing). */
+    private val lastAddress: String? = null,
 ) : Screen {
 
     private val textCache = HashMap<String, Boolean>()
@@ -86,16 +96,27 @@ class NodeScreen(
     private fun nodeText(n: AccessibilityNodeInfo): String? =
         (n.text ?: n.contentDescription)?.toString()?.takeIf { it.isNotBlank() }
 
+    /**
+     * The address bar's text, lower-cased: what blocking matches sites, channels and communities
+     * against. The same reader as for counting sites ([address]); while the toolbar is hidden, the
+     * address this browser showed last. While you type, it's what you typed.
+     */
     override fun url(): String? {
         if (urlDone) return urlValue
         urlDone = true
-        val ids = Catalog.browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty() +
-            Catalog.genericUrlBarIds.map { "$pkg:id/$it" }
-        for (id in ids) {
-            val t = byId(id).firstNotNullOfOrNull(::nodeText)
-            if (t != null) { urlValue = t.lowercase(); break }
-        }
+        urlValue = (address()?.text ?: lastAddress)?.let(Pages::clean)?.lowercase()?.takeIf { it.isNotEmpty() }
         return urlValue
+    }
+
+    private var addressDone = false
+    private var addressValue: Address? = null
+
+    /** The address bar (see [readAddress]), read once per screen. Only in browsers. */
+    fun address(): Address? {
+        if (addressDone) return addressValue
+        addressDone = true
+        addressValue = if (browser) readAddress() else null
+        return addressValue
     }
 
     /**
@@ -105,13 +126,13 @@ class NodeScreen(
      * drawn without view ids), any text outside the web page that reads as an address. Where both a
      * label and a description read as one, the longer wins (it has the path).
      */
-    fun addressBar(): Address? {
-        val ids = Catalog.browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty() +
-            Catalog.genericUrlBarIds.filter { it != "url" }.map { "$pkg:id/$it" }
-        for (id in ids) {
+    private fun readAddress(): Address? {
+        for (id in Catalog.urlBarIds(pkg)) {
             val n = byId(id).firstOrNull { nodeText(it) != null } ?: continue
+            // Typing: what's typed is the address for blocking ("youtube.com" before Enter).
+            if (n.isFocused) return Address(nodeText(n)!!.trim(), true, "id")
             val t = best(n, lenient = true) ?: continue
-            return Address(t, n.isFocused, "id")
+            return Address(t, false, "id")
         }
         // Scan the browser's own views (not the page). Firefox's toolbar is drawn with Compose and
         // tags its parts (ADDRESSBAR_URL_BOX…) instead of having view ids: a view whose tag says
@@ -136,6 +157,7 @@ class NodeScreen(
             val id = n.viewIdResourceName.orEmpty().lowercase()
             val toolbarish = listOf("url", "address", "omnibar", "location").any { it in id }
             if (toolbarish) {
+                if (n.isFocused) { nodeText(n)?.let { return Address(it.trim(), true, "scan") } }
                 val t = best(n, lenient = true) ?: childAddress(n)
                 if (t != null) { found = n to t; break }
                 if (unparsed == null) unparsed = nodeText(n)?.let(Pages::shape)
@@ -296,10 +318,13 @@ class NodeScreen(
         val p = phrase.trim().lowercase()
         if (p.isEmpty()) return false
         return textCache.getOrPut(p) {
+            // What just changed on screen (the event's text and the view that changed), like NopoX.
             if (eventTexts.any { containsPhrase(it, p) }) return@getOrPut true
-            // One call searches the whole window, inside web pages too (Chrome supports it).
+            // One call searches the whole window, inside web pages too where the browser supports it (Chrome).
             val nodes = runCatching { root.findAccessibilityNodeInfosByText(p) }.getOrNull().orEmpty()
-            nodes.any { n -> n.isVisibleToUser && nodeText(n)?.let { containsPhrase(it, p) } == true }
+            if (nodes.any { n -> n.isVisibleToUser && nodeText(n)?.let { containsPhrase(it, p) } == true }) return@getOrPut true
+            // Firefox's page engine doesn't answer that search: read the page title and the visible text.
+            browser && (pageTitle()?.let { containsPhrase(it, p) } == true || labels().any { containsPhrase(it.text, p) })
         }
     }
 
@@ -343,6 +368,10 @@ class NodeScreen(
         labelCache = out
         return out
     }
+
+    override fun pageChannel(): String? = if (browser) youtubeChannel()?.lowercase() else null
+
+    override fun pageTitleLower(): String? = if (browser) pageTitle()?.lowercase() else null
 
     override fun entityHeader(): String? =
         byId("com.android.settings:id/entity_header_title").firstNotNullOfOrNull(::nodeText)

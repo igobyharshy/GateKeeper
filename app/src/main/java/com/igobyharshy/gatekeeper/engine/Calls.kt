@@ -23,7 +23,6 @@ class CallLog private constructor(private val file: File, private val context: C
     /** The call going on now: (app, start, phone network?). App unknown until a call notification. */
     private var open: Triple<String?, Long, Boolean>? = null
     private var callApp: Pair<String, Long>? = null
-    private var lastVoip: Pair<String, Long>? = null
 
     private fun load(): MutableList<CallSpan> = spans ?: run {
         val cutoff = System.currentTimeMillis() - KEEP_MS
@@ -43,9 +42,6 @@ class CallLog private constructor(private val file: File, private val context: C
 
     /** An app showed a call notification (ringing, ongoing): it's the one calling. */
     @Synchronized fun callNotification(pkg: String) { callApp = pkg to System.currentTimeMillis() }
-
-    /** An app came to the front: if it's one that makes calls, remember it. */
-    @Synchronized fun foreground(pkg: String) { if (pkg in VOIP) lastVoip = pkg to System.currentTimeMillis() }
 
     /** The audio mode now. Opens or closes the call. */
     @Synchronized fun mode(mode: Int, now: Long = System.currentTimeMillis()) {
@@ -110,14 +106,6 @@ class CallLog private constructor(private val file: File, private val context: C
         private const val MODE_CALL_SCREENING = 4
         private const val MODE_CALL_REDIRECT = 5
         private const val MODE_COMMUNICATION_REDIRECT = 6
-
-        /** Apps that make calls, to tell who's calling when no call notification was seen. */
-        val VOIP = setOf(
-            "com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "org.telegram.messenger", "org.telegram.messenger.web",
-            "com.discord", "com.google.android.apps.tachyon", "com.microsoft.teams", "us.zoom.videomeetings", "com.skype.raider",
-            "com.facebook.orca", "com.instagram.android", "jp.naver.line.android", "com.viber.voip", "com.google.android.apps.meetings",
-            "com.slack", "im.vector.app", "org.thunderdog.challegram", "com.snapchat.android",
-        )
 
         @Volatile private var instance: CallLog? = null
         fun get(context: Context): CallLog = instance ?: synchronized(this) {

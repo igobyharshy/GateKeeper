@@ -17,13 +17,6 @@ data class PageMark(val pkg: String, val t: Long, val domain: String?, val url: 
 data class WebVisit(val pkg: String, val start: Long, val end: Long, val domain: String?, val url: String?, val title: String?, val channel: String? = null)
 
 object Pages {
-    /** Browsers whose address bar isn't found by the generic ids, or that aren't in the catalog. */
-    val extraBrowsers = setOf(
-        "app.vanadium.browser", "org.mozilla.fenix", "org.mozilla.firefox_beta", "org.mozilla.focus", "org.mozilla.klar",
-        "io.github.forkmaintainers.iceraven", "us.spotco.fennec_dos", "org.ironfoxoss.ironfox", "com.kiwibrowser.browser",
-        "org.cromite.cromite", "com.chrome.beta", "com.chrome.dev", "org.bromite.bromite", "com.opera.mini.native",
-    )
-
     private val notPages = Regex("^(about|chrome|edge|brave|vivaldi|opera|view-source|file|content|data|javascript|moz-extension|chrome-extension|intent|blob):", RegexOption.IGNORE_CASE)
     private val address = Regex("^(?:([a-z][a-z0-9+.-]*)://)?([^/?#:@\\s]+)(?::\\d+)?([/?#]\\S*)?$", RegexOption.IGNORE_CASE)
     private val host = Regex("^[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z][a-z0-9-]{1,}$")

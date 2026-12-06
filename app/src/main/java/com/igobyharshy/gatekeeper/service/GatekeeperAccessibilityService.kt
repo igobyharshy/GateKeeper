@@ -119,12 +119,23 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         }
         if (pkg == packageName) return
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        if (windowChange) CallLog.get(this).foreground(pkg)
         val texts = buildList {
             event.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) } }
             event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }
+            // In a browser, the view that changed says what's new on the page (its heading, the
+            // address being typed): NopoX's title-based check reads it the same way. Firefox's page
+            // engine can't be searched for words, so this is how keywords there are seen.
+            if (Catalog.isKnownBrowser(pkg) && event.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                runCatching { event.source }.getOrNull()?.let { n ->
+                    (n.text ?: n.contentDescription)?.toString()?.takeIf { it.isNotBlank() && it.length <= 500 }?.let { add(it.lowercase()) }
+                }
+            }
         }
-        latest.set(Pending(pkg, event.className?.toString(), texts, windowChange))
+        // A burst of changes is checked once: keep every text it carried, not only the last one's.
+        latest.getAndUpdate { prev ->
+            val keep = if (prev != null && prev.pkg == pkg && !windowChange) (prev.texts + texts).takeLast(MAX_TEXTS) else texts
+            Pending(pkg, event.className?.toString() ?: prev?.className, keep, windowChange || (prev?.pkg == pkg && prev.windowChange))
+        }
         if (windowChange) {
             // New screen: check right away.
             worker.removeCallbacks(checkNow)
@@ -153,47 +164,62 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         runCatching { checkUnsafe(p) }
     }
 
+    /**
+     * One check of the screen: blocking first, then counting (the page a browser shows). Both read
+     * the same [NodeScreen], so the address bar and title are read once.
+     */
     private fun checkUnsafe(p: Pending) {
         if (p.windowChange) {
             p.className?.let { lastClass[p.pkg] = it }
             trackLaunch(p.pkg)
         }
-        if (!overlayUp) runCatching { notePage(p) }
         val state = store.current
         StrictModeManager.tick(store, state)
         if (overlayUp) return
-        if (state.profiles.isEmpty() && !state.strict.enabled) return
-        if (state.strict.isLocked() && handleSystemUi(p, state.strict)) return
+        val blocking = state.profiles.isNotEmpty() || state.strict.enabled
+        if (blocking && state.strict.isLocked() && handleSystemUi(p, state.strict)) return
 
         val root = rootInActiveWindow ?: return
         val rootPkg = root.packageName?.toString() ?: return
         if (rootPkg == packageName) return
         // Events from a keyboard or a popup still mean "look at the app on screen".
         val same = rootPkg == p.pkg
+        val browser = isBrowser(rootPkg, root)
+        val log = PageLog.get(this)
         val screen = NodeScreen(
             root = root,
             pkg = rootPkg,
             className = if (same) p.className ?: lastClass[rootPkg] else lastClass[rootPkg],
             eventTexts = if (same) p.texts else emptyList(),
             windowChange = same && p.windowChange,
+            browser = browser,
+            lastAddress = if (browser) log.last(rootPkg)?.let { it.url ?: it.domain } else null,
         )
-        when (val d = engine.decide(screen, state)) {
-            is Decision.Block -> act(d, rootPkg)
-            is Decision.RedirectTab -> redirect(root, d)
-            is Decision.QuietBack -> quietBack(d, rootPkg)
-            null -> warnIfNearLimit(rootPkg)
+        if (blocking) {
+            when (val d = engine.decide(screen, state)) {
+                is Decision.Block -> { act(d, rootPkg); return }
+                is Decision.RedirectTab -> redirect(root, d)
+                is Decision.QuietBack -> quietBack(d, rootPkg)
+                null -> warnIfNearLimit(rootPkg)
+            }
         }
+        if (browser) runCatching { notePage(screen, log, same && p.windowChange) }
     }
 
     // Browsers: which ones, and the page each shows -----------------------------------------------
 
     private val browserPkgs = HashMap<String, Boolean>()
 
-    /** Known browsers, and any app that turns out to have a browser's address bar. */
-    private fun isBrowser(pkg: String, root: AccessibilityNodeInfo?): Boolean = browserPkgs.getOrPut(pkg) {
-        if (Catalog.browsers.any { it.pkg == pkg } || pkg in Pages.extraBrowsers) return@getOrPut true
-        if (root == null) return false
-        NodeScreen(root, pkg, null, emptyList(), false).addressBar()?.let { Pages.parse(it.text) } != null
+    /**
+     * Known browsers, ones you added (Settings › Browsers), and any app found to have a browser's
+     * address bar (checked once per app). Blocking treats them all as browsers too.
+     */
+    private fun isBrowser(pkg: String, root: AccessibilityNodeInfo): Boolean {
+        if (Catalog.isKnownBrowser(pkg) || pkg in store.current.settings.addedBrowsers) return true
+        return browserPkgs.getOrPut(pkg) {
+            Catalog.urlBarIds(pkg).any { id -> runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull().orEmpty().isNotEmpty() }
+                .also { if (it) RuleEngine.detectedBrowsers += pkg }
+        }
     }
 
     /**
@@ -202,19 +228,14 @@ class GatekeeperAccessibilityService : AccessibilityService() {
      * channel. Typing in the address bar changes nothing. Private tabs are skipped unless you've
      * allowed counting them (Settings › Tracking).
      */
-    private fun notePage(p: Pending) {
-        if (browserPkgs[p.pkg] == false) return
+    private fun notePage(screen: NodeScreen, log: PageLog, newScreen: Boolean) {
+        val pkg = screen.pkg
         val nowUp = SystemClock.uptimeMillis()
         // At most ~1.5 times a second per browser, except on a new screen.
-        if (!p.windowChange && nowUp - (checkedAt[p.pkg] ?: 0) < 650) return
-        val root = rootInActiveWindow ?: return
-        val pkg = root.packageName?.toString() ?: return
-        if (pkg != p.pkg || pkg == packageName || !isBrowser(pkg, root)) return
+        if (!newScreen && nowUp - (checkedAt[pkg] ?: 0) < 650) return
         checkedAt[pkg] = nowUp
-        val screen = NodeScreen(root, pkg, null, emptyList(), false)
         val now = System.currentTimeMillis()
-        val log = PageLog.get(this)
-        val bar = screen.addressBar()
+        val bar = screen.address()
         if (bar?.focused == true) return
         val title = screen.pageTitle()
         var page = bar?.let { Pages.parse(it.text) }
@@ -364,5 +385,6 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         const val QUIET_REPEAT_MS = 800L
         const val SYNC_MS = 10 * 60_000L
         const val SYSTEM_UI = "com.android.systemui"
+        const val MAX_TEXTS = 40
     }
 }

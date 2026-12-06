@@ -40,7 +40,11 @@ private class FakeScreen(
     override val className: String? = null,
     override val eventTexts: List<String> = emptyList(),
     override val windowChange: Boolean = true,
+    private val channel: String? = null,
+    private val pageTitle: String? = null,
 ) : Screen {
+    override fun pageChannel() = channel?.lowercase()
+    override fun pageTitleLower() = pageTitle?.lowercase()
     override fun url() = url?.lowercase()
     override fun title() = title?.lowercase()
     override fun containsText(phrase: String) = visible.any { containsPhrase(it, phrase) } || eventTexts.any { containsPhrase(it, phrase) }
@@ -203,7 +207,30 @@ class RuleEngineTest {
         assertNull(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/", labels = l), state(channels)))
     }
 
+    @Test fun channels_in_firefox_where_only_the_site_shows() {
+        // Firefox's address box shows just "youtube.com"; the video page names its channel by Subscribe.
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", channel = "MrBeast"), state(channels)) is Decision.Block)
+        // Or the name standing alone on a video's page ("… - YouTube").
+        val l = listOf(Label("mrbeast", null, 0.4f))
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", labels = l, pageTitle = "Some video - YouTube"), state(channels)) is Decision.Block)
+        // Not on the home feed.
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", labels = l, pageTitle = "YouTube"), state(channels)))
+    }
+
+    @Test fun sites_and_keywords_in_firefox_and_vanadium() {
+        val sites = Profile(id = "s", name = "Sites", items = listOf(Item.Sites(listOf(SiteRule("domain", "equals", "youtube.com")))))
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com"), state(sites)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("app.vanadium.browser", url = "m.youtube.com/watch?v=1"), state(sites)) is Decision.Block)
+        // A keyword seen in what just changed on the page (the view that changed), like NopoX.
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "example.com", eventTexts = listOf("speedboat sunset - justice")), state(keywords("speedboat"))) is Decision.Block)
+    }
+
     private val reddit = Profile(id = "r", name = "Reddit", items = listOf(Item.Communities(listOf("r/drama"))))
+
+    @Test fun a_blocked_community_in_firefox_by_its_title() {
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "reddit.com", pageTitle = "Big fight : r/Drama"), state(reddit)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "reddit.com", pageTitle = "Cute : r/aww"), state(reddit)))
+    }
 
     @Test fun a_blocked_community_by_address_or_at_the_top_of_a_reddit_app() {
         assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "reddit.com/r/Drama/comments/1"), state(reddit)) is Decision.Block)
