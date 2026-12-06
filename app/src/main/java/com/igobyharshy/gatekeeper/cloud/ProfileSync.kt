@@ -150,7 +150,7 @@ object ProfileSync {
         for (r in rules) {
             val field = r.str("field") ?: continue
             val op = r.str("op") ?: "contains"
-            val value = r.str("value")?.trim().arr()
+            val value = r.str("value")?.trim().orEmpty()
             if (value.isEmpty()) continue
             when (field) {
                 "any", "page", "title" -> if (op == "contains") words += value
@@ -188,7 +188,7 @@ object ProfileSync {
         }
         return Profile(
             id = id,
-            name = b.str("name").arr().ifBlank { "Profile" },
+            name = b.str("name").orEmpty().ifBlank { "Profile" },
             mode = if (phone?.bool("allowOnly") == true) Mode.ALLOW_ONLY else Mode.BLOCK,
             items = items,
             conditions = conditions,
@@ -302,7 +302,7 @@ object ProfileSync {
     private fun meta(context: Context, strict: StrictMode, blocks: Map<String, Int>): JsonObject {
         val weekStart = LocalDate.now().minusDays(6).toString()
         val perProfile = blocks.filterKeys { it.substringBefore('|') >= weekStart }.entries
-            .groupBy { it.key.split('|').getOrNull(1).arr() }
+            .groupBy { it.key.split('|').getOrNull(1).orEmpty() }
             .mapValues { (_, v) -> v.sumOf { it.value } }
             .filterKeys { it.isNotEmpty() }
         val apps = runCatching { Apps.launchable(context) }.getOrDefault(emptyList())

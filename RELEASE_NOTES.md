@@ -1,3 +1,31 @@
+## Gatekeeper Build 26 (phone app + web + database; install the new phone app)
+
+**Partners** (was Shareables)
+- A partner sees your whole dashboard, the same as you do: apps, sites, window titles, videos, the timeline and every breakdown. It comes straight from your account, so it's up to date without your dashboard being open.
+- **Invite** makes a link: they see your days, or you see theirs. Nothing is shared until the other person accepts, and either of you can stop at any time.
+
+**One app on every device**
+- The phone app is now the same app as on your computer: Dashboard, Blocking and Partners at the bottom, Settings behind the gear.
+- Phone-only settings live in Settings › This phone: permissions, block screen and browsers. Your phone's Strict Mode opens from Blocking.
+
+**One set of profiles**
+- Profiles belong to your account and block on every device:
+  - sites and pages, in any phone browser
+  - keywords on screen
+  - YouTube channels, in YouTube, ReVanced, NewPipe, Tubular, LibreTube and Grayjay: when you open their video or channel, not when they pass by in a feed
+  - Reddit communities and users
+  - phone apps (**Add an app** › Phone) and PC apps
+- Each profile has **On the phone** settings: Reels, Shorts and other app sections; every website; opens a day; Wi-Fi; allow only its apps.
+- Your phone profiles move into your account the first time the new app opens while you're signed in.
+- Changes reach the phone within 10 minutes, even with the app closed. They arrive at once when you edit on the phone.
+- **Block adult content** works on the phone, in every browser.
+- **Hide distractions** on the phone, where Android allows it:
+  - YouTube's home feed switches to Subscriptions.
+  - Shorts, Reels, Explore and comments close when opened.
+  - Twitter's For you switches to Following.
+  - Options that work on the phone have a phone icon.
+- **Strict Mode is still one per device.** While your phone's is locked, the phone keeps blocking anything removed or turned off elsewhere until you unlock it there.
+
 ## Gatekeeper Build 24 (Windows app + web + database; install the new Windows app)
 
 **Windows app: block apps, count the ones you choose in the background**

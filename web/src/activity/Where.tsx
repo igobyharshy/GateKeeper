@@ -6,7 +6,7 @@ import { useStore } from '../store'
 import { useLens } from '../lens'
 import { useStrict } from '../strict'
 import { supabase } from '../supabase'
-import type { Category, Device } from '../../../shared/model'
+import { isPhoneApp, type Category, type Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
 import { socialSite } from '../../../shared/breakdown'
 import { browserOfWindow, fmtDuration, groupOf, machineOf, pathOf, ratingOf, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
@@ -147,8 +147,12 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
   // On a computer: an app can be blocked by a profile and counted in the background; a site can be blocked.
   const onPc = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'windows')
   const exe = onPc && it.source !== 'web' && /\.exe$|^uwp:/.test(it.app) && !browserOfWindow(it.app) ? it.app.toLowerCase() : null
+  // On a phone: its apps can be blocked by a profile too (Build 26).
+  const onPhone = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'android')
+  const pkg = onPhone && it.source === 'app' && isPhoneApp(it.app) ? it.app : null
   const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
-    : exe ? { field: 'app', op: 'equals', value: exe, label: it.label } : null
+    : exe ? { field: 'app', op: 'equals', value: exe, label: it.label }
+      : pkg ? { field: 'app', op: 'equals', value: pkg, label: it.label } : null
   const band = bandOf(it.rating)
   // Leaving the item (or the whole detail) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
