@@ -80,4 +80,19 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(a.stats.sameTimeS, 0)
 }
 
+// 6. Sites in a phone browser (Build 29): YouTube watched in Firefox counts as youtube.com, the
+//    browser keeps only the minutes no page covered, and the phone's day stays as long as it was.
+{
+  const ff = 'org.mozilla.firefox'
+  const a = activityOf([
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 0, e: 30 }),
+    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', s: 0, e: 25 }),
+  ], idx, devices)
+  assert.equal(mins(a.stats.totalS), 30)
+  assert.equal(mins(a.stats.items.find((i) => i.domain === 'youtube.com')!.seconds), 25)
+  assert.equal(mins(a.stats.items.find((i) => i.app === ff && !i.domain)!.seconds), 5)
+  assert.equal(mins(a.stats.lowS), 25, 'the video is Brain Rot, whatever app showed it')
+  assert.equal(mins(a.stats.byMachine.get('phone')!), 30)
+}
+
 console.log('overlap: all passed')

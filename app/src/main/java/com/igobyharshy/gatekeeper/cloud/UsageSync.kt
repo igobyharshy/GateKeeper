@@ -17,6 +17,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
+import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.engine.Pages
+import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
 
 /** One stretch of an app in front. */
@@ -39,6 +42,9 @@ data class Sessions(
  *   underneath.
  * Ids come from device + app + start, and each sync replaces this phone's rows from the last
  * screen-off onwards, so recounting never duplicates anything.
+ *
+ * Pages seen in browsers (Build 29, [Pages]) go up as site rows inside the browser's time, like the
+ * extension's on a computer; the dashboard lets a site beat its browser, so nothing counts twice.
  */
 object UsageSync {
     private const val WEEK = 7L * 24 * 3600_000
@@ -131,6 +137,7 @@ object UsageSync {
     }
 
     fun idFor(deviceId: String, s: AppSession): String = UUID.nameUUIDFromBytes("$deviceId|${s.pkg}|${s.start}".toByteArray()).toString()
+    fun idFor(deviceId: String, v: WebVisit): String = UUID.nameUUIDFromBytes("$deviceId|web|${v.pkg}|${v.start}".toByteArray()).toString()
 
     /** Returns how many sessions were sent, or null if it couldn't sync now. */
     suspend fun sync(context: Context): Int? = withContext(Dispatchers.IO) {
@@ -160,23 +167,42 @@ object UsageSync {
                 fun label(pkg: String) = labels.getOrPut(pkg) {
                     runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
                 }
+                // Sites inside the browsers' time.
+                val visits = Pages.visits(PageLog.get(context).marks(), all)
+                val rowsAll = all.map { a ->
+                    buildJsonObject {
+                        put("id", idFor(store.deviceId, a))
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "app")
+                        put("app", a.pkg)
+                        put("app_name", label(a.pkg))
+                        // Every row has the same keys: the database takes a batch only that way.
+                        put("domain", null as String?)
+                        put("url", null as String?)
+                        put("title", null as String?)
+                        put("started_at", Instant.ofEpochMilli(a.start).toString())
+                        put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
+                    }
+                } + visits.map { v ->
+                    buildJsonObject {
+                        put("id", idFor(store.deviceId, v))
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "web")
+                        put("app", v.pkg)
+                        put("app_name", label(v.pkg))
+                        put("domain", v.domain)
+                        put("url", v.url)
+                        put("title", v.title)
+                        put("started_at", Instant.ofEpochMilli(v.start).toString())
+                        put("duration_s", ((v.end - v.start) / 1000).coerceIn(0, 86400))
+                    }
+                }
                 // This phone's rows from `from` on are replaced by what was just counted.
                 Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&started_at=gte.${Instant.ofEpochMilli(from)}")
-                all.chunked(300).forEach { batch ->
-                    val rows = JsonArray(
-                        batch.map { a ->
-                            buildJsonObject {
-                                put("id", idFor(store.deviceId, a))
-                                put("user_id", s.user.id)
-                                put("device_id", store.deviceId)
-                                put("source", "app")
-                                put("app", a.pkg)
-                                put("app_name", label(a.pkg))
-                                put("started_at", Instant.ofEpochMilli(a.start).toString())
-                                put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
-                            }
-                        },
-                    )
+                rowsAll.chunked(300).forEach { batch ->
+                    val rows = JsonArray(batch)
                     try {
                         Rest.upsert(s.access_token, "usage_events", rows.toString())
                     } catch (x: RestError) {
@@ -190,7 +216,7 @@ object UsageSync {
                 store.algo = ALGO
                 store.lastSyncAt = now
                 store.lastError = null
-                all.size
+                all.size + visits.size
             } catch (x: Exception) {
                 store.lastError = x.message
                 null

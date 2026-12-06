@@ -115,6 +115,9 @@ function browserOfWindow(app) {
   if (["vivaldi", "arc", "chromium", "thorium", "yandex", "supermium"].includes(exe)) return "chromium";
   return null;
 }
+function isPhoneBrowser(pkg) {
+  return /^(com\.android\.chrome|com\.chrome\.(beta|dev|canary)|org\.mozilla\.|com\.microsoft\.emmx|com\.sec\.android\.app\.sbrowser|com\.brave\.browser|com\.opera\.|com\.duckduckgo\.mobile|com\.vivaldi\.browser|app\.vanadium\.browser|com\.kiwibrowser\.|org\.cromite\.|org\.bromite\.|io\.github\.forkmaintainers\.iceraven|us\.spotco\.fennec|org\.ironfoxoss\.)/.test(pkg);
+}
 function subjectOf(r) {
   return { app: r.app, appName: r.app_name, title: r.title, domain: r.domain, url: r.url ?? r.domain, page: r.title, ytChannel: r.yt_channel ?? null, ytCategory: r.yt_category ?? null };
 }
@@ -220,7 +223,7 @@ Deno.serve(async (req) => {
       const c = cat({ ...e, seconds: e.duration_s });
       const ev = { ...e, cat: c };
       if (!sc.apps) {
-        if (!(e.source === "web" || e.source === "window" && browserOfWindow(e.app))) {
+        if (!(e.source === "web" || e.source === "window" && browserOfWindow(e.app) || e.source === "app" && isPhoneBrowser(e.app))) {
           ev.app = await tok("app", e.app);
           ev.app_name = null;
         }

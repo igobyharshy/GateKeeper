@@ -95,6 +95,54 @@ class NodeScreen(
         return urlValue
     }
 
+    /**
+     * The address bar as written (not lower-cased: paths can be case-sensitive) and whether it has
+     * focus (then it holds what you're typing, not the page). Null when there's no address bar.
+     */
+    fun addressBar(): Pair<String, Boolean>? {
+        val ids = Catalog.browsers.firstOrNull { it.pkg == pkg }?.urlBarIds.orEmpty() +
+            Catalog.genericUrlBarIds.filter { it != "url" }.map { "$pkg:id/$it" }
+        for (id in ids) {
+            val n = byId(id).firstOrNull { nodeText(it) != null } ?: continue
+            return nodeText(n)!!.trim() to n.isFocused
+        }
+        return null
+    }
+
+    /** The web page's title: the page node's own label (Chromium and Gecko both give it), else Firefox's toolbar title. */
+    fun pageTitle(): String? {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 250) {
+            val n = queue.removeFirst()
+            seen++
+            if (n.className?.toString()?.endsWith("WebView") == true) {
+                val t = nodeText(n)?.trim()
+                if (!t.isNullOrEmpty() && t.length <= 300) return t
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
+    }
+
+    /** Private tabs (incognito, private browsing) are never written down. Checked by view ids and labels. */
+    fun looksPrivate(): Boolean {
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        while (queue.isNotEmpty() && seen < 120) {
+            val n = queue.removeFirst()
+            seen++
+            val id = n.viewIdResourceName.orEmpty().lowercase()
+            if ("incognito" in id || "private_browsing" in id || "privatebrowsing" in id) return true
+            val d = (n.contentDescription ?: n.text)?.toString()?.lowercase().orEmpty()
+            if (d.length < 60 && ("incognito" in d || "private tab" in d || "private browsing" in d)) return true
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        return false
+    }
+
     override fun title(): String? {
         if (titleDone) return titleValue
         titleDone = true

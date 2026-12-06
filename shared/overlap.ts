@@ -12,14 +12,15 @@
  * So time is resolved in two steps over the raw events (start, end):
  *  1. Per machine (a computer with its browsers, or a phone): at every moment exactly one thing.
  *     A non-browser window in front wins (the browser isn't in front, so its tab doesn't count);
- *     otherwise the site beats the browser's own window, because it says more.
+ *     otherwise the site beats the browser's own window, because it says more. On a phone the
+ *     same: a site the phone app saw beats the browser app's time (Build 29).
  *     Apps and sites are timed from this: nothing inside one machine is counted twice.
  *  2. Across machines: the moment counts once for your screen time. When two machines were in use
  *     at once, it goes to the lowest-rated of them (a video on the phone while coding on the
  *     computer counts as the video), so Well spent + Neutral + Wasted add up to screen time.
  */
 import type { Device, UsageRow } from './model'
-import { browserOfWindow, computeDay, machineOf, makeCategorizer, NEUTRAL, ratingOf, type CategoryIndex, type DayStats } from './stats'
+import { browserOfWindow, computeDay, isPhoneBrowser, machineOf, makeCategorizer, NEUTRAL, ratingOf, type CategoryIndex, type DayStats } from './stats'
 
 export interface Ev {
   device_id: string
@@ -129,7 +130,7 @@ export function resolveMachines(events: Ev[], machine: Map<string, string>): Pie
     if (!l) groups.set(m, (l = []))
     l.push({ i, s: e.s, e: e.e })
   })
-  const rank = (e: Ev) => (e.source === 'window' ? (browserOfWindow(e.app) ? 1 : 3) : 2)
+  const rank = (e: Ev) => (e.source === 'window' ? (browserOfWindow(e.app) ? 1 : 3) : e.source === 'app' && isPhoneBrowser(e.app) ? 1 : 2)
   const out: Piece[] = []
   for (const l of groups.values()) {
     out.push(...sweep(l, (act) => act.reduce((a, b) => {

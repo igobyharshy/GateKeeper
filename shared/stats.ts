@@ -27,6 +27,14 @@ export function browserOfWindow(app: string): string | null {
   return null
 }
 
+/**
+ * Whether a phone app is a web browser (Build 29). The phone app reports the pages it shows as
+ * sites, so on a phone, like on a computer, a site beats its browser's own time.
+ */
+export function isPhoneBrowser(pkg: string): boolean {
+  return /^(com\.android\.chrome|com\.chrome\.(beta|dev|canary)|org\.mozilla\.|com\.microsoft\.emmx|com\.sec\.android\.app\.sbrowser|com\.brave\.browser|com\.opera\.|com\.duckduckgo\.mobile|com\.vivaldi\.browser|app\.vanadium\.browser|com\.kiwibrowser\.|org\.cromite\.|org\.bromite\.|io\.github\.forkmaintainers\.iceraven|us\.spotco\.fennec|org\.ironfoxoss\.)/.test(pkg)
+}
+
 export function isBrowserWindow(row: Pick<UsageRow, 'source' | 'app'>): boolean {
   return row.source === 'window' && browserOfWindow(row.app) !== null
 }

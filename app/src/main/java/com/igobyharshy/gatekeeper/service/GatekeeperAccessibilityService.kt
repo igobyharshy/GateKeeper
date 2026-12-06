@@ -15,6 +15,9 @@ import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.NodeScreen
+import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.engine.Pages
+import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.RuleEngine
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
 import com.igobyharshy.gatekeeper.engine.UsageTracker
@@ -32,7 +35,9 @@ import java.util.concurrent.atomic.AtomicReference
  *
  * Built like NopoX: the main thread only copies a few fields from each event; every check runs on
  * a background thread, asks Android for specific nodes (by text or view id) instead of walking the
- * whole tree, and the block screen is an accessibility overlay. Screen text never leaves memory.
+ * whole tree, and the block screen is an accessibility overlay. Screen text never leaves memory,
+ * except the page a browser shows (its address and title), which counts as site time like the
+ * extension's on a computer (Build 29; never private tabs).
  */
 class GatekeeperAccessibilityService : AccessibilityService() {
 
@@ -137,6 +142,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             p.className?.let { lastClass[p.pkg] = it }
             trackLaunch(p.pkg)
         }
+        if (!overlayUp) runCatching { notePage(p) }
         val state = store.current
         StrictModeManager.tick(store, state)
         if (overlayUp) return
@@ -162,6 +168,47 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             null -> warnIfNearLimit(rootPkg)
         }
     }
+
+    // Browsers: which ones, and the page each shows -----------------------------------------------
+
+    private val browserPkgs = HashMap<String, Boolean>()
+
+    /** Known browsers, and any app that turns out to have a browser's address bar. */
+    private fun isBrowser(pkg: String, root: AccessibilityNodeInfo?): Boolean = browserPkgs.getOrPut(pkg) {
+        if (Catalog.browsers.any { it.pkg == pkg } || pkg in Pages.extraBrowsers) return@getOrPut true
+        if (root == null) return false
+        NodeScreen(root, pkg, null, emptyList(), false).addressBar()?.let { Pages.parse(it.first) } != null
+    }
+
+    /** Notes the page in front when it's a browser's. Typing in the address bar changes nothing. */
+    private fun notePage(p: Pending) {
+        if (browserPkgs[p.pkg] == false) return
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
+        if (pkg != p.pkg || pkg == packageName || !isBrowser(pkg, root)) return
+        val screen = NodeScreen(root, pkg, null, emptyList(), false)
+        val bar = screen.addressBar() ?: return
+        if (bar.second) return
+        val log = PageLog.get(this)
+        val now = System.currentTimeMillis()
+        val page = Pages.parse(bar.first)
+        // Same page as last time: only the title may still be missing. Same private page: nothing to do.
+        val last = log.last(pkg)
+        if (page != null && last != null && last.domain == page.first && last.url == page.second) {
+            if (last.title == null) screen.pageTitle()?.let { log.note(pkg, now, page.first, page.second, it) }
+            return
+        }
+        if (bar.first == privateText[pkg]) return
+        if (page == null || screen.looksPrivate()) {
+            if (page != null) privateText[pkg] = bar.first
+            log.note(pkg, now, null, null, null)
+            return
+        }
+        privateText.remove(pkg)
+        log.note(pkg, now, page.first, page.second, screen.pageTitle())
+    }
+
+    private val privateText = HashMap<String, String>()
 
     private fun act(d: Decision.Block, pkg: String) {
         val key = "$pkg|${d.label}"

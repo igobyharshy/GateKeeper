@@ -1,0 +1,63 @@
+package com.igobyharshy.gatekeeper
+
+import com.igobyharshy.gatekeeper.cloud.AppSession
+import com.igobyharshy.gatekeeper.engine.PageMark
+import com.igobyharshy.gatekeeper.engine.Pages
+import com.igobyharshy.gatekeeper.engine.WebVisit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PagesTest {
+    private val ff = "org.mozilla.firefox"
+    private val ch = "com.android.chrome"
+
+    @Test fun addresses_become_sites() {
+        assertEquals("youtube.com" to null, Pages.parse("youtube.com"))
+        assertEquals("youtube.com" to "https://m.youtube.com/watch?v=dQw4w9WgXcQ", Pages.parse("m.youtube.com/watch?v=dQw4w9WgXcQ"))
+        assertEquals("reddit.com" to "https://www.reddit.com/r/Android/", Pages.parse("https://www.reddit.com/r/Android/"))
+        assertEquals("en.wikipedia.org" to null, Pages.parse("https://en.wikipedia.org/"))
+        assertEquals("twitter.com" to "https://mobile.twitter.com/home", Pages.parse("mobile.twitter.com/home"))
+    }
+
+    @Test fun searches_and_internal_pages_are_not_sites() {
+        assertNull(Pages.parse("how to cook rice"))
+        assertNull(Pages.parse("Search or enter address"))
+        assertNull(Pages.parse("about:blank"))
+        assertNull(Pages.parse("chrome://newtab"))
+        assertNull(Pages.parse("localhost"))
+        assertNull(Pages.parse("rice"))
+        assertNull(Pages.parse(""))
+        assertNull(Pages.parse(null))
+    }
+
+    @Test fun pages_count_only_while_the_browser_is_in_front() {
+        val marks = listOf(
+            PageMark(ff, 0, "youtube.com", null, "Video - YouTube"),
+            PageMark(ff, 50_000, "github.com", null, null),
+            PageMark(ff, 80_000, null, null, null), // a new tab
+        )
+        // Firefox in front 10–40 s, then WhatsApp, then Firefox again 45–100 s.
+        val v = Pages.visits(marks, listOf(AppSession(ff, 10_000, 40_000), AppSession("com.whatsapp", 40_000, 45_000), AppSession(ff, 45_000, 100_000)))
+        assertEquals(
+            listOf(
+                WebVisit(ff, 10_000, 40_000, "youtube.com", null, "Video - YouTube"),
+                WebVisit(ff, 45_000, 50_000, "youtube.com", null, "Video - YouTube"),
+                WebVisit(ff, 50_000, 80_000, "github.com", null, null),
+            ),
+            v,
+        )
+    }
+
+    @Test fun each_browser_has_its_own_page() {
+        val marks = listOf(PageMark(ch, 0, "news.ycombinator.com", null, null), PageMark(ff, 5_000, "youtube.com", null, null))
+        val v = Pages.visits(marks, listOf(AppSession(ch, 0, 20_000), AppSession(ff, 20_000, 30_000), AppSession(ch, 30_000, 40_000)))
+        assertEquals(listOf("news.ycombinator.com", "youtube.com", "news.ycombinator.com"), v.map { it.domain })
+        assertEquals(listOf(20_000L, 10_000L, 10_000L), v.map { it.end - it.start })
+    }
+
+    @Test fun flashes_are_dropped() {
+        val marks = listOf(PageMark(ff, 0, "a.com", null, null), PageMark(ff, 1_000, "b.com", null, null))
+        assertEquals(listOf("b.com"), Pages.visits(marks, listOf(AppSession(ff, 0, 10_000))).map { it.domain })
+    }
+}

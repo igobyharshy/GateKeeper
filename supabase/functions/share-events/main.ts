@@ -2,7 +2,7 @@
 // own rules (the same code as the dashboard) and then stripped of what the owner doesn't share.
 // Raw events never reach a partner any other way (share_events is revoked; share_pack is service-only).
 // Built to index.ts with: node supabase/functions/share-events/build.mjs
-import { browserOfWindow, indexCategories, makeCategorizer } from '../../../shared/stats'
+import { browserOfWindow, indexCategories, isPhoneBrowser, makeCategorizer } from '../../../shared/stats'
 import type { Category, UsageRow } from '../../../shared/model'
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void }
@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
       if (!sc.apps) {
         // Browsers stay named (a site's app is its browser): the dashboard needs them to tell a browser's
         // window from the site in it, and never shows them as apps.
-        if (!(e.source === 'web' || (e.source === 'window' && browserOfWindow(e.app)))) { ev.app = await tok('app', e.app); ev.app_name = null }
+        if (!(e.source === 'web' || (e.source === 'window' && browserOfWindow(e.app)) || (e.source === 'app' && isPhoneBrowser(e.app)))) { ev.app = await tok('app', e.app); ev.app_name = null }
         ev.domain = e.domain ? await tok('site', e.domain) : null
       }
       if (!sc.apps || !sc.titles) { ev.title = null; ev.yt_channel = null; ev.yt_category = null }
