@@ -189,8 +189,8 @@ class NodeScreen(
         return out.toList()
     }
 
-    private var titleDone = false
-    private var titleValue: String? = null
+    private var pageTitleDone = false
+    private var pageTitleValue: String? = null
 
     /**
      * The web page's title: the page's own label (Chromium and Gecko give the web content's root
@@ -198,8 +198,8 @@ class NodeScreen(
      * Read once per screen.
      */
     fun pageTitle(): String? {
-        if (titleDone) return titleValue
-        titleDone = true
+        if (pageTitleDone) return pageTitleValue
+        pageTitleDone = true
         val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
         queue.add(root to false)
         var seen = 0
@@ -211,12 +211,12 @@ class NodeScreen(
             val engine = inEngine || id.endsWith("engineView") || cls.endsWith("GeckoView")
             if (cls.endsWith("WebView") || (inEngine && n.childCount > 0)) {
                 val t = nodeText(n)?.let(Pages::clean)
-                if (!t.isNullOrEmpty() && t.length <= 300 && Pages.parse(t) == null) { titleValue = t; return t }
+                if (!t.isNullOrEmpty() && t.length <= 300 && Pages.parse(t) == null) { pageTitleValue = t; return t }
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it to engine) }
         }
-        titleValue = byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
-        return titleValue
+        pageTitleValue = byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
+        return pageTitleValue
     }
 
     /**

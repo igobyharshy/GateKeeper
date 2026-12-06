@@ -580,3 +580,13 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 }
 .share-main > .text { flex: 1; }
 html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }
+
+/* ---------- Build 31 ---------- */
+/* Where your time went: latest first, search. */
+.where-tools { display: inline-flex; gap: 2px; margin-left: auto; }
+.where-tools .ibtn.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.card-head .seg + .where-tools { margin-left: 4px; }
+.where-search { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; padding: 0 4px 0 12px; height: 44px; border-radius: 22px; background: var(--surface-high); }
+.where-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: 400 15px/20px var(--font); color: var(--on-surface); }
+.where-note { display: block; margin: -2px 0 4px 4px; }
+.wl-row .last-at { flex: none; margin-left: 6px; }

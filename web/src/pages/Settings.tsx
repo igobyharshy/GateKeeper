@@ -10,14 +10,14 @@ import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Dialog, Field, IBtn, Select, cx, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Select, Switch, cx, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   ...(inPhoneApp() ? [{ id: 'phone', label: 'This phone', icon: 'phone' as IconName }] : []),
   { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
-  { id: 'tracking', label: 'Background apps', icon: 'apps' },
+  { id: 'tracking', label: 'Tracking', icon: 'apps' },
   { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'account', label: 'Account', icon: 'person' },
@@ -81,17 +81,16 @@ function SettingsIndex() {
     phone: info?.permissionsLeft ? `${info.permissionsLeft} permission${info.permissionsLeft === 1 ? '' : 's'} left` : 'Permissions, block screen, browsers',
     general: [`Day starts ${clock12(dsm)}`, settings?.display_name].filter(Boolean).join(' · '),
     devices: `${devices.length} device${devices.length === 1 ? '' : 's'}`,
-    tracking: bg ? `${bg} app${bg === 1 ? '' : 's'}` : 'Only the window in front',
+    tracking: [settings?.tracking?.calls === false ? 'Calls off' : 'Calls', settings?.tracking?.privateTabs ? 'private tabs' : null, bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · '),
     categories: `${categories.filter((c) => !c.parent_id).length} categories`,
     appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
     account: session?.user.email ?? '',
   }
-  const hasPc = devices.some((d) => d.kind === 'windows')
   return (
     <>
       <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
       <div className="rows">
-        {SECTIONS.filter((x) => x.id !== 'tracking' || hasPc).map((x) => (
+        {SECTIONS.map((x) => (
           <button key={x.id} type="button" className="r click" onClick={() => nav(x.id === 'categories' ? '/categories' : `/settings/${x.id}`)}>
             <span className="lead-icon"><Icon name={x.icon} /></span>
             <span className="text"><span className="t-bl">{x.label}</span><span className="t-bs c-muted ellipsis">{sub[x.id]}</span></span>
@@ -256,11 +255,31 @@ function Devices() {
 
 /** Apps the Windows app counts even when they aren't the window in front. */
 function Tracking() {
+  const { settings, saveSettings, devices } = useStore()
   const [list, save] = useBackgroundApps()
   const [adding, setAdding] = useState(false)
   const setWhen = (app: string, when: BackgroundWhen) => save(list.map((b) => (b.app === app ? { ...b, when } : b)))
+  const t = settings?.tracking ?? {}
+  const set = (patch: Partial<typeof t>) => saveSettings({ tracking: { ...t, ...patch } })
+  const hasPc = devices.some((d) => d.kind === 'windows')
   return (
+    <>
     <div className="set-card">
+      <h3 className="t-tm">Phones</h3>
+      <div className="rows flat">
+        <label className="r scope-r">
+          <Icon name="call" className="c-muted" />
+          <span className="text"><span className="t-bl">Calls</span><span className="t-bs c-muted">Phone and app calls (WhatsApp, Signal…), also with the screen off</span></span>
+          <Switch on={t.calls !== false} label="Calls" onChange={(on) => void set({ calls: on })} />
+        </label>
+        <label className="r scope-r">
+          <Icon name="visibilityOff" className="c-muted" />
+          <span className="text"><span className="t-bl">Private tabs</span><span className="t-bs c-muted">Count incognito and private tabs in browsers too</span></span>
+          <Switch on={!!t.privateTabs} label="Private tabs" onChange={(on) => void set({ privateTabs: on })} />
+        </label>
+      </div>
+    </div>
+    {hasPc && <div className="set-card">
       <h3 className="t-tm">Count in the background</h3>
       {list.length === 0 && <span className="t-bm c-muted">Only the window in front counts.</span>}
       {list.map((b) => (
@@ -277,7 +296,8 @@ function Tracking() {
       <Btn kind="tonal" icon="add" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => setAdding(true)}>Add a PC app</Btn>
       {adding && <AppPicker title="Count in the background" exclude={new Set(list.map((b) => b.app))} onClose={() => setAdding(false)}
         onPick={(a) => { setAdding(false); void save([...list, { app: a.app, name: a.name, when: 'visible' }]) }} />}
-    </div>
+    </div>}
+    </>
   )
 }
 

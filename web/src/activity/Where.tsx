@@ -9,13 +9,13 @@ import { supabase } from '../supabase'
 import { isPhoneApp, type Category, type Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
 import { socialSite } from '../../../shared/breakdown'
-import { browserOfWindow, fmtDuration, groupOf, machineOf, pathOf, ratingOf, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
+import { browserOfWindow, fmtDuration, groupOf, machineOf, pathOf, ratingOf, searchItems, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
 import { BackgroundChoice, BlockMenu } from './apps'
 import { SiteBreakdown } from '../report/breakdown'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
-import { Btn, Dialog, Field, Seg, cx } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Seg, cx } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
 
@@ -46,8 +46,16 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
+  // Most time first, or the latest first: what's happening now (Build 31).
+  const [sort, setSort] = useState<'time' | 'latest'>('time')
+  // A word to look for in names, titles, addresses and channels (null = closed).
+  const [q, setQ] = useState<string | null>(null)
   const all = stats.items
-  const items = worth ? all.filter((it) => worthOf(it.rating) === worth) : all
+  const query = q?.trim() ?? ''
+  const found = useMemo(() => (query ? searchItems(all, query) : null), [all, query])
+  const pool = found ?? (worth ? all.filter((it) => worthOf(it.rating) === worth) : all)
+  const items = useMemo(() => (sort === 'latest' ? [...pool].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)) : pool), [pool, sort])
+  const foundS = found?.reduce((a, it) => a + it.seconds, 0) ?? 0
   const total = stats.totalS || 1
   // Colours follow the rank among everything (as on the timeline), also while filtered.
   const rank = useMemo(() => new Map(all.map((it, i) => [it.key, i])), [all])
@@ -70,8 +78,11 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   useEffect(() => { if (worth && scope.apps) setMode('items') }, [worth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const limit = 12
-  const shown = more ? items : items.slice(0, Math.max(limit, (rank.get(sel ?? '') ?? 0) + 1))
-  const max = items[0]?.seconds || 1
+  const at = items.findIndex((it) => it.key === sel)
+  const shown = more ? items : items.slice(0, Math.max(limit, at + 1))
+  const max = Math.max(1, ...items.map((it) => it.seconds))
+  const multiDay = period !== 'day'
+  const when = (ms?: number) => (ms ? new Date(ms).toLocaleString([], multiDay ? { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' }) : '')
 
   if (!all.length || (!scope.apps && !scope.categories)) return null
   return (
@@ -80,19 +91,34 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         <div className="card-head">
           <span className="t-tm">Where your time went</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
-          {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
+          {scope.apps && scope.categories && q === null && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
+          {scope.apps && mode === 'items' && (
+            <span className="where-tools">
+              <IBtn icon="sort" label={sort === 'latest' ? 'Latest first (tap for most time)' : 'Most time first (tap for latest)'} className={cx(sort === 'latest' && 'on')} onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')} />
+              {q === null && <IBtn icon="search" label="Search" onClick={() => setQ('')} />}
+            </span>
+          )}
         </div>
+        {q !== null && mode === 'items' && (
+          <div className="where-search">
+            <Icon name="search" size={20} className="c-muted" />
+            <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setMore(false) }} placeholder="Search titles, sites, channels…" aria-label="Search" onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />
+            {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
+            <IBtn icon="close" label="Close search" onClick={() => setQ(null)} />
+          </div>
+        )}
+        {sort === 'latest' && mode === 'items' && <span className="t-bs c-muted where-note">Latest first</span>}
         {mode === 'items' ? (
           <div className="wl">
-            {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>Nothing here.</div>}
+            {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>{query ? `“${query}” wasn’t seen in this period.` : 'Nothing here.'}</div>}
             {shown.map((it) => (
               <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}
                 onMouseEnter={() => onHover?.(it.key)} onMouseLeave={() => onHover?.(null)} onFocus={() => onHover?.(it.key)} onBlur={() => onHover?.(null)}>
                 <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={30} />
                 <span className="name">
                   <span className="ellipsis">{it.label}</span>
-                  <DeviceGlyphs item={it} devices={deviceMap} />
+                  {sort === 'latest' ? <span className="t-bs c-muted last-at">{when(it.lastAt)}</span> : <DeviceGlyphs item={it} devices={deviceMap} />}
                 </span>
                 <span className="time t-num">{fmtDuration(it.seconds)}</span>
                 <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: itemColor(it, rank.get(it.key) ?? -1, colorBy) }} /></span>

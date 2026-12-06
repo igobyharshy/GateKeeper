@@ -133,6 +133,10 @@ export interface BackgroundApp {
 }
 export interface TrackingSettings {
   background?: BackgroundApp[]
+  /** Phones: count pages in private / incognito tabs too (off unless allowed). Build 31. */
+  privateTabs?: boolean
+  /** Phones: count calls, also with the screen off (on unless turned off). Build 31. */
+  calls?: boolean
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

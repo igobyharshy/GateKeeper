@@ -44,7 +44,12 @@ const OWN_LINE = /(^|\.)(youtube\.com|reddit\.com|x\.com|twitter\.com|instagram\
  * a category (and a page whose site couldn't be read) is part of its browser's line, listed
  * inside it by title, so the browser shows what was browsed instead of nothing.
  */
-export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain'>, c: string): { key: string; label: string; source: UsageRow['source']; folded: boolean } {
+export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain'> & { title?: string | null }, c: string): { key: string; label: string; source: UsageRow['source']; folded: boolean } {
+  // Calls the phone counted (screen on or off) are a line of their own: "WhatsApp calls".
+  if (r.source === 'background' && (r.title === 'Call' || r.title === 'Phone call')) {
+    const label = r.title === 'Phone call' ? 'Phone calls' : `${prettyApp(r.app, r.app_name)} calls`
+    return { key: `call:${label.toLowerCase()}`, label, source: 'background', folded: false }
+  }
   if (r.source === 'web') {
     const own = !!r.domain && (OWN_LINE.test(r.domain) || c !== UNCATEGORIZED)
     if (own || !isPhoneBrowser(r.app)) return { key: `web:${r.domain}`, label: r.domain || 'Website', source: 'web', folded: false }
@@ -252,6 +257,10 @@ export interface Item {
   channels: Map<string, ChannelTime>
   /** YouTube, Reddit, Twitter: every page title with its address, for the breakdown (shared/breakdown.ts). */
   pages?: PageTime[]
+  /** When it was last used (ms), for "Latest first". */
+  lastAt?: number
+  /** Addresses seen, with time (for search). */
+  urls?: Map<string, number>
 }
 
 export interface ChannelTime extends ChannelId {
@@ -350,6 +359,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
       items.set(key, it)
     }
     it.seconds += s
+    if (r.e != null && r.e > (it.lastAt ?? 0)) it.lastAt = r.e
+    if (r.url) { const u = (it.urls ??= new Map()); u.set(r.url, (u.get(r.url) ?? 0) + s) }
     let bc = byCat.get(key)
     if (!bc) byCat.set(key, (bc = new Map()))
     bc.set(c, (bc.get(c) ?? 0) + s)
@@ -385,6 +396,30 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
   }
   d.items = [...items.values()].sort((a, b) => b.seconds - a.seconds)
   return d
+}
+
+/**
+ * Where a word was seen (Build 31): every line whose name, site or app has it whole, and inside
+ * the others only the titles, addresses and channels that have it, with their time. Most time first.
+ */
+export function searchItems(items: Item[], query: string): Item[] {
+  const q = query.trim().toLowerCase()
+  if (!q) return items
+  const has = (v: string | null | undefined) => !!v && v.toLowerCase().includes(q)
+  const out: Item[] = []
+  for (const it of items) {
+    if (has(it.label) || has(it.domain) || has(it.app)) { out.push(it); continue }
+    const titles = new Map([...it.titles].filter(([t]) => has(t)))
+    let s = [...titles.values()].reduce((a, b) => a + b, 0)
+    // Addresses and channels add only time their titles didn't already count.
+    const pages = (it.pages ?? []).filter((p) => !titles.has(p.title) && (has(p.url) || has(p.ch)))
+    s += pages.reduce((a, p) => a + p.seconds, 0)
+    if (!it.pages) for (const [u, us] of it.urls ?? []) if (has(u)) s += us
+    const channels = new Map([...it.channels].filter(([, c]) => has(c.raw) || has(c.name)))
+    if (!s && channels.size) s = [...channels.values()].reduce((a, c) => a + c.seconds, 0)
+    if (s > 0) out.push({ ...it, seconds: Math.min(s, it.seconds), titles: titles.size ? titles : it.titles, channels: channels.size ? channels : it.channels, pages: it.pages?.filter((p) => has(p.title) || has(p.url) || has(p.ch)) })
+  }
+  return out.sort((a, b) => b.seconds - a.seconds)
 }
 
 /** Splits rows by day (rows carry `day`). */

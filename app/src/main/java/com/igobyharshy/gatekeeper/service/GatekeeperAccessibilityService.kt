@@ -16,6 +16,7 @@ import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.NodeScreen
 import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.cloud.CloudStore
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.catalog.Catalog
@@ -88,6 +89,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         overlay = BlockOverlay(this) { overlayUp = false }
         notifier = LimitNotifier(this)
         ready = true
+        // Calls, also with the screen off (Build 31).
+        CallLog.get(this).start(worker) { cloudPrefs.trackCalls }
         // Profiles edited on any device reach this phone while the app is closed.
         syncer.post(syncNow)
     }
@@ -103,8 +106,15 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if (!ready) return
         val pkg = event.packageName?.toString() ?: return
+        // A call notification says which app is calling (nothing else of notifications is used).
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            val n = event.parcelableData as? android.app.Notification
+            if (n?.category == android.app.Notification.CATEGORY_CALL) CallLog.get(this).callNotification(pkg)
+            return
+        }
         if (pkg == packageName) return
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        if (windowChange) CallLog.get(this).foreground(pkg)
         val texts = buildList {
             event.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) } }
             event.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) }

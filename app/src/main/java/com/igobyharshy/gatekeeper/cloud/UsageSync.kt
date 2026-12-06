@@ -18,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
@@ -201,9 +202,28 @@ object UsageSync {
                         put("duration_s", ((v.end - v.start) / 1000).coerceIn(0, 86400))
                     }
                 }
+                // Calls, screen on or off (Build 31): their own "background" lane, titled Call.
+                // A call that began before `from` is sent again whole (same id, so it's updated).
+                val calls = if (CloudStore(context).trackCalls) CallLog.get(context).spans(now).filter { it.end >= from } else emptyList()
+                val callRows = calls.map { c ->
+                    buildJsonObject {
+                        put("id", UUID.nameUUIDFromBytes("${store.deviceId}|call|${c.pkg}|${c.start}".toByteArray()).toString())
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "background")
+                        put("app", c.pkg)
+                        put("app_name", if (c.pkg == "call.unknown") "Call" else label(c.pkg))
+                        put("domain", null as String?)
+                        put("url", null as String?)
+                        put("title", if (c.phone) "Phone call" else "Call")
+                        put("yt_channel", null as String?)
+                        put("started_at", Instant.ofEpochMilli(c.start).toString())
+                        put("duration_s", ((c.end - c.start) / 1000).coerceIn(0, 86400))
+                    }
+                }
                 // This phone's rows from `from` on are replaced by what was just counted.
                 Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&started_at=gte.${Instant.ofEpochMilli(from)}")
-                rowsAll.chunked(300).forEach { batch ->
+                (rowsAll + callRows).chunked(300).forEach { batch ->
                     val rows = JsonArray(batch)
                     try {
                         Rest.upsert(s.access_token, "usage_events", rows.toString())
@@ -218,7 +238,7 @@ object UsageSync {
                 store.algo = ALGO
                 store.lastSyncAt = now
                 store.lastError = null
-                all.size + visits.size
+                all.size + visits.size + calls.size
             } catch (x: Exception) {
                 store.lastError = x.message
                 null
