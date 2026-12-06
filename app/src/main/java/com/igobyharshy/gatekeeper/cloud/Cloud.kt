@@ -69,6 +69,16 @@ class CloudStore(context: Context) {
         get() = prefs.getString("deviceKey", null)
         set(v) = prefs.edit().putString("deviceKey", v).apply()
 
+    /** Count pages in private tabs too (Settings › Tracking on the dashboard; off unless allowed). */
+    var trackPrivate: Boolean
+        get() = prefs.getBoolean("trackPrivate", false)
+        set(v) = prefs.edit().putBoolean("trackPrivate", v).apply()
+
+    /** Count calls (on by default). */
+    var trackCalls: Boolean
+        get() = prefs.getBoolean("trackCalls", true)
+        set(v) = prefs.edit().putBoolean("trackCalls", v).apply()
+
     /** What was last told to the dashboard about this phone, and when (ProfileSync.report). */
     var reportedSig: String?
         get() = prefs.getString("reportedSig", null)

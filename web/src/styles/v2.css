@@ -579,3 +579,4 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
   .scope-ed .scope-r.sub { padding-left: 28px; }
 }
 .share-main > .text { flex: 1; }
+html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; }

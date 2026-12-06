@@ -35,6 +35,26 @@ export function isPhoneBrowser(pkg: string): boolean {
   return /^(com\.android\.chrome|com\.chrome\.(beta|dev|canary)|org\.mozilla\.|com\.microsoft\.emmx|com\.sec\.android\.app\.sbrowser|com\.brave\.browser|com\.opera\.|com\.duckduckgo\.mobile|com\.vivaldi\.browser|app\.vanadium\.browser|com\.kiwibrowser\.|org\.cromite\.|org\.bromite\.|io\.github\.forkmaintainers\.iceraven|us\.spotco\.fennec|org\.ironfoxoss\.)/.test(pkg)
 }
 
+/** Sites that are a world of their own: on a phone they stay their own line, never folded into the browser. */
+const OWN_LINE = /(^|\.)(youtube\.com|reddit\.com|x\.com|twitter\.com|instagram\.com|facebook\.com|tiktok\.com|twitch\.tv|linkedin\.com|netflix\.com|primevideo\.com|hotstar\.com|pinterest\.com|snapchat\.com|threads\.net|discord\.com|9gag\.com|tumblr\.com|quora\.com)$/
+
+/**
+ * Which line of "Where your time went" a row belongs to (Build 31). Apps are one line per app,
+ * sites one line per site, except on a phone: there a site that's neither social nor sorted into
+ * a category (and a page whose site couldn't be read) is part of its browser's line, listed
+ * inside it by title, so the browser shows what was browsed instead of nothing.
+ */
+export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain'>, c: string): { key: string; label: string; source: UsageRow['source']; folded: boolean } {
+  if (r.source === 'web') {
+    const own = !!r.domain && (OWN_LINE.test(r.domain) || c !== UNCATEGORIZED)
+    if (own || !isPhoneBrowser(r.app)) return { key: `web:${r.domain}`, label: r.domain || 'Website', source: 'web', folded: false }
+    const label = prettyApp(r.app, r.app_name)
+    return { key: `app:${label.toLowerCase()}`, label, source: 'app', folded: true }
+  }
+  const label = prettyApp(r.app, r.app_name)
+  return { key: `app:${label.toLowerCase()}`, label, source: r.source, folded: false }
+}
+
 export function isBrowserWindow(row: Pick<UsageRow, 'source' | 'app'>): boolean {
   return row.source === 'window' && browserOfWindow(row.app) !== null
 }
@@ -310,16 +330,16 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     d.byMachine.set(m, (d.byMachine.get(m) ?? 0) + s)
 
     // The same app on the phone and the PC (WhatsApp, Spotify…) is one line with both device tags.
-    const label = r.source === 'web' ? (r.domain || 'Website') : prettyApp(r.app, r.app_name)
-    const key = r.source === 'web' ? `web:${r.domain}` : `app:${label.toLowerCase()}`
+    const line = lineOf(r, c)
+    const { key, label } = line
     let it = items.get(key)
     if (!it) {
       it = {
         key,
         label,
-        source: r.source,
+        source: line.source,
         app: r.app,
-        domain: r.domain,
+        domain: line.folded ? null : r.domain,
         seconds: 0,
         categoryId: c,
         rating,
@@ -334,7 +354,9 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     if (!bc) byCat.set(key, (bc = new Map()))
     bc.set(c, (bc.get(c) ?? 0) + s)
     it.devices.set(r.device_id, (it.devices.get(r.device_id) ?? 0) + s)
-    const t = (r.title ?? '').trim()
+    // Inside a browser's line, a folded page says which site it was on.
+    const t0 = (r.title ?? '').trim()
+    const t = line.folded ? (t0 && r.domain ? `${t0} · ${r.domain}` : t0 || r.domain || '') : t0
     if (t) it.titles.set(t, (it.titles.get(t) ?? 0) + s)
     if (t && r.s != null && r.e != null) {
       const sp = (it.spans ??= new Map())

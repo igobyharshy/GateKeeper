@@ -110,42 +110,68 @@ class NodeScreen(
             Catalog.genericUrlBarIds.filter { it != "url" }.map { "$pkg:id/$it" }
         for (id in ids) {
             val n = byId(id).firstOrNull { nodeText(it) != null } ?: continue
-            return Address(best(n) ?: nodeText(n)!!.trim(), n.isFocused, "id")
+            val t = best(n, lenient = true) ?: continue
+            return Address(t, n.isFocused, "id")
         }
-        // Scan the browser's own views (not the page) for an address.
+        // Scan the browser's own views (not the page). Firefox's toolbar is drawn with Compose and
+        // tags its parts (ADDRESSBAR_URL_BOX…) instead of having view ids: a view whose tag says
+        // url/address/toolbar is the address bar wherever it sits, and its text (or a child's) is
+        // read leniently. Any other view must sit at the top or bottom edge and read as an address.
         val queue = ArrayDeque<AccessibilityNodeInfo>()
         queue.add(root)
         var seen = 0
         var found: Pair<AccessibilityNodeInfo, String>? = null
         val screen = android.graphics.Rect().also(root::getBoundsInScreen)
         val r = android.graphics.Rect()
-        // A toolbar sits at the top or the bottom; links in the middle (a new tab's shortcuts) aren't the address.
         fun atEdge(n: AccessibilityNodeInfo): Boolean {
             n.getBoundsInScreen(r)
             val h = screen.height().coerceAtLeast(1)
-            return r.bottom - screen.top <= h * 0.2 || screen.bottom - r.top <= h * 0.2
+            return r.bottom - screen.top <= h * 0.22 || screen.bottom - r.top <= h * 0.22
         }
-        while (queue.isNotEmpty() && seen < 500) {
+        unparsed = null
+        while (queue.isNotEmpty() && seen < 600) {
             val n = queue.removeFirst()
             seen++
             if (n.className?.toString()?.endsWith("WebView") == true) continue
-            val t = best(n)?.takeIf { n.isVisibleToUser && atEdge(n) }
-            if (t != null) {
-                val id = n.viewIdResourceName.orEmpty().lowercase()
-                val toolbarish = listOf("url", "address", "toolbar", "omnibar", "location").any { it in id }
-                if (found == null || toolbarish) found = n to t
-                if (toolbarish) break
+            val id = n.viewIdResourceName.orEmpty().lowercase()
+            val toolbarish = listOf("url", "address", "omnibar", "location").any { it in id }
+            if (toolbarish) {
+                val t = best(n, lenient = true) ?: childAddress(n)
+                if (t != null) { found = n to t; break }
+                if (unparsed == null) unparsed = nodeText(n)?.let(Pages::shape)
+            } else if (found == null) {
+                val t = best(n, lenient = false)?.takeIf { n.isVisibleToUser && atEdge(n) }
+                if (t != null) found = n to t
             }
             for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
         }
         return found?.let { (n, t) -> Address(t, n.isFocused || n.parent?.isFocused == true, "scan") }
     }
 
-    /** The node's text or description that reads as an address (the longer one if both do). */
-    private fun best(n: AccessibilityNodeInfo): String? =
-        listOfNotNull(n.text?.toString()?.trim(), n.contentDescription?.toString()?.trim())
-            .filter { Pages.parse(it) != null }
-            .maxByOrNull { it.length }
+    /** When the address box has no readable address: its text's shape (letters → a, digits → 9), for the phone's report. */
+    var unparsed: String? = null
+        private set
+
+    /** An address in one of the node's children (Compose puts the text a level or two down). */
+    private fun childAddress(n: AccessibilityNodeInfo, depth: Int = 0): String? {
+        if (depth > 3) return null
+        for (i in 0 until n.childCount) {
+            val c = n.getChild(i) ?: continue
+            (best(c, lenient = true) ?: childAddress(c, depth + 1))?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * The node's text or description that reads as an address (the longer one if both do).
+     * Leniently, an address inside other words counts too ("youtube.com, secure connection").
+     */
+    private fun best(n: AccessibilityNodeInfo, lenient: Boolean): String? {
+        val all = listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
+        val whole = all.map(Pages::clean).filter { Pages.parse(it) != null }.maxByOrNull { it.length }
+        if (whole != null || !lenient) return whole
+        return all.firstNotNullOfOrNull(Pages::find)
+    }
 
     /** View ids of the browser's own labelled views (no text), for the dashboard's checks when no address is found. */
     fun toolbarIds(): List<String> {
@@ -163,21 +189,34 @@ class NodeScreen(
         return out.toList()
     }
 
-    /** The web page's title: the page node's own label (Chromium and Gecko both give it), else Firefox's toolbar title. */
+    private var titleDone = false
+    private var titleValue: String? = null
+
+    /**
+     * The web page's title: the page's own label (Chromium and Gecko give the web content's root
+     * node the document title; Firefox's page view is "engineView"), else Firefox's toolbar title.
+     * Read once per screen.
+     */
     fun pageTitle(): String? {
-        val queue = ArrayDeque<AccessibilityNodeInfo>()
-        queue.add(root)
+        if (titleDone) return titleValue
+        titleDone = true
+        val queue = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
+        queue.add(root to false)
         var seen = 0
-        while (queue.isNotEmpty() && seen < 250) {
-            val n = queue.removeFirst()
+        while (queue.isNotEmpty() && seen < 300) {
+            val (n, inEngine) = queue.removeFirst()
             seen++
-            if (n.className?.toString()?.endsWith("WebView") == true) {
-                val t = nodeText(n)?.trim()
-                if (!t.isNullOrEmpty() && t.length <= 300) return t
+            val cls = n.className?.toString().orEmpty()
+            val id = n.viewIdResourceName.orEmpty()
+            val engine = inEngine || id.endsWith("engineView") || cls.endsWith("GeckoView")
+            if (cls.endsWith("WebView") || (inEngine && n.childCount > 0)) {
+                val t = nodeText(n)?.let(Pages::clean)
+                if (!t.isNullOrEmpty() && t.length <= 300 && Pages.parse(t) == null) { titleValue = t; return t }
             }
-            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it to engine) }
         }
-        return byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
+        titleValue = byId("$pkg:id/mozac_browser_toolbar_title_view").firstNotNullOfOrNull(::nodeText)?.trim()
+        return titleValue
     }
 
     /**

@@ -88,6 +88,11 @@ object ProfileSync {
         val distractions = pulled["distractions"] as? JsonObject
         val adult = (distractions?.get("adult") as? JsonObject)?.bool("on") == true
         val hide = hideProfile(distractions)
+        // What this account allows counted on its phones (Settings › Tracking).
+        (pulled["tracking"] as? JsonObject)?.let { t ->
+            cloud.trackPrivate = t.bool("privateTabs") == true
+            cloud.trackCalls = t.bool("calls") != false
+        }
 
         val before = store.current
         val next = store.updateNow(touch = false) { st ->
@@ -103,8 +108,12 @@ object ProfileSync {
 
     private fun pullWithSession(s: CloudSession): JsonObject {
         val sets = json.parseToJsonElement(Rest.select(s.access_token, "block_sets", "select=id,name,enabled,position,config&order=position"))
-        val st = json.parseToJsonElement(Rest.select(s.access_token, "settings", "select=distractions")).let { (it as? JsonArray)?.firstOrNull() as? JsonObject }
-        return buildJsonObject { put("block_sets", sets); st?.get("distractions")?.let { put("distractions", it) } }
+        val st = json.parseToJsonElement(Rest.select(s.access_token, "settings", "select=distractions,tracking")).let { (it as? JsonArray)?.firstOrNull() as? JsonObject }
+        return buildJsonObject {
+            put("block_sets", sets)
+            st?.get("distractions")?.let { put("distractions", it) }
+            st?.get("tracking")?.let { put("tracking", it) }
+        }
     }
 
     /**
@@ -316,6 +325,8 @@ object ProfileSync {
             }
             put("blocks", buildJsonObject { perProfile.forEach { (k, v) -> put(k, v) } })
             put("profilesAt", System.currentTimeMillis())
+            // From Build 31 the dashboard tells you (and your partners) when this phone goes quiet.
+            put("watch", true)
             // How the browsers' pages are read (Build 29 checks): no page text, only how and how many.
             val pages = runCatching { com.igobyharshy.gatekeeper.engine.PageLog.get(context).report(System.currentTimeMillis()) }.getOrDefault(emptyMap())
             putJsonObject("browsers") {

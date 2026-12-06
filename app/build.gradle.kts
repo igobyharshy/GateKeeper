@@ -13,8 +13,8 @@ android {
         applicationId = "com.igobyharshy.gatekeeper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 30
-        versionName = "Build 30"
+        versionCode = 31
+        versionName = "Build 31"
     }
 
     buildTypes {

@@ -209,7 +209,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
           ))}
           {titles.length > 10 && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - 10} more`}</button>}
         </div>
-      ) : <div className="t-bm c-faint">No window or tab titles recorded.</div>}
+      ) : null}
       {sorting && <SortDialog it={it} onClose={() => setSorting(false)} />}
     </div>
   )

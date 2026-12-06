@@ -95,4 +95,19 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(mins(a.stats.byMachine.get('phone')!), 30)
 }
 
+// 7. On a phone, an ordinary site (not social, not sorted) is part of its browser's line, by title.
+{
+  const ff = 'org.mozilla.firefox'
+  const a = activityOf([
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 0, e: 30 }),
+    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'example.com', title: 'Example', s: 0, e: 20 }),
+    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', title: 'A video - YouTube', s: 20, e: 25 }),
+  ], idx, devices)
+  const fx = a.stats.items.find((i) => i.label === 'Firefox')!
+  assert.equal(mins(fx.seconds), 25, 'browser line = its own time + ordinary sites')
+  assert.ok(fx.titles.has('Example · example.com'))
+  assert.equal(mins(a.stats.items.find((i) => i.domain === 'youtube.com')!.seconds), 5)
+  assert.equal(a.stats.items.find((i) => i.domain === 'example.com'), undefined)
+}
+
 console.log('overlap: all passed')

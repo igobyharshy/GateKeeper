@@ -10,11 +10,11 @@ import java.io.File
  * watched in Firefox counts as youtube.com, like the extension does on a computer.
  */
 
-/** From [t] on, browser [pkg] showed this page (until its next mark). No [domain] = no page to count. */
+/** From [t] on, browser [pkg] showed this page (until its next mark). No [domain] and no [title] = nothing to count. */
 data class PageMark(val pkg: String, val t: Long, val domain: String?, val url: String?, val title: String?, val channel: String? = null)
 
 /** Time on one page, inside the browser's time in front. */
-data class WebVisit(val pkg: String, val start: Long, val end: Long, val domain: String, val url: String?, val title: String?, val channel: String? = null)
+data class WebVisit(val pkg: String, val start: Long, val end: Long, val domain: String?, val url: String?, val title: String?, val channel: String? = null)
 
 object Pages {
     /** Browsers whose address bar isn't found by the generic ids, or that aren't in the catalog. */
@@ -35,7 +35,7 @@ object Pages {
      * has more than the site (some browsers show just the site).
      */
     fun parse(text: String?): Pair<String, String?>? {
-        val t = text?.trim().orEmpty()
+        val t = clean(text.orEmpty())
         if (t.isEmpty() || t.length > 4000 || t.any { it.isWhitespace() } || notPages.containsMatchIn(t)) return null
         val m = address.matchEntire(t) ?: return null
         val scheme = m.groupValues[1].lowercase()
@@ -46,6 +46,51 @@ object Pages {
         val rest = m.groupValues[3]
         val url = if (rest.isEmpty() || rest == "/") null else (if (scheme.isEmpty()) "https://$t" else t)
         return domain to url
+    }
+
+    // Direction marks, zero-width spaces and the like: browsers wrap addresses in them so they
+    // read left to right; they aren't part of the address.
+    private val invisible = Regex("[\\p{Cf}\\u200B-\\u200F\\u2028-\\u202F\\u2060-\\u206F\\uFEFF]")
+    private val ellipsis = Regex("(…|\\.\\.\\.)$")
+
+    /** The text without invisible marks, outer spaces or a trailing ellipsis. */
+    fun clean(text: String): String = invisible.replace(text, "").trim().replace(ellipsis, "").trim()
+
+    private val token = Regex("(?:https?://)?(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+(?::\\d+)?(?:[/?#][^\\s,]*)?", RegexOption.IGNORE_CASE)
+
+    /** An address somewhere inside a longer text, or null. */
+    fun find(text: String): String? = token.findAll(clean(text)).map { it.value.trimEnd('.', ')') }.firstOrNull { parse(it) != null }
+
+    /** The shape of a text with its letters and digits hidden: "aaaaaaa.aaa", "<U+2068>". For the phone's report. */
+    fun shape(text: String): String = text.take(60).map { c ->
+        when {
+            c.isLetter() && c.code < 128 -> "a"
+            c.isDigit() -> "9"
+            c == ' ' -> "_"
+            c.code in 33..126 -> c.toString()
+            c.isLetter() -> "A"
+            else -> "<U+%04X>".format(c.code)
+        }
+    }.joinToString("")
+
+    /**
+     * The site a page title names, when the address can't be read: "… - YouTube" is YouTube,
+     * "r/…" or "… : r/…" is Reddit, "… / X" is X, and so on. Only well-known sites.
+     */
+    fun siteOfTitle(title: String?): String? {
+        val t = clean(title ?: return null)
+        val l = t.lowercase()
+        return when {
+            l == "youtube" || l.endsWith(" - youtube") || l.endsWith(" - youtube music") -> if ("youtube music" in l) "music.youtube.com" else "youtube.com"
+            l == "reddit" || l.startsWith("reddit -") || Regex("(^|[\\s:])r/[a-z0-9_]+", RegexOption.IGNORE_CASE).containsMatchIn(t) && ("reddit" in l || ": r/" in l || l.startsWith("r/")) -> "reddit.com"
+            l.endsWith(" / x") || l == "x" || l.endsWith(" on x") || l.endsWith(" / twitter") -> "x.com"
+            l.endsWith("• instagram photos and videos") || l == "instagram" || l.endsWith("| instagram") || l.endsWith("on instagram") -> "instagram.com"
+            l.endsWith("| facebook") || l == "facebook" -> "facebook.com"
+            l.endsWith("| tiktok") || l == "tiktok" -> "tiktok.com"
+            l.endsWith(" - twitch") || l == "twitch" -> "twitch.tv"
+            l.endsWith("| linkedin") || l == "linkedin" -> "linkedin.com"
+            else -> null
+        }
     }
 
     /**
@@ -62,9 +107,9 @@ object Pages {
                 val end = ms.getOrNull(i + 1)?.t ?: Long.MAX_VALUE
                 val a = maxOf(m.t, s.start)
                 val b = minOf(end, s.end)
-                if (m.domain == null || b - a < MIN_MS) continue
+                if ((m.domain == null && m.title == null) || b - a < MIN_MS) continue
                 val last = out.lastOrNull()
-                if (last != null && last.pkg == m.pkg && last.domain == m.domain && last.url == m.url && a - last.end < 3000) {
+                if (last != null && last.pkg == m.pkg && last.domain == m.domain && last.url == m.url && (last.title == m.title || m.title == null) && a - last.end < 3000) {
                     out[out.size - 1] = last.copy(end = b, title = last.title ?: m.title, channel = last.channel ?: m.channel)
                 } else {
                     out += WebVisit(m.pkg, a, b, m.domain, m.url, m.title, m.channel)
@@ -102,7 +147,7 @@ class PageLog private constructor(private val file: File) {
         val l = load()
         val prev = last[pkg]
         if (prev != null && prev.domain == domain && prev.url == url && (title == null || prev.title == null || prev.title == title)) {
-            if (domain != null && ((prev.title == null && title != null) || (prev.channel == null && channel != null))) {
+            if ((domain != null || prev.title != null) && ((prev.title == null && title != null) || (prev.channel == null && channel != null))) {
                 val i = l.indexOfLast { it === prev }
                 val next = prev.copy(title = prev.title ?: title, channel = prev.channel ?: channel)
                 if (i >= 0) l[i] = next
@@ -111,7 +156,7 @@ class PageLog private constructor(private val file: File) {
             }
             return
         }
-        val m = PageMark(pkg, t, domain, url, title?.takeIf { domain != null }, channel?.takeIf { domain != null })
+        val m = PageMark(pkg, t, domain, url, title, channel?.takeIf { domain != null })
         l += m
         last[pkg] = m
         // Drop a week-old start now and then.
@@ -123,13 +168,15 @@ class PageLog private constructor(private val file: File) {
 
     // What the dashboard's checks see: per browser, how its address bar was last found ("id",
     // "scan" or "none"), when, and (when none) which views it has. No page text.
-    private class Diag(var at: Long, var how: String, var ids: List<String>?, var idsAt: Long)
+    private class Diag(var at: Long, var how: String, var ids: List<String>?, var idsAt: Long, var unparsed: String? = null, var titles: Int = 0)
     private val diags = HashMap<String, Diag>()
 
-    @Synchronized fun seen(pkg: String, t: Long, how: String, ids: List<String>?) {
+    @Synchronized fun seen(pkg: String, t: Long, how: String, ids: List<String>?, unparsed: String? = null, titleSeen: Boolean = false) {
         val d = diags.getOrPut(pkg) { Diag(t, how, null, 0) }
         d.at = t; d.how = how
         if (ids != null) { d.ids = ids; d.idsAt = t }
+        if (unparsed != null) d.unparsed = unparsed
+        if (titleSeen) d.titles++
     }
 
     @Synchronized fun wantsIds(pkg: String, t: Long): Boolean = t - (diags[pkg]?.idsAt ?: 0) > 60_000
@@ -140,7 +187,7 @@ class PageLog private constructor(private val file: File) {
         return diags.mapValues { (pkg, d) ->
             val mine = day.filter { it.pkg == pkg && it.domain != null }
             mapOf(
-                "at" to d.at, "how" to d.how, "ids" to d.ids,
+                "at" to d.at, "how" to d.how, "ids" to d.ids, "unparsed" to d.unparsed, "titlesSeen" to d.titles,
                 "pages24h" to mine.size, "lastPageAt" to mine.lastOrNull()?.t,
                 "withPath" to mine.count { it.url != null }, "withTitle" to mine.count { it.title != null },
             )

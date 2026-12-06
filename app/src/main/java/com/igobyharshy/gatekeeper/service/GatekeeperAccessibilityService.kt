@@ -16,6 +16,7 @@ import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.NodeScreen
 import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.cloud.CloudStore
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.RuleEngine
@@ -180,44 +181,54 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         NodeScreen(root, pkg, null, emptyList(), false).addressBar()?.let { Pages.parse(it.text) } != null
     }
 
-    /** Notes the page in front when it's a browser's. Typing in the address bar changes nothing. */
+    /**
+     * Notes the page in front when it's a browser's: its site (from the address bar, or from the
+     * title for well-known sites when the address can't be read), its title and, on YouTube, the
+     * channel. Typing in the address bar changes nothing. Private tabs are skipped unless you've
+     * allowed counting them (Settings › Tracking).
+     */
     private fun notePage(p: Pending) {
         if (browserPkgs[p.pkg] == false) return
+        val nowUp = SystemClock.uptimeMillis()
+        // At most ~1.5 times a second per browser, except on a new screen.
+        if (!p.windowChange && nowUp - (checkedAt[p.pkg] ?: 0) < 650) return
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         if (pkg != p.pkg || pkg == packageName || !isBrowser(pkg, root)) return
+        checkedAt[pkg] = nowUp
         val screen = NodeScreen(root, pkg, null, emptyList(), false)
         val now = System.currentTimeMillis()
         val log = PageLog.get(this)
         val bar = screen.addressBar()
-        log.seen(pkg, now, bar?.how ?: "none", if (bar == null && log.wantsIds(pkg, now)) screen.toolbarIds() else null)
-        if (bar == null || bar.focused) return
-        val page = Pages.parse(bar.text)
-        if (page == null) { log.note(pkg, now, null, null, null); return }
-        // The page title changes without the address on browsers that show only the site
-        // (Firefox), so it's read on every check, at most once a second.
-        val last = log.last(pkg)
-        val sameAddress = last != null && last.domain == page.first && last.url == page.second
-        if (sameAddress && now - (titleAt[pkg] ?: 0) < 1000) return
-        titleAt[pkg] = now
+        if (bar?.focused == true) return
         val title = screen.pageTitle()
-        // A private tab stays private until its address or title changes.
-        val key = "${bar.text}|$title"
+        var page = bar?.let { Pages.parse(it.text) }
+        var how = if (page != null) bar!!.how else "none"
+        if (page == null) Pages.siteOfTitle(title)?.let { page = it to null; how = "title" }
+        log.seen(pkg, now, how, if (page == null && log.wantsIds(pkg, now)) screen.toolbarIds() else null, screen.unparsed, title != null)
+        val domain = page?.first
+        val url = page?.second
+        // Nothing to count: a new tab, the tab list, the browser's own screens.
+        if (domain == null && title == null) { log.note(pkg, now, null, null, null); return }
+        val key = "${bar?.text}|$title"
         if (key == privateText[pkg]) return
-        val changed = !sameAddress || (title != null && title != last?.title)
-        if (changed && screen.looksPrivate()) {
+        val last = log.last(pkg)
+        val changed = last == null || last.domain != domain || last.url != url || (title != null && last.title != title)
+        if (changed && !cloudPrefs.trackPrivate && screen.looksPrivate()) {
             privateText[pkg] = key
             log.note(pkg, now, null, null, null)
             return
         }
         privateText.remove(pkg)
-        val wantChannel = page.first == "youtube.com" && title != null &&
+        val wantChannel = domain == "youtube.com" && title != null &&
             (changed || (last?.channel == null && now - (channelAt[pkg] ?: 0) > 5000))
         if (wantChannel) channelAt[pkg] = now
         val channel = if (wantChannel) screen.youtubeChannel() else null
-        log.note(pkg, now, page.first, page.second, title, channel)
+        log.note(pkg, now, domain, url, title, channel)
     }
 
+    private val checkedAt = HashMap<String, Long>()
+    private val cloudPrefs by lazy { CloudStore(this) }
     private val titleAt = HashMap<String, Long>()
     private val channelAt = HashMap<String, Long>()
     private val privateText = HashMap<String, String>()

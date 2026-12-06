@@ -96,6 +96,12 @@ class DashboardWeb(context: Context) {
         settings.domStorageEnabled = true
         settings.mediaPlaybackRequiresUserGesture = true
         settings.setSupportMultipleWindows(false)
+        // An app, not a web page: no pinch zoom, no double-tap zoom, text at the phone's own size.
+        settings.setSupportZoom(false)
+        settings.builtInZoomControls = false
+        settings.displayZoomControls = false
+        settings.useWideViewPort = true
+        settings.loadWithOverviewMode = false
         settings.userAgentString = settings.userAgentString + " GatekeeperAndroid"
         addJavascriptInterface(Bridge(), "GatekeeperAndroid")
         // Without this, the page's confirm() quietly returns false, so "Delete" did nothing on the phone.

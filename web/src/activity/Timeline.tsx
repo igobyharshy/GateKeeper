@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
-import { fmtDuration, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
+import { fmtDuration, lineOf, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
 import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
@@ -20,8 +20,8 @@ export const TOP_COLORS = 8
 /** Something inside an item (a channel, a video, a window title) and when it happened. */
 export interface Locate { key: string; spans: [number, number][] }
 
-export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>): string {
-  return e.source === 'web' ? `web:${e.domain}` : `app:${prettyApp(e.app, e.app_name).toLowerCase()}`
+export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>, c: string): string {
+  return lineOf(e, c).key
 }
 
 /**
@@ -29,7 +29,7 @@ export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>)
  * their categories instead (or only how the time was rated, if they don't share categories either).
  */
 export function blockOf(e: Ev, c: string, idx: CategoryIndex, scope: Scope): { key: string; label: string } {
-  if (scope.apps) return { key: itemKeyOf(e), label: e.source === 'web' ? e.domain || 'Website' : prettyApp(e.app, e.app_name) }
+  if (scope.apps) { const l = lineOf(e, c); return { key: l.key, label: l.label } }
   const w = worthOf(ratingOf(c, idx))
   if (!scope.categories) return { key: `w:${w}`, label: WORTH[w].label }
   return { key: `cat:${c}`, label: c === UNCATEGORIZED ? 'Not sorted' : pathOf(c, idx).map((x) => x.name).join(' › ') }

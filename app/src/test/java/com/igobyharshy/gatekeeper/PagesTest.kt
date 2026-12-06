@@ -20,6 +20,26 @@ class PagesTest {
         assertEquals("twitter.com" to "https://mobile.twitter.com/home", Pages.parse("mobile.twitter.com/home"))
     }
 
+    @Test fun invisible_marks_and_extra_words_are_ignored() {
+        assertEquals("youtube.com" to null, Pages.parse("\u2068youtube.com\u2069"))
+        assertEquals("youtube.com" to null, Pages.parse("\u200Eyoutube.com "))
+        assertEquals("reddit.com", Pages.find("reddit.com, Secure connection")?.let { Pages.parse(it)?.first })
+        assertNull(Pages.find("Search or enter address"))
+        assertEquals("aaaaaaa.aaa", Pages.shape("youtube.com"))
+    }
+
+    @Test fun well_known_sites_from_titles() {
+        assertEquals("youtube.com", Pages.siteOfTitle("Lofi beats - YouTube"))
+        assertEquals("reddit.com", Pages.siteOfTitle("What is this? : r/whatisthisthing"))
+        assertEquals("x.com", Pages.siteOfTitle("Home / X"))
+        assertNull(Pages.siteOfTitle("Example Domain"))
+    }
+
+    @Test fun titled_pages_without_a_site_still_count() {
+        val marks = listOf(PageMark(ff, 0, null, null, "Some article"))
+        assertEquals(listOf<String?>(null), Pages.visits(marks, listOf(AppSession(ff, 0, 10_000))).map { it.domain })
+    }
+
     @Test fun searches_and_internal_pages_are_not_sites() {
         assertNull(Pages.parse("how to cook rice"))
         assertNull(Pages.parse("Search or enter address"))
