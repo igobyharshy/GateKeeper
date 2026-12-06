@@ -39,7 +39,7 @@ export default function Categories() {
           <IBtn icon="back" label="Categories" onClick={() => nav('/categories', { replace: true })} />
           <div className="title"><h1 className="t-hl ellipsis">{name}</h1></div>
         </div>
-        <StrictBanner what="Categories" />
+        <StrictBanner />
         {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} />}
       </>
     )
@@ -52,7 +52,7 @@ export default function Categories() {
         <div className="title"><h1 className="t-hl">Categories</h1></div>
         <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
       </div>
-      <StrictBanner what="Categories" />
+      <StrictBanner />
       <div className="cat-layout">
         <div className="col gap-16">
           <div className="card">

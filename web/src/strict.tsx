@@ -40,8 +40,8 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-/** Shown on pages Strict Mode protects. `what` says what's protected there. */
-export function StrictBanner({ what }: { what: string }) {
+/** Shown on pages Strict Mode protects. */
+export function StrictBanner() {
   const { st, locked, line, apply } = useStrict()
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
@@ -120,13 +120,6 @@ function ChooseStep({ onDone, onClose }: { onDone: (s: StrictSettings) => void; 
       {err && <span className="t-bs c-error">{err}</span>}
     </Dialog>
   )
-}
-
-function methodLine(st: StrictSettings) {
-  if (st.method === 'pin') return 'the PIN'
-  if (st.method === 'typing') return `typing ${st.typingWords ?? 30} random words`
-  if (st.method === 'timer') return 'nothing: it can\'t end early'
-  return `a ${st.cooldownMinutes ?? 15}-minute wait`
 }
 
 function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minutes: number; onPass: () => Promise<void>; onClose: () => void }) {
@@ -367,62 +360,6 @@ const settingsKey = (s: StrictSettings) => JSON.stringify([s.enabled, cleanDraft
 function toLocalInput(ms: number) {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)
   return d.toISOString().slice(0, 16)
-}
-
-/**
- * Blocking › Computer: Strict Mode for computers and browsers, always in view (on or off), with the
- * one action that fits now. Its settings open on their own page (/blocking/strict).
- */
-export function StrictCard({ title, icon }: { title?: string; icon?: IconName } = {}) {
-  const { st, locked, line, apply } = useStrict()
-  const nav = useNavigate()
-  const [open, setOpen] = useState(false)
-  const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
-  const sub = !st.enabled ? '' : locked ? `You can add, not remove · unlocking takes ${methodLine(st)}` : temp ? 'Unlocked for now' : ''
-  return (
-    <>
-      <div className={cx('lock-banner strict-card click state', locked && 'locked')} role="link" tabIndex={0}
-        onClick={() => nav(STRICT_PATH)} onKeyDown={(e) => e.key === 'Enter' && nav(STRICT_PATH)}>
-        <Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : icon ?? 'shield'} />
-        {title ? (
-          <div className="col grow">
-            <span className="t-tm">{title}</span>
-            <span className="t-bs c-muted">{!st.enabled ? 'Off' : locked ? `Locked · you can add, not remove` : line}</span>
-          </div>
-        ) : (
-          <div className="col grow">
-            <span className="t-tm">Strict Mode{st.enabled ? (locked ? ' is locked' : ` · ${line.replace(/^On · /, '')}`) : ''}</span>
-            {sub && <span className="t-bs c-muted">{sub}</span>}
-          </div>
-        )}
-        <span className="row gap-8" onClick={(e) => e.stopPropagation()}>
-          {!st.enabled && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Set up</Btn>}
-          {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
-          {temp && <Btn kind="tonal" icon="lock" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
-        </span>
-        <Icon name="chevRight" className="c-faint" />
-      </div>
-      {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
-    </>
-  )
-}
-
-/** Blocking › Phone: the phone's own Strict Mode (set on the phone; shown here). */
-export function PhoneStrictCard({ phone, named }: { phone: Device; named: boolean }) {
-  const s = phone.meta?.strict
-  const where = named ? phone.name : 'your phone'
-  const title = !s ? 'Strict Mode' : !s.on ? 'Strict Mode is off' : s.locked ? 'Strict Mode is locked' : 'Strict Mode · unlocked for now'
-  const sub = !s ? `Update Gatekeeper on ${where} to see it here` : s.on && s.locked ? 'You can add, not remove' : `Change it in the app on ${where}`
-  return (
-    <div className={cx('lock-banner', s?.on && s.locked && 'locked')}>
-      <Icon name={s?.on ? (s.locked ? 'lock' : 'lockOpen') : 'shield'} />
-      <div className="col grow">
-        <span className="t-tm">{title}</span>
-        <span className="t-bs c-muted">{sub}</span>
-      </div>
-      <Icon name="phone" className="c-faint" />
-    </div>
-  )
 }
 
 /** How long ago a device last checked in, in a few words. */

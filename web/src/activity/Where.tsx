@@ -42,7 +42,6 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   sheet?: boolean
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope } = useLens()
-  const nav = useNavigate()
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)

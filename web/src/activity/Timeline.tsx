@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
-import { fmtDuration, lineOf, makeCategorizer, pathOf, prettyApp, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
+import { fmtDuration, lineOf, makeCategorizer, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
 import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
@@ -19,10 +19,6 @@ export const TOP_COLORS = 8
 
 /** Something inside an item (a channel, a video, a window title) and when it happened. */
 export interface Locate { key: string; spans: [number, number][] }
-
-export function itemKeyOf(e: Pick<Ev, 'source' | 'domain' | 'app' | 'app_name'>, c: string): string {
-  return lineOf(e, c).key
-}
 
 /**
  * What a block of time is called and what it belongs to. A partner who doesn't share apps shows

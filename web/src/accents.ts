@@ -169,4 +169,3 @@ export const ACCENTS = [
     ]
   }
 ] as const;
-export type AccentId = typeof ACCENTS[number]['id'];

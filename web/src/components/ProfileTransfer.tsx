@@ -8,7 +8,7 @@ import { openPath } from '../nav'
 import type { BlockSet } from '../../../shared/model'
 import { normalizeBlockConfig } from '../../../shared/model'
 import { exportFileName, exportProfiles, mergeRules, parseImport, type ParsedImport } from '../../../shared/transfer'
-import { Btn, Dialog, Field, IBtn, Select } from '../ui/kit'
+import { Btn, Dialog, Field, Select } from '../ui/kit'
 import { Icon } from '../ui/Icon'
 
 /** Files can't be picked or saved inside the Android app's web view. */
@@ -23,11 +23,6 @@ export function downloadProfiles(sets: BlockSet[], name: string) {
   a.click()
   a.remove()
   setTimeout(() => URL.revokeObjectURL(a.href), 5000)
-}
-
-export function ExportButton({ set }: { set: BlockSet }) {
-  if (!canTransfer()) return null
-  return <IBtn icon="download" label="Export to a file" onClick={() => downloadProfiles([set], set.name)} />
 }
 
 const NEW = '__new__'

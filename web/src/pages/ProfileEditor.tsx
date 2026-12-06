@@ -14,7 +14,7 @@ import { StrictBanner, clock12, useStrict } from '../strict'
 import { MoveMenu, NewProfileDialog, summary } from './Blocking'
 import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type PhoneExtras } from '../../../shared/model'
 import { normReddit, sameRule, type Field, type Rule } from '../../../shared/rules'
-import { SECTIONS } from '../../../shared/phone'
+import { SECTIONS } from '../../../shared/sections'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
@@ -214,7 +214,7 @@ export function ProfileEditor() {
           </MoreMenu>
         </div>
       </div>
-      <StrictBanner what="This profile" />
+      <StrictBanner />
     </>
   )
 

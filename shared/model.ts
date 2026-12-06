@@ -18,7 +18,18 @@ export interface Device {
   browser_name?: string | null
   link_manual?: boolean
   /** What a phone reports about itself: its apps, Strict Mode, blocks per profile. */
-  meta?: import('./phone').PhoneMeta | null
+  meta?: PhoneMeta | null
+}
+
+/** What a phone tells the dashboard about itself (devices.meta). */
+export interface PhoneMeta {
+  apps?: { pkg: string; label: string }[]
+  strict?: { on: boolean; locked: boolean; method?: string; unlockedUntil?: number | null }
+  /** Blocks per profile id in the last 7 days. */
+  blocks?: Record<string, number>
+  profilesAt?: number
+  /** Build 31+: tell partners when this phone goes quiet. */
+  watch?: boolean
 }
 
 export interface Category {
@@ -57,19 +68,6 @@ export interface UsageRow {
   e?: number
   first_at?: string
   last_at?: string
-}
-
-export interface UsageEvent {
-  id: string
-  device_id: string
-  source: 'app' | 'window' | 'web' | 'background'
-  app: string
-  app_name?: string | null
-  title?: string | null
-  domain?: string | null
-  url?: string | null
-  started_at: string
-  duration_s: number
 }
 
 export interface Goals {
@@ -166,7 +164,7 @@ export interface BlockSetConfig {
  * and phone apps (app rules whose value is a package name, see isPhoneApp).
  */
 export interface PhoneExtras {
-  /** App sections to close: catalog ids like 'ig_reels', 'yt_shorts' (shared/phone.ts SECTIONS). */
+  /** App sections to close: catalog ids like 'ig_reels', 'yt_shorts' (shared/sections.ts). */
   sections?: string[]
   /** Every website, in every phone browser. */
   allSites?: boolean

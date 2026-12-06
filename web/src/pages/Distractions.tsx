@@ -8,7 +8,7 @@ import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { phoneSyncNow } from '../phone'
-import { HIDE_SITES, hiddenSummary, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
+import { HIDE_SITES, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
 import { IBtn, Switch, cx } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
@@ -180,7 +180,7 @@ export function HideSiteEditor() {
           <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} onChange={(v) => save(site.id, { on: v })} />
         </div>
       </div>
-      <StrictBanner what={`What's hidden on ${site.name}`} />
+      <StrictBanner />
 
       <div className={cx('hide-groups', !on && 'off')}>
         {site.groups.map((g) => (

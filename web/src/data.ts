@@ -11,7 +11,7 @@ import { useStore } from './store'
 import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
-import { computeDay, makeCategorizer, scoreDay, starsFor, type DayStats, type Stars } from '../../shared/stats'
+import { computeDay, makeCategorizer, scoreDay, starsFor, type DayStats } from '../../shared/stats'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -67,15 +67,6 @@ export function dayLabel(key: string, today: string, long = false): string {
   return parseIso(key).toLocaleDateString([], long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-export function weekLabel(start: string, today: string): string {
-  if (start === weekStart(today)) return 'This week'
-  if (start === addKey(weekStart(today), -7)) return 'Last week'
-  const a = parseIso(start)
-  const b = addDays(a, 6)
-  const f = (d: Date) => d.toLocaleDateString([], { day: 'numeric', month: 'short' })
-  return `${f(a)} – ${f(b)}`
-}
-
 export function monthLabel(start: string, today: string): string {
   if (start === monthStart(today)) return 'This month'
   return parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
@@ -125,10 +116,6 @@ export async function loadDays(from: string, toExclusive: string, today: string,
     for (const k of range(lo, hi)) rowCache.set(k, byDay.get(k) ?? [])
   }
   return new Map(keys.map((k) => [k, rowCache.get(k) ?? []]))
-}
-
-export function clearRowCache() {
-  rowCache.clear()
 }
 
 /** Re-render when a native app finished syncing, and every minute while the page is open. */
@@ -197,8 +184,6 @@ export function dayData(key: string, rows: UsageRow[], idx: CategoryIndex, devic
 /** Stars need rated time: with nothing rated away from neutral there is nothing to score. */
 const scored = (st: DayStats) => (st.totalS > 0 && st.lowS + st.goodS > 0 ? scoreDay(st) : null)
 
-export const starsOf = (d: DayData | undefined): Stars | null => (d?.score ? d.score.stars : null)
-
 // Raw events (timeline) -----------------------------------------------------------------------
 
 export interface RawEvent {
@@ -214,7 +199,6 @@ export interface RawEvent {
 }
 
 // Activity (Build 23): every view is built from events, resolved so no minute counts twice. ------
-
 
 export interface ActDay {
   key: string

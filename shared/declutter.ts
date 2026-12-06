@@ -250,12 +250,3 @@ export function hiddenSummary(d: Distractions | null | undefined, id: SiteId): s
   return opts.length > 2 ? `${names.join(', ')} and ${opts.length - 2} more` : names.join(' and ')
 }
 
-/** True when going from `a` to `b` turns something off (Strict Mode refuses that while locked). */
-export function turnsOff(a: Distractions | null | undefined, b: Distractions | null | undefined): boolean {
-  for (const [site, opts] of Object.entries(a ?? {})) {
-    for (const [k, v] of Object.entries(opts ?? {})) {
-      if (v === true && (b as any)?.[site]?.[k] !== true) return true
-    }
-  }
-  return false
-}

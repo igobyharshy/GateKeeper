@@ -38,15 +38,6 @@ export function Chip({ children, icon, sel, onClick, title }: { children: ReactN
   )
 }
 
-export function Tag({ children, icon, kind, style, title }: { children: ReactNode; icon?: IconName; kind?: 'warn' | 'err' | 'ok' | 'pc' | 'ter'; style?: CSSProperties; title?: string }) {
-  return (
-    <span className={cx('tag', kind, icon && 'has-lead')} style={style} title={title}>
-      {icon && <Icon name={icon} />}
-      {children}
-    </span>
-  )
-}
-
 export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}
@@ -62,18 +53,6 @@ export function Seg<T extends string>({ items, value, onChange }: { items: { val
       {items.map((it) => (
         <button key={it.value} type="button" role="radio" aria-checked={value === it.value} className={cx('state', value === it.value && 'on')} onClick={() => onChange(it.value)}>
           {value === it.value ? <Icon name="check" /> : it.icon && <Icon name={it.icon} />}
-          {it.label}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function Tabs<T extends string>({ items, value, onChange }: { items: { value: T; label: ReactNode }[]; value: T; onChange: (v: T) => void }) {
-  return (
-    <div className="tabs" role="tablist">
-      {items.map((it) => (
-        <button key={it.value} type="button" role="tab" aria-selected={value === it.value} className={cx('tab state', value === it.value && 'on')} onClick={() => onChange(it.value)}>
           {it.label}
         </button>
       ))}
@@ -241,23 +220,5 @@ export function Stars({ n, size = 18, label = true }: { n: number | null; size?:
     <span className="stars" aria-label={label ? `${n} of 5 stars` : undefined} title={`${n} of 5 stars`}>
       {[1, 2, 3, 4, 5].map((i) => <Icon key={i} name={i <= n ? 'star' : 'starO'} size={size} className={i <= n ? 'on' : ''} />)}
     </span>
-  )
-}
-
-/** Thin progress ring. */
-export function Ring({ pct, size = 56, stroke = 6, color = 'var(--primary)', track = 'var(--surface-high)', children }: {
-  pct: number; size?: number; stroke?: number; color?: string; track?: string; children?: ReactNode
-}) {
-  const r = (size - stroke) / 2
-  const c = 2 * Math.PI * r
-  return (
-    <div style={{ position: 'relative', width: size, height: size, display: 'grid', placeItems: 'center', flex: 'none' }}>
-      <svg width={size} height={size} style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }}>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={track} strokeWidth={stroke} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
-          strokeDasharray={c} strokeDashoffset={c * (1 - Math.max(0, Math.min(1, pct)))} style={{ transition: 'stroke-dashoffset 400ms var(--ease)' }} />
-      </svg>
-      {children}
-    </div>
   )
 }

@@ -62,10 +62,6 @@ export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain
   return { key: `app:${label.toLowerCase()}`, label, source: r.source, folded: false }
 }
 
-export function isBrowserWindow(row: Pick<UsageRow, 'source' | 'app'>): boolean {
-  return row.source === 'window' && browserOfWindow(row.app) !== null
-}
-
 /**
  * Browser windows on the PC are replaced by the extension's per-site detail for the same browser
  * and day. Older extension builds called every Chromium browser "chrome", so "chrome" covers them.
@@ -212,8 +208,6 @@ export function bandOf(rating: number): Band {
   return BANDS[r <= 1 ? 0 : r <= 3 ? 1 : r === 4 ? 2 : r === 5 ? 3 : r === 6 ? 4 : r <= 8 ? 5 : 6]
 }
 
-export const ALL_BANDS = BANDS
-
 // Devices and apps ----------------------------------------------------------------------------
 
 export type DeviceGroup = 'phone' | 'pc'
@@ -231,10 +225,6 @@ export function prettyApp(app: string, appName: string | null | undefined): stri
   }
   const name = base.replace(/\.exe$/i, '')
   return name.charAt(0).toUpperCase() + name.slice(1)
-}
-
-export function browserName(app: string): string {
-  return { chrome: 'Chrome', msedge: 'Edge', firefox: 'Firefox', brave: 'Brave', opera: 'Opera', chromium: 'Chromium' }[app] ?? prettyApp(app, null)
 }
 
 // Day stats -----------------------------------------------------------------------------------
@@ -268,11 +258,6 @@ export interface Item {
 export interface ChannelTime extends ChannelId {
   seconds: number
   categoryId: string
-  rating: number
-}
-
-export interface CategoryTime {
-  seconds: number
   rating: number
 }
 
@@ -500,17 +485,6 @@ export const LEVELS: Level[] = [
 export function levelFor(avgScore: number): Level {
   const i = avgScore >= 80 ? 5 : avgScore >= 65 ? 4 : avgScore >= 50 ? 3 : avgScore >= 35 ? 2 : avgScore >= 20 ? 1 : 0
   return LEVELS[i]
-}
-
-/** Days in a row with 3+ stars, ending yesterday (or today if today already has them). */
-export function streak(starsByDayOldestFirst: (number | null)[], includeToday: boolean): number {
-  const list = includeToday ? starsByDayOldestFirst : starsByDayOldestFirst.slice(0, -1)
-  let n = 0
-  for (let i = list.length - 1; i >= 0; i--) {
-    if ((list[i] ?? 0) >= 3) n++
-    else break
-  }
-  return n
 }
 
 export function average(nums: number[]): number {

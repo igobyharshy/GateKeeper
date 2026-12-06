@@ -10,7 +10,7 @@ import { sameRule, type Rule } from '../../../shared/rules'
 import { browserOfWindow, fmtDuration, machineOf } from '../../../shared/stats'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
-import { Btn, Dialog, Field, cx } from '../ui/kit'
+import { Dialog, Field, cx } from '../ui/kit'
 
 export interface ComputerApp { app: string; name: string; seconds: number }
 
