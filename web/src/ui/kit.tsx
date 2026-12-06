@@ -129,6 +129,7 @@ export function useNarrow(query = '(max-width: 860px)'): boolean {
 }
 
 let sheetIds = 0
+const openSheets = new Set<number>()
 /**
  * On a phone, the system Back button closes an open sheet instead of leaving the page: the sheet
  * adds a history entry (same address) and closes when it's popped.
@@ -139,14 +140,21 @@ function useBackCloses(onClose: () => void) {
   useEffect(() => {
     if (!window.matchMedia('(max-width: 860px)').matches) return
     const id = ++sheetIds
-    history.pushState({ ...(history.state ?? {}), gkSheet: id }, '')
+    // A sheet opened in place of one that just closed takes over its history entry.
+    const cur = history.state?.gkSheet
+    if (cur && !openSheets.has(cur)) history.replaceState({ ...history.state, gkSheet: id }, '')
+    else history.pushState({ ...(history.state ?? {}), gkSheet: id }, '')
+    openSheets.add(id)
     let popped = false
     // A sheet on top of this one closing pops back to this sheet's own entry: stay open then.
     const pop = () => { if ((history.state?.gkSheet ?? 0) >= id) return; popped = true; close.current() }
     window.addEventListener('popstate', pop)
     return () => {
+      openSheets.delete(id)
       window.removeEventListener('popstate', pop)
-      if (!popped && history.state?.gkSheet === id) history.back()
+      // Closed by a button or by opening another sheet in its place: drop this sheet's history entry,
+      // unless a new sheet (or a page) has already been pushed on top, which would be popped instead.
+      if (!popped) window.setTimeout(() => { if (history.state?.gkSheet === id) history.back() }, 0)
     }
   }, [])
 }

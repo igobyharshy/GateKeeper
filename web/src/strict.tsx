@@ -6,7 +6,8 @@ import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMetho
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Switch, cx } from './ui/kit'
+import { Btn, Chip, Dialog, Field, IBtn, Seg, Switch, cx } from './ui/kit'
+import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 
 export function clock12(minutes: number): string {
@@ -427,6 +428,21 @@ export function PhoneStrictCard({ phone, named }: { phone: Device; named: boolea
 /** /blocking/strict: Strict Mode for computers and browsers, under Blocking. */
 export function StrictPage() {
   const nav = useNavigate()
+  const { devices } = useStore()
+  const info = usePhoneInfo()
+  const phones = devices.filter((d) => d.kind === 'android')
+  const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
+  // One Strict Mode per device: your computers share one, each phone has its own. The one you're on comes first.
+  const thisPhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
+  const tabs = [
+    ...(thisPhone ? [{ id: thisPhone.id, label: 'This phone' }] : []),
+    ...(hasPc ? [{ id: 'pc', label: 'Computers' }] : []),
+    ...phones.filter((p) => p !== thisPhone).map((p) => ({ id: p.id, label: p.name })),
+  ]
+  // Until you pick one, the device you're on (the list fills in once devices have loaded).
+  const [picked, setTab] = useState<string | null>(null)
+  const tab = picked && tabs.some((t) => t.id === picked) ? picked : tabs[0]?.id ?? 'pc'
+  const phone = phones.find((p) => p.id === tab)
   return (
     <>
       <div className="page-head v2 editor-head">
@@ -434,9 +450,33 @@ export function StrictPage() {
         <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
       </div>
       <div className="col gap-16" style={{ maxWidth: 820 }}>
-        <StrictSection />
+        {tabs.length > 1 && <Seg<string> value={tab} onChange={setTab} items={tabs.map((t) => ({ value: t.id, label: t.label, icon: t.id === 'pc' ? 'pc' : 'phone' }))} />}
+        {phone ? <PhoneStrictPane phone={phone} here={phone === thisPhone} /> : <StrictSection />}
       </div>
     </>
+  )
+}
+
+/** A phone's Strict Mode: set on the phone itself (it guards the phone), shown here. */
+function PhoneStrictPane({ phone, here }: { phone: Device; here: boolean }) {
+  const info = usePhoneInfo()
+  const s = here && info?.strict ? info.strict : phone.meta?.strict
+  const locked = !!s?.on && !!s?.locked
+  return (
+    <div className={cx('set-card strict-hero', s?.on && 'on', locked && 'locked')}>
+      <div className="row gap-16">
+        <span className="hero-icon"><Icon name={locked ? 'lock' : s?.on ? 'lockOpen' : 'shield'} size={28} /></span>
+        <div className="col grow">
+          <span className="t-tl">{!s ? 'Not reported yet' : !s.on ? 'Strict Mode is off' : locked ? 'Strict Mode is on' : 'Unlocked for now'}</span>
+          <span className="t-bm c-muted">{here ? 'For this phone.' : `For ${phone.name}. Change it on that phone.`}</span>
+        </div>
+        {here && <Btn icon={locked ? 'lockOpen' : 'lock'} onClick={() => openPhone('/phone/strict')}>{s?.on ? 'Open' : 'Set up'}</Btn>}
+      </div>
+      <div className="col gap-4">
+        <span className="t-ls c-muted">While it's locked, on this phone you can't</span>
+        <ul className="strict-list">{['Let the phone drop a rule or a profile', 'Get around blocking in Settings', 'Uninstall Gatekeeper or stop it', 'Change Strict Mode itself'].map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
+      </div>
+    </div>
   )
 }
 

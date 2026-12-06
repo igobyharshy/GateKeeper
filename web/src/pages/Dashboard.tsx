@@ -197,6 +197,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
             )}
           </section>
+          {(span === 'week' || span === 'month') && <PeriodList kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
               period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
@@ -465,5 +466,66 @@ function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; sta
         )
       })}
     </div>
+  )
+}
+
+/**
+ * Every week (or month) in a list: stars, time a day, how it split, so you can compare them without
+ * stepping through one by one. Tap one to open it.
+ */
+function PeriodList({ kind, last, today, current, onPick }: { kind: 'week' | 'month'; last: string; today: string; current: string; onPick: (k: string) => void }) {
+  const { catIndex, deviceMap } = useLens()
+  const n = kind === 'week' ? 8 : 6
+  // Weeks are the 7 days ending on a date; the list ends with the newest one you can open.
+  const end = kind === 'week' ? (last > today ? today : last) : addKey(monthStart(today), daysInMonth(today) - 1)
+  const periods = useMemo(() => {
+    const out: { start: string; last: string; key: string }[] = []
+    if (kind === 'week') {
+      for (let i = 0; i < n; i++) { const l = addKey(end, -7 * i); out.push({ start: addKey(l, -6), last: l, key: l }) }
+    } else {
+      for (let i = 0; i < n; i++) { const st = nextMonth(monthStart(today), -i); out.push({ start: st, last: addKey(st, daysInMonth(st) - 1), key: st }) }
+    }
+    return out
+  }, [kind, end, today, n])
+  const from = periods[periods.length - 1].start
+  const to = addKey(periods[0].last > today ? today : periods[0].last, 1)
+  const { days, loading } = useActivity(from, to)
+  const rows = useMemo(() => periods.map((p) => {
+    const ds = days.filter((d) => d.key >= p.start && d.key <= p.last)
+    const tracked = ds.filter((d) => d.stats.totalS > 0)
+    const whole = tracked.length ? periodOf(tracked, p.start, catIndex, deviceMap) : null
+    const parts = whole && anyRated(whole.stats) ? split(whole.stats) : null
+    const finished = tracked.filter((d) => d.key < today).length
+    return { ...p, whole, parts, per: tracked.length ? (whole?.stats.totalS ?? 0) / tracked.length : 0, level: finished >= 3 && whole?.score ? levelFor(whole.score.score) : null }
+  }), [periods, days, catIndex, deviceMap, today])
+  const max = Math.max(1, ...rows.map((r) => r.per))
+  const fmtRange = (a: string, b: string) => `${parseIso(a).toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${parseIso(b).toLocaleDateString([], { day: 'numeric', month: 'short' })}`
+  return (
+    <section className="card pad">
+      <div className="card-head"><span className="t-tm">{kind === 'week' ? 'Weeks' : 'Months'}</span></div>
+      {loading && !days.length ? <div className="skeleton" style={{ height: 160 }} /> : (
+        <div className="plist">
+          {rows.map((r) => (
+            <button key={r.key} type="button" className={cx('plist-row state', r.start === current && 'on')} disabled={!r.whole} onClick={() => onPick(r.key)}>
+              <span className="when">
+                <span className="t-bl">{kind === 'week' ? (r.last === end && end === today ? 'Last 7 days' : fmtRange(r.start, r.last)) : monthLabel(r.start, today)}</span>
+                {r.level && <span className="t-bs c-muted">{r.level.name}</span>}
+              </span>
+              <span className="stars-cell"><Stars n={r.whole?.score ? r.whole.score.stars : null} size={16} /></span>
+              <span className="per">
+                <span className="t-num t-bl">{r.whole ? fmtDuration(r.per) : '—'}</span>
+                <span className="mini-bar">
+                  <span className="fill" style={{ width: `${(r.per / max) * 100}%` }}>
+                    {r.parts ? (['good', 'neutral', 'wasted'] as Worth[]).map((w) => r.parts![w] > 0 && <i key={w} style={{ flexGrow: r.parts![w], background: WORTH[w].color }} />)
+                      : r.whole ? <i style={{ flexGrow: 1, background: 'var(--primary)', opacity: 0.5 }} /> : null}
+                  </span>
+                </span>
+              </span>
+              <span className="t-bs c-muted total t-num">{r.whole ? `${fmtDuration(r.whole.stats.totalS)} total` : 'Nothing tracked'}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
   )
 }

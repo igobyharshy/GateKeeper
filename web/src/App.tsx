@@ -7,7 +7,7 @@ import { Icon, type IconName } from './ui/Icon'
 import { IBtn, TooltipLayer, cx } from './ui/kit'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
-import { ProfileEditor } from './pages/ProfileEditor'
+import { CreateProfile, ProfileEditor } from './pages/ProfileEditor'
 import Blocking from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
 import { StrictChip, StrictPage } from './strict'
@@ -16,10 +16,11 @@ import Settings from './pages/Settings'
 import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 
-const NAV: { to: string; icon: IconName; label: string; match: RegExp }[] = [
-  { to: '/', icon: 'dashboard', label: 'Dashboard', match: /^\/((day|week|month|range)(\/.*)?)?$/ },
-  { to: '/blocking', icon: 'block', label: 'Blocking', match: /^\/blocking/ },
-  { to: '/partners', icon: 'group', label: 'Partners', match: /^\/(partners|join)/ },
+/** Each page's icon, outlined, and filled while you're on it. */
+const NAV: { to: string; icon: IconName; on: IconName; label: string; match: RegExp }[] = [
+  { to: '/', icon: 'dashboard', on: 'dashboardFill', label: 'Dashboard', match: /^\/((day|week|month|range)(\/.*)?)?$/ },
+  { to: '/blocking', icon: 'block', on: 'blockFill', label: 'Blocking', match: /^\/blocking/ },
+  { to: '/partners', icon: 'group', on: 'groupFill', label: 'Partners', match: /^\/(partners|join)/ },
 ]
 const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
 
@@ -29,7 +30,7 @@ function NavItems({ cls, ind }: { cls: string; ind?: boolean }) {
     <>
       {NAV.map((n) => (
         <NavLink key={n.to} to={n.to} className={cx(cls, n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined}>
-          {ind ? <span className="ind"><Icon name={n.icon} /></span> : <Icon name={n.icon} />}{n.label}
+          {ind ? <span className="ind"><Icon name={n.match.test(pathname) ? n.on : n.icon} /></span> : <Icon name={n.match.test(pathname) ? n.on : n.icon} />}{n.label}
         </NavLink>
       ))}
     </>
@@ -52,7 +53,7 @@ function Sidebar() {
       <div className="grow" />
       <StrictChip />
       <nav className="nav">
-        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')}><Icon name="settings" />Settings</NavLink>
+        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')}><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />Settings</NavLink>
       </nav>
     </aside>
   )
@@ -60,11 +61,13 @@ function Sidebar() {
 
 function MobileTop() {
   const nav = useNavigate()
+  const { pathname } = useLocation()
+  const on = SETTINGS.match.test(pathname)
   return (
     <header className="m-top">
       <span className="brand"><span className="brand-logo big"><Icon name="shield" /></span>Gatekeeper</span>
       <span className="spacer" />
-      <IBtn icon="settings" label="Settings" onClick={() => nav('/settings')} />
+      <IBtn icon={on ? 'settingsFill' : 'settings'} label="Settings" kind={on ? 'selected' : undefined} onClick={() => nav('/settings')} />
     </header>
   )
 }
@@ -131,7 +134,7 @@ function Shell() {
             <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
             <Route path="/blocking" element={<Blocking />} />
             <Route path="/blocking/phone/*" element={<Navigate to="/blocking" replace />} />
-            <Route path="/blocking/browser/new" element={<Navigate to="/blocking" state={{ create: true }} replace />} />
+            <Route path="/blocking/browser/new" element={<CreateProfile />} />
             <Route path="/blocking/browser/:id" element={<ProfileEditor />} />
             <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
             <Route path="/blocking/strict" element={<StrictPage />} />

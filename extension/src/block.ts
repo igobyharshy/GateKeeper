@@ -11,6 +11,24 @@ const QUOTES = [
   'Attention is the thing you spend. Spend it on purpose.',
 ]
 
+/**
+ * Back to where you were before the blocked page: two steps back (the block page replaced the
+ * blocked page in the tab's history). A tab that opened straight onto a blocked page has nowhere
+ * to go back to, so it closes.
+ */
+function actions(): string {
+  const canBack = history.length > 2
+  return `<div class="actions"><button class="btn filled big state" id="back">${icon('back')}${canBack ? 'Go back' : 'Close tab'}</button></div>`
+}
+function wireBack() {
+  document.getElementById('back')!.onclick = async () => {
+    if (history.length > 2) { history.go(-2); return }
+    const t = await chrome.tabs.getCurrent()
+    if (t) chrome.tabs.remove(t.id)
+    else window.close()
+  }
+}
+
 function cookiePath(lobes: number, depth: number): string {
   const pts: string[] = []
   for (let i = 0; i <= 360; i++) {
@@ -22,7 +40,7 @@ function cookiePath(lobes: number, depth: number): string {
 }
 
 function whenText(until: number | null): string {
-  if (until == null) return 'Blocked whenever this block set is on.'
+  if (until == null) return 'Blocked whenever this profile is on.'
   const d = new Date(until)
   const sameDay = d.toDateString() === new Date().toDateString()
   const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
@@ -51,16 +69,9 @@ function renderAdult(why: string, term: string, host: string, info: any) {
       <div class="grow"><div class="t-bl">Blocked by <b>Block adult content</b></div>
       <div class="muted small">${term ? `Matched: ${esc(term)}` : 'Switched on in Gatekeeper'}</div></div>
     </div>
-    <div class="actions">
-      <button class="btn filled big state" id="back">${icon('back')}Close tab</button>
-      ${info?.web ? `<a class="btn tonal big state" href="${info.web}/blocking" target="_blank">Blocking</a>` : ''}
-    </div>
+    ${actions()}
     <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
-  document.getElementById('back')!.onclick = async () => {
-    const t = await chrome.tabs.getCurrent()
-    if (t) chrome.tabs.remove(t.id)
-    else window.close()
-  }
+  wireBack()
   document.title = 'Adult content blocked · Gatekeeper'
 }
 
@@ -87,32 +98,30 @@ async function main() {
     return
   }
 
-  const name = info?.found ? info.name : 'a block set'
+  const name = info?.found ? info.name : 'a profile'
+  const rule = q.get('r') ?? ''
   const why =
     info?.found && info.allowanceMinutes > 0
       ? `You've used your ${fmt(info.allowanceMinutes * 60)} for today.`
       : ''
+  const allowance = info?.found && info.allowanceMinutes > 0 ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)} today` : 'No daily allowance: blocked whenever it\u2019s on'
   const app = document.getElementById('app')!
   app.innerHTML = `
     <div class="badge cookie">${icon('shield')}</div>
     <h1>Not now</h1>
     <div class="why">${esc(why)} ${esc(whenText(info?.until ?? null))}</div>
     <span class="tag url ellipsis">${esc(host)}</span>
-    <div class="card">
-      <span class="ic">${icon('timer')}</span>
-      <div class="grow"><div class="t-bl">Blocked by <b>${esc(name)}</b></div>
-      <div class="muted small">${info?.found && info.allowanceMinutes > 0 ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)}` : 'No allowance on this one'}</div></div>
+    <div class="card why-card">
+      <div class="why-row"><span class="ic">${icon('shield')}</span>
+        <div class="grow"><div class="muted small">Profile</div><div class="t-bl">${esc(name)}</div></div></div>
+      ${rule ? `<div class="why-row"><span class="ic">${icon('block')}</span>
+        <div class="grow"><div class="muted small">What matched</div><div class="t-bl">${esc(rule)}</div></div></div>` : ''}
+      <div class="why-row"><span class="ic">${icon('timer')}</span>
+        <div class="grow"><div class="muted small">When</div><div class="t-bl">${esc(allowance)}</div></div></div>
     </div>
-    <div class="actions">
-      <button class="btn filled big state" id="back">${icon('back')}Close tab</button>
-      ${info?.web ? `<a class="btn tonal big state" href="${info.web}/blocking" target="_blank">Block sets</a>` : ''}
-    </div>
+    ${actions()}
     <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
-  document.getElementById('back')!.onclick = async () => {
-    const t = await chrome.tabs.getCurrent()
-    if (t) chrome.tabs.remove(t.id)
-    else window.close()
-  }
+  wireBack()
   document.title = `${host} blocked · Gatekeeper`
 
   // Come back on its own when the block lifts.

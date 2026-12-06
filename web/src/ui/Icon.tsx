@@ -11,10 +11,17 @@ import {
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
   MdOutlineScience, MdOutlineForum, MdAlternateEmail, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
-  MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility,
+  MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
+
+/** Material's "block", filled: a disc with the slash cut out (react-icons only has the outline). */
+const BlockFilled: IconType = (p) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" width="1em" height="1em" {...p}>
+    <path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM4.93 6.34l1.41-1.41 12.73 12.73-1.41 1.41Z" />
+  </svg>
+)
 
 const MAP = {
   add: MdAdd, back: MdArrowBack, bar: MdBarChart, block: MdBlock, check: MdCheck, checkCircle: MdCheckCircle,
@@ -34,6 +41,8 @@ const MAP = {
   flag: MdOutlineFlag, label: MdOutlineLabel, apps: MdApps, globe: MdPublic, video: MdOutlineVideoLibrary,
   touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline, camera: MdOutlinePhotoCamera, forum: MdOutlineForum, at: MdAlternateEmail,
   checkBox: MdCheckBox, checkBoxOff: MdCheckBoxOutlineBlank, move: MdDriveFileMove, group: MdOutlineGroups, link: MdOutlineLink, visibility: MdOutlineVisibility,
+  // Filled, for the page you're on in the navigation.
+  dashboardFill: MdDashboard, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,
 } satisfies Record<string, IconType>
 
 export type IconName = keyof typeof MAP

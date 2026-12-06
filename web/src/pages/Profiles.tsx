@@ -1,16 +1,14 @@
 // Blocking (Build 26): one page on every device. Profiles belong to the account and apply on
 // computers, browsers and phones alike; adult content and hide distractions too. Only Strict Mode
 // is per device: your computers share one, each phone has its own.
-import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { NewProfileSheet } from './ProfileEditor'
+import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { StrictCard, useStrict } from '../strict'
+import { useStrict } from '../strict'
 import { shortSummary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { AdultCard, DistractionCards } from './Distractions'
-import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
+import { inPhoneApp, usePhoneInfo } from '../phone'
 import type { BlockSet, Device } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
 import { Btn, Empty, Switch, cx } from '../ui/kit'
@@ -23,9 +21,7 @@ export default function Blocking() {
   const { locked } = useStrict()
   const nav = useNavigate()
   const phones = devices.filter((d) => d.kind === 'android')
-  const loc = useLocation()
-  const [creating, setCreating] = useState(!!(loc.state as { create?: boolean } | null)?.create)
-  const newProfile = () => setCreating(true)
+  const newProfile = () => nav('/blocking/browser/new')
   const hasPc = devices.some((d) => d.kind !== 'android')
 
   const toggleSet = async (b: BlockSet, on: boolean) => {
@@ -49,13 +45,7 @@ export default function Blocking() {
         </div>
       </div>
 
-      <section className="col gap-8">
-        <h2 className="sec-label">Strict Mode</h2>
-        <div className="col gap-8">
-          {(hasPc || !phones.length) && <StrictCard title="Computers" icon="pc" />}
-          {phones.map((ph) => <PhoneStrictCard key={ph.id} phone={ph} />)}
-        </div>
-      </section>
+      <StrictRow phones={phones} hasPc={hasPc} />
 
       <section className="col gap-8">
         <h2 className="sec-label">Profiles</h2>
@@ -81,7 +71,6 @@ export default function Blocking() {
       </section>
       <AdultCard />
       <DistractionCards />
-      {creating && <NewProfileSheet onClose={() => setCreating(false)} />}
     </>
   )
 }
@@ -96,22 +85,29 @@ function contents(b: BlockSet): string {
   return parts.filter(Boolean).join(' · ')
 }
 
-/** A phone's own Strict Mode. In the phone app, this phone's opens its Strict Mode screen. */
-function PhoneStrictCard({ phone }: { phone: Device }) {
+/** Strict Mode, one row for every device: how each stands. Opens the Strict Mode page. */
+function StrictRow({ phones, hasPc }: { phones: Device[]; hasPc: boolean }) {
+  const nav = useNavigate()
+  const { st, locked } = useStrict()
   const info = usePhoneInfo()
-  const here = inPhoneApp() && info?.deviceId === phone.id
-  const s = here && info?.strict ? info.strict : phone.meta?.strict
-  const status = !s ? 'Not reported yet' : !s.on ? 'Off' : s.locked ? 'Locked · you can add, not remove' : 'Unlocked for now'
-  const open = () => openPhone('/phone/strict')
+  const phoneState = (ph: Device) => {
+    const here = inPhoneApp() && info?.deviceId === ph.id
+    const s = here && info?.strict ? info.strict : ph.meta?.strict
+    return { here, on: !!s?.on, locked: !!s?.on && !!s?.locked }
+  }
+  const parts: string[] = []
+  if (hasPc || !phones.length) parts.push(`Computers ${!st.enabled ? 'off' : locked ? 'locked' : 'on'}`)
+  for (const ph of phones) { const p = phoneState(ph); parts.push(`${p.here ? 'This phone' : ph.name} ${!p.on ? 'off' : p.locked ? 'locked' : 'on'}`) }
+  const anyLocked = locked || phones.some((ph) => phoneState(ph).locked)
+  const anyOn = st.enabled || phones.some((ph) => phoneState(ph).on)
   return (
-    <div className={cx('lock-banner', here && 'strict-card click state', s?.on && s.locked && 'locked')} role={here ? 'link' : undefined} tabIndex={here ? 0 : undefined}
-      onClick={here ? open : undefined} onKeyDown={here ? (e) => e.key === 'Enter' && open() : undefined}>
-      <Icon name={s?.on ? (s.locked ? 'lock' : 'lockOpen') : 'phone'} />
-      <div className="col grow">
-        <span className="t-tm">{here ? 'This phone' : phone.name}</span>
-        <span className="t-bs c-muted">{status}{!here && s ? ' · change it on the phone' : ''}</span>
-      </div>
-      {here && <Icon name="chevRight" className="c-faint" />}
-    </div>
+    <button type="button" className={cx('lock-banner strict-card click state strict-row', anyLocked && 'locked')} onClick={() => nav('/blocking/strict')}>
+      <Icon name={anyLocked ? 'lock' : anyOn ? 'lockOpen' : 'shield'} />
+      <span className="col grow" style={{ minWidth: 0 }}>
+        <span className="t-tm">Strict Mode</span>
+        <span className="t-bs c-muted ellipsis">{parts.join(' · ')}</span>
+      </span>
+      <Icon name="chevRight" className="c-faint" />
+    </button>
   )
 }

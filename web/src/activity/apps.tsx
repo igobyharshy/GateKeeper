@@ -53,11 +53,19 @@ export function usePhoneApps(): { apps: ComputerApp[]; loading: boolean } {
   return { apps, loading }
 }
 
-/** Pick one app: from what your computers recorded, or (with phones) from your phone's apps. */
-export function AppPicker({ title, onPick, onClose, exclude, kinds = ['pc'] }: {
-  title: string; onPick: (a: ComputerApp, kind: 'pc' | 'phone') => void; onClose: () => void; exclude?: Set<string>; kinds?: ('pc' | 'phone')[]
+/** Which apps to offer first: the device you're on. */
+export function appKinds(hasPc: boolean, hasPhone: boolean): ('pc' | 'phone')[] {
+  const k: ('pc' | 'phone')[] = []
+  if (hasPc) k.push('pc')
+  if (hasPhone) k.push('phone')
+  return window.GatekeeperAndroid ? k.reverse() : k
+}
+
+/** A searchable list of apps to pick from (PC or phone), placed right in the page. */
+export function AppChooser({ onPick, exclude, kinds = ['pc'], height = 380 }: {
+  onPick: (a: ComputerApp, kind: 'pc' | 'phone') => void; exclude?: Set<string>; kinds?: ('pc' | 'phone')[]; height?: number
 }) {
-  const [kind, setKind] = useState(kinds[0])
+  const [kind, setKind] = useState(kinds[0] ?? 'pc')
   const pc = useComputerApps()
   const phone = usePhoneApps()
   const { apps, loading } = kind === 'phone' ? phone : pc
@@ -65,24 +73,38 @@ export function AppPicker({ title, onPick, onClose, exclude, kinds = ['pc'] }: {
   const needle = q.trim().toLowerCase()
   const list = apps.filter((a) => !exclude?.has(a.app.toLowerCase()) && (!needle || a.name.toLowerCase().includes(needle) || a.app.toLowerCase().includes(needle)))
   return (
-    <Dialog title={title} onClose={onClose} width={480} actions={<Btn kind="text" onClick={onClose}>Cancel</Btn>}>
-      {kinds.length > 1 && (
-        <span className="mini-seg" role="radiogroup" style={{ alignSelf: 'flex-start' }}>
-          {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('state', kind === k && 'on')} onClick={() => setKind(k)}>{k === 'phone' ? 'Phone' : 'PC'}</button>)}
-        </span>
-      )}
-      <Field value={q} onChange={setQ} placeholder="Search" autoFocus sm />
-      <div className="sort-list" style={{ maxHeight: 380 }}>
+    <div className="col gap-8 app-chooser">
+      <div className="row gap-8">
+        {kinds.length > 1 && (
+          <span className="mini-seg" role="radiogroup">
+            {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('state', kind === k && 'on')} onClick={() => setKind(k)}>{k === 'phone' ? 'Phone' : 'PC'}</button>)}
+          </span>
+        )}
+        <Field value={q} onChange={setQ} placeholder={`Search ${kind === 'phone' ? 'phone' : 'PC'} apps`} sm style={{ flex: 1 }} />
+      </div>
+      <div className="sort-list" style={{ maxHeight: height }}>
         {loading && !apps.length && <span className="t-bm c-muted" style={{ padding: 12 }}>Loading…</span>}
         {!loading && !list.length && <span className="t-bm c-muted" style={{ padding: 12 }}>{apps.length ? 'No match.' : kind === 'phone' ? 'Open Gatekeeper on your phone once to list its apps.' : 'No apps recorded on a Windows computer yet.'}</span>}
-        {list.slice(0, 120).map((a) => (
+        {list.slice(0, 150).map((a) => (
           <button key={a.app} type="button" className="sort-row state" onClick={() => onPick(a, kind)}>
             <AppMark label={a.name} app={a.app} size={28} />
             <span className="col grow" style={{ minWidth: 0 }}><span className="ellipsis">{a.name}</span><span className="t-bs c-faint ellipsis">{a.app}</span></span>
             {a.seconds > 0 && <span className="t-bs c-muted t-num">{fmtDuration(a.seconds)}</span>}
+            <Icon name="add" size={18} className="c-muted" />
           </button>
         ))}
       </div>
+    </div>
+  )
+}
+
+/** Pick one app in a dialog (a sheet on phones). */
+export function AppPicker({ title, onPick, onClose, exclude, kinds = ['pc'] }: {
+  title: string; onPick: (a: ComputerApp, kind: 'pc' | 'phone') => void; onClose: () => void; exclude?: Set<string>; kinds?: ('pc' | 'phone')[]
+}) {
+  return (
+    <Dialog title={title} onClose={onClose} width={480} close>
+      <AppChooser onPick={onPick} exclude={exclude} kinds={kinds} />
     </Dialog>
   )
 }

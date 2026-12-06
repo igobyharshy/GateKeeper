@@ -25,7 +25,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
@@ -117,6 +123,7 @@ class DashboardWeb(context: Context) {
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
+                applyInsets()
                 pending?.let { p -> pending = null; navigate(p) }
             }
 
@@ -137,6 +144,19 @@ class DashboardWeb(context: Context) {
             return
         }
         navigate(path)
+    }
+
+    private var insets = 0f to 0f
+
+    /** The status and gesture bars' heights, for the page to pad its top bar and navigation by. */
+    fun setInsets(top: Float, bottom: Float) {
+        insets = top to bottom
+        applyInsets()
+    }
+
+    private fun applyInsets() {
+        val (t, b) = insets
+        view.evaluateJavascript("(function(s){s.setProperty('--sat','${t}px');s.setProperty('--sab','${b}px')})(document.documentElement.style)", null)
     }
 
     /** Loads the app the first time; coming back from a phone screen keeps the page you were on. */
@@ -283,7 +303,22 @@ private fun JsDialogHost(web: DashboardWeb) {
 fun AppWeb(web: DashboardWeb, start: String = "/") {
     LaunchedEffect(Unit) { web.start(start) }
     BackHandler(enabled = web.canGoBack && !web.offline) { web.view.goBack() }
-    Box(Modifier.fillMaxSize().background(Gk.colors.background).systemBarsPadding().imePadding()) {
+    // The page draws behind the status and gesture bars (its top bar and bottom navigation reach the
+    // screen's edges); it pads itself by these, in CSS pixels (--sat / --sab).
+    val density = LocalDensity.current
+    val top = WindowInsets.statusBars.getTop(density) / density.density
+    val bottom = WindowInsets.navigationBars.getBottom(density) / density.density
+    LaunchedEffect(top, bottom) { web.setInsets(top, bottom) }
+    // Light or dark system-bar icons, to match the page.
+    val view = LocalView.current
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    SideEffect {
+        val window = (view.context as? android.app.Activity)?.window ?: return@SideEffect
+        val c = androidx.core.view.WindowCompat.getInsetsController(window, view)
+        c.isAppearanceLightStatusBars = !dark
+        c.isAppearanceLightNavigationBars = !dark
+    }
+    Box(Modifier.fillMaxSize().background(Gk.colors.background).imePadding()) {
         AndroidView(
             factory = { (web.view.parent as? ViewGroup)?.removeView(web.view); web.view },
             modifier = Modifier.fillMaxSize(),

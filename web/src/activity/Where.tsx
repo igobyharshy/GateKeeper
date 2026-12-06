@@ -1,6 +1,6 @@
 // Where your time went: apps and sites (or categories) on the left, the one you pick on the right
 // with what happened inside it: channels, communities, accounts and feeds, or window titles.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { useLens } from '../lens'
@@ -54,7 +54,16 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   const sel = selected ?? (sheet ? null : mode === 'items' ? items[0]?.key ?? null : null)
   const selItem = items.find((it) => it.key === sel)
   const selCat = sel?.startsWith('cat:') ? sel.slice(4) : null
-  useEffect(() => { if (selected && !selected.startsWith('cat:')) setMode('items') }, [selected])
+  // The category tree shows apps too: picking an app there (or on the timeline while it's open) stays in it.
+  const [open, setOpen] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!selected || selected.startsWith('cat:')) return
+    if (mode !== 'categories') { setMode('items'); return }
+    const it = all.find((x) => x.key === selected)
+    if (!it) return
+    const path = it.categoryId === UNCATEGORIZED ? [UNCATEGORIZED] : pathOf(it.categoryId, idx).map((c) => c.id)
+    setOpen((o) => (path.every((p) => o.has(p)) ? o : new Set([...o, ...path])))
+  }, [selected]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (worth) setMode('items') }, [worth])
 
   const limit = 12
@@ -70,7 +79,6 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         <div className="card-head">
           <span className="t-tm">Where your time went</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
-          {mode === 'categories' && !readOnly && <button type="button" className="ibtn state sm" aria-label="Edit categories" data-tip="Edit categories" onClick={() => nav('/categories')}><Icon name="edit" /></button>}
           <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />
         </div>
@@ -92,22 +100,13 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
             {items.length > shown.length && <button type="button" className="wl-more" onClick={() => setMore(true)}>{items.length - shown.length} more</button>}
           </div>
         ) : (
-          <div className="wl">
-            {cats.map((c) => (
-              <button key={c.id} type="button" className={cx('wl-row', `cat:${c.id}` === sel && 'on', c.depth > 0 && 'sub')} onClick={() => onSelect(`cat:${c.id}`)}>
-                <span className="cat-dot" style={{ background: c.color }} />
-                <span className="name"><span className="ellipsis">{c.name}</span></span>
-                <span className="time t-num">{fmtDuration(c.seconds)}</span>
-                <span className="bar"><i style={{ width: `${Math.max(1.5, (c.seconds / total) * 100)}%`, background: WORTH[worthOf(c.rating)].color }} /></span>
-              </button>
-            ))}
-          </div>
+          <CategoryTree stats={stats} idx={idx} open={open} setOpen={setOpen} sel={sel} onSelect={onSelect} onHover={onHover} total={total} />
         )}
       </div>
       {!sheet && (
         <div className="where-detail">
           {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} />
-            : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />
+            : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />
               : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
         </div>
       )}
@@ -116,7 +115,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
             : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
           {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} readOnly={readOnly} />
-            : <CategoryDetail id={selCat!} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} />}
+            : <CategoryDetail id={selCat!} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />}
         </Dialog>
       )}
     </div>
@@ -213,32 +212,104 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
   )
 }
 
-function CategoryDetail({ id, stats, idx, onPick, readOnly }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void; readOnly?: boolean }) {
+/**
+ * Categories as a tree you can open, like ActivityWatch's: each category with its sub-categories and
+ * the apps and sites in it, all with their time. A category or an app opens on the right.
+ */
+function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total }: {
+  stats: DayStats; idx: CategoryIndex; open: Set<string>; setOpen: (f: (o: Set<string>) => Set<string>) => void
+  sel: string | null; onSelect: (k: string | null) => void; onHover?: (key: string | null) => void; total: number
+}) {
+  const flip = (id: string) => setOpen((o) => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const direct = (id: string) => stats.items.filter((it) => it.categoryId === id).sort((a, b) => b.seconds - a.seconds)
+  const kids = (parent: string | null) => (idx.children.get(parent) ?? []).filter((c) => (stats.byCategory.get(c.id) ?? 0) > 0)
+    .sort((a, b) => (stats.byCategory.get(b.id) ?? 0) - (stats.byCategory.get(a.id) ?? 0))
+  const rows: ReactNode[] = []
+  const walk = (parent: string | null, depth: number) => {
+    for (const c of kids(parent)) catRow(c.id, c.name, c.color ?? bandOf(ratingOf(c.id, idx)).color, stats.byCategory.get(c.id) ?? 0, ratingOf(c.id, idx), depth)
+  }
+  const catRow = (id: string, name: string, color: string, secs: number, rating: number, depth: number) => {
+    const isOpen = open.has(id)
+    const hasKids = kids(id === UNCATEGORIZED ? '__none__' : id).length > 0 || direct(id).length > 0
+    rows.push(
+      <div key={id} className={cx('ct-row wl-row', `cat:${id}` === sel && 'on')} style={{ ['--d' as string]: depth }}>
+        <button type="button" className="ct-tog state" aria-label={isOpen ? 'Close' : 'Open'} aria-expanded={isOpen} disabled={!hasKids} onClick={() => flip(id)}>
+          {hasKids && <Icon name={isOpen ? 'chevDown' : 'chevRight'} size={18} />}
+        </button>
+        <button type="button" className="ct-main" onClick={() => onSelect(`cat:${id}`)}>
+          <span className="cat-dot" style={{ background: color }} />
+          <span className="name"><span className="ellipsis">{name}</span></span>
+          <span className="time t-num">{fmtDuration(secs)}</span>
+          <span className="bar"><i style={{ width: `${Math.max(1.5, (secs / total) * 100)}%`, background: WORTH[worthOf(rating)].color }} /></span>
+        </button>
+      </div>,
+    )
+    if (!isOpen) return
+    if (id !== UNCATEGORIZED) walk(id, depth + 1)
+    for (const it of direct(id)) {
+      rows.push(
+        <button key={`${id}|${it.key}`} type="button" className={cx('ct-item wl-row', it.key === sel && 'on')} style={{ ['--d' as string]: depth + 1 }}
+          onClick={() => onSelect(it.key)} onMouseEnter={() => onHover?.(it.key)} onMouseLeave={() => onHover?.(null)}>
+          <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={22} />
+          <span className="name"><span className="ellipsis">{it.label}</span></span>
+          <span className="time t-num">{fmtDuration(it.seconds)}</span>
+        </button>,
+      )
+    }
+  }
+  walk(null, 0)
+  const u = stats.byCategory.get(UNCATEGORIZED) ?? 0
+  if (u) catRow(UNCATEGORIZED, 'Not sorted', 'var(--outline-variant)', u, idx.uncategorizedRating, 0)
+  return <div className="wl ct">{rows}</div>
+}
+
+/** A category: how much, how it's rated, and what's in it, broken down. Edit it from here. */
+function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void; readOnly?: boolean; total: number; period: string }) {
   const nav = useNavigate()
   const isU = id === UNCATEGORIZED
   const cat = idx.byId.get(id)
   const inside = (it: Item) => (isU ? it.categoryId === UNCATEGORIZED : pathOf(it.categoryId, idx).some((c) => c.id === id))
-  const list = stats.items.filter(inside)
+  const list = stats.items.filter(inside).sort((a, b) => b.seconds - a.seconds)
   const s = stats.byCategory.get(id) ?? 0
   const band = bandOf(ratingOf(id, idx))
+  const subs = isU ? [] : (idx.children.get(id) ?? []).map((c) => ({ c, s: stats.byCategory.get(c.id) ?? 0 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
+  const max = Math.max(list[0]?.seconds ?? 0, subs[0]?.s ?? 0, 1)
   return (
     <div className="detail">
       <div className="detail-head">
         <span className="appmark" style={{ width: 44, height: 44, borderRadius: 12 }}><span className="cat-dot" style={{ width: 16, height: 16, background: cat?.color ?? 'var(--outline-variant)' }} /></span>
         <div className="col grow" style={{ minWidth: 0 }}>
           <span className="t-tl ellipsis">{cat?.name ?? 'Not sorted'}</span>
-          <span className="t-bm c-muted">{fmtDuration(s)}{!isU && <> · <span style={{ color: band.color }}>{band.name}</span></>}</span>
+          <span className="t-bm c-muted">{fmtDuration(s)} · {Math.round((s / (total || 1)) * 100)}% of the {period} · <span style={{ color: band.color }}>{band.name}</span></span>
         </div>
-        {!isU && !readOnly && <button type="button" className="ibtn state sm" aria-label="Edit category" data-tip="Edit" onClick={() => nav(`/categories/${id}`)}><Icon name="edit" /></button>}
+        {!isU && !readOnly && <Btn kind="tonal" icon="edit" onClick={() => nav(`/categories/${id}`)}>Edit</Btn>}
       </div>
-      <div className="wl">
-        {list.map((it) => (
-          <button key={it.key} type="button" className="wl-row" onClick={() => onPick(it.key)}>
-            <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={26} />
-            <span className="name"><span className="ellipsis">{it.label}</span></span>
-            <span className="time t-num">{fmtDuration(it.seconds)}</span>
-          </button>
-        ))}
+      {subs.length > 0 && (
+        <div className="col gap-4">
+          <span className="t-ls c-muted">Inside</span>
+          {subs.map(({ c, s: cs }) => (
+            <div key={c.id} className="bd-row">
+              <span className="cat-dot" style={{ background: c.color ?? bandOf(ratingOf(c.id, idx)).color }} />
+              <span className="ellipsis">{c.name} <span className="t-bs c-faint t-num">{Math.round((cs / (s || 1)) * 100)}%</span></span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (cs / max) * 100)}%`, background: WORTH[worthOf(ratingOf(c.id, idx))].color }} /></span>
+              <span className="t-num time">{fmtDuration(cs)}</span>
+              <span />
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="col gap-4">
+        <span className="t-ls c-muted">Apps and sites</span>
+        <div className="wl">
+          {list.map((it) => (
+            <button key={it.key} type="button" className="wl-row cd-row" onClick={() => onPick(it.key)}>
+              <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={26} />
+              <span className="name"><span className="ellipsis">{it.label}</span><span className="t-bs c-faint t-num">{Math.round((it.seconds / (s || 1)) * 100)}%</span></span>
+              <span className="time t-num">{fmtDuration(it.seconds)}</span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: WORTH[worthOf(it.rating)].color }} /></span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )

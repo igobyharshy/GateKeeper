@@ -7,7 +7,7 @@
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, StrictSettings } from '../../shared/model'
 import type { Distractions } from '../../shared/declutter'
-import { domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
+import { describeRule, domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
@@ -268,10 +268,13 @@ async function enforceTab(st: State, tabId: number, url: string, title?: string)
   if (await enforceSafeSearch(st, tabId, url)) return
   if (await enforceAdult(st, tabId, url, title, st.pages?.[tabId])) return
   if (!trackable(url) || !st.sets?.length) return
-  const verdicts = evaluate(st.sets, subjectFor(url, title, st.pages?.[tabId]), st.usage ?? {}, new Date())
+  const subject = subjectFor(url, title, st.pages?.[tabId])
+  const verdicts = evaluate(st.sets, subject, st.usage ?? {}, new Date())
   const hit = verdicts.find((v) => v.blocked)
   if (!hit) return
-  const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}`
+  // Which rule caught it, for the block page's "why".
+  const rule = normalizeBlockConfig(hit.set.config).block.find((r) => ruleMatches(r, subject))
+  const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}${rule ? `&r=${encodeURIComponent(describeRule(rule))}` : ''}`
   await chrome.tabs.update(tabId, { url: target }).catch(() => {})
 }
 
