@@ -1,4 +1,4 @@
-// The Android app hosts this web app (Build 26: every screen is the web's). These are the few
+// The Android app hosts this web app (Build 26: every screen is the web app's own). These are the few
 // things only the phone can do or know: its own Strict Mode, permissions and block screen are
 // native screens, opened with openPhone('/phone/…'); phoneInfo() says how this phone is doing.
 import { useEffect, useState } from 'react'
