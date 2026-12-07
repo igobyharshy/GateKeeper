@@ -456,7 +456,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
  * Where a profile's keywords count on phones (Build 8's "Block these keywords in", back in
  * Build 34): every supported browser and social app unless left out, and any other app you add
  * (Settings by its page title, like NopoX's title-based blocker). YouTube channel and Reddit
- * names count the same way in browsers.
+ * names count the same way in browsers (communities; channels only on YouTube, Build 35).
  */
 function KeywordWhere({ cfg, locked, save }: { cfg: BlockSetConfig; locked: boolean; save: (c: BlockSetConfig) => void }) {
   const phone = cfg.phone ?? {}

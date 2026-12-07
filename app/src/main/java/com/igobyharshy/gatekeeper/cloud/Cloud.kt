@@ -43,8 +43,14 @@ class CloudStore(context: Context) {
         get() = prefs.getString("session", null)?.let { runCatching { Cloud.json.decodeFromString(CloudSession.serializer(), it) }.getOrNull() }
         set(v) = prefs.edit().putString("session", v?.let { Cloud.json.encodeToString(CloudSession.serializer(), it) }).apply()
 
-    val deviceId: String
+    /** This phone's row in `devices`. A reinstall takes over the phone's existing row (device_claim, Build 35). */
+    var deviceId: String
         get() = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
+        set(v) = prefs.edit().putString("deviceId", v).apply()
+
+    /** When this install began keeping its own logs (pages, calls, media): rows before it came from an earlier install. */
+    val logsSince: Long
+        get() = prefs.getLong("logsSince", 0).takeIf { it > 0 } ?: System.currentTimeMillis().also { prefs.edit().putLong("logsSince", it).apply() }
 
     var registered: Boolean
         get() = prefs.getBoolean("registered", false)

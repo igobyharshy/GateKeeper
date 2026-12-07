@@ -223,7 +223,8 @@ export function normalizeBlockConfig(c: Partial<BlockSetConfig> | null | undefin
 
 // Strict Mode for computers and browsers ------------------------------------------------------
 
-export type StrictMethod = 'cooldown' | 'pin' | 'typing' | 'timer'
+/** partner (Build 35): a partner allows each unlock (strict_ask / strict_answer). */
+export type StrictMethod = 'cooldown' | 'pin' | 'typing' | 'timer' | 'partner'
 
 export interface StrictSchedule {
   on: boolean

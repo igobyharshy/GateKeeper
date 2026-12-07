@@ -154,7 +154,7 @@ class RuleEngine(
                 }
 
                 is Item.Channels -> {
-                    val name = channelOnScreen(item.names.toHashSet(), s, state) ?: nameAsKeyword(item.names, p, s, state) ?: continue
+                    val name = channelHere(item.names, s, state) ?: continue
                     return Hit.Match(name, where, BlockReason.Kind.KEYWORD, Decision.Action.BACK)
                 }
 
@@ -187,7 +187,7 @@ class RuleEngine(
     }
 
     /**
-     * A YouTube channel or Reddit community name used like a keyword (NopoX does the same): in the
+     * A Reddit community name used like a keyword (NopoX does the same): in the
      * browsers the profile's keywords count in, its name in the page title, the address or what
      * just changed on the page blocks it, on any site. Short names (3 letters or fewer) don't.
      */
@@ -259,32 +259,36 @@ class RuleEngine(
     private fun bareUrl(u: String) = u.trim().lowercase().removePrefix("https://").removePrefix("http://").removePrefix("www.").removePrefix("m.")
 
     /**
-     * A blocked channel you opened: its name standing alone on screen (under a video, on its page),
-     * in a YouTube app or a YouTube page in a browser. Names inside feed and list rows don't count
-     * (YouTube writes "Name · 1M views" as one line; NewPipe's list rows are "item…" views), so a
-     * blocked channel in your recommendations doesn't close the app.
+     * A blocked YouTube channel on the phone (Build 35). Two ways:
+     * - In a browser, only on YouTube: "youtube" in the address and the channel's name on the page
+     *   (beside Subscribe, in the title, in what just changed or the visible text). Searching the
+     *   name on Google isn't watching the channel, so other sites never block.
+     * - In any other app (the YouTube app, ReVanced, NewPipe, any client), the name works like a
+     *   keyword: seen anywhere on screen, it blocks. Never in Settings or Android's own screens.
+     * Names of 3 letters or fewer only count standing alone (under a video, on its page).
      */
-    private fun channelOnScreen(names: Set<String>, s: Screen, state: AppState): String? {
+    private fun channelHere(names: List<String>, s: Screen, state: AppState): String? {
         if (names.isEmpty()) return null
-        val inApp = s.pkg in Catalog.videoApps
-        if (!inApp) {
-            if (!isBrowser(s.pkg, state)) return null
-            val url = s.url()?.let(::bareUrl) ?: return null
-            if (!url.startsWith("youtube.com")) return null
-            // A video's page names its channel beside the Subscribe button.
-            s.pageChannel()?.let { if (it in names) return it }
-            val path = url.removePrefix("youtube.com").trim('/')
-            if (path.isNotEmpty()) {
-                // The address has the path (Chrome, Vanadium): only a video's or a channel's page.
-                if (!Regex("^(watch|shorts/|@|channel/|c/|user/)").containsMatchIn(path)) return null
-            } else {
-                // Only the site shows (Firefox): not the home feed, whose title is just "YouTube".
-                val title = s.pageTitleLower() ?: return null
-                if (title == "youtube" || !title.endsWith("- youtube")) return null
-            }
+        if (s.pkg in SettingsGuard.SETTINGS || s.pkg in SettingsGuard.INSTALLERS || s.pkg in SYSTEM_SCREENS) return null
+        val set = names.toHashSet()
+        val browser = isBrowser(s.pkg, state)
+        if (browser) {
+            val url = s.url() ?: return null
+            if ("youtube" !in url && "youtu.be" !in url) return null
+            s.pageChannel()?.let { c -> names.firstOrNull { it == c || it == "@$c" }?.let { return it } }
+            val labels = s.labels()
+            val texts = listOfNotNull(s.pageTitleLower(), url) + s.eventTexts + labels.map { it.text }
+            names.firstOrNull { n -> keywordLike(n) && texts.any { t -> containsPhrase(t, n) || (n.startsWith("@") && n in t) } }?.let { return it }
+            return labels.firstOrNull { it.text in set }?.text
         }
-        return s.labels().firstOrNull { l -> l.text in names && l.id?.contains("item", ignoreCase = true) != true }?.text
+        // One read of the screen's texts for all names (a search per name would be dozens of calls a second).
+        val labels = s.labels()
+        val texts = s.eventTexts + labels.map { it.text }
+        names.firstOrNull { n -> keywordLike(n) && texts.any { t -> containsPhrase(t, n) } }?.let { return it }
+        return labels.firstOrNull { l -> l.text in set && l.id?.contains("item", ignoreCase = true) != true }?.text
     }
+
+    private fun keywordLike(name: String) = name.removePrefix("@").length > 3
 
     /**
      * A blocked Reddit community or user you opened: in a browser by its address, in a Reddit app by
@@ -307,6 +311,9 @@ class RuleEngine(
 
     companion object {
         const val ADULT_ID = "adult"
+
+        /** Android's own screens, never searched for channel names. */
+        private val SYSTEM_SCREENS = setOf("android", "com.android.systemui", "com.google.android.permissioncontroller", "com.android.permissioncontroller")
 
         /** Apps found to have a browser's address bar (the service checks each app once). */
         val detectedBrowsers: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()

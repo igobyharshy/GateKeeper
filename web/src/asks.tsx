@@ -1,0 +1,153 @@
+// Strict Mode a partner unlocks (Build 35): you ask for 15 or 30 minutes or to turn it off, and
+// any partner allows it, here, in their phone's notification, or after you call them.
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { supabase } from './supabase'
+import { Icon } from './ui/Icon'
+import { Btn, Dialog } from './ui/kit'
+import { useStore } from './store'
+
+export interface MyAsk {
+  id: string
+  target: string
+  action: 'unlock' | 'off'
+  minutes: number | null
+  status: 'pending' | 'allowed' | 'declined' | 'cancelled' | 'used' | 'expired'
+  asked_at: string
+  answered_at: string | null
+  by: string | null
+}
+export interface TheirAsk { id: string; who: string; where: string; action: 'unlock' | 'off'; minutes: number | null; asked_at: string }
+interface Asks { mine: MyAsk[]; theirs: TheirAsk[] }
+
+// One poll for the whole app (the Partners dot, the card and a waiting ask all read it).
+let state: Asks = { mine: [], theirs: [] }
+const subs = new Set<() => void>()
+let timer: number | undefined
+let fast = 0
+async function poll() {
+  const { data, error } = await supabase.rpc('strict_asks')
+  if (!error && data) { state = data as Asks; subs.forEach((f) => f()) }
+}
+function schedule() {
+  window.clearTimeout(timer)
+  if (!subs.size) return
+  // Every 20 s, every 4 s while one of yours waits for an answer.
+  const waiting = state.mine.some((a) => a.status === 'pending') || Date.now() < fast
+  timer = window.setTimeout(async () => { if (document.visibilityState === 'visible') await poll(); schedule() }, waiting ? 4000 : 20_000)
+}
+function subscribe(f: () => void) {
+  subs.add(f)
+  if (subs.size === 1) { void poll().then(schedule) }
+  return () => { subs.delete(f); if (!subs.size) window.clearTimeout(timer) }
+}
+export const refreshAsks = async () => { await poll(); schedule() }
+
+export function useAsks(): Asks {
+  const { session } = useStore()
+  return useSyncExternalStore(session ? subscribe : () => () => {}, () => state)
+}
+
+const what = (a: { action: string; minutes: number | null }) => (a.action === 'off' ? 'turn Strict Mode off' : `unlock for ${a.minutes} minutes`)
+const ago = (iso: string) => {
+  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000))
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`
+}
+
+/** For the partner: what people who share with you are asking. Shown at the top of Partners. */
+export function PartnerAsks() {
+  const { theirs } = useAsks()
+  const { toast } = useStore()
+  const [busy, setBusy] = useState<string | null>(null)
+  if (!theirs.length) return null
+  const answer = async (a: TheirAsk, yes: boolean) => {
+    setBusy(a.id)
+    const { error } = await supabase.rpc('strict_answer', { p_id: a.id, p_yes: yes })
+    setBusy(null)
+    toast(error ? error.message : yes ? `Allowed: ${a.who} can ${what(a)}` : 'Not allowed')
+    await refreshAsks()
+  }
+  return (
+    <section className="set-card asks">
+      <h3 className="t-tm">Asking you</h3>
+      <div className="rows flat">
+        {theirs.map((a) => (
+          <div key={a.id} className="ask-row">
+            <Icon name="lockOpen" className="c-primary" />
+            <span className="text">
+              <span className="t-bl">{a.who} asks to {what(a)}</span>
+              <span className="t-bs c-muted">Strict Mode on {a.where} · {ago(a.asked_at)}</span>
+            </span>
+            <span className="ask-btns">
+              <Btn kind="text" disabled={busy === a.id} onClick={() => answer(a, false)}>Don't allow</Btn>
+              <Btn disabled={busy === a.id} onClick={() => answer(a, true)}>Allow</Btn>
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+const CHOICES = [15, 30]
+
+/**
+ * Unlocking when a partner decides: choose 15 or 30 minutes or off, then wait for their answer.
+ * [target] is "computers" or a phone's device id.
+ */
+export function AskStep({ target, onClose, onDone }: { target: string; onClose: () => void; onDone: () => void }) {
+  const { mine } = useAsks()
+  const [id, setId] = useState<string | null>(() => mine.find((a) => a.target === target && a.status === 'pending')?.id ?? null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const mineNow = mine.find((a) => a.id === id)
+  const ask = async (action: 'unlock' | 'off', minutes?: number) => {
+    setBusy(true)
+    setErr(null)
+    const { data, error } = await supabase.rpc('strict_ask', { p_target: target, p_action: action, ...(minutes ? { p_minutes: minutes } : {}) })
+    setBusy(false)
+    if (error) { setErr(error.message); return }
+    setId(String(data))
+    fast = Date.now() + 10 * 60_000
+    await refreshAsks()
+  }
+  const cancel = useCallback(async () => {
+    if (id && mineNow?.status === 'pending') await supabase.rpc('strict_cancel_ask', { p_id: id })
+    await refreshAsks()
+    onClose()
+  }, [id, mineNow?.status, onClose])
+  const done = mineNow?.status === 'used' || mineNow?.status === 'allowed'
+  useEffect(() => { if (done) onDone() }, [done]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (id && mineNow && mineNow.status !== 'cancelled') {
+    const no = mineNow.status === 'declined' || mineNow.status === 'expired'
+    return (
+      <Dialog title={no ? (mineNow.status === 'declined' ? `${mineNow.by ?? 'Your partner'} said no` : 'No answer') : 'Waiting for your partner'} onClose={onClose}
+        actions={no ? <><Btn kind="text" onClick={onClose}>Close</Btn><Btn onClick={() => setId(null)}>Ask again</Btn></> : <Btn kind="text" onClick={cancel}>Cancel the ask</Btn>}>
+        <div className="ask-wait">
+          <Icon name={no ? 'lock' : 'clock'} size={32} className={no ? 'c-muted' : 'c-primary'} />
+          <span className="t-bm">{no ? 'It stays locked.' : `You asked to ${what(mineNow)}. Your partners see it in Gatekeeper and get a notification on their phone. You can also call them.`}</span>
+        </div>
+      </Dialog>
+    )
+  }
+  return (
+    <Dialog title="Ask a partner to unlock" onClose={onClose} actions={<Btn kind="text" onClick={onClose}>Keep it locked</Btn>}>
+      <span className="t-bm c-muted">It unlocks when a partner allows it, then locks again by itself.</span>
+      <div className="unlock-choices">
+        {CHOICES.map((m) => (
+          <button key={m} type="button" className="state" disabled={busy} onClick={() => ask('unlock', m)}>
+            <span className="n">{m}</span><span className="t-ls">minutes</span>
+          </button>
+        ))}
+      </div>
+      <div className="rows flat">
+        <button type="button" className="r click" disabled={busy} onClick={() => ask('off')}>
+          <Icon name="lockOpen" className="c-muted" />
+          <span className="text"><span className="t-bl">Ask to turn it off</span><span className="t-bs c-muted">Stays off until you turn it on again</span></span>
+          <Icon name="chevRight" className="c-faint" />
+        </button>
+      </div>
+      {err && <span className="t-bs c-error">{err}</span>}
+    </Dialog>
+  )
+}

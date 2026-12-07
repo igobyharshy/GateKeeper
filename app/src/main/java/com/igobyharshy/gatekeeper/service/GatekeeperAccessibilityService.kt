@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
@@ -96,6 +97,23 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         MediaLog.get(this).start(this, worker) { cloudPrefs.trackMedia }
         // Profiles edited on any device reach this phone while the app is closed.
         syncer.post(syncNow)
+        // Strict Mode a partner unlocks (Build 35).
+        syncer.postDelayed(partnerTick, 20_000)
+    }
+
+    /**
+     * Every 15 s while this phone's unlock ask waits: did a partner allow it? Every minute: is a
+     * partner asking this phone's owner (a notification with Allow / Don't allow)?
+     */
+    private var partnerRuns = 0
+    private val partnerTick: Runnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                if (PartnerUnlock.waiting(this@GatekeeperAccessibilityService)) PartnerUnlock.checkGrants(this@GatekeeperAccessibilityService)
+                if (partnerRuns++ % 4 == 0) PartnerUnlock.checkAsks(this@GatekeeperAccessibilityService)
+            }
+            syncer.postDelayed(this, 15_000)
+        }
     }
 
     private val syncNow: Runnable = object : Runnable {
@@ -114,7 +132,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             val n = event.parcelableData as? android.app.Notification ?: return
             if (n.category == android.app.Notification.CATEGORY_CALL) CallLog.get(this).callNotification(pkg)
             // A player's notification: what's playing (counted while audio plays, in the background too).
-            MediaLog.get(this).notification(pkg, n, PageLog.get(this).last(pkg)?.domain)
+            MediaLog.get(this).notification(pkg, n, PageLog.get(this).siteAt(pkg, System.currentTimeMillis()))
             return
         }
         if (pkg == packageName) return
@@ -153,6 +171,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         ready = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
         syncer.removeCallbacks(syncNow)
+        syncer.removeCallbacks(partnerTick)
         syncThread.quitSafely()
         thread.quitSafely()
         super.onDestroy()

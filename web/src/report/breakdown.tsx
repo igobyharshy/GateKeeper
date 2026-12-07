@@ -77,9 +77,15 @@ const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'fo
 const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'flag', messages: 'forum', inbox: 'forum' }
 
 /** The breakdown for one site's pages. `limit` groups show before "Show all". */
-export function SiteBreakdown({ site, pages, limit = 8, onLocate }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void }) {
+/** When a node last happened (its own moments and its children's), ms; 0 when not known. */
+const lastOf = (n: BNode): number => Math.max(0, ...(n.spans ?? []).map((x) => x[1]), ...n.children.map(lastOf))
+
+export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void; latest?: (ms?: number) => string }) {
   const guess = useYtGuesses(pages, site === 'youtube')
-  const b = siteBreakdown(site, pages, guess)
+  const b0 = siteBreakdown(site, pages, guess)
+  // "Latest first": channels, feeds and videos by when they were last watched.
+  const byLast = (l: BNode[]): BNode[] => [...l].map((n) => ({ ...n, children: byLast(n.children) })).sort((x, y) => lastOf(y) - lastOf(x))
+  const b = latest ? { ...b0, pages: byLast(b0.pages), groups: byLast(b0.groups), unknown: b0.unknown && { ...b0.unknown, children: byLast(b0.unknown.children) } } : b0
   const [open, setOpen] = useState<string | null>(null)
   const [all, setAll] = useState(false)
   const L = SOCIAL_LABEL[site]
@@ -99,10 +105,10 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate }: { site: Soci
           <Icon name={icon} size={18} className="c-muted" />
           <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
           <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
-          <span className="t-bs t-num c-muted time">{fmtDuration(n.seconds)}</span>
+          <span className="t-bs t-num c-muted time">{latest && lastOf(n) > 0 && <span className="c-faint last-in">{latest(lastOf(n))}</span>}{fmtDuration(n.seconds)}</span>
           {kids.length > 0 ? <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" /> : <span style={{ width: 18 }} />}
         </button>
-        {isOpen && <Kids n={n} hover={hover} />}
+        {isOpen && <Kids n={n} hover={hover} latest={latest} />}
       </div>
     )
   }
@@ -129,7 +135,7 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate }: { site: Soci
   )
 }
 
-function Kids({ n, hover }: { n: BNode; hover: (spans?: [number, number][]) => object }) {
+function Kids({ n, hover, latest }: { n: BNode; hover: (spans?: [number, number][]) => object; latest?: (ms?: number) => string }) {
   const [all, setAll] = useState(false)
   const list = all ? n.children : n.children.slice(0, 12)
   return (
@@ -138,7 +144,7 @@ function Kids({ n, hover }: { n: BNode; hover: (spans?: [number, number][]) => o
         <div key={c.key} className="bd-kid" {...hover(c.spans)}>
           {c.href ? <a href={c.href} target="_blank" rel="noreferrer" className="ellipsis" title={c.label}>{c.label}</a> : <span className="ellipsis" title={c.label}>{c.label}</span>}
           {c.sub && <span className="t-bs c-faint">{c.sub}</span>}
-          <span className="t-num">{fmtDuration(c.seconds)}</span>
+          <span className="t-num">{latest && lastOf(c) > 0 && <span className="c-faint last-in">{latest(lastOf(c))}</span>}{fmtDuration(c.seconds)}</span>
         </div>
       ))}
       {n.children.length > 12 && <button type="button" className="btn text bd-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${n.children.length}`}</button>}

@@ -158,6 +158,7 @@ object Describe {
         is UnlockMethod.Timer -> "Timer · ${duration(m.minutes)}"
         is UnlockMethod.Pin -> "PIN"
         UnlockMethod.Charger -> "Charger"
+        UnlockMethod.Partner -> "A partner"
     }
 
     // Formatting -----------------------------------------------------------------------------

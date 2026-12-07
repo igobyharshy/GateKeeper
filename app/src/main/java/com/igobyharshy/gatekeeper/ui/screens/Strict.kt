@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dialpad
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
@@ -105,6 +106,10 @@ import com.igobyharshy.gatekeeper.util.Permission
 import com.igobyharshy.gatekeeper.util.Permissions
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
+import com.igobyharshy.gatekeeper.model.PendingUnlock
 
 @Composable
 internal fun rememberNow(): Long {
@@ -118,6 +123,7 @@ fun methodIcon(m: UnlockMethod): ImageVector = when (m) {
     is UnlockMethod.Timer -> Icons.Rounded.Timer
     is UnlockMethod.Pin -> Icons.Rounded.Dialpad
     UnlockMethod.Charger -> Icons.Rounded.Cable
+    UnlockMethod.Partner -> Icons.Rounded.Groups
 }
 
 /** 5a · off, 5f · on, 6c · unlocked for a while. */
@@ -149,6 +155,24 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     var notice by remember { mutableStateOf<String?>(null) }
     var unlockLength by remember { mutableStateOf(false) }
 
+    // A partner decides (Build 35): ask, and it unlocks when one allows it (the service checks every 15 s).
+    fun askPartner(action: UnlockAction, minutes: Int) {
+        unlockSheet = false
+        scope.launch {
+            val err = withContext(Dispatchers.IO) { PartnerUnlock.ask(context, action, minutes) }
+            when {
+                err == null -> notice = if (action == UnlockAction.TURN_OFF) "Asked to turn Strict Mode off. It turns off as soon as a partner allows it. You can also call them."
+                    else "Asked to unlock for $minutes minutes. It unlocks as soon as a partner allows it. You can also call them."
+                err == "Add a partner first" -> {
+                    // No partner left: an hour's wait instead of never.
+                    vm.store.updateStrict { it.copy(pending = PendingUnlock(action, System.currentTimeMillis() + 60 * 60_000L)) }
+                    nav.navigate(Routes.COOLDOWN)
+                }
+                else -> notice = err
+            }
+        }
+    }
+
     fun request(action: UnlockAction) {
         unlockSheet = false
         when (val r = StrictModeManager.request(context, vm.store, action)) {
@@ -159,6 +183,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
             is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}. You can't end a timer early."
             StrictModeManager.Result.NeedsPin -> pinFor = action
             StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger, then try again."
+            StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes)
         }
     }
 
@@ -246,11 +271,18 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
             subtitle = when (strict.method) {
                 is UnlockMethod.Cooldown -> "Choose before the cooldown starts."
                 is UnlockMethod.Pin -> "Choose, then enter the PIN."
+                UnlockMethod.Partner -> "A partner allows it in Gatekeeper or from their phone."
                 else -> "Plug in your charger, then choose."
             },
         ) {
-            BigButton("Unlock for ${Describe.durationLong(minutes)}", { request(UnlockAction.UNLOCK_FOR_A_WHILE) })
-            TextButton(onClick = { request(UnlockAction.TURN_OFF) }, modifier = Modifier.fillMaxWidth()) { Text("Turn off Strict Mode") }
+            if (strict.method == UnlockMethod.Partner) {
+                BigButton("Ask for 15 minutes", { askPartner(UnlockAction.UNLOCK_FOR_A_WHILE, 15) })
+                BigTonalButton("Ask for 30 minutes", { askPartner(UnlockAction.UNLOCK_FOR_A_WHILE, 30) })
+                TextButton(onClick = { askPartner(UnlockAction.TURN_OFF, 0) }, modifier = Modifier.fillMaxWidth()) { Text("Ask to turn it off") }
+            } else {
+                BigButton("Unlock for ${Describe.durationLong(minutes)}", { request(UnlockAction.UNLOCK_FOR_A_WHILE) })
+                TextButton(onClick = { request(UnlockAction.TURN_OFF) }, modifier = Modifier.fillMaxWidth()) { Text("Turn off Strict Mode") }
+            }
         }
     }
 
@@ -274,6 +306,7 @@ private fun turnOnLine(m: UnlockMethod) = when (m) {
     is UnlockMethod.Timer -> "It stays on for ${Describe.duration(m.minutes)}. You can't end a timer early."
     is UnlockMethod.Pin -> "Unlocking will need the PIN."
     UnlockMethod.Charger -> "Unlocking will need your charger."
+    UnlockMethod.Partner -> "Unlocking will need a partner's OK."
 }
 
 @Composable
@@ -302,7 +335,7 @@ private fun StrictStatusCard(strict: StrictMode, locked: Boolean, now: Long) {
 
 // 5b · Unlock method -----------------------------------------------------------------------------------
 
-private enum class MethodKind { COOLDOWN, TIMER, PIN, CHARGER }
+private enum class MethodKind { COOLDOWN, TIMER, PIN, CHARGER, PARTNER }
 
 private data class MethodRow(val kind: MethodKind, val title: String, val line: String, val icon: ImageVector)
 
@@ -320,6 +353,7 @@ private fun kindOf(m: UnlockMethod) = when (m) {
     is UnlockMethod.Timer -> MethodKind.TIMER
     is UnlockMethod.Pin -> MethodKind.PIN
     UnlockMethod.Charger -> MethodKind.CHARGER
+    UnlockMethod.Partner -> MethodKind.PARTNER
 }
 
 @Composable
@@ -336,6 +370,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
         MethodRow(MethodKind.TIMER, "Timer", "Locked until a set time", Icons.Rounded.Timer),
         MethodRow(MethodKind.PIN, "PIN", "Someone else keeps the PIN", Icons.Rounded.Dialpad),
         MethodRow(MethodKind.CHARGER, "Charger", "Unlocks only while charging", Icons.Rounded.Cable),
+        MethodRow(MethodKind.PARTNER, "A partner", "You ask, a partner allows it", Icons.Rounded.Groups),
     )
 
     GkScreen(title = "Unlock method", onNav = onBack) {
@@ -388,6 +423,9 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
         MethodKind.CHARGER -> GkSheet({ sheet = null }, "Charger", "Strict Mode unlocks only while your phone is charging.") {
             BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
+        }
+        MethodKind.PARTNER -> GkSheet({ sheet = null }, "A partner", "You ask to unlock for 15 or 30 minutes or to turn it off. Any partner can allow it in Gatekeeper or from their phone's notification.") {
+            BigButton("Use a partner", { StrictModeManager.setMethod(vm.store, UnlockMethod.Partner); sheet = null })
         }
         null -> Unit
     }

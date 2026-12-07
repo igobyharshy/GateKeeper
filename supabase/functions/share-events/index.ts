@@ -169,6 +169,39 @@ function makeCategorizer(idx) {
 }
 var PRIOR_S = 30 * 60;
 
+// shared/overlap.ts
+function fillPhoneMedia(evs) {
+  const pages = /* @__PURE__ */ new Map();
+  for (const e of evs) {
+    if (e.source !== "web" || !e.domain || !isPhoneBrowser(e.app)) continue;
+    const k = `${e.device_id}|${e.app}`;
+    let l = pages.get(k);
+    if (!l) pages.set(k, l = []);
+    l.push({ s: e.s, domain: e.domain });
+  }
+  if (!pages.size) return evs;
+  for (const l of pages.values()) l.sort((a, b) => a.s - b.s);
+  for (const e of evs) {
+    if (e.source !== "background" || e.domain || !isPhoneBrowser(e.app) || e.title === "Call" || e.title === "Phone call") continue;
+    const l = pages.get(`${e.device_id}|${e.app}`);
+    if (!l) continue;
+    let hit = null;
+    for (const p of l) {
+      if (p.s <= e.s + 6e4) {
+        if (e.s - p.s < 6 * 36e5) hit = p.domain;
+      } else break;
+    }
+    if (!hit) continue;
+    e.domain = hit;
+    const cut = e.title?.lastIndexOf(" \xB7 ") ?? -1;
+    if (hit === "youtube.com" && e.title && cut > 0 && !e.yt_channel) {
+      e.yt_channel = e.title.slice(cut + 3);
+      e.title = e.title.slice(0, cut);
+    }
+  }
+  return evs;
+}
+
 // supabase/functions/share-events/main.ts
 var CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -219,6 +252,7 @@ Deno.serve(async (req) => {
       return t;
     };
     const out = [];
+    fillPhoneMedia(pack.events.map((e) => Object.assign(e, { s: Date.parse(e.started_at) })));
     for (const e of pack.events) {
       const c = cat({ ...e, seconds: e.duration_s });
       const ev = { ...e, cat: c };

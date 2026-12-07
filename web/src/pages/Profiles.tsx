@@ -32,7 +32,7 @@ export default function Blocking() {
 
   return (
     <>
-      <div className="page-head v2">
+      <div className="page-head v2 one-line">
         <div className="title"><h1 className="t-hl">Blocking</h1></div>
         <div className="actions">
           <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>

@@ -39,6 +39,40 @@ export interface Ev {
   e: number
 }
 
+/**
+ * Something that played in a phone's browser with no site named (Firefox's player names none,
+ * Builds 31–34) belongs to the site the browser showed when it began: a video in Firefox is
+ * youtube.com, and its channel (the player's "artist", after the " · ") is the video's channel.
+ * The phone does this itself from Build 35; this fixes what was counted before. Changes in place.
+ */
+export function fillPhoneMedia<T extends Pick<Ev, 'device_id' | 'source' | 'app' | 'title' | 'domain' | 's'> & { yt_channel?: string | null }>(evs: T[]): T[] {
+  const pages = new Map<string, { s: number; domain: string }[]>()
+  for (const e of evs) {
+    if (e.source !== 'web' || !e.domain || !isPhoneBrowser(e.app)) continue
+    const k = `${e.device_id}|${e.app}`
+    let l = pages.get(k)
+    if (!l) pages.set(k, (l = []))
+    l.push({ s: e.s, domain: e.domain })
+  }
+  if (!pages.size) return evs
+  for (const l of pages.values()) l.sort((a, b) => a.s - b.s)
+  for (const e of evs) {
+    if (e.source !== 'background' || e.domain || !isPhoneBrowser(e.app) || e.title === 'Call' || e.title === 'Phone call') continue
+    const l = pages.get(`${e.device_id}|${e.app}`)
+    if (!l) continue
+    let hit: string | null = null
+    for (const p of l) { if (p.s <= e.s + 60_000) { if (e.s - p.s < 6 * 3_600_000) hit = p.domain } else break }
+    if (!hit) continue
+    e.domain = hit
+    const cut = e.title?.lastIndexOf(' · ') ?? -1
+    if (hit === 'youtube.com' && e.title && cut > 0 && !e.yt_channel) {
+      e.yt_channel = e.title.slice(cut + 3)
+      e.title = e.title.slice(0, cut)
+    }
+  }
+  return evs
+}
+
 /** A piece of one event that won its moment: [start, end) in ms. */
 export interface Piece { i: number; s: number; e: number }
 

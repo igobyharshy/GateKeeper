@@ -59,7 +59,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const reload = useCallback(async () => {
     if (!session) return
     // Work out which computer each browser runs on, so its time isn't counted twice.
-    await supabase.rpc('link_browsers').then(() => {}, () => {})
+    // …and fold a phone's reinstalls into one device (Build 35).
+    await Promise.all([
+      supabase.rpc('link_browsers').then(() => {}, () => {}),
+      supabase.rpc('merge_phones').then(() => {}, () => {}),
+    ])
     const [st, dv, ct, bs] = await Promise.all([
       supabase.from('settings').select('*').maybeSingle(),
       supabase.from('devices').select('*').order('created_at'),

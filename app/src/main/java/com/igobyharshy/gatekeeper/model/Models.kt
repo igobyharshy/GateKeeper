@@ -205,6 +205,11 @@ sealed interface UnlockMethod {
     @Serializable
     @SerialName("charger")
     data object Charger : UnlockMethod
+
+    /** A partner allows each unlock (Build 35): this phone asks, they answer. */
+    @Serializable
+    @SerialName("partner")
+    data object Partner : UnlockMethod
 }
 
 @Serializable

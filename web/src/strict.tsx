@@ -9,6 +9,8 @@ import { Icon, type IconName } from './ui/Icon'
 import { Btn, Chip, Dialog, Field, IBtn, Switch, cx, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
+import { AskStep } from './asks'
+import { useShares } from './share'
 
 export function clock12(minutes: number): string {
   const h = Math.floor(minutes / 60) % 24
@@ -72,12 +74,15 @@ export const STRICT_PATH = '/blocking/strict'
  * unlock for 15 or 30 minutes, or turn Strict Mode off. Nothing is decided before the wait.
  */
 export function UnlockFlow({ st, onClose, onDone }: { st: StrictSettings; onClose: () => void; onDone: (s: StrictSettings) => void }) {
+  const { reload } = useStore()
   const [passed, setPassed] = useState(false)
   const cancel = useCallback(() => { rpc('strict_cancel_unlock').catch(() => {}); onClose() }, [onClose])
   const verify = async (pin?: string) => {
     await rpc('strict_unlock_verify', pin != null ? { p_pin: pin } : {})
     setPassed(true)
   }
+  // A partner decides (Build 35): ask, then it unlocks when they allow it.
+  if (st.method === 'partner') return <AskStep target="computers" onClose={onClose} onDone={async () => { await reload(); onClose() }} />
   if (passed) return <ChooseStep onDone={onDone} onClose={cancel} />
   const title = 'Unlock Strict Mode'
   if (st.method === 'pin') return <PinStep title={title} onPass={verify} onClose={cancel} />
@@ -224,6 +229,7 @@ const METHODS: { m: StrictMethod; title: string; line: string; icon: IconName }[
   { m: 'pin', title: 'PIN', line: 'Someone else keeps the PIN', icon: 'dialpad' },
   { m: 'typing', title: 'Typing test', line: 'Type random words to unlock', icon: 'keyboard' },
   { m: 'timer', title: 'Timer', line: 'Locked until a set time, no way out', icon: 'timer' },
+  { m: 'partner', title: 'A partner', line: 'You ask, a partner allows it', icon: 'group' },
 ]
 
 export const STRICT_LOCKS = [
@@ -255,6 +261,8 @@ export function StrictSection() {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
   }
+  const { shares } = useShares()
+  const partners = (shares ?? []).some((x) => x.status === 'active')
   const sch = draft.schedule ?? { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
 
   const save = async (next: StrictSettings = draftRef.current) => {
@@ -296,9 +304,9 @@ export function StrictSection() {
         <h3 className="t-tm">How you unlock</h3>
         <div className="rows flat">
           {METHODS.map((m) => (
-            <button key={m.m} type="button" disabled={!editable} className={cx('r click', draft.method === m.m && 'sel')} onClick={() => set({ method: m.m })}>
+            <button key={m.m} type="button" disabled={!editable || (m.m === 'partner' && !partners && draft.method !== 'partner')} className={cx('r click', draft.method === m.m && 'sel')} onClick={() => set({ method: m.m })}>
               <Icon name={m.icon} className="c-muted" />
-              <span className="text"><span className="t-bl">{m.title}</span><span className="t-bs c-muted">{m.line}</span></span>
+              <span className="text"><span className="t-bl">{m.title}</span><span className="t-bs c-muted">{m.m === 'partner' && !partners ? 'Add a partner first' : m.line}</span></span>
               {draft.method === m.m && <Icon name="checkCircle" className="c-primary" />}
             </button>
           ))}
@@ -322,7 +330,8 @@ export function StrictSection() {
             <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} />
           </label>
         )}
-        {draft.method !== 'timer' && <span className="t-bs c-muted">Once you're through, you choose: unlock for 15 or 30 minutes (then it locks again by itself), or turn Strict Mode off.</span>}
+        {draft.method === 'partner' && <span className="t-bs c-muted">You ask to unlock for 15 or 30 minutes or to turn it off. Any partner can allow it in Gatekeeper or from their phone's notification.</span>}
+        {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">Once you're through, you choose: unlock for 15 or 30 minutes (then it locks again by itself), or turn Strict Mode off.</span>}
       </div>
 
       {draft.method !== 'timer' && (
@@ -346,7 +355,7 @@ export function StrictSection() {
 
       {confirmOn && (
         <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
-          <span className="t-bm">{draft.method === 'timer' ? `It stays locked until ${draft.lockedUntil ? new Date(draft.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, with no way to end it early.` : `Unlocking will take ${draft.method === 'pin' ? 'the PIN' : draft.method === 'typing' ? `a ${draft.typingWords ?? 30}-word typing test` : `a ${draft.cooldownMinutes ?? 15}-minute cooldown`}.`}</span>
+          <span className="t-bm">{draft.method === 'timer' ? `It stays locked until ${draft.lockedUntil ? new Date(draft.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, with no way to end it early.` : `Unlocking will take ${draft.method === 'partner' ? "a partner's OK" : draft.method === 'pin' ? 'the PIN' : draft.method === 'typing' ? `a ${draft.typingWords ?? 30}-word typing test` : `a ${draft.cooldownMinutes ?? 15}-minute cooldown`}.`}</span>
           {draft.method === 'pin' && !st.hasPin && !pin && <span className="t-bs c-error">Choose a PIN first.</span>}
         </Dialog>
       )}

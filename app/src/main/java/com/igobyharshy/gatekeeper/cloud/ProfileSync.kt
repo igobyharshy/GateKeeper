@@ -59,11 +59,12 @@ object ProfileSync {
     private suspend fun run(context: Context): Boolean {
         val cloud = CloudStore(context)
         val store = Store.get(context)
-        val device = cloud.deviceId
         val session = cloud.session?.takeIf { it.fresh() }
+        if (session != null && !cloud.registered) UsageSync.register(context, cloud, session)
+        // Read after registering: a reinstall takes over the phone's existing id.
+        val device = cloud.deviceId
 
         if (session != null) {
-            if (!cloud.registered) UsageSync.register(context, cloud, session)
             if (cloud.deviceKey == null) {
                 val k = Rest.call("POST", "/rest/v1/rpc/device_key_issue", session.access_token, buildJsonObject { put("p_device", device) }.toString())
                 cloud.deviceKey = json.parseToJsonElement(k).let { (it as? JsonPrimitive)?.contentOrNull }
@@ -85,6 +86,8 @@ object ProfileSync {
             session != null -> pullWithSession(session)
             else -> return false
         }
+        // Unlocks a partner allowed (Build 35), each handed out once.
+        PartnerUnlock.apply(context, pulled["strict_grants"] as? JsonArray)
         val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let(::toProfile) }
         val distractions = pulled["distractions"] as? JsonObject
         val adult = (distractions?.get("adult") as? JsonObject)?.bool("on") == true
@@ -333,6 +336,7 @@ object ProfileSync {
             .filterKeys { it.isNotEmpty() }
         val apps = runCatching { Apps.launchable(context) }.getOrDefault(emptyList())
         return buildJsonObject {
+            put("hw", UsageSync.hardware()) // how a reinstall finds this device again
             put("apps", buildJsonArray { apps.forEach { a -> add(buildJsonObject { put("pkg", a.pkg); put("label", a.label) }) } })
             putJsonObject("strict") {
                 put("on", strict.enabled)
@@ -370,6 +374,7 @@ object ProfileSync {
         is UnlockMethod.Timer -> "timer"
         is UnlockMethod.Pin -> "pin"
         UnlockMethod.Charger -> "charger"
+        UnlockMethod.Partner -> "partner"
     }
 
     // Small helpers ----------------------------------------------------------------------------------

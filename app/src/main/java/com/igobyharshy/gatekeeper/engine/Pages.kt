@@ -208,6 +208,13 @@ class PageLog private constructor(private val file: File) {
     /** The page [pkg] showed last. */
     @Synchronized fun last(pkg: String): PageMark? { load(); return last[pkg] }
 
+    /**
+     * The site [pkg] showed at [t] (its last page with a site, up to 6 hours before): what a video
+     * playing in a browser belongs to when the player names no site (Firefox's doesn't).
+     */
+    @Synchronized fun siteAt(pkg: String, t: Long): String? =
+        load().lastOrNull { it.pkg == pkg && it.domain != null && it.t <= t + 60_000 && t - it.t < 6 * 3_600_000 }?.domain
+
     private fun save(l: List<PageMark>) {
         runCatching {
             val tmp = File(file.parentFile, file.name + ".tmp")

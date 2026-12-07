@@ -27,6 +27,8 @@ object StrictModeManager {
         data class LockedUntil(val time: Long) : Result
         data object NeedsPin : Result
         data object NeedsCharger : Result
+        /** A partner decides: ask them (PartnerUnlock.ask). */
+        data object AskPartner : Result
     }
 
     fun turnOn(store: Store) = store.updateStrict {
@@ -52,6 +54,7 @@ object StrictModeManager {
             is UnlockMethod.Timer -> Result.LockedUntil(m.lockedUntil)
             is UnlockMethod.Pin -> Result.NeedsPin
             UnlockMethod.Charger -> if (isCharging(context)) { apply(store, action); Result.Applied } else Result.NeedsCharger
+            UnlockMethod.Partner -> Result.AskPartner
         }
     }
 

@@ -131,7 +131,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
       </div>
       {!sheet && (
         <div className="where-detail">
-          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} />
+          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} />
             : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />
               : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
         </div>
@@ -140,7 +140,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
           title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
             : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
-          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} readOnly={readOnly} />
+          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} idx={idx} devices={deviceMap} period={period} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} />
             : <CategoryDetail id={selCat!} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />}
         </Dialog>
       )}
@@ -171,13 +171,19 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
   return out
 }
 
-function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean }) {
+/**
+ * One app or site. With "Latest first" on (`latest` formats a time), what's inside it is listed the
+ * same way: the last thing done in it first, with when (Build 35).
+ */
+function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, latest }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean; latest?: (ms?: number) => string }) {
   const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) : null
-  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label).sort((a, b) => b[1] - a[1])
-  const tmax = titles[0]?.[1] || 1
+  const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
+  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
+    .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])
+  const tmax = Math.max(1, ...titles.map((x) => x[1]))
   const byMachine = new Map<string, number>()
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const rated = it.categoryId !== UNCATEGORIZED
@@ -223,12 +229,12 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly }: { i
         ))}
       </div>
       {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
             <div key={t} className="tt" {...locate(it.spans?.get(t))}>
               <span className="ellipsis" title={t}>{t}</span>
-              <span className="t-num">{fmtDuration(s)}</span>
+              <span className="t-num">{latest && lastOf(t) > 0 && <span className="c-faint last-in">{latest(lastOf(t))}</span>}{fmtDuration(s)}</span>
               <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
             </div>
           ))}

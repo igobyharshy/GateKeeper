@@ -4,6 +4,7 @@
 // Built to index.ts with: node supabase/functions/share-events/build.mjs
 import { browserOfWindow, indexCategories, isPhoneBrowser, makeCategorizer } from '../../../shared/stats'
 import type { Category, UsageRow } from '../../../shared/model'
+import { fillPhoneMedia } from '../../../shared/overlap'
 
 declare const Deno: { env: { get(k: string): string | undefined }; serve(h: (r: Request) => Promise<Response>): void }
 
@@ -57,6 +58,8 @@ Deno.serve(async (req) => {
     const memo = new Map<string, Promise<string>>()
     const tok = (kind: string, v: string) => { const k = `${kind}|${v}`; let t = memo.get(k); if (!t) memo.set(k, (t = token(key, kind, v))); return t }
     const out = []
+    // What played in a phone's browser belongs to the site it showed (Build 35), before it's categorized.
+    fillPhoneMedia(pack.events.map((e) => Object.assign(e, { s: Date.parse(e.started_at) })))
     for (const e of pack.events) {
       const c = cat({ ...e, seconds: e.duration_s } as UsageRow)
       const ev = { ...e, cat: c }

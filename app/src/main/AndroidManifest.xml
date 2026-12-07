@@ -63,6 +63,11 @@
             </intent-filter>
         </service>
 
+        <!-- A partner's Allow / Don't allow on an unlock ask (Build 35). -->
+        <receiver
+            android:name=".cloud.PartnerAskReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".admin.GatekeeperDeviceAdmin"
             android:description="@string/device_admin_description"

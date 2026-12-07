@@ -18,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.engine.MediaLog
 import com.igobyharshy.gatekeeper.engine.Pages
@@ -227,7 +228,10 @@ object UsageSync {
                 }
                 // What played in the background: a browser's under its site (the title is the song or video).
                 val media = if (CloudStore(context).trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
-                val mediaRows = media.map { m ->
+                val pages = PageLog.get(context)
+                val mediaRows = media.map { span ->
+                    // A browser's player that named no site: the site the browser showed when it began.
+                    val m = if (span.domain == null && Catalog.isKnownBrowser(span.pkg)) span.copy(domain = pages.siteAt(span.pkg, span.start)) else span
                     val yt = m.domain == "youtube.com" || m.pkg.contains("youtube")
                     buildJsonObject {
                         put("id", UUID.nameUUIDFromBytes("${store.deviceId}|media|${m.pkg}|${m.start}".toByteArray()).toString())
@@ -246,8 +250,11 @@ object UsageSync {
                 }
                 // Calls counted wrongly by Build 31's first APK (voice typing): gone.
                 if (!store.cleanedCalls) { runCatching { Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&app=eq.call.unknown") }; store.cleanedCalls = true }
-                // This phone's rows from `from` on are replaced by what was just counted.
-                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&started_at=gte.${Instant.ofEpochMilli(from)}")
+                // This phone's rows from `from` on are replaced by what was just counted. App time comes from
+                // Android's own history, so it's recounted whole; pages, calls and media only exist in this
+                // install's logs, so an earlier install's rows (a reinstall keeps the same device) stay.
+                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
+                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(maxOf(from, store.logsSince))}")
                 (rowsAll + callRows + mediaRows).chunked(300).forEach { batch ->
                     val rows = JsonArray(batch)
                     try {
@@ -275,32 +282,55 @@ object UsageSync {
     }
 
     internal fun register(context: Context, store: CloudStore, s: CloudSession) {
-        val id = store.deviceId
         val now = Instant.now().toString()
         if (!store.registered) {
-            val found = Rest.select(s.access_token, "devices", "select=id&id=eq.$id")
-            if (found.trim() == "[]") {
-                val name = Settings.Global.getString(context.contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}"
-                val row = buildJsonObject {
-                    put("id", id)
-                    put("user_id", s.user.id)
-                    put("kind", "android")
-                    put("name", name)
-                    put("platform", "Android ${Build.VERSION.RELEASE}")
-                    put("app_version", version(context))
-                    put("last_seen_at", now)
+            val name = Settings.Global.getString(context.contentResolver, "device_name") ?: "${Build.MANUFACTURER} ${Build.MODEL}"
+            // The same phone installed again is the same device: the server finds it by its hardware
+            // (or, for rows from before Build 35, its name) and this install takes its id over.
+            val claimed = runCatching {
+                val body = buildJsonObject {
+                    put("p_device", store.deviceId)
+                    put("p_name", name)
+                    put("p_hw", hardware())
+                    put("p_platform", "Android ${Build.VERSION.RELEASE}")
+                    put("p_version", version(context))
                 }
-                Rest.upsert(s.access_token, "devices", JsonArray(listOf(row)).toString())
+                Rest.call("POST", "/rest/v1/rpc/device_claim", s.access_token, body.toString()).trim().trim('"')
+            }.getOrNull()?.takeIf { it.length == 36 }
+            if (claimed != null) {
+                if (claimed != store.deviceId) {
+                    store.deviceId = claimed
+                    store.deviceKey = null
+                }
+            } else {
+                val id = store.deviceId
+                val found = Rest.select(s.access_token, "devices", "select=id&id=eq.$id")
+                if (found.trim() == "[]") {
+                    val row = buildJsonObject {
+                        put("id", id)
+                        put("user_id", s.user.id)
+                        put("kind", "android")
+                        put("name", name)
+                        put("platform", "Android ${Build.VERSION.RELEASE}")
+                        put("app_version", version(context))
+                        put("last_seen_at", now)
+                        put("meta", buildJsonObject { put("hw", hardware()) })
+                    }
+                    Rest.upsert(s.access_token, "devices", JsonArray(listOf(row)).toString())
+                }
             }
             store.registered = true
         }
         Rest.patch(
             s.access_token,
             "devices",
-            "id=eq.$id",
+            "id=eq.${store.deviceId}",
             JsonObject(mapOf("last_seen_at" to JsonPrimitive(now), "app_version" to JsonPrimitive(version(context)))).toString(),
         )
     }
+
+    /** The phone itself (maker, model, board): the same after a reinstall, unlike Android's per-app ids. */
+    internal fun hardware(): String = "${Build.MANUFACTURER}|${Build.MODEL}|${Build.DEVICE}".lowercase()
 
     private fun version(context: Context): String =
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "Build"

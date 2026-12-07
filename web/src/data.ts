@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
-import { activityOf, type Activity, type Ev } from '../../shared/overlap'
+import { activityOf, fillPhoneMedia, type Activity, type Ev } from '../../shared/overlap'
 import type { DayScore } from '../../shared/stats'
 import { useStore } from './store'
 import { useLens, type Lens } from './lens'
@@ -219,13 +219,16 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
   for (let i = 0; i < 100; i++) {
     const data = await lens.page(from, to, i)
     for (const r of data) {
-      const s0 = Date.parse(r.started_at)
-      const s = Math.max(a, s0), e = Math.min(b, s0 + r.duration_s * 1000)
-      if (e > s) out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, cat: r.cat, s, e })
+      const s = Date.parse(r.started_at)
+      out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, cat: r.cat, s, e: s + r.duration_s * 1000 })
     }
     if (data.length < 1000) break
   }
-  return out
+  // Whole events first (a page shown before the day can name what played in it), then cut to the day.
+  return fillPhoneMedia(out).flatMap((v) => {
+    const s = Math.max(a, v.s), e = Math.min(b, v.e)
+    return e > s ? [{ ...v, s, e }] : []
+  })
 }
 
 async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>) {

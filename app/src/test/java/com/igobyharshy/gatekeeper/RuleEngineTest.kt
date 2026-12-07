@@ -192,29 +192,35 @@ class RuleEngineTest {
         assertTrue(engine.decide(yt, state(channels)) is Decision.Block)
     }
 
-    @Test fun a_blocked_channel_in_a_feed_does_not_close_the_app() {
-        val list = FakeScreen("org.schabi.newpipe", labels = listOf(Label("mrbeast", "org.schabi.newpipe:id/itemUploaderView", 0.6f)))
-        assertNull(engine.decide(list, state(channels)))
+    @Test fun outside_browsers_a_channel_name_works_like_a_keyword() {
+        // Build 35: any app, the name anywhere on screen (a feed too).
         val feed = FakeScreen("com.google.android.youtube", labels = listOf(Label("mrbeast · 2m views · 3 days ago", null, 0.6f)))
-        assertNull(engine.decide(feed, state(channels)))
-        // Other apps are never searched for channel names.
-        assertNull(engine.decide(FakeScreen("com.whatsapp", labels = listOf(Label("mrbeast", null, 0.1f))), state(channels)))
+        assertTrue(engine.decide(feed, state(channels)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("org.schabi.newpipe", eventTexts = listOf("New from @asmontv")), state(channels)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("com.whatsapp", labels = listOf(Label("watch this mrbeast video", null, 0.5f))), state(channels)) is Decision.Block)
+        // Never in Settings, Android's own screens or Gatekeeper.
+        assertNull(engine.decide(FakeScreen("com.android.settings", labels = listOf(Label("mrbeast", null, 0.5f))), state(channels)))
+        assertNull(engine.decide(FakeScreen("com.android.systemui", labels = listOf(Label("mrbeast", null, 0.5f))), state(channels)))
+        assertNull(engine.decide(FakeScreen("com.igobyharshy.gatekeeper", labels = listOf(Label("mrbeast", null, 0.5f))), state(channels)))
     }
 
-    @Test fun channels_in_a_browser_only_on_video_and_channel_pages() {
+    @Test fun in_browsers_a_channel_blocks_only_on_youtube() {
         val l = listOf(Label("mrbeast", null, 0.4f))
         assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/watch?v=1", labels = l), state(channels)) is Decision.Block)
-        assertNull(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/", labels = l), state(channels)))
+        // Any YouTube page showing the name, the home feed included.
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "m.youtube.com/", labels = listOf(Label("mrbeast · 2m views", null, 0.5f))), state(channels)) is Decision.Block)
+        // Searching the name elsewhere isn't the channel.
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com/search?q=mrbeast", pageTitle = "MrBeast - Google Search", labels = listOf(Label("mrbeast", null, 0.3f))), state(channels)))
+        assertNull(engine.decide(FakeScreen("app.vanadium.browser", url = "example.com", eventTexts = listOf("watch @asmontv live")), state(channels)))
     }
 
     @Test fun channels_in_firefox_where_only_the_site_shows() {
         // Firefox's address box shows just "youtube.com"; the video page names its channel by Subscribe.
         assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", channel = "MrBeast"), state(channels)) is Decision.Block)
-        // Or the name standing alone on a video's page ("… - YouTube").
-        val l = listOf(Label("mrbeast", null, 0.4f))
-        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", labels = l, pageTitle = "Some video - YouTube"), state(channels)) is Decision.Block)
-        // Not on the home feed.
-        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", labels = l, pageTitle = "YouTube"), state(channels)))
+        // Or the name in the page title or what just changed.
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", pageTitle = "MrBeast does a thing - YouTube"), state(channels)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", eventTexts = listOf("@asmontv")), state(channels)) is Decision.Block)
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "youtube.com", pageTitle = "Cooking - YouTube"), state(channels)))
     }
 
     @Test fun sites_and_keywords_in_firefox_and_vanadium() {
@@ -225,13 +231,12 @@ class RuleEngineTest {
         assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "example.com", eventTexts = listOf("speedboat sunset - justice")), state(keywords("speedboat"))) is Decision.Block)
     }
 
-    @Test fun channel_and_community_names_count_like_keywords_in_browsers() {
-        // Like NopoX: the name in the page title or what just changed, on any site.
-        assertTrue(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com", pageTitle = "MrBeast new video - Google Search"), state(channels)) is Decision.Block)
-        assertTrue(engine.decide(FakeScreen("app.vanadium.browser", url = "example.com", eventTexts = listOf("watch @asmontv live")), state(channels)) is Decision.Block)
+    @Test fun community_names_count_like_keywords_in_browsers() {
+        val r = Profile(id = "r2", name = "Reddit", items = listOf(Item.Communities(listOf("r/drama"))))
+        assertTrue(engine.decide(FakeScreen("app.vanadium.browser", url = "example.com", eventTexts = listOf("see r/drama today")), state(r)) is Decision.Block)
         // Browsers left out of the profile's keyword places don't count.
-        val off = Profile(id = "c2", name = "Channels", items = listOf(Item.Keywords(emptyList(), KeywordTargets(disabledBrowsers = setOf("org.mozilla.firefox"))), Item.Channels(listOf("mrbeast"))))
-        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com", pageTitle = "MrBeast - Google Search"), state(off)))
+        val off = Profile(id = "c2", name = "Reddit", items = listOf(Item.Keywords(emptyList(), KeywordTargets(disabledBrowsers = setOf("org.mozilla.firefox"))), Item.Communities(listOf("r/drama"))))
+        assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "google.com", pageTitle = "r/drama - Google Search"), state(off)))
     }
 
     @Test fun keywords_in_your_apps_only_where_added() {
