@@ -42,7 +42,11 @@ jobs:
           if [ -n "$GK_KEYSTORE" ]; then
             printf '%s\n' "$GK_KEYSTORE" | tail -n +2 | tr -d '\r\n ' | base64 -d > app/gatekeeper.jks
             echo "GK_KEY_PASS=$(printf '%s\n' "$GK_KEYSTORE" | head -n 1 | tr -d '\r ')" >> "$GITHUB_ENV"
-            echo "::notice title=Signing::Signed with the permanent key"
+            # Compares with the key that was made (hashes only; nothing secret is printed).
+            got_jks=$(sha256sum app/gatekeeper.jks | cut -c1-64)
+            got_pw=$(printf '%s\n' "$GK_KEYSTORE" | head -n 1 | tr -d '\r ' | sha256sum | cut -c1-64)
+            lines=$(printf '%s\n' "$GK_KEYSTORE" | wc -l)
+            echo "::notice title=Signing::Signed with the permanent key (keystore matches: $([ "$got_jks" = "e97c32dda3c668967014d7152a2b26e99d710c7b452f3f97d5b4cec19fbc9169" ] && echo yes || echo no), password matches: $([ "$got_pw" = "d8a358669a17cd2702d75bbdcff44468c3c7ca6d15a6db84c77cb46b0310f176" ] && echo yes || echo no), lines: $lines, keystore bytes: $(wc -c < app/gatekeeper.jks))"
           else
             echo "::warning title=Signing::GK_KEYSTORE secret missing: this APK has a throwaway key (needs uninstall)"
           fi
