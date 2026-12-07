@@ -1,6 +1,7 @@
 // Strict Mode a partner unlocks (Build 35): you ask for 15 or 30 minutes or to turn it off, and
 // any partner allows it, here, in their phone's notification, or after you call them.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { Icon } from './ui/Icon'
 import { Btn, Dialog } from './ui/kit'
@@ -17,16 +18,25 @@ export interface MyAsk {
   by: string | null
 }
 export interface TheirAsk { id: string; who: string; where: string; action: 'unlock' | 'off'; minutes: number | null; asked_at: string }
-interface Asks { mine: MyAsk[]; theirs: TheirAsk[] }
+/** A partner's block (Build 37): what (when they share apps), when, on which device. */
+export interface PartnerBlock { id: string; share: string; who: string; at: string; kind: string; what: string | null; app_name: string | null; device: string | null }
+interface Asks { mine: MyAsk[]; theirs: TheirAsk[]; blocks: PartnerBlock[] }
 
-// One poll for the whole app (the Partners dot, the card and a waiting ask all read it).
-let state: Asks = { mine: [], theirs: [] }
+// One poll for the whole app (the Partners dot, the cards and a waiting ask all read it).
+let state: Asks = { mine: [], theirs: [], blocks: [] }
 const subs = new Set<() => void>()
 let timer: number | undefined
 let fast = 0
+let polls = 0
 async function poll() {
-  const { data, error } = await supabase.rpc('strict_asks')
-  if (!error && data) { state = data as Asks; subs.forEach((f) => f()) }
+  const [a, b] = await Promise.all([
+    supabase.rpc('strict_asks'),
+    // Partners' blocks once a minute (every third poll).
+    polls++ % 3 === 0 ? supabase.rpc('partner_blocks') : Promise.resolve(null),
+  ])
+  if (!a.error && a.data) state = { ...state, ...(a.data as Omit<Asks, 'blocks'>) }
+  if (b && !b.error && b.data) state = { ...state, blocks: b.data as PartnerBlock[] }
+  subs.forEach((f) => f())
 }
 function schedule() {
   window.clearTimeout(timer)
@@ -45,6 +55,61 @@ export const refreshAsks = async () => { await poll(); schedule() }
 export function useAsks(): Asks {
   const { session } = useStore()
   return useSyncExternalStore(session ? subscribe : () => () => {}, () => state)
+}
+
+const SEEN = 'gk.partnerBlocksSeen'
+const seenAt = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) } catch { return 0 } }
+
+/** Partners' blocks you haven't looked at yet (a dot on Partners). */
+export function useUnseenBlocks(): number {
+  const { blocks } = useAsks()
+  const s = seenAt()
+  return blocks.filter((b) => Date.parse(b.at) > s).length
+}
+
+const KIND: Record<string, string> = { app: 'an app', site: 'a site', keyword: 'a keyword', section: 'part of an app', limit: 'a time limit', opens: 'an opens limit', settings: 'a protected setting', allow_only: 'an app not allowed' }
+
+/** For the partner: the blocks your partners hit in the last two days, newest first. Atop Partners. */
+export function PartnerBlocks() {
+  const { blocks } = useAsks()
+  const [, bump] = useState(0)
+  useEffect(() => {
+    // Seeing them here clears the dot.
+    const newest = Math.max(0, ...blocks.map((b) => Date.parse(b.at)))
+    if (newest > seenAt()) { try { localStorage.setItem(SEEN, String(newest)) } catch { /* private mode */ } bump((x) => x + 1) }
+  }, [blocks])
+  const [all, setAll] = useState(false)
+  if (!blocks.length) return null
+  // Bursts (the same thing within 10 minutes) are one line with a count.
+  const lines: (PartnerBlock & { n: number })[] = []
+  for (const b of blocks) {
+    const l = lines[lines.length - 1]
+    if (l && l.who === b.who && (l.what ?? l.kind) === (b.what ?? b.kind) && Date.parse(l.at) - Date.parse(b.at) < 10 * 60_000) l.n++
+    else lines.push({ ...b, n: 1 })
+  }
+  const shown = all ? lines : lines.slice(0, 8)
+  const when = (iso: string) => {
+    const d = new Date(iso)
+    const today = new Date().toDateString() === d.toDateString()
+    return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  }
+  return (
+    <section className="set-card asks blocks">
+      <h3 className="t-tm">Partners' blocks</h3>
+      <div className="rows flat">
+        {shown.map((b) => (
+          <Link key={b.id} className="ask-row click" to={`/partners/${b.share}`}>
+            <Icon name="block" className="c-error" />
+            <span className="text">
+              <span className="t-bl">{b.who} hit {b.what ? <b>{b.what}</b> : KIND[b.kind] ?? 'a block'}{b.n > 1 ? ` ${b.n} times` : ''}</span>
+              <span className="t-bs c-muted">{when(b.at)}{b.device ? ` · ${b.device}` : ''}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+      {lines.length > 8 && <button type="button" className="link t-bm" onClick={() => setAll(!all)}>{all ? 'Fewer' : `${lines.length - 8} more`}</button>}
+    </section>
+  )
 }
 
 const what = (a: { action: string; minutes: number | null }) => (a.action === 'off' ? 'turn Strict Mode off' : `unlock for ${a.minutes} minutes`)

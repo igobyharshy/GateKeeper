@@ -1,5 +1,6 @@
 // Run: npx esbuild shared/test/overlap.test.ts --bundle --platform=node --outfile=/tmp/t.cjs && node /tmp/t.cjs
 import assert from 'node:assert/strict'
+import { siteBreakdown } from '../breakdown'
 import { indexCategories } from '../stats'
 import { activityOf, type Ev } from '../overlap'
 import type { Category, Device } from '../model'
@@ -80,34 +81,25 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(a.stats.sameTimeS, 0)
 }
 
-// 6. Sites in a phone browser (Build 29): YouTube watched in Firefox counts as youtube.com, the
-//    browser keeps only the minutes no page covered, and the phone's day stays as long as it was.
+// 6–7. A phone's browser (Build 37): everything in it is its line (YouTube too), the minute a page
+//    covers is rated by that page (youtube.com = Brain Rot), and inside it the time breaks down by
+//    site and page, the unread part included, adding up to the browser's whole time.
 {
   const ff = 'org.mozilla.firefox'
   const a = activityOf([
-    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 0, e: 30 }),
-    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', s: 0, e: 25 }),
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 0, e: 40 }),
+    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'example.com', title: 'Example', s: 0, e: 10 }),
+    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', title: 'A video - YouTube', s: 10, e: 35 }),
   ], idx, devices)
-  assert.equal(mins(a.stats.totalS), 30)
-  assert.equal(mins(a.stats.items.find((i) => i.domain === 'youtube.com')!.seconds), 25)
-  assert.equal(mins(a.stats.items.find((i) => i.app === ff && !i.domain)!.seconds), 5)
-  assert.equal(mins(a.stats.lowS), 25, 'the video is Brain Rot, whatever app showed it')
-  assert.equal(mins(a.stats.byMachine.get('phone')!), 30)
-}
-
-// 7. On a phone, an ordinary site (not social, not sorted) is part of its browser's line, by title.
-{
-  const ff = 'org.mozilla.firefox'
-  const a = activityOf([
-    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 0, e: 30 }),
-    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'example.com', title: 'Example', s: 0, e: 20 }),
-    ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', title: 'A video - YouTube', s: 20, e: 25 }),
-  ], idx, devices)
+  assert.equal(mins(a.stats.totalS), 40)
   const fx = a.stats.items.find((i) => i.label === 'Firefox')!
-  assert.equal(mins(fx.seconds), 25, 'browser line = its own time + ordinary sites')
-  assert.ok(fx.titles.has('Example · example.com'))
-  assert.equal(mins(a.stats.items.find((i) => i.domain === 'youtube.com')!.seconds), 5)
-  assert.equal(a.stats.items.find((i) => i.domain === 'example.com'), undefined)
+  assert.equal(mins(fx.seconds), 40, 'the browser keeps all its time')
+  assert.equal(a.stats.items.find((i) => i.domain === 'youtube.com'), undefined)
+  assert.equal(mins(a.stats.lowS), 25, 'the video is Brain Rot, whatever app showed it')
+  const b = siteBreakdown('browser', fx.pages!)
+  const by = Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)]))
+  assert.deepEqual(by, { 'youtube.com': 25, 'example.com': 10, 'Page not read': 5 })
+  assert.equal(b.groups.reduce((x, n) => x + n.seconds, 0), fx.seconds, 'adds up')
 }
 
 console.log('overlap: all passed')

@@ -15,7 +15,7 @@ import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
-import { useAsks } from './asks'
+import { useAsks, useUnseenBlocks } from './asks'
 
 /** Each page's icon, outlined, and filled while you're on it. */
 const NAV: { to: string; icon: IconName; on: IconName; label: string; match: RegExp }[] = [
@@ -28,7 +28,9 @@ const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settin
 function NavItems({ cls, ind }: { cls: string; ind?: boolean }) {
   const { pathname } = useLocation()
   // A partner asking you to unlock their Strict Mode: a dot on Partners (Build 35).
-  const asking = useAsks().theirs.length > 0
+  const asks = useAsks().theirs.length
+  const unseen = useUnseenBlocks()
+  const asking = asks > 0 || unseen > 0
   return (
     <>
       {NAV.map((n) => (

@@ -6,7 +6,7 @@
  * Categories carry a personal rating from 0 (pure brain rot) to 10 (great use of time). Time in
  * low-rated categories eats a daily budget; time rated 6+ doesn't count as screen time at all.
  */
-import { appSiteOf, socialSite, type PageTime } from './breakdown'
+import { socialSite, type PageTime } from './breakdown'
 import type { Category, Device, UsageRow } from './model'
 import { ruleMatches, specificity, type Subject } from './rules'
 
@@ -32,17 +32,14 @@ export function browserOfWindow(app: string): string | null {
  * sites, so on a phone, like on a computer, a site beats its browser's own time.
  */
 export function isPhoneBrowser(pkg: string): boolean {
-  return /^(com\.android\.chrome|com\.chrome\.(beta|dev|canary)|org\.mozilla\.|com\.microsoft\.emmx|com\.sec\.android\.app\.sbrowser|com\.brave\.browser|com\.opera\.|com\.duckduckgo\.mobile|com\.vivaldi\.browser|app\.vanadium\.browser|com\.kiwibrowser\.|org\.cromite\.|org\.bromite\.|io\.github\.forkmaintainers\.iceraven|us\.spotco\.fennec|org\.ironfoxoss\.)/.test(pkg)
+  return /^(com\.android\.chrome|com\.chrome\.(beta|dev|canary)|org\.mozilla\.|com\.microsoft\.emmx|com\.sec\.android\.app\.sbrowser|com\.brave\.browser|com\.opera\.|com\.duckduckgo\.mobile|com\.vivaldi\.browser|app\.vanadium\.browser|com\.kiwibrowser\.|org\.cromite\.|org\.bromite\.|io\.github\.forkmaintainers\.iceraven|us\.spotco\.fennec|org\.ironfoxoss\.|org\.torproject\.|com\.ecosia\.android|com\.sec\.android\.app\.sbrowser\.beta)/.test(pkg)
 }
-
-/** Sites that are a world of their own: on a phone they stay their own line, never folded into the browser. */
-const OWN_LINE = /(^|\.)(youtube\.com|reddit\.com|x\.com|twitter\.com|instagram\.com|facebook\.com|tiktok\.com|twitch\.tv|linkedin\.com|netflix\.com|primevideo\.com|hotstar\.com|pinterest\.com|snapchat\.com|threads\.net|discord\.com|9gag\.com|tumblr\.com|quora\.com)$/
 
 /**
  * Which line of "Where your time went" a row belongs to (Build 31). Apps are one line per app,
- * sites one line per site, except on a phone: there a site that's neither social nor sorted into
- * a category (and a page whose site couldn't be read) is part of its browser's line, listed
- * inside it by title, so the browser shows what was browsed instead of nothing.
+ * sites one line per site, except on a phone: everything done in a phone's browser (its pages,
+ * what played in it, YouTube too) is that browser's line, broken down inside it by site and page
+ * (Build 37; before, social sites had lines of their own, which hid most of the browser's time).
  */
 export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain'> & { title?: string | null }, c: string): { key: string; label: string; source: UsageRow['source']; folded: boolean } {
   // Calls the phone counted (screen on or off) are a line of their own: "WhatsApp calls".
@@ -50,14 +47,14 @@ export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain
     const label = r.title === 'Phone call' ? 'Phone calls' : `${prettyApp(r.app, r.app_name)} calls`
     return { key: `call:${label.toLowerCase()}`, label, source: 'background', folded: false }
   }
-  // Played in the background from a site (a song from YouTube in a phone's browser): that site's line.
-  if (r.source === 'background' && r.domain) return lineOf({ ...r, source: 'web' }, c)
-  if (r.source === 'web') {
-    const own = !!r.domain && (OWN_LINE.test(r.domain) || c !== UNCATEGORIZED)
-    if (own || !isPhoneBrowser(r.app)) return { key: `web:${r.domain}`, label: r.domain || 'Website', source: 'web', folded: false }
+  // A phone's browser: all of it is the browser's line.
+  if (isPhoneBrowser(r.app)) {
     const label = prettyApp(r.app, r.app_name)
-    return { key: `app:${label.toLowerCase()}`, label, source: 'app', folded: true }
+    return { key: `app:${label.toLowerCase()}`, label, source: 'app', folded: r.source !== 'app' }
   }
+  // Played in the background from a site: that site's line.
+  if (r.source === 'background' && r.domain) return lineOf({ ...r, source: 'web' }, c)
+  if (r.source === 'web') return { key: `web:${r.domain}`, label: r.domain || 'Website', source: 'web', folded: false }
   const label = prettyApp(r.app, r.app_name)
   return { key: `app:${label.toLowerCase()}`, label, source: r.source, folded: false }
 }
@@ -335,7 +332,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
         label,
         source: line.source,
         app: r.app,
-        domain: line.folded ? null : r.domain,
+        // A phone browser's line is the browser, whatever site it showed first.
+        domain: line.folded || isPhoneBrowser(r.app) ? null : r.domain,
         seconds: 0,
         categoryId: c,
         rating,
@@ -362,8 +360,11 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
       if (l) l.push([r.s, r.e])
       else sp.set(t, [[r.s, r.e]])
     }
-    // Inside a phone app (Build 36): the same breakdown, from what the phone noted in it.
-    if ((r.source === 'web' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:') && appSiteOf(r.app))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...(r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}) })
+    // What was inside: a social site's pages; a phone app's moments and screens (Builds 36–37); and
+    // all of a phone browser's time by site and page, the unread part included (Build 37).
+    const when = r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}
+    if (isPhoneBrowser(r.app) && r.source !== 'window') (it.pages ??= []).push({ title: t0, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, site: r.domain ?? '', ...when })
+    else if ((r.source === 'web' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:'))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...when })
     const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)

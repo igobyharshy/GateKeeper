@@ -83,6 +83,32 @@ class InAppTest {
         assertEquals(InApp.Moment("home", "@nasa", "Artemis III crew named for the first lunar landing since 1972"), InApp.read(InApp.App.X, ViewsScreen("com.twitter.android", x)))
     }
 
+    @Test fun any_app_by_its_screen_title_and_chats_never() {
+        val settings = listOf(t("Network & internet", 0.08f, "collapsing_toolbar_title"), t("Wi-Fi", 0.3f), t("Mobile network", 0.4f))
+        assertEquals(InApp.Moment("screen", null, "Network & internet"), InApp.read(InApp.App.OTHER, ViewsScreen("com.android.settings", settings)))
+        val compose = listOf(t("12:41", 0.01f), t("Scan & pay", 0.07f), t("Pay anyone", 0.3f))
+        assertEquals("Scan & pay", InApp.read(InApp.App.OTHER, ViewsScreen("com.phonepe.app", compose))?.item)
+        assertEquals(InApp.App.CHAT, InApp.appOf("com.whatsapp"))
+        assertEquals(InApp.Moment("messages"), InApp.read(InApp.App.CHAT, ViewsScreen("com.whatsapp", listOf(t("Mom", 0.06f, "conversation_contact_name")))))
+        assertNull(InApp.appOf("com.android.systemui"))
+        assertNull(InApp.appOf("com.igobyharshy.gatekeeper"))
+    }
+
+    @Test fun newpipe_video_has_its_channel_and_title() {
+        val v = listOf(t("How rockets land themselves", 0.4f, "detail_video_title_view"), t("Real Engineering", 0.5f, "detail_uploader_text_view"))
+        assertEquals(InApp.Moment("video", "Real Engineering", "How rockets land themselves"), InApp.read(InApp.App.NEWPIPE, ViewsScreen("org.schabi.newpipe", v)))
+        val trending = listOf(t("Trending", 0.07f, "toolbar_title"))
+        assertEquals(InApp.Moment("screen", null, "Trending"), InApp.read(InApp.App.NEWPIPE, ViewsScreen("org.schabi.newpipe", trending)))
+    }
+
+    @Test fun a_browser_keeps_its_tab_when_opened_again() {
+        val ff = "org.mozilla.firefox"
+        val marks = listOf(AppMark(ff, 1_000_000, "page", null, "A video - YouTube", "youtube.com", null))
+        // An hour later, the same tab: the page carries on (browsers), not for apps.
+        assertEquals("youtube.com", InAppLog.pieces(ff, 4_600_000, 4_700_000, marks, carryMs = 6 * 3_600_000L).single().mark?.domain)
+        assertNull(InAppLog.pieces(ff, 4_600_000, 4_700_000, marks).single().mark)
+    }
+
     @Test fun a_session_is_cut_where_the_reel_changes() {
         val ig = "com.instagram.android"
         val marks = listOf(

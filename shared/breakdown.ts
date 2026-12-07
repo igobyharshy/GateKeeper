@@ -8,8 +8,11 @@
  */
 import { parseChannel } from './stats'
 
-/** instagram and pinterest only from their phone apps (Build 36). */
-export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest'
+/**
+ * instagram and pinterest only from their phone apps (Build 36); browser = a phone's browser by
+ * site and page, app = any other phone app by screen (Build 37).
+ */
+export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest' | 'browser' | 'app'
 
 export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; items: string; item: string }> = {
   youtube: { groups: 'Channels', group: 'channel', items: 'videos', item: 'video' },
@@ -17,20 +20,24 @@ export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; i
   twitter: { groups: 'Accounts', group: 'account', items: 'posts', item: 'post' },
   instagram: { groups: 'Accounts', group: 'account', items: 'reels and posts', item: 'reel or post' },
   pinterest: { groups: 'People', group: 'person', items: 'pins', item: 'pin' },
+  browser: { groups: 'Sites', group: 'site', items: 'pages', item: 'page' },
+  app: { groups: 'Screens', group: 'screen', items: 'screens', item: 'screen' },
 }
 
 /**
  * A phone app whose insides the phone notes (Build 36): its rows carry `url` "app:<part>", `title`
  * (the reel's caption, the video's or post's title) and `yt_channel` (whose it is).
  */
-export function appSiteOf(pkg: string | null | undefined): SocialSite | null {
+export function appSiteOf(pkg: string | null | undefined, browser = false): SocialSite | null {
+  if (browser) return 'browser'
   switch (pkg) {
+    case 'org.schabi.newpipe': case 'org.polymorphicshade.tubular': case 'org.schabi.newpipe.debug': return 'youtube'
     case 'com.instagram.android': case 'com.instagram.lite': return 'instagram'
     case 'com.google.android.youtube': case 'app.revanced.android.youtube': case 'app.rvx.android.youtube': case 'com.vanced.android.youtube': return 'youtube'
     case 'com.reddit.frontpage': return 'reddit'
     case 'com.twitter.android': return 'twitter'
     case 'com.pinterest': return 'pinterest'
-    default: return null
+    default: return pkg ? 'app' : null
   }
 }
 
@@ -39,7 +46,7 @@ export const APP_PART: Record<string, string> = {
   reels: 'Reels', shorts: 'Shorts', home: 'Home', explore: 'Explore and search', search: 'Search', post: 'Posts',
   video: 'Videos', stories: 'Stories', profile: 'Profiles', community: 'Communities', communities: 'Communities',
   messages: 'Messages', notifications: 'Notifications', subscriptions: 'Subscriptions', library: 'You',
-  answers: 'Answers', grok: 'Grok', pin: 'Pins', other: 'Elsewhere in the app',
+  answers: 'Answers', grok: 'Grok', pin: 'Pins', channel: 'Channels', other: 'Elsewhere in the app',
 }
 
 /** The site behind a domain, if it gets a breakdown. */
@@ -60,6 +67,8 @@ export interface PageTime {
   seconds: number
   /** When it happened ([start, end] in ms), if known. */
   t?: [number, number]
+  /** A phone browser's page: its site ('' when the page couldn't be read). Build 37. */
+  site?: string
 }
 
 export interface BNode {
@@ -355,6 +364,12 @@ function appBreakdown(site: SocialSite, rows: PageTime[]): Breakdown {
   const item = SOCIAL_LABEL[site]
   for (const r of rows) {
     const part = r.url.startsWith('app:') ? r.url.slice(4) || 'other' : 'other'
+    // Any app's screens (Build 37): one line per screen, by its title.
+    if (part === 'screen' || (part === 'other' && r.title.trim() && !r.ch)) {
+      const t = r.title.trim()
+      note(pages.add(t ? `screen|${t.toLowerCase()}` : 'other', t || APP_PART.other, r.seconds), r)
+      continue
+    }
     const partLabel = APP_PART[part] ?? part.replace(/^\w/, (x) => x.toUpperCase())
     const sec = note(pages.add(part, partLabel, r.seconds), r)
     const who = whoOf(site, r.ch)
@@ -375,6 +390,26 @@ function appBreakdown(site: SocialSite, rows: PageTime[]): Breakdown {
     if (n && s.size > 1) n.sub = `${s.size} ${part === 'reels' ? 'reels' : part === 'shorts' ? 'Shorts' : part === 'stories' ? 'stories' : item.items}`
   }
   return finish(site, pages, groups, null)
+}
+
+/**
+ * A phone browser (Build 37): its time by site, each with its pages (a YouTube page says its
+ * channel), and the time no page could be read, so it adds up to the browser's whole time.
+ */
+function browserBreakdown(rows: PageTime[]): Breakdown {
+  const sites = new Bag()
+  for (const r of rows) {
+    const site = (r.site ?? '').replace(/^www\./, '')
+    const title = r.title.trim()
+    if (!site && !title) { note(sites.add('', 'Page not read', r.seconds, { sub: "Gatekeeper couldn't read the page" }), r); continue }
+    const g = note(sites.add(site || '?', site || 'Unknown site', r.seconds, site ? { href: `https://${site}` } : {}), r)
+    const ch = parseChannel(r.ch)
+    let path = ''
+    try { path = r.url ? new URL(r.url).pathname : '' } catch { /* not an address */ }
+    const label = title.replace(/\s+-\s+YouTube$/, '') || (path && path !== '/' ? decodeURIComponent(path) : site ? 'Home page' : 'A page')
+    note(addChild(g, `${label.toLowerCase()}|${ch?.key ?? ''}`, label, r.seconds, ch ? { sub: ch.name } : {}), r)
+  }
+  return finish('browser', new Bag(), sites, null)
 }
 
 function whoOf(site: SocialSite, raw: string): { key: string; label: string; sub?: string; href?: string } | null {
@@ -403,7 +438,8 @@ function finish(site: SocialSite, pages: Bag, groups: Bag, unknown: BNode | null
 }
 
 export function siteBreakdown(site: SocialSite, rows: PageTime[], guess: (videoId: string) => ChannelGuess | undefined = () => undefined): Breakdown {
-  if (rows.length && rows.every((r) => r.url.startsWith('app:') || !r.url)) return appBreakdown(site, rows)
+  if (site === 'browser') return browserBreakdown(rows)
+  if (site === 'app' || rows.some((r) => r.url.startsWith('app:'))) return appBreakdown(site, rows)
   if (site === 'youtube') return youtube(rows, guess)
   if (site === 'reddit') return reddit(rows)
   return twitter(rows)

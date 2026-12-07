@@ -12,6 +12,7 @@ import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
+import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.engine.AdultSites
@@ -112,7 +113,12 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         override fun run() {
             runCatching {
                 if (PartnerUnlock.waiting(this@GatekeeperAccessibilityService)) PartnerUnlock.checkGrants(this@GatekeeperAccessibilityService)
-                if (partnerRuns++ % 4 == 0) PartnerUnlock.checkAsks(this@GatekeeperAccessibilityService)
+                if (partnerRuns % 4 == 0) {
+                    PartnerUnlock.checkAsks(this@GatekeeperAccessibilityService)
+                    BlockReport.checkPartners(this@GatekeeperAccessibilityService)
+                    if (BlockReport.hasPending(this@GatekeeperAccessibilityService)) BlockReport.flush(this@GatekeeperAccessibilityService)
+                }
+                partnerRuns++
             }
             syncer.postDelayed(this, 15_000)
         }
@@ -235,13 +241,15 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private fun noteApp(app: InApp.App, screen: NodeScreen, newScreen: Boolean) {
         val pkg = screen.pkg
         val nowUp = SystemClock.uptimeMillis()
-        if (!newScreen && nowUp - (checkedAt[pkg] ?: 0) < 650) return
+        // Any other app's screen title changes slowly: every 2 s is enough (a new screen at once).
+        val every = if (app == InApp.App.OTHER || app == InApp.App.CHAT) 2_000 else 650
+        if (!newScreen && nowUp - (checkedAt[pkg] ?: 0) < every) return
         checkedAt[pkg] = nowUp
         val m = InApp.read(app, screen) ?: return
         val now = System.currentTimeMillis()
         val log = InAppLog.get(this)
         log.note(pkg, now, m)
-        log.sample(pkg, m.section, screen.views(), now)
+        if (app != InApp.App.OTHER && app != InApp.App.CHAT) log.sample(pkg, m.section, screen.views(), now)
     }
 
     // Browsers: which ones, and the page each shows -----------------------------------------------
@@ -338,6 +346,14 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             performGlobalAction(GLOBAL_ACTION_HOME)
         }
         store.recordBlock(d.profileId, d.label)
+        // Sent to your account (Blocked on the dashboard, your partners' notices), Build 37.
+        syncer.post {
+            runCatching {
+                val name = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+                BlockReport.add(this, pkg, name, d.reason)
+                BlockReport.flush(this)
+            }
+        }
     }
 
     /** Hide distractions: one Back out of Shorts, Reels or comments, and nothing else. */

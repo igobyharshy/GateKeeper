@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 import java.time.Instant
 import com.igobyharshy.gatekeeper.engine.PageLog
 import com.igobyharshy.gatekeeper.engine.AppPiece
+import com.igobyharshy.gatekeeper.engine.AppMark
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.catalog.Catalog
@@ -176,17 +177,22 @@ object UsageSync {
                 fun label(pkg: String) = labels.getOrPut(pkg) {
                     runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
                 }
-                // Sites inside the browsers' time.
-                val visits = Pages.visits(PageLog.get(context).marks(), all)
-                // Inside Instagram, YouTube, Reddit, X and Pinterest (Build 36): a session is cut where what's
-                // in front changed (each reel, Short, post), and each piece says what it was. The first
-                // piece keeps the session's own id.
+                // Inside apps (Builds 36–37): a session is cut where what's in front changed, and each
+                // piece says what it was: a browser's page (site, address, title, a video's channel),
+                // a reel, Short or post, or any app's screen. So a browser's whole time is its pages
+                // (and the stretches no page could be read), never more or less. The first piece of a
+                // session keeps the session's own id.
                 val inApp = if (store.trackInApps) InAppLog.get(context).marks() else emptyList()
+                val pageMarks = PageLog.get(context).marks().map { m -> AppMark(m.pkg, m.t, "page", m.channel, m.title, m.domain, m.url) }
                 val pieces = all.flatMap { a ->
-                    if (inApp.isEmpty() || InApp.appOf(a.pkg) == null) listOf(AppPiece(a.pkg, a.start, a.end, null))
-                    else InAppLog.pieces(a.pkg, a.start, a.end, inApp)
+                    when {
+                        Catalog.isKnownBrowser(a.pkg) || pageMarks.any { it.pkg == a.pkg } -> InAppLog.pieces(a.pkg, a.start, a.end, pageMarks, carryMs = 6 * 3_600_000L)
+                        inApp.isNotEmpty() && InApp.appOf(a.pkg) != null -> InAppLog.pieces(a.pkg, a.start, a.end, inApp)
+                        else -> listOf(AppPiece(a.pkg, a.start, a.end, null))
+                    }
                 }
                 val rowsAll = pieces.map { a ->
+                    val page = a.mark?.section == "page"
                     buildJsonObject {
                         put("id", UUID.nameUUIDFromBytes("${store.deviceId}|${a.pkg}|${a.start}".toByteArray()).toString())
                         put("user_id", s.user.id)
@@ -195,27 +201,12 @@ object UsageSync {
                         put("app", a.pkg)
                         put("app_name", label(a.pkg))
                         // Every row has the same keys: the database takes a batch only that way.
-                        put("domain", null as String?)
-                        put("url", a.mark?.let { "app:${it.section}" })
+                        put("domain", if (page) a.mark?.domain else null)
+                        put("url", if (page) (a.mark?.url ?: a.mark?.domain?.let { "https://$it/" }) else a.mark?.let { "app:${it.section}" })
                         put("title", a.mark?.item)
                         put("yt_channel", a.mark?.who)
                         put("started_at", Instant.ofEpochMilli(a.start).toString())
                         put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
-                    }
-                } + visits.map { v ->
-                    buildJsonObject {
-                        put("id", idFor(store.deviceId, v))
-                        put("user_id", s.user.id)
-                        put("device_id", store.deviceId)
-                        put("source", "web")
-                        put("app", v.pkg)
-                        put("app_name", label(v.pkg))
-                        put("domain", v.domain)
-                        put("url", v.url)
-                        put("title", v.title)
-                        put("yt_channel", v.channel)
-                        put("started_at", Instant.ofEpochMilli(v.start).toString())
-                        put("duration_s", ((v.end - v.start) / 1000).coerceIn(0, 86400))
                     }
                 }
                 // Calls, screen on or off (Build 31): their own "background" lane, titled Call.
@@ -281,9 +272,9 @@ object UsageSync {
                 store.algo = ALGO
                 store.lastSyncAt = now
                 store.lastError = null
-                lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to visits.size.toString(),
+                lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to pieces.count { it.mark?.section == "page" }.toString(),
                     "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
-                all.size + visits.size + calls.size + media.size
+                all.size + calls.size + media.size
             } catch (x: Exception) {
                 lastCounts = lastCounts + ("error" to (x.message ?: x.toString()).take(200))
                 store.lastError = x.message

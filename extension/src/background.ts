@@ -276,6 +276,19 @@ async function enforceTab(st: State, tabId: number, url: string, title?: string)
   const rule = normalizeBlockConfig(hit.set.config).block.find((r) => ruleMatches(r, subject))
   const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}${rule ? `&r=${encodeURIComponent(describeRule(rule))}` : ''}`
   await chrome.tabs.update(tabId, { url: target }).catch(() => {})
+  void reportBlock(st, url, hit.set.name, rule ? describeRule(rule) : null)
+}
+
+/** Each block page shown goes to your account: Blocked on the dashboard, your partners' notices (Build 37). */
+async function reportBlock(st: State, url: string, profile: string, why: string | null) {
+  const s = await session(st).catch(() => null)
+  if (!s || !st.deviceId) return
+  let host = ''
+  try { host = new URL(url).hostname.replace(/^www\./, '') } catch { /* not an address */ }
+  await sb.upsert(s.access_token, 'block_events', [{
+    id: sb.uuid(), user_id: s.user.id, device_id: st.deviceId, client_id: null, at: new Date().toISOString(),
+    kind: 'site', what: why ?? host, app: host, app_name: host, profile,
+  }]).catch(() => {})
 }
 
 async function enforceAll(st: State) {

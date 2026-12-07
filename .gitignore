@@ -18,3 +18,7 @@ desktop/out/
 web/tsconfig.tsbuildinfo
 
 __pycache__/
+
+# Signing key (from the GK_KEYSTORE secret in CI)
+*.jks
+GK_KEYSTORE*

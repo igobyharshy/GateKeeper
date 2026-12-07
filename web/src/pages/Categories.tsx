@@ -7,7 +7,7 @@ import { supabase } from '../supabase'
 import { addKey, dayData, todayKey, useDays } from '../data'
 import type { Category } from '../../../shared/model'
 import { describeRule, ruleMatches, type Rule } from '../../../shared/rules'
-import { bandOf, categorize, fmtDuration, indexCategories, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
+import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
@@ -260,7 +260,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         {preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
           <div className="rows flat">
             {preview.slice(0, 8).map((p) => {
-              const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app) : null) : null
+              const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app, isPhoneBrowser(p.it.app)) : null) : null
               const isOpen = open === p.key
               return (
                 <Fragment key={p.key}>

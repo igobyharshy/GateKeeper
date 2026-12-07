@@ -6,11 +6,11 @@ import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { useIsDark } from '../theme'
 import { STRICT_PATH, clock12, useStrict } from '../strict'
-import type { BackgroundWhen, Device, ThemeMode } from '../../../shared/model'
+import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../shared/model'
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Dialog, Field, IBtn, Select, Switch, cx, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Seg, Select, Switch, cx, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
@@ -18,6 +18,7 @@ const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'tracking', label: 'Tracking', icon: 'apps' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
   { id: 'account', label: 'Account', icon: 'person' },
@@ -40,6 +41,7 @@ export default function Settings() {
       {section === 'appearance' && <AppearanceSection />}
       {section === 'devices' && <Devices />}
       {section === 'tracking' && <Tracking />}
+      {section === 'notifications' && <Notifications />}
       {section === 'account' && <Account />}
     </>
   )
@@ -82,6 +84,7 @@ function SettingsIndex() {
     general: [`Day starts ${clock12(dsm)}`, settings?.display_name].filter(Boolean).join(' · '),
     devices: `${devices.length} device${devices.length === 1 ? '' : 's'}`,
     tracking: [settings?.tracking?.calls === false ? 'Calls off' : 'Calls', settings?.tracking?.privateTabs ? 'private tabs' : null, bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · '),
+    notifications: `Partners' blocks: ${MODE_LABEL[settings?.notify?.partnerBlocked ?? 'phone']}`,
     categories: `${categories.filter((c) => !c.parent_id).length} categories`,
     appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
     account: session?.user.email ?? '',
@@ -254,6 +257,29 @@ function Devices() {
 }
 
 /** Apps the Windows app counts even when they aren't the window in front. */
+const MODE_LABEL: Record<NotifyMode, string> = { off: 'Off', app: 'In Gatekeeper', phone: 'Phone too' }
+
+/** How each notice reaches you (Build 37). "Phone too" = also an Android notification on your phones. */
+function Notifications() {
+  const { settings, saveSettings } = useStore()
+  const n = settings?.notify ?? {}
+  const set = (patch: Partial<typeof n>) => saveSettings({ notify: { ...n, ...patch } })
+  const all: { value: NotifyMode; label: string }[] = [{ value: 'off', label: 'Off' }, { value: 'app', label: 'In Gatekeeper' }, { value: 'phone', label: 'Phone too' }]
+  return (
+    <div className="set-card">
+      <h3 className="t-tm">From partners</h3>
+      <div className="notify-row">
+        <span className="text"><span className="t-bl">A partner hits a block</span><span className="t-bs c-muted">What they tried and when. Listed in Partners; on your phone, a notification</span></span>
+        <Seg items={all} value={n.partnerBlocked ?? 'phone'} onChange={(v) => void set({ partnerBlocked: v })} />
+      </div>
+      <div className="notify-row">
+        <span className="text"><span className="t-bl">A partner asks to unlock Strict Mode</span><span className="t-bs c-muted">Always shown in Partners, since they're waiting for your answer</span></span>
+        <Seg items={all.slice(1)} value={n.partnerAsks === 'app' ? 'app' : 'phone'} onChange={(v) => void set({ partnerAsks: v })} />
+      </div>
+    </div>
+  )
+}
+
 function Tracking() {
   const { settings, saveSettings, devices } = useStore()
   const [list, save] = useBackgroundApps()

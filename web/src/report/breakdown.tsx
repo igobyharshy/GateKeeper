@@ -73,7 +73,7 @@ function useYtGuesses(pages: PageTime[] | undefined, on: boolean) {
   }
 }
 
-const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'forum', twitter: 'at', instagram: 'person', pinterest: 'person' }
+const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'forum', twitter: 'at', instagram: 'person', pinterest: 'person', browser: 'globe', app: 'apps' }
 const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'bell', messages: 'forum', inbox: 'forum',
   reels: 'play', shorts: 'play', video: 'video', stories: 'clock', profile: 'person', post: 'forum', community: 'group', communities: 'group', subscriptions: 'video', library: 'person', pin: 'flag', grok: 'science', answers: 'forum', other: 'apps' }
 

@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 import { useStore } from './store'
-import type { Category, Device } from '../../shared/model'
+import type { BlockEvent, Category, Device } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
 
 export interface EventRow {
@@ -44,6 +44,8 @@ export interface Lens {
   scope: Scope
   /** One page (1000 rows) of events that started in [from, to), oldest first. */
   page: (from: string, to: string, n: number) => Promise<EventRow[]>
+  /** The blocks hit in [from, to), newest first (Build 37). */
+  blocks: (from: string, to: string) => Promise<BlockEvent[]>
 }
 
 const EV_COLS = 'device_id,source,app,app_name,title,domain,url,yt_channel,yt_category,started_at,duration_s'
@@ -66,6 +68,10 @@ export function useLens(): Lens {
         .gte('started_at', from).lt('started_at', to).order('started_at').order('id').range(n * 1000, n * 1000 + 999)
       if (error) throw new Error(error.message)
       return (data ?? []) as EventRow[]
+    },
+    blocks: async (from, to) => {
+      const { data } = await supabase.from('block_events').select('at,kind,what,app_name,device_id').gte('at', from).lt('at', to).order('at', { ascending: false }).limit(1000)
+      return (data ?? []) as BlockEvent[]
     },
   }), [session?.user.id, settings?.display_name, settings?.day_start_minute, devices, deviceMap, aliases, catIndex])
   return given ?? own
@@ -116,6 +122,10 @@ export function PartnerLens({ id, children, fallback }: { id: string; children: 
       aliases: new Map(view.devices.filter(into).map((d) => [d.id, into(d)!])),
       catIndex: indexCategories(cats, view.settings?.uncategorized_rating ?? 5),
       scope: { ...FULL_SCOPE, ...view.scope },
+      blocks: async (from, to) => {
+        const { data } = await supabase.rpc('share_blocks', { p_id: id, p_from: from, p_to: to })
+        return (data ?? []) as BlockEvent[]
+      },
       // One call per day: categorized with their rules, then stripped of what they don't share.
       page: async (from, to, n) => {
         if (n > 0) return []

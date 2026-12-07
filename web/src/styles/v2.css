@@ -633,3 +633,15 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 .ask-wait { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
 .bd-row .time, .tt .t-num { white-space: nowrap; }
 .where-detail .bd-row:has(.last-in), .bd-row:has(.last-in) { grid-template-columns: 18px minmax(0, 1fr) minmax(40px, 90px) auto 18px; }
+
+/* Build 37: Settings › Notifications. */
+.notify-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; flex-wrap: wrap; }
+.notify-row .text { display: flex; flex-direction: column; flex: 1; min-width: 220px; }
+
+/* Build 37: Partners' blocks and the dashboard's Blocked card. */
+.asks.blocks { border-color: var(--outline-variant); }
+.ask-row.click { text-decoration: none; color: inherit; border-radius: 12px; }
+.ask-row.click:hover { background: var(--surface-container-high); }
+.blocked-card .blk-row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.blocked-card .blk-row .ellipsis { flex: 1; min-width: 0; }
+.blocked-card .link, .asks .link { margin-top: 8px; }

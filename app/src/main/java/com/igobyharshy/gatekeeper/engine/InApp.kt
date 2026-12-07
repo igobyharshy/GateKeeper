@@ -14,17 +14,34 @@ import java.io.File
  * so the readers can be tuned from what the apps really show.
  */
 object InApp {
-    enum class App(val label: String) { INSTAGRAM("Instagram"), YOUTUBE("YouTube"), REDDIT("Reddit"), X("X"), PINTEREST("Pinterest") }
+    /** OTHER (Build 37): any app, by the title of the screen it shows; CHAT: messaging apps, never read. */
+    enum class App(val label: String) { INSTAGRAM("Instagram"), YOUTUBE("YouTube"), REDDIT("Reddit"), X("X"), PINTEREST("Pinterest"), NEWPIPE("NewPipe"), CHAT("Chat"), OTHER("App") }
 
     private val YOUTUBE_PKGS = setOf("com.google.android.youtube", "app.revanced.android.youtube", "app.rvx.android.youtube", "com.vanced.android.youtube")
+    private val NEWPIPE_PKGS = setOf("org.schabi.newpipe", "org.schabi.newpipe.debug", "org.polymorphicshade.tubular", "org.polymorphicshade.newpipe")
 
-    fun appOf(pkg: String): App? = when (pkg) {
-        "com.instagram.android", "com.instagram.lite" -> App.INSTAGRAM
-        in YOUTUBE_PKGS -> App.YOUTUBE
-        "com.reddit.frontpage" -> App.REDDIT
-        "com.twitter.android" -> App.X
-        "com.pinterest" -> App.PINTEREST
-        else -> null
+    /** Messaging: only "in a chat" is noted, never who or what (other people's words and names). */
+    private val CHAT_PKGS = setOf(
+        "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+        "org.thoughtcrime.securesms", "im.molly.app", "com.google.android.apps.messaging", "com.android.messaging", "com.samsung.android.messaging",
+        "com.facebook.orca", "com.discord", "com.snapchat.android", "com.Slack", "com.microsoft.teams", "im.vector.app", "chat.simplex.app",
+        "com.beeper.android", "jp.naver.line.android", "com.viber.voip", "com.kakao.talk", "com.tencent.mm",
+    )
+
+    /** Not apps you use: the phone's own bars and launchers, keyboards, and Gatekeeper itself. */
+    private fun ignored(pkg: String) = pkg == "android" || pkg.startsWith("com.android.systemui") || pkg.startsWith("com.igobyharshy.gatekeeper") ||
+        "launcher" in pkg || "inputmethod" in pkg || "keyboard" in pkg || pkg == "com.touchtype.swiftkey" || pkg.endsWith(".nexuslauncher")
+
+    fun appOf(pkg: String): App? = when {
+        pkg == "com.instagram.android" || pkg == "com.instagram.lite" -> App.INSTAGRAM
+        pkg in YOUTUBE_PKGS -> App.YOUTUBE
+        pkg in NEWPIPE_PKGS -> App.NEWPIPE
+        pkg == "com.reddit.frontpage" -> App.REDDIT
+        pkg == "com.twitter.android" -> App.X
+        pkg == "com.pinterest" -> App.PINTEREST
+        pkg in CHAT_PKGS -> App.CHAT
+        ignored(pkg) -> null
+        else -> App.OTHER
     }
 
     /** One moment inside an app. [section]: reels, shorts, home, explore, search, post, video, stories, profile, community, messages, notifications, other. */
@@ -36,13 +53,18 @@ object InApp {
     fun read(app: App, s: Screen): Moment? {
         val v = s.views()
         if (v.isEmpty()) return null
-        val m = when (app) {
+        val m0 = when (app) {
             App.INSTAGRAM -> instagram(v)
             App.YOUTUBE -> youtube(v, s)
+            App.NEWPIPE -> newpipe(v)
             App.REDDIT -> reddit(v)
             App.X -> x(v)
             App.PINTEREST -> pinterest(v)
+            App.CHAT -> Moment("messages")
+            App.OTHER -> Moment("screen", null, screenTitle(v, s))
         }
+        // Somewhere a reader doesn't know: the screen's own title instead of nothing.
+        val m = if (m0.section == "other") screenTitle(v, s)?.let { Moment("screen", null, it) } ?: m0 else m0
         return if (m.section in PRIVATE) Moment(m.section) else m.copy(who = m.who?.let(::clip), item = m.item?.let(::clip))
     }
 
@@ -74,6 +96,40 @@ object InApp {
     /** The view whose id mentions one of [parts], nearest to [y]. */
     private fun byId(v: List<ViewInfo>, y: Float, vararg parts: String): ViewInfo? =
         v.filter { i -> i.words != null && parts.any { p -> i.id?.lowercase()?.contains(p) == true } }.minByOrNull { kotlin.math.abs(it.top - y) }
+
+    // Any app ---------------------------------------------------------------------------------------
+
+    private val NOT_A_TITLE = Regex("^(\\d{1,2}:\\d{2}( ?[ap]m)?|[\\d%.,\\s]+|back|navigate up|more options|menu|search|close|ok|cancel|done|next|skip)$", RegexOption.IGNORE_CASE)
+    private fun titleLike(t: String) = t.length in 2..60 && !NOT_A_TITLE.matches(t.trim()) && '\n' !in t.trim()
+
+    /**
+     * The title of the screen an app shows (Settings › "Network & internet", a UPI app's "Scan & pay",
+     * NewPipe's "Trending"): its toolbar's title, else the first heading-like text at the top, else
+     * the window's own title. Null when the app draws everything itself (most games).
+     */
+    fun screenTitle(v: List<ViewInfo>, s: Screen): String? {
+        val top = v.filter { it.top < 0.22f }
+        top.filter { i -> i.text != null && i.id?.lowercase()?.let { "title" in it || "toolbar" in it || "action_bar" in it || "header" in it } == true }
+            .sortedBy { it.top }.firstNotNullOfOrNull { it.text?.trim()?.takeIf(::titleLike) }?.let { return it }
+        top.filter { i -> i.top > 0.02f && i.cls?.let { "Button" in it || "EditText" in it || "Image" in it } != true }
+            .sortedBy { it.top }.firstNotNullOfOrNull { (it.text ?: it.desc)?.trim()?.takeIf { t -> titleLike(t) && t.any(Char::isLetter) } }?.let { return it }
+        return s.title()?.trim()?.takeIf(::titleLike)
+    }
+
+    // NewPipe (and its forks): a YouTube client ----------------------------------------------------
+
+    private fun newpipe(v: List<ViewInfo>): Moment {
+        val ids = ids(v)
+        fun text(vararg idParts: String) = v.firstOrNull { i -> i.words != null && idParts.any { p -> i.id?.lowercase() == p.lowercase() } }?.words
+        return when {
+            // Full-screen or main player, then the video page.
+            "titletextview" in ids && "channeltextview" in ids -> Moment("video", text("channelTextView"), text("titleTextView"))
+            "detail_video_title_view" in ids -> Moment("video", text("detail_uploader_text_view", "detail_sub_channel_text_view"), text("detail_video_title_view"))
+            ids.anyHas("channel_title_view", "channel_header") -> Moment("channel", text("channel_title_view", "sub_channel_title_view"))
+            ids.anyHas("toolbar_search_edit_text") -> Moment("search", null, text("toolbar_search_edit_text"))
+            else -> Moment("other")
+        }
+    }
 
     // Instagram -----------------------------------------------------------------------------------
 
@@ -229,8 +285,8 @@ object InApp {
     }
 }
 
-/** A moment noted in an app at [t] (ms). */
-data class AppMark(val pkg: String, val t: Long, val section: String, val who: String?, val item: String?)
+/** A moment noted in an app at [t] (ms). A browser's page also has its [domain] and [url] (Build 37). */
+data class AppMark(val pkg: String, val t: Long, val section: String, val who: String?, val item: String?, val domain: String? = null, val url: String? = null)
 
 /** A stretch of one app session spent on one moment. */
 data class AppPiece(val pkg: String, val start: Long, val end: Long, val mark: AppMark?)
@@ -300,8 +356,10 @@ class InAppLog private constructor(private val file: File) {
 
     @Synchronized fun report(now: Long): Map<String, Map<String, Any?>> {
         val day = load().filter { it.t > now - 86_400_000 }
-        val pkgs = (day.map { it.pkg } + samples.keys.map { it.substringBefore('|') }).toSet()
-        return pkgs.associateWith { pkg ->
+        // The apps with their own reader in full; any other app only as a count of its screens.
+        val others = day.filter { InApp.appOf(it.pkg).let { a -> a == InApp.App.OTHER || a == InApp.App.CHAT } }
+        val pkgs = (day.map { it.pkg } + samples.keys.map { it.substringBefore('|') }).toSet() - others.map { it.pkg }.toSet()
+        return pkgs.associateWith<String, Map<String, Any?>> { pkg ->
             val mine = day.filter { it.pkg == pkg }
             mapOf(
                 "moments24h" to mine.size,
@@ -312,7 +370,7 @@ class InAppLog private constructor(private val file: File) {
                 "samples" to samples.filterKeys { it.startsWith("$pkg|") }.mapKeys { it.key.substringAfter('|') }
                     .mapValues { (_, s) -> mapOf("at" to s.at, "ids" to s.ids, "texts" to s.texts) },
             )
-        }
+        } + mapOf("otherApps" to others.groupBy { it.pkg }.mapValues { (_, l) -> mapOf("moments24h" to l.size, "withTitle" to l.count { it.item != null }, "last" to l.last().item) })
     }
 
     private fun save(l: List<AppMark>) {
@@ -344,10 +402,11 @@ class InAppLog private constructor(private val file: File) {
          * A moment from before the session counts only if it was noted just before it began
          * (the screen that opened the app). Pieces under a second join the one before.
          */
-        fun pieces(pkg: String, start: Long, end: Long, marks: List<AppMark>): List<AppPiece> {
+        fun pieces(pkg: String, start: Long, end: Long, marks: List<AppMark>, carryMs: Long = 3_000): List<AppPiece> {
             val mine = marks.filter { it.pkg == pkg && it.t < end }.sortedBy { it.t }
             if (mine.isEmpty()) return listOf(AppPiece(pkg, start, end, null))
-            var cur: AppMark? = mine.lastOrNull { it.t <= start }?.takeIf { start - it.t < 3_000 }
+            // A browser shows the same tab when it's opened again ([carryMs] hours), an app a new screen.
+            var cur: AppMark? = mine.lastOrNull { it.t <= start }?.takeIf { start - it.t < carryMs }
             var at = start
             val out = ArrayList<AppPiece>()
             for (m in mine) {
@@ -366,6 +425,6 @@ class InAppLog private constructor(private val file: File) {
             return joined
         }
 
-        private fun same(a: AppMark?, b: AppMark?) = a?.section == b?.section && a?.who == b?.who && a?.item == b?.item
+        private fun same(a: AppMark?, b: AppMark?) = a?.section == b?.section && a?.who == b?.who && a?.item == b?.item && a?.domain == b?.domain && a?.url == b?.url
     }
 }

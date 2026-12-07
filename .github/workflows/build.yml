@@ -32,6 +32,21 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # One signing key for every build (Build 37), kept in the repository secret GK_KEYSTORE
+      # (first line: password; then the keystore in base64), so each APK installs as an update.
+      # Without the secret (forks), Gradle falls back to the runner's throwaway debug key.
+      - name: Signing key
+        env:
+          GK_KEYSTORE: ${{ secrets.GK_KEYSTORE }}
+        run: |
+          if [ -n "$GK_KEYSTORE" ]; then
+            printf '%s\n' "$GK_KEYSTORE" | tail -n +2 | tr -d '\r\n ' | base64 -d > app/gatekeeper.jks
+            echo "GK_KEY_PASS=$(printf '%s\n' "$GK_KEYSTORE" | head -n 1 | tr -d '\r ')" >> "$GITHUB_ENV"
+            echo "::notice title=Signing::Signed with the permanent key"
+          else
+            echo "::warning title=Signing::GK_KEYSTORE secret missing: this APK has a throwaway key (needs uninstall)"
+          fi
+
       # Compile errors are copied into one annotation so they can be read without signing in.
       - name: Build debug APK
         run: |

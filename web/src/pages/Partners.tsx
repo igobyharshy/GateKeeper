@@ -3,7 +3,7 @@
 // part yourself. Consent is built in: an invite does nothing until the other person accepts, and
 // either side can stop at any time.
 import { useEffect, useState } from 'react'
-import { PartnerAsks } from '../asks'
+import { PartnerAsks, PartnerBlocks } from '../asks'
 import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { LEVELS, fullScope, inviteLink, levelOf, scopeLabel, seesLine, shareApi, useShares, type Level, type Share } from '../share'
@@ -125,7 +125,7 @@ export function PartnersPage() {
         </div>
       </div>
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load: {error}</span></div>}
-      <div style={{ maxWidth: 820 }}><PartnerAsks /></div>
+      <div style={{ maxWidth: 820 }}><PartnerAsks /><PartnerBlocks /></div>
       {!shares && !error ? <div className="skeleton" style={{ height: 160, maxWidth: 820 }} />
         : shares && !shares.length ? (
           <div className="card pad"><Empty icon="group" title="No partners yet" body="Share your days with someone who keeps you honest, or ask to see theirs."

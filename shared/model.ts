@@ -115,6 +115,19 @@ export interface Settings {
   distractions?: import('./declutter').Distractions
   /** What the Windows app counts besides the window in front (Build 24). */
   tracking?: TrackingSettings
+  /** How each notice reaches you (Build 37): 'off', 'app' (in Gatekeeper) or 'phone' (also on your phone). */
+  notify?: { partnerBlocked?: NotifyMode; partnerAsks?: NotifyMode }
+}
+
+export type NotifyMode = 'off' | 'app' | 'phone'
+
+/** A block screen or block page someone hit (Build 37, table block_events). */
+export interface BlockEvent {
+  at: string
+  kind: string
+  what: string | null
+  app_name: string | null
+  device_id?: string | null
 }
 
 /**

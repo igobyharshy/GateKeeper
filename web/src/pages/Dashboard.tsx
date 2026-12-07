@@ -14,6 +14,7 @@ import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, cx, useNarrow } from '../ui
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
+import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
@@ -207,6 +208,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
               period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
           </section>
+          <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />
         </>
       )}
     </>

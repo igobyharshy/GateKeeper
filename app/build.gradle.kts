@@ -13,11 +13,28 @@ android {
         applicationId = "com.igobyharshy.gatekeeper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "Build 36"
+        versionCode = 37
+        versionName = "Build 37"
+    }
+
+    // One key for every build (Build 37): CI writes app/gatekeeper.jks from the GK_KEYSTORE secret,
+    // so each new APK installs over the last one. Never committed (.gitignore).
+    val stableKey = file("gatekeeper.jks")
+    signingConfigs {
+        if (stableKey.exists()) {
+            create("stable") {
+                storeFile = stableKey
+                storePassword = System.getenv("GK_KEY_PASS")
+                keyAlias = "gatekeeper"
+                keyPassword = System.getenv("GK_KEY_PASS")
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (stableKey.exists()) signingConfig = signingConfigs.getByName("stable")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
