@@ -1,3 +1,12 @@
+## Gatekeeper Build 37 (phone app; install it once the long way, then updates are one tap)
+
+**One key for every build, and updates from inside the app**
+- Every build is now signed with the same permanent key. Before, each build got a new random key, so Android refused to update over the old one: you had to uninstall, lose accessibility, and the phone showed up as a new device.
+- **This build needs one last uninstall** (it's a different key from the build you have now). After it, new builds install over the top and keep your settings, your device and accessibility.
+- When you open the app and a newer build exists, **Build N is ready** appears. Tap **Update**; Android asks once more in its own window.
+  - The first time, Android asks you to allow Gatekeeper to install updates ("Allow from this source").
+  - With Strict Mode locked, the app says to unlock it first, because Strict Mode closes Android's installer.
+
 ## Gatekeeper Build 26 (phone app + web + database; install the new phone app)
 
 **Partners** (was Shareables)

@@ -13,11 +13,31 @@ android {
         applicationId = "com.igobyharshy.gatekeeper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 36
-        versionName = "Build 36"
+        versionCode = 37
+        versionName = "Build 37"
+    }
+
+    // One permanent key, so a new build installs over the old one (settings, accessibility and the
+    // device stay). CI decrypts app/signing/gatekeeper.keystore.enc with the GATEKEEPER_KEY_PASS secret;
+    // without it (forks, local builds) Android's own debug key is used and updates need an uninstall.
+    val keystoreFile = file("signing/gatekeeper.keystore")
+    val keyPass = System.getenv("GATEKEEPER_KEY_PASS").orEmpty()
+    val permanentKey = keystoreFile.exists() && keyPass.isNotEmpty()
+    if (permanentKey) {
+        signingConfigs {
+            create("gatekeeper") {
+                storeFile = keystoreFile
+                storePassword = keyPass
+                keyAlias = "gatekeeper"
+                keyPassword = keyPass
+            }
+        }
     }
 
     buildTypes {
+        debug {
+            if (permanentKey) signingConfig = signingConfigs.getByName("gatekeeper")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

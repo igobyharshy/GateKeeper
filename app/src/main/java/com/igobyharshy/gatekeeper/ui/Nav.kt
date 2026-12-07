@@ -102,5 +102,7 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
             composable(Routes.BLOCK_SCREEN) { BlockScreenSettings(vm, onBack = { nav.popBackStack() }) }
             composable(Routes.BROWSERS) { SupportedBrowsersScreen(vm, onBack = { nav.popBackStack() }) }
         }
+        // "Build N is ready" (Build 37), once the first-run setup is done.
+        if (state.settings.onboardingDone) UpdateHost()
     }
 }

@@ -32,6 +32,23 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The permanent signing key lives encrypted in the repo; the passphrase is the GATEKEEPER_KEY_PASS secret.
+      # Without the secret (forks) the build falls back to a throwaway debug key.
+      - name: Unlock signing key
+        env:
+          GATEKEEPER_KEY_PASS: ${{ secrets.GATEKEEPER_KEY_PASS }}
+        run: |
+          if [ -n "$GATEKEEPER_KEY_PASS" ]; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in app/signing/gatekeeper.keystore.enc \
+              -out app/signing/gatekeeper.keystore -pass env:GATEKEEPER_KEY_PASS
+            echo "GATEKEEPER_KEY_PASS=$GATEKEEPER_KEY_PASS" >> "$GITHUB_ENV"
+            echo "::add-mask::$GATEKEEPER_KEY_PASS"
+            echo "SIGNED=permanent" >> "$GITHUB_ENV"
+          else
+            echo "::warning title=Signing::GATEKEEPER_KEY_PASS is not set; this APK uses a throwaway key, so installing it needs an uninstall first."
+            echo "SIGNED=throwaway" >> "$GITHUB_ENV"
+          fi
+
       # Compile errors are copied into one annotation so they can be read without signing in.
       - name: Build debug APK
         run: |
@@ -73,6 +90,13 @@ jobs:
           echo "APK=dist/Gatekeeper-build-${BUILD}-${SHORT}.apk" >> "$GITHUB_ENV"
           echo "BUILD=${BUILD}" >> "$GITHUB_ENV"
 
+      # The signing certificate's fingerprint must be identical in every build, or updates won't install.
+      - name: Show signing certificate
+        run: |
+          CERT=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -1 | sed 's/.*: //')
+          echo "::notice title=Signing certificate (${SIGNED})::${CERT}"
+          echo "CERT=${CERT}" >> "$GITHUB_ENV"
+
       - uses: actions/upload-artifact@v4
         with:
           name: Gatekeeper-debug
@@ -89,7 +113,7 @@ jobs:
           cp "$APK" dist/Gatekeeper.apk
           gh release create latest "$APK" dist/Gatekeeper.apk --prerelease --target "$GITHUB_SHA" \
             --title "Latest build ($SHORT)" \
-            --notes "Debug build of ${GITHUB_SHA}. Install on Android, then allow Gatekeeper in Accessibility."
+            --notes "Debug build of ${GITHUB_SHA}. Signing: ${SIGNED}, certificate ${CERT}. Install on Android, then allow Gatekeeper in Accessibility."
           # One release per build number, replaced by newer commits of the same build.
           gh release delete "build-$BUILD" --yes --cleanup-tag || true
           gh release create "build-$BUILD" "$APK" --prerelease --target "$GITHUB_SHA" \
