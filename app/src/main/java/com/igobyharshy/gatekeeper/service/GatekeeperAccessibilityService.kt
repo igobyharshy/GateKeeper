@@ -12,6 +12,8 @@ import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
+import com.igobyharshy.gatekeeper.engine.InApp
+import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
@@ -223,6 +225,23 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             }
         }
         if (browser) runCatching { notePage(screen, log, same && p.windowChange) }
+        else InApp.appOf(rootPkg)?.let { app -> if (cloudPrefs.trackInApps) runCatching { noteApp(app, screen, same && p.windowChange) } }
+    }
+
+    /**
+     * Inside Instagram, YouTube, Reddit, X and Pinterest (Build 35): which part of the app and whose
+     * reel, video or post is in front, at most ~1.5 times a second (a new screen right away).
+     */
+    private fun noteApp(app: InApp.App, screen: NodeScreen, newScreen: Boolean) {
+        val pkg = screen.pkg
+        val nowUp = SystemClock.uptimeMillis()
+        if (!newScreen && nowUp - (checkedAt[pkg] ?: 0) < 650) return
+        checkedAt[pkg] = nowUp
+        val m = InApp.read(app, screen) ?: return
+        val now = System.currentTimeMillis()
+        val log = InAppLog.get(this)
+        log.note(pkg, now, m)
+        log.sample(pkg, m.section, screen.views(), now)
     }
 
     // Browsers: which ones, and the page each shows -----------------------------------------------

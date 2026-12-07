@@ -137,6 +137,8 @@ export interface TrackingSettings {
   calls?: boolean
   /** Phones: count what plays in the background (music, videos) (on unless turned off). Build 31. */
   media?: boolean
+  /** Phones: what's in front inside Instagram, YouTube, Reddit, X and Pinterest (on unless turned off). Build 35. */
+  inApps?: boolean
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */

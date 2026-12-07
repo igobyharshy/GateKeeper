@@ -47,9 +47,36 @@ interface Screen {
 
     /** A browser's page title (the web page's own), lower-cased. */
     fun pageTitleLower(): String? = null
+
+    /**
+     * Every visible view with its own text and description as shown (not lower-cased), its short id,
+     * where it sits and whether it's selected: what's going on inside an app (Build 35, [InApp]).
+     */
+    fun views(): List<ViewInfo> = emptyList()
+
+    /** In an app: the channel beside a Subscribe button (YouTube's video page), as shown. */
+    fun subscribeChannel(): String? = null
 }
 
 data class Label(val text: String, val id: String?, val top: Float)
+
+/**
+ * One visible view: [id] is the short id ("clips_author_username", without "pkg:id/"), [top] and
+ * [bottom] are fractions of the screen's height, [left] of its width.
+ */
+data class ViewInfo(
+    val id: String?,
+    val text: String?,
+    val desc: String?,
+    val top: Float,
+    val bottom: Float,
+    val left: Float,
+    val selected: Boolean,
+    val cls: String?,
+) {
+    /** What it says: its text, else its description. */
+    val words: String? get() = text?.takeIf { it.isNotBlank() } ?: desc?.takeIf { it.isNotBlank() }
+}
 
 /** A browser's address bar: its text, whether you're typing in it, and how it was found ("id" or "scan"). */
 data class Address(val text: String, val focused: Boolean, val how: String)
@@ -379,6 +406,42 @@ class NodeScreen(
     }
 
     override fun pageChannel(): String? = if (browser) youtubeChannel()?.lowercase() else null
+
+    override fun subscribeChannel(): String? = if (browser) null else youtubeChannel()
+
+    private var viewCache: List<ViewInfo>? = null
+
+    override fun views(): List<ViewInfo> {
+        viewCache?.let { return it }
+        val out = ArrayList<ViewInfo>()
+        val screen = android.graphics.Rect()
+        root.getBoundsInScreen(screen)
+        val h = screen.height().coerceAtLeast(1).toFloat()
+        val w = screen.width().coerceAtLeast(1).toFloat()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        val r = android.graphics.Rect()
+        while (queue.isNotEmpty() && seen < MAX_NODES) {
+            val n = queue.removeFirst()
+            seen++
+            if (!n.isVisibleToUser) continue
+            n.getBoundsInScreen(r)
+            val text = n.text?.toString()?.trim()?.take(400)?.ifEmpty { null }
+            val desc = n.contentDescription?.toString()?.trim()?.take(400)?.ifEmpty { null }
+            val id = n.viewIdResourceName?.substringAfter(":id/")
+            if (text != null || desc != null || id != null || n.isSelected) {
+                out += ViewInfo(
+                    id, text, desc,
+                    ((r.top - screen.top) / h).coerceIn(0f, 1f), ((r.bottom - screen.top) / h).coerceIn(0f, 1f),
+                    ((r.left - screen.left) / w).coerceIn(0f, 1f), n.isSelected, n.className?.toString()?.substringAfterLast('.'),
+                )
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let(queue::add)
+        }
+        viewCache = out
+        return out
+    }
 
     override fun pageTitleLower(): String? = if (browser) pageTitle()?.lowercase() else null
 

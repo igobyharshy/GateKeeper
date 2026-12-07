@@ -8,7 +8,7 @@ import { useStrict } from '../strict'
 import { supabase } from '../supabase'
 import { isPhoneApp, type Category, type Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
-import { socialSite } from '../../../shared/breakdown'
+import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { browserOfWindow, fmtDuration, groupOf, machineOf, pathOf, ratingOf, searchItems, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
 import { BackgroundChoice, BlockMenu } from './apps'
 import { SiteBreakdown } from '../report/breakdown'
@@ -179,7 +179,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
   const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
   const [allTitles, setAllTitles] = useState(false)
-  const site = it.pages?.length ? socialSite(it.domain) : null
+  const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app) : null) : null
   const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
   const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
     .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])

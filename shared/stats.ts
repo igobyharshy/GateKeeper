@@ -6,7 +6,7 @@
  * Categories carry a personal rating from 0 (pure brain rot) to 10 (great use of time). Time in
  * low-rated categories eats a daily budget; time rated 6+ doesn't count as screen time at all.
  */
-import { socialSite, type PageTime } from './breakdown'
+import { appSiteOf, socialSite, type PageTime } from './breakdown'
 import type { Category, Device, UsageRow } from './model'
 import { ruleMatches, specificity, type Subject } from './rules'
 
@@ -362,7 +362,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
       if (l) l.push([r.s, r.e])
       else sp.set(t, [[r.s, r.e]])
     }
-    if (r.source === 'web' && socialSite(r.domain)) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...(r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}) })
+    // Inside a phone app (Build 35): the same breakdown, from what the phone noted in it.
+    if ((r.source === 'web' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:') && appSiteOf(r.app))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...(r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}) })
     const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)

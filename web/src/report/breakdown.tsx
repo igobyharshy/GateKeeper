@@ -73,8 +73,9 @@ function useYtGuesses(pages: PageTime[] | undefined, on: boolean) {
   }
 }
 
-const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'forum', twitter: 'at' }
-const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'flag', messages: 'forum', inbox: 'forum' }
+const GROUP_ICON: Record<SocialSite, IconName> = { youtube: 'video', reddit: 'forum', twitter: 'at', instagram: 'person', pinterest: 'person' }
+const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search', explore: 'globe', popular: 'up', all: 'globe', notifications: 'bell', messages: 'forum', inbox: 'forum',
+  reels: 'play', shorts: 'play', video: 'video', stories: 'clock', profile: 'person', post: 'forum', community: 'group', communities: 'group', subscriptions: 'video', library: 'person', pin: 'flag', grok: 'science', answers: 'forum', other: 'apps' }
 
 /** The breakdown for one site's pages. `limit` groups show before "Show all". */
 /** When a node last happened (its own moments and its children's), ms; 0 when not known. */
@@ -117,7 +118,7 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest }: { si
     <div className="bd" onMouseLeave={() => onLocate?.(null)}>
       {b.pages.length > 0 && (
         <div className="col">
-          <span className="bd-head">Feeds and pages</span>
+          <span className="bd-head">{pages.every((p) => p.url.startsWith('app:')) ? 'In the app' : 'Feeds and pages'}</span>
           {b.pages.map((n) => row(n, PAGE_ICON[n.key] ?? 'web', 'page'))}
         </div>
       )}

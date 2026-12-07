@@ -14,7 +14,7 @@ import { WorthPicker } from '../activity/Where'
 import { Btn, Field, IBtn, Select, cx, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
-import { socialSite } from '../../../shared/breakdown'
+import { appSiteOf, socialSite } from '../../../shared/breakdown'
 
 const COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
 const NEW = 'new'
@@ -260,7 +260,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         {preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
           <div className="rows flat">
             {preview.slice(0, 8).map((p) => {
-              const site = p.it?.pages?.length ? socialSite(p.it.domain) : null
+              const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app) : null) : null
               const isOpen = open === p.key
               return (
                 <Fragment key={p.key}>

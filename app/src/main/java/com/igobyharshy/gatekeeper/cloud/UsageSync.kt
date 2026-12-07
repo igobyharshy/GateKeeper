@@ -18,6 +18,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.time.Instant
 import com.igobyharshy.gatekeeper.engine.PageLog
+import com.igobyharshy.gatekeeper.engine.AppPiece
+import com.igobyharshy.gatekeeper.engine.InApp
+import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.engine.MediaLog
@@ -175,9 +178,17 @@ object UsageSync {
                 }
                 // Sites inside the browsers' time.
                 val visits = Pages.visits(PageLog.get(context).marks(), all)
-                val rowsAll = all.map { a ->
+                // Inside Instagram, YouTube, Reddit, X and Pinterest (Build 35): a session is cut where what's
+                // in front changed (each reel, Short, post), and each piece says what it was. The first
+                // piece keeps the session's own id.
+                val inApp = if (store.trackInApps) InAppLog.get(context).marks() else emptyList()
+                val pieces = all.flatMap { a ->
+                    if (inApp.isEmpty() || InApp.appOf(a.pkg) == null) listOf(AppPiece(a.pkg, a.start, a.end, null))
+                    else InAppLog.pieces(a.pkg, a.start, a.end, inApp)
+                }
+                val rowsAll = pieces.map { a ->
                     buildJsonObject {
-                        put("id", idFor(store.deviceId, a))
+                        put("id", UUID.nameUUIDFromBytes("${store.deviceId}|${a.pkg}|${a.start}".toByteArray()).toString())
                         put("user_id", s.user.id)
                         put("device_id", store.deviceId)
                         put("source", "app")
@@ -185,9 +196,9 @@ object UsageSync {
                         put("app_name", label(a.pkg))
                         // Every row has the same keys: the database takes a batch only that way.
                         put("domain", null as String?)
-                        put("url", null as String?)
-                        put("title", null as String?)
-                        put("yt_channel", null as String?)
+                        put("url", a.mark?.let { "app:${it.section}" })
+                        put("title", a.mark?.item)
+                        put("yt_channel", a.mark?.who)
                         put("started_at", Instant.ofEpochMilli(a.start).toString())
                         put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
                     }
@@ -271,7 +282,7 @@ object UsageSync {
                 store.lastSyncAt = now
                 store.lastError = null
                 lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to visits.size.toString(),
-                    "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "error" to "")
+                    "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
                 all.size + visits.size + calls.size + media.size
             } catch (x: Exception) {
                 lastCounts = lastCounts + ("error" to (x.message ?: x.toString()).take(200))

@@ -278,6 +278,11 @@ function Tracking() {
           <Switch on={t.media !== false} label="Playing in the background" onChange={(on) => void set({ media: on })} />
         </label>
         <label className="r scope-r">
+          <Icon name="apps" className="c-muted" />
+          <span className="text"><span className="t-bl">Inside apps</span><span className="t-bs c-muted">Each reel, Short, video and post in Instagram, YouTube, Reddit, X and Pinterest. Never messages.</span></span>
+          <Switch on={t.inApps !== false} label="Inside apps" onChange={(on) => void set({ inApps: on })} />
+        </label>
+        <label className="r scope-r">
           <Icon name="visibilityOff" className="c-muted" />
           <span className="text"><span className="t-bl">Private tabs</span><span className="t-bs c-muted">Count incognito and private tabs in browsers too</span></span>
           <Switch on={!!t.privateTabs} label="Private tabs" onChange={(on) => void set({ privateTabs: on })} />

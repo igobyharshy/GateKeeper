@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
@@ -97,6 +98,7 @@ object ProfileSync {
             cloud.trackPrivate = t.bool("privateTabs") == true
             cloud.trackCalls = t.bool("calls") != false
             cloud.trackMedia = t.bool("media") != false
+            cloud.trackInApps = t.bool("inApps") != false
         }
 
         val before = store.current
@@ -366,7 +368,21 @@ object ProfileSync {
                     }
                 }
             }
+            // Inside apps (Build 35): moments per part, the last few, and a sample of each part's views
+            // (ids and a few texts, never from Messages), to tune the readers. The owner's own data only.
+            val apps = runCatching { com.igobyharshy.gatekeeper.engine.InAppLog.get(context).report(System.currentTimeMillis()) }.getOrDefault(emptyMap())
+            put("inApps", toJson(apps))
         }
+    }
+
+    private fun toJson(v: Any?): JsonElement = when (v) {
+        null -> JsonNull
+        is JsonElement -> v
+        is Number -> JsonPrimitive(v)
+        is Boolean -> JsonPrimitive(v)
+        is Map<*, *> -> JsonObject(v.entries.associate { (k, x) -> k.toString() to toJson(x) })
+        is Iterable<*> -> JsonArray(v.map(::toJson))
+        else -> JsonPrimitive(v.toString())
     }
 
     fun methodName(m: UnlockMethod) = when (m) {

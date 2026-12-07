@@ -1,5 +1,5 @@
 // Breakdown inside YouTube, Reddit and Twitter, on rows shaped like real ones (titles and addresses as recorded).
-import { siteBreakdown, socialSite, type PageTime } from '../breakdown'
+import { appSiteOf, siteBreakdown, socialSite, type PageTime } from '../breakdown'
 
 let fails = 0
 const eq = (name: string, a: unknown, b: unknown) => {
@@ -70,6 +70,23 @@ eq('site other', socialSite('example.com'), null)
   eq('tw post text', b.groups[0].children[0].label, 'NEW OFFICIAL ATTACK ON TITAN 3 OPENING ANIMATION')
   eq('tw profile + post', b.groups[1].children.map((c) => c.label), ['PART IV — SECOND HALF #Malfoy', 'Profile'])
   eq('tw media-only post', b.groups[2].children[0].label, 'A post with a picture or video')
+}
+
+// Inside the Instagram app (Build 35): parts, then accounts with their reels.
+{
+  eq('app site', appSiteOf('com.instagram.android'), 'instagram')
+  const b = siteBreakdown('instagram', [
+    row('Pasta in 10 minutes', 'app:reels', 20, 'chef.anna'),
+    row('Snow day', 'app:reels', 15, 'cats.daily'),
+    row('Second pasta', 'app:reels', 30, 'chef.anna'),
+    row('', 'app:messages', 60),
+    row('', 'app:home', 10, 'friend.one'),
+  ])
+  eq('ig parts', b.pages.map((n) => [n.label, n.seconds, n.sub ?? '']), [['Reels', 65, '3 reels'], ['Messages', 60, ''], ['Home', 10, '']])
+  eq('ig reels by account', b.pages[0].children.map((n) => [n.label, n.seconds]), [['chef.anna', 50], ['cats.daily', 15]])
+  eq('ig accounts', b.groups.map((n) => [n.label, n.seconds, n.children.length]), [['chef.anna', 50, 2], ['cats.daily', 15, 1], ['friend.one', 10, 1]])
+  const y = siteBreakdown('youtube', [row('Folds three times', 'app:shorts', 12, '@mkbhd'), row('How rockets land', 'app:video', 300, 'Real Engineering')])
+  eq('yt app channels', y.groups.map((n) => [n.label, n.sub ?? '']), [['Real Engineering', ''], ['@mkbhd', '']])
 }
 
 console.log(fails ? `${fails} failed` : 'breakdown: all passed')
