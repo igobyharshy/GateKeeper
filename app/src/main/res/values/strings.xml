@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Gatekeeper</string>
-    <string name="accessibility_description">Lets Gatekeeper read screen titles and text to block the keywords, app sections and Settings screens you choose. It also notes what's in front so your dashboard can break your time down: the page in your browser (never private tabs), the reel, video or post in Instagram, YouTube, Reddit, X, Pinterest and NewPipe, and the title of the screen in any other app (never chats or messages). It sends the blocks you hit to your account. Nothing else leaves your phone.</string>
+    <string name="accessibility_description">Lets Gatekeeper read screen titles and text to block the keywords, app sections and Settings screens you choose. It also notes what\'s in front so your dashboard can break your time down: the page in your browser (never private tabs), the reel, video or post in Instagram, YouTube, Reddit, X, Pinterest and NewPipe, and the title of the screen in any other app (never chats or messages). It sends the blocks you hit to your account. Nothing else leaves your phone.</string>
     <string name="device_admin_description">Stops Gatekeeper from being uninstalled while Strict Mode is on.</string>
 </resources>
