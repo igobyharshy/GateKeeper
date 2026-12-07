@@ -10,6 +10,7 @@ import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.ui.GatekeeperRoot
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
 import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
+import com.igobyharshy.gatekeeper.update.AppUpdater
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -24,6 +25,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        AppUpdater.checkSoon(this)
         // Send this phone's app time to your account, and pick up profiles changed elsewhere.
         lifecycleScope.launch {
             UsageSync.sync(this@MainActivity)
