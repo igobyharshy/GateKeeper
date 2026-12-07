@@ -305,6 +305,18 @@ object UsageSync {
                     store.deviceKey = null
                 }
             } else {
+                // Without the server's help (an older database, or it failed): still take over this
+                // phone's row if one has the same name and isn't merged into another.
+                val enc = java.net.URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+                val same = runCatching {
+                    Cloud.json.parseToJsonElement(Rest.select(s.access_token, "devices",
+                        "select=id&kind=eq.android&name=eq.$enc&meta->>merged_into=is.null&order=last_seen_at.desc.nullslast&limit=1"))
+                        .let { (it as? JsonArray)?.firstOrNull() as? JsonObject }?.get("id")?.let { (it as? JsonPrimitive)?.content }
+                }.getOrNull()
+                if (same != null && same != store.deviceId) {
+                    store.deviceId = same
+                    store.deviceKey = null
+                }
                 val id = store.deviceId
                 val found = Rest.select(s.access_token, "devices", "select=id&id=eq.$id")
                 if (found.trim() == "[]") {

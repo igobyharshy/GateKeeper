@@ -93,8 +93,9 @@ jobs:
           name: Gatekeeper-debug
           path: dist/*
 
+      # Only APKs signed with the permanent key are published (Build 37), so an update never needs an uninstall.
       - name: Publish releases
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.GK_KEY_PASS != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
