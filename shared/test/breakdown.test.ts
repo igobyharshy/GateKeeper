@@ -72,7 +72,7 @@ eq('site other', socialSite('example.com'), null)
   eq('tw media-only post', b.groups[2].children[0].label, 'A post with a picture or video')
 }
 
-// Inside the Instagram app (Build 35): parts, then accounts with their reels.
+// Inside the Instagram app (Build 36): parts, then accounts with their reels.
 {
   eq('app site', appSiteOf('com.instagram.android'), 'instagram')
   const b = siteBreakdown('instagram', [

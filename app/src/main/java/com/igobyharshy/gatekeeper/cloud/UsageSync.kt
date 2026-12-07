@@ -178,7 +178,7 @@ object UsageSync {
                 }
                 // Sites inside the browsers' time.
                 val visits = Pages.visits(PageLog.get(context).marks(), all)
-                // Inside Instagram, YouTube, Reddit, X and Pinterest (Build 35): a session is cut where what's
+                // Inside Instagram, YouTube, Reddit, X and Pinterest (Build 36): a session is cut where what's
                 // in front changed (each reel, Short, post), and each piece says what it was. The first
                 // piece keeps the session's own id.
                 val inApp = if (store.trackInApps) InAppLog.get(context).marks() else emptyList()

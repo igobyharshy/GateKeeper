@@ -8,7 +8,7 @@
  */
 import { parseChannel } from './stats'
 
-/** instagram and pinterest only from their phone apps (Build 35). */
+/** instagram and pinterest only from their phone apps (Build 36). */
 export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest'
 
 export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; items: string; item: string }> = {
@@ -20,7 +20,7 @@ export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; i
 }
 
 /**
- * A phone app whose insides the phone notes (Build 35): its rows carry `url` "app:<part>", `title`
+ * A phone app whose insides the phone notes (Build 36): its rows carry `url` "app:<part>", `title`
  * (the reel's caption, the video's or post's title) and `yt_channel` (whose it is).
  */
 export function appSiteOf(pkg: string | null | undefined): SocialSite | null {
@@ -341,7 +341,7 @@ function twitter(rows: PageTime[]): Breakdown {
   return finish('twitter', pages, groups, null)
 }
 
-// Inside a phone app (Build 35) ---------------------------------------------------------------------
+// Inside a phone app (Build 36) ---------------------------------------------------------------------
 
 /**
  * A phone app's time by part (Reels, Home, Shorts…; each part lists whose reels or posts were in

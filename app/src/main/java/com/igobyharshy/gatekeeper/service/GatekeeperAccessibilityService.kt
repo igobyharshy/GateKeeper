@@ -229,7 +229,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Inside Instagram, YouTube, Reddit, X and Pinterest (Build 35): which part of the app and whose
+     * Inside Instagram, YouTube, Reddit, X and Pinterest (Build 36): which part of the app and whose
      * reel, video or post is in front, at most ~1.5 times a second (a new screen right away).
      */
     private fun noteApp(app: InApp.App, screen: NodeScreen, newScreen: Boolean) {

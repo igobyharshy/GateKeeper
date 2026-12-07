@@ -368,7 +368,7 @@ object ProfileSync {
                     }
                 }
             }
-            // Inside apps (Build 35): moments per part, the last few, and a sample of each part's views
+            // Inside apps (Build 36): moments per part, the last few, and a sample of each part's views
             // (ids and a few texts, never from Messages), to tune the readers. The owner's own data only.
             val apps = runCatching { com.igobyharshy.gatekeeper.engine.InAppLog.get(context).report(System.currentTimeMillis()) }.getOrDefault(emptyMap())
             put("inApps", toJson(apps))

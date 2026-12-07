@@ -362,7 +362,7 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
       if (l) l.push([r.s, r.e])
       else sp.set(t, [[r.s, r.e]])
     }
-    // Inside a phone app (Build 35): the same breakdown, from what the phone noted in it.
+    // Inside a phone app (Build 36): the same breakdown, from what the phone noted in it.
     if ((r.source === 'web' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:') && appSiteOf(r.app))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...(r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}) })
     const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
     if (ch) {

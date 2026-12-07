@@ -3,7 +3,7 @@ package com.igobyharshy.gatekeeper.engine
 import java.io.File
 
 /**
- * What you do inside Instagram, YouTube, Reddit, X and Pinterest (Build 35): which part of the app
+ * What you do inside Instagram, YouTube, Reddit, X and Pinterest (Build 36): which part of the app
  * (Reels, Shorts, Home, Explore, a post, Messages…), whose reel / video / post, and its caption or
  * title. Read from the screen like a browser's page, one moment at a time; each moment lasts until
  * the next, so every reel, Short or post gets its own time.

@@ -86,7 +86,7 @@ class CloudStore(context: Context) {
         set(v) = prefs.edit().putBoolean("trackMedia", v).apply()
 
     /** Count calls (on by default). */
-    /** Reels, posts and videos inside Instagram, YouTube, Reddit, X and Pinterest (Build 35; settings.tracking.inApps). */
+    /** Reels, posts and videos inside Instagram, YouTube, Reddit, X and Pinterest (Build 36; settings.tracking.inApps). */
     var trackInApps: Boolean
         get() = prefs.getBoolean("trackInApps", true)
         set(v) = prefs.edit().putBoolean("trackInApps", v).apply()

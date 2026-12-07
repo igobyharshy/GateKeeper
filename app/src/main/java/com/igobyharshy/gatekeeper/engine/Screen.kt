@@ -50,7 +50,7 @@ interface Screen {
 
     /**
      * Every visible view with its own text and description as shown (not lower-cased), its short id,
-     * where it sits and whether it's selected: what's going on inside an app (Build 35, [InApp]).
+     * where it sits and whether it's selected: what's going on inside an app (Build 36, [InApp]).
      */
     fun views(): List<ViewInfo> = emptyList()
 
