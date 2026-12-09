@@ -21,19 +21,22 @@ def share(i, role, name, status="active", scope=None, code=None, day=20):
 
 
 ONE = [share(1, "owner", "Sam", scope=SCOPE_ALL)]
-MANY = [share(1, "owner", "Sam", scope=SCOPE_ALL), share(2, "viewer", "Sam"), share(3, "owner", "Priya", scope=SCOPE_CAT, day=12),
-        share(4, "owner", "Jordan", scope=SCOPE_SCORE, day=3), share(5, "viewer", "Alex Rivera", day=8), share(6, "viewer", "Mia", day=1),
-        share(7, "owner", None, status="pending", code="K7Q2PX", day=29)]
-PENDING = [share(7, "owner", None, status="pending", code="K7Q2PX", day=29)]
-LONGS = [share(1, "owner", LONG, scope={**SCOPE_ALL, "titles": False}), share(2, "viewer", LONG), share(7, "owner", None, status="pending", code="K7Q2PX", day=29)]
+MANY = [share(1, "owner", "Sam", scope=SCOPE_CAT), share(2, "viewer", "Sam"), share(3, "owner", "Priya", scope=SCOPE_SCORE, day=12),
+        share(4, "owner", "Jordan", scope={**SCOPE_ALL, "addresses": False}, day=3), share(5, "viewer", "Alex Rivera", day=8), share(6, "viewer", "Mia", day=1),
+        share(7, "owner", None, status="pending", code="K7Q2PX9M", day=29)]
+PENDING = [share(7, "owner", None, status="pending", code="K7Q2PX9M", day=29)]
+LONGS = [share(1, "owner", LONG, scope={**SCOPE_ALL, "titles": False}), share(2, "viewer", LONG), share(7, "viewer", None, status="pending", code="K7Q2PX9M", day=29)]
 ASKS = {"mine": [], "theirs": [
-    {"id": "a1", "who": "Sam", "where": "Pixel 8", "action": "unlock", "minutes": 15, "asked_at": "2026-11-30T15:55:00Z"},
-    {"id": "a2", "who": LONG, "where": "Work laptop", "action": "off", "minutes": None, "asked_at": "2026-11-30T14:00:00Z"}]}
+    {"id": "a1", "who": "Sam", "where": "Pixel 8", "action": "unlock", "minutes": 15, "asked_at": "2026-11-30T15:55:00Z"}]}
+LONG_ASKS = {"mine": [], "theirs": [{"id": "a2", "who": LONG, "where": "Work laptop", "action": "off", "minutes": None, "asked_at": "2026-11-30T14:00:00Z"}]}
 BLOCKS = [
     {"id": "b1", "share": "s2", "who": "Sam", "at": "2026-11-30T15:40:00Z", "kind": "site", "what": "reddit.com", "app_name": None, "device": "Pixel 8"},
     {"id": "b2", "share": "s2", "who": "Sam", "at": "2026-11-30T15:35:00Z", "kind": "site", "what": "reddit.com", "app_name": None, "device": "Pixel 8"},
     {"id": "b3", "share": "s5", "who": "Alex Rivera", "at": "2026-11-30T09:10:00Z", "kind": "limit", "what": None, "app_name": None, "device": "Home PC"},
     {"id": "b4", "share": "s6", "who": "Mia", "at": "2026-11-29T22:10:00Z", "kind": "app", "what": "Instagram", "app_name": "Instagram", "device": None}]
+MADE = {"id": "s9", "code": "K7Q2PX9M"}
+PEEK_GIVE = {"kind": "give", "from": "Robin", "mine": False, "scope": SCOPE_CAT}
+PEEK_ASK = {"kind": "ask", "from": "Robin", "mine": False}
 
 ERR = ("error", "Failed to fetch")
 
@@ -46,36 +49,36 @@ FLOWS = [
     ("01-list-none", "/partners", {"share_list": []}, [], False),
     ("02-list-one", "/partners", {"share_list": ONE}, [], False),
     ("03-list-many", "/partners", {"share_list": MANY, "strict_asks": ASKS, "partner_blocks": BLOCKS}, [], False),
-    ("04-list-pending", "/partners", {"share_list": PENDING}, [], False),
+    ("04-list-waiting-only", "/partners", {"share_list": PENDING}, [], False),
     ("05-list-error", "/partners", {"share_list": ERR}, [], False),
-    ("06-list-long-names", "/partners", {"share_list": LONGS, "strict_asks": ASKS, "partner_blocks": BLOCKS[:1]}, [], False),
-    # Invite someone.
-    ("10-invite-from-empty", "/partners", {"share_list": []}, [C(".empty .btn")], True),
-    ("11-invite-they-see-me", "/partners", {"share_list": ONE}, [C(".fab")], True),
-    ("12-invite-i-see-them", "/partners", {"share_list": ONE}, [C(".fab"), C("text=I see their days")], True),
-    ("13-invite-link-made", "/partners", {"share_list": ONE, "share_invite": {"id": "s9", "code": "K7Q2PX"}}, [C(".fab"), C("text=Create link")], True),
-    ("14-invite-error", "/partners", {"share_list": ONE, "share_invite": ("error", "You already have 5 open invites")}, [C(".fab"), C("text=Create link")], True),
-    # Enter a code.
-    ("20-code-empty", "/partners", {"share_list": ONE}, [C("text=Enter a code")], True),
-    ("21-code-typed", "/partners", {"share_list": ONE}, [C("text=Enter a code"), T(".dialog input", "K7Q2PX")], True),
-    # Get invited and accept (/join/:code).
-    ("30-join-they-share", "/join/K7Q2PX", {"share_peek": {"kind": "give", "from": "Sam", "mine": False, "scope": SCOPE_CAT}}, [], False),
-    ("31-join-they-ask", "/join/K7Q2PX", {"share_peek": {"kind": "ask", "from": "Sam", "mine": False}}, [], False),
-    ("32-join-own-invite", "/join/K7Q2PX", {"share_peek": {"kind": "give", "from": "You", "mine": True}}, [], False),
-    ("33-join-error", "/join/K7Q2PX", {"share_peek": ("error", "Invite not found or expired")}, [], False),
-    ("34-join-long-name", "/join/K7Q2PX", {"share_peek": {"kind": "ask", "from": LONG, "mine": False}}, [], False),
-    # What a partner sees.
-    ("40-what-they-see", "/partners", {"share_list": MANY}, [C(".share-main:has-text('Priya')")], True),
-    ("41-what-they-see-custom", "/partners", {"share_list": LONGS}, [C(".share-main:has(.sees)")], True),
-    # End sharing.
-    ("50-row-menu", "/partners", {"share_list": ONE}, [C("[aria-label='More']")], True),
-    ("51-stop-sharing", "/partners", {"share_list": ONE}, [C("[aria-label='More']"), C("text=Stop sharing")], True),
-    ("52-stop-seeing", "/partners", {"share_list": [share(2, "viewer", "Sam")]}, [C("[aria-label='More']"), C("text=Stop seeing")], True),
-    # Partner asks and block notices (top of Partners).
-    ("60-asks-and-blocks", "/partners", {"share_list": [share(1, "owner", "Sam", scope=SCOPE_ALL), share(2, "viewer", "Sam")], "strict_asks": ASKS, "partner_blocks": BLOCKS}, [], True),
+    ("06-list-long-names", "/partners", {"share_list": LONGS, "strict_asks": LONG_ASKS}, [], False),
+    # Add someone.
+    ("10-add-menu", "/partners", {"share_list": ONE}, [C(".fab")], True),
+    ("11-share-sheet", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Share my days")], True),
+    ("12-share-parts", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Share my days"), C("text=Pick each part")], True),
+    ("13-ask-sheet", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Ask to see their days")], True),
+    ("14-link-error", "/partners", {"share_list": ONE, "share_invite": ("error", "Too many open invites. Cancel some first.")}, [C(".fab"), C("text=Share my days")], True),
+    ("15-empty-share-from-page", "/partners", {"share_list": [], "share_invite": MADE}, [C("text=Share my days")], True),
+    ("20-code-empty", "/partners", {"share_list": ONE}, [C(".fab"), C("text=I have a code or link")], True),
+    ("21-code-wrong", "/partners", {"share_list": ONE, "share_peek": ("error", "This invite is no longer valid")}, [C(".fab"), C("text=I have a code or link"), T(".dialog input", "ZZZZZZZZ")], True),
+    ("22-code-own", "/partners", {"share_list": PENDING, "share_peek": {"kind": "give", "from": "You", "mine": True}}, [C(".fab"), C("text=I have a code or link"), T(".dialog input", "K7Q2PX9M")], True),
+    ("23-waiting-sheet", "/partners", {"share_list": PENDING}, [C("text=Link to share your days")], True),
+    # Someone else's link (/join/:code).
+    ("30-join-they-share", "/join/K7Q2PX9M", {"share_peek": PEEK_GIVE}, [], True),
+    ("31-join-they-ask", "/join/K7Q2PX9M", {"share_peek": PEEK_ASK}, [], True),
+    ("32-join-own", "/join/K7Q2PX9M", {"share_peek": {"kind": "give", "from": "You", "mine": True}, "share_list": PENDING}, [], True),
+    ("33-join-dead", "/join/K7Q2PX9M", {"share_peek": ("error", "This invite is no longer valid")}, [], True),
+    ("34-join-offline", "/join/K7Q2PX9M", {"share_peek": ERR}, [], True),
+    ("35-join-long-name", "/join/K7Q2PX9M", {"share_peek": {**PEEK_ASK, "from": LONG}}, [], True),
+    # One person (/partners/p/:id).
+    ("40-person-both", "/partners/p/s2", {"share_list": MANY, "strict_asks": ASKS, "partner_blocks": BLOCKS}, [], False),
+    ("41-person-sees-me-only", "/partners/p/s3", {"share_list": MANY}, [], False),
+    ("42-person-i-see-only", "/partners/p/s5", {"share_list": MANY, "partner_blocks": BLOCKS}, [], False),
+    ("43-person-parts", "/partners/p/s4", {"share_list": MANY}, [C("text=Pick each part")], False),
+    ("44-person-long-name", "/partners/p/s2", {"share_list": LONGS, "strict_asks": LONG_ASKS}, [], False),
+    ("45-person-not-found", "/partners/p/nope", {"share_list": MANY}, [], True),
     # A partner's dashboard.
     ("70-partner-dashboard", "/partners/s2", {"share_list": MANY}, [], True),
-    ("71-partner-dashboard-ended", "/partners/s2", {"share_view": ("error", "Not shared")}, [], True),
 ]
 
 

@@ -1,6 +1,6 @@
 # Partners on the phone: prototype
 
-> **Decision, 2026-12-09:** the owner chose **A**. Variation B was stopped part-way through its critique fixes and removed from the branch (it remains in the git history). A is now being built as the real phone Partners page: see `docs/work/partners-phone/`.
+> **Decision, 2026-12-09:** the owner chose **A**. Variation B was stopped part-way through its critique fixes and removed from the branch (it remains in the git history). A is now the real phone Partners page: see `docs/work/partners-phone/`. The prototype code (`web/src/dev/partners/`, the `/dev/partners-a` route and `tools/screens/protos.py`) was removed once the real page shipped; it stays in git history (commit `866da49` and before).
 
 **A, people first:** Partners is a list of people. Each person has one page that holds everything between you (what they see of yours, what you see of theirs, their asks, their blocks), and adding someone starts with what you want to happen: share my days, ask to see theirs, or use a code.
 
