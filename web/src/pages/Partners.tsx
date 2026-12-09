@@ -13,6 +13,8 @@ import { Icon } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { Btn, Dialog, Empty, Fab, Field, IBtn, Seg, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import type { IconName } from '../ui/Icon'
+import { PartnersPhone } from './partners/PartnersPhone'
+import { JoinPhone } from './partners/JoinPhone'
 
 const initial = (name: string | null) => (name?.trim()[0] ?? '?').toUpperCase()
 const since = (s: Share) => new Date(s.accepted_at ?? s.created_at).toLocaleDateString([], { day: 'numeric', month: 'short' })
@@ -65,7 +67,7 @@ function ScopeLive({ s, onSaved }: { s: Share; onSaved: () => void }) {
   return <ScopeEditor value={v} onChange={change} />
 }
 
-export function PartnersPage() {
+export function PartnersDesktop() {
   const { toast } = useStore()
   const nav = useNavigate()
   const { shares, error, reload } = useShares()
@@ -161,6 +163,10 @@ export function PartnersPage() {
   )
 }
 
+/** Phones get their own page (pages/partners/); computers keep this one. */
+export const PartnersPage = () => (useNarrow() ? <PartnersPhone /> : <PartnersDesktop />)
+export const JoinPage = () => (useNarrow() ? <JoinPhone /> : <JoinDesktop />)
+
 /** Copy link and cancel, for an invite nobody has answered yet. */
 function InviteBits({ s, onCancel }: { s: Share; onCancel: () => void }) {
   const { toast } = useStore()
@@ -222,7 +228,7 @@ function JoinDialog({ onClose }: { onClose: () => void }) {
 }
 
 /** /join/:code: what the invite is, and accept or decline. Accepting is the consent. */
-export function JoinPage() {
+export function JoinDesktop() {
   const { code = '' } = useParams()
   const nav = useNavigate()
   const { toast } = useStore()

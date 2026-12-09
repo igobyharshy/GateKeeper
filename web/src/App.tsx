@@ -15,18 +15,12 @@ import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
+import { PersonPage } from './pages/partners/PersonPage'
 import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
-/**
- * /dev/partners-a: the phone prototype of Partners with made-up people (no
- * network, nothing saved). Not linked anywhere; they open without signing in so a preview build can
- * be tried on a phone.
- */
-const PartnersProto = lazy(() => import('./dev/partners/ProtoA'))
-const PROTO_PATH = /^\/dev\/partners-a\/?$/
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -97,7 +91,8 @@ function NavBar() {
 
 const PAGE_ANIMS = ['page-push', 'page-pop', 'page-fade']
 const PAGE_ANIM_MS = 300
-const depth = (path: string) => (TOP_LEVEL.test(path) ? 0 : path.split('/').filter(Boolean).length)
+/** How deep a page is: a person's page (/partners/p/:id) is one level under the list and their days (/partners/:id) one under that. */
+const depth = (path: string) => (TOP_LEVEL.test(path) ? 0 : path.replace(/^\/partners\/p\/[^/]+/, '/p').split('/').filter(Boolean).length)
 const tabOf = (path: string) => TABS.find((t) => t.match.test(path))
 /**
  * Phones: each new page starts at the top; a sub-page slides in (and back out on the way back), a
@@ -164,7 +159,6 @@ function Shell() {
   // web app's own mobile layout, the same as in a phone's browser.
   const android = host() === 'android'
   const embed = android && !window.GatekeeperAndroid?.syncNow
-  if (PROTO_PATH.test(pathname)) return <Suspense fallback={null}><PartnersProto /></Suspense>
   if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />
   return (
@@ -199,6 +193,7 @@ function Shell() {
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />
             <Route path="/profiles/*" element={<ProfilesRedirect />} />
             <Route path="/partners" element={<PartnersPage />} />
+            <Route path="/partners/p/:id" element={<PersonPage />} />
             <Route path="/partners/:id/*" element={<PartnerRoutes />} />
             <Route path="/shareables/*" element={<Navigate to="/partners" replace />} />
             <Route path="/join" element={<Navigate to="/partners" replace />} />
