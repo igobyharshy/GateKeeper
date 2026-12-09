@@ -2,3 +2,5 @@
 interface ImportMeta {
   readonly env: { readonly DEV: boolean }
 }
+
+// Mobile revamp S1 is live (Build 37 + S1).
