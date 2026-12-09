@@ -1,19 +1,6 @@
 /* Build 22: Today, Trends, Where your time went, and the calmer shell. Loaded after app.css. */
 
-:root {
-  /* Worth it? three buckets */
-  --w-good: #2e8540; --w-neutral: #b9b4be; --w-wasted: #d9480f;
-  /* Timeline: the day's top apps, then everything else */
-  --tl-1: #1a73e8; --tl-2: #e8710a; --tl-3: #12a4af; --tl-4: #d01884; --tl-5: #7b52d6; --tl-6: #1e8e3e; --tl-7: #c49000; --tl-8: #a142f4;
-  --tl-other: #c9c4cf;
-  --tl-track: var(--surface-container);
-}
-[data-theme='dark'] {
-  --w-good: #6fcf8a; --w-neutral: #6b6770; --w-wasted: #ff9a6b;
-  --tl-1: #8ab4f8; --tl-2: #fcad70; --tl-3: #6fd3d9; --tl-4: #ff8bcb; --tl-5: #c5a8ff; --tl-6: #81c995; --tl-7: #fdd663; --tl-8: #d7aefb;
-  --tl-other: #57535c;
-  --tl-track: var(--surface-container);
-}
+/* Worth and timeline colours live in tokens.css. */
 
 /* ---------- Shell ---------- */
 .side { --nav-w: 232px; }
@@ -23,7 +10,6 @@
 .side .strict-chip { margin: 0 0 4px; }
 .main { padding: 24px 32px 40px; }
 .content { gap: 16px; max-width: 1360px; }
-.m-nav a { text-decoration: none; }
 
 .page-head.v2 { align-items: center; min-height: 48px; gap: 12px 16px; }
 .page-head.v2 .title { gap: 0; }
@@ -47,14 +33,16 @@
 .pop-wrap > .menu { min-width: 220px; }
 .menu-item.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
 
-/* Compact segmented buttons inside headers */
-.page-head.v2 .seg, .card-head .seg { height: 32px; border: 0; background: var(--surface-container); border-radius: 16px; padding: 2px; gap: 2px; }
-.page-head.v2 .seg { height: 36px; border-radius: 18px; background: var(--surface-low); }
-.page-head.v2 .seg > button, .card-head .seg > button { border: 0 !important; border-radius: 14px; padding: 0 14px; color: var(--on-surface-variant); }
-.page-head.v2 .seg > button { border-radius: 16px; }
-.page-head.v2 .seg > button.on, .card-head .seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
-.page-head.v2 .seg > button .icon, .card-head .seg > button .icon { display: none; }
-[data-theme='dark'] .page-head.v2 .seg > button.on, [data-theme='dark'] .card-head .seg > button.on { background: var(--surface-highest); box-shadow: none; }
+/* Compact segmented buttons inside headers (computers; phones use the outlined Seg, phone.css) */
+@media (min-width: 861px) {
+  .page-head.v2 .seg, .card-head .seg { height: 32px; border: 0; background: var(--surface-container); border-radius: 16px; padding: 2px; gap: 2px; }
+  .page-head.v2 .seg { height: 36px; border-radius: 18px; background: var(--surface-low); }
+  .page-head.v2 .seg > button, .card-head .seg > button { border: 0 !important; border-radius: 14px; padding: 0 14px; color: var(--on-surface-variant); }
+  .page-head.v2 .seg > button { border-radius: 16px; }
+  .page-head.v2 .seg > button.on, .card-head .seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: var(--shadow-thumb); }
+  .page-head.v2 .seg > button .icon, .card-head .seg > button .icon { display: none; }
+  [data-theme='dark'] .page-head.v2 .seg > button.on, [data-theme='dark'] .card-head .seg > button.on { background: var(--surface-highest); box-shadow: none; }
+}
 
 .card.flush { padding: 0; overflow: hidden; }
 section.card.pad { padding: 18px 20px 20px; gap: 14px; }
@@ -92,7 +80,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .tl2-lane .track { position: relative; height: 40px; border-radius: 10px; background: var(--tl-track); overflow: hidden; }
 .tl2-lane .track > .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--outline-variant); opacity: 0.45; }
 .tl2-lane .blk { position: absolute; top: 5px; bottom: 5px; min-width: 2px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
-.tl2-lane .blk:hover { transform: scaleY(1.14); z-index: 1; }
+@media (hover: hover) { .tl2-lane .blk:hover { transform: scaleY(1.14); z-index: 1; } }
 .tl2-lane .blk.dim { opacity: 0.18; }
 .tl2-lane .blk.sel { z-index: 2; }
 .tl2-lane .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--on-surface); opacity: 0.7; z-index: 3; }
@@ -111,7 +99,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 [data-theme='dark'] .where-detail { background: var(--surface-container); border-left-color: transparent; }
 .wl { display: flex; flex-direction: column; gap: 2px; }
 .wl-row { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; grid-template-rows: auto 5px; column-gap: 12px; row-gap: 5px; align-items: center; width: 100%; padding: 8px 10px 9px 8px; border-radius: 10px; text-align: left; color: var(--on-surface); font: 400 14px/20px var(--font); }
-.wl-row:hover { background: var(--hover); }
+@media (hover: hover) { .wl-row:hover { background: var(--hover); } }
 .wl-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
 .wl-row > .appmark, .wl-row > .cat-dot { grid-row: 1 / span 2; justify-self: center; }
 .wl-row.sub { padding-left: 28px; }
@@ -124,7 +112,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .where-detail .wl-row { grid-template-rows: auto; padding: 6px 8px; }
 .where-detail .wl-row > .appmark { grid-row: auto; }
 .wl-more { align-self: flex-start; height: 32px; padding: 0 10px; margin-left: 48px; border-radius: 16px; font: 500 13px/18px var(--font); color: var(--primary); }
-.wl-more:hover { background: var(--primary-hover); }
+@media (hover: hover) { .wl-more:hover { background: var(--primary-hover); } }
 .cat-dot { display: inline-block; width: 12px; height: 12px; border-radius: 6px; flex: none; }
 
 .appmark { display: inline-grid; place-items: center; flex: none; background: var(--surface-lowest); box-shadow: inset 0 0 0 1px var(--surface-high); }
@@ -284,7 +272,8 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 /* Categories: drag to reorder */
 .cat-node .grip { flex: none; color: var(--outline); opacity: 0; cursor: grab; transition: opacity 120ms var(--ease); }
-.cat-node:hover .grip, .cat-node.dragging .grip { opacity: 1; }
+.cat-node.dragging .grip { opacity: 1; }
+@media (hover: hover) { .cat-node:hover .grip { opacity: 1; } }
 .cat-node .grip-space { width: 16px; flex: none; }
 .cat-node.dragging { opacity: 0.45; }
 .cat-node.drop-before { box-shadow: inset 0 2px 0 var(--primary); }
@@ -299,7 +288,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .mini-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 14px; background: var(--surface-container); }
 [data-theme='dark'] .mini-seg { background: var(--surface-high); }
 .mini-seg > button { height: 26px; padding: 0 10px; border-radius: 12px; font: 500 12px/16px var(--font); color: var(--on-surface-variant); }
-.mini-seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.mini-seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: var(--shadow-thumb); }
 [data-theme='dark'] .mini-seg > button.on { background: var(--surface-highest); box-shadow: none; }
 .cat-pill.blocked { background: var(--error-container); color: var(--on-error-container); }
 .cat-pill .icon { color: inherit; }
@@ -326,13 +315,13 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 [data-theme='dark'] .zh { background: var(--surface-highest); }
 .zh.a { left: -8px; }
 .zh.b { right: -8px; }
-.zh:hover { border-color: var(--primary); }
+@media (hover: hover) { .zh:hover { border-color: var(--primary); } }
 
 /* The moment you're hovering in "Where your time went" */
 .tl2-lane .loc, .wk-row .loc { position: absolute; top: 2px; bottom: 2px; border-radius: 2px; background: var(--on-surface); box-shadow: 0 0 0 1.5px var(--surface-lowest); z-index: 4; pointer-events: none; }
 .wk-row .loc { top: 3px; bottom: 3px; }
 .mcell.hit { box-shadow: inset 0 0 0 2px var(--on-surface); }
-.bd-row:hover, .bd-kid:hover, .titles .tt:hover { background: var(--hover); border-radius: 8px; }
+@media (hover: hover) { .bd-row:hover, .bd-kid:hover, .titles .tt:hover { background: var(--hover); border-radius: 8px; } }
 @media (max-width: 860px) {
   .tl2-zoom { grid-template-columns: 28px minmax(0, 1fr); gap: 8px; }
   .tl2-zoom .zbtns { visibility: hidden; }
@@ -370,35 +359,8 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 /* ---------- Build 27: phone-first ---------- */
 .dialog-title { display: flex; align-items: center; gap: 8px; min-height: 28px; }
 .sheet-handle { display: none; }
-@media (max-width: 860px) {
-  :root { --card-px: 14px; --card-py: 14px; }
-  .main { padding: 4px 10px 24px; }
-  .content { gap: 12px; }
-  .page-head.v2 { gap: 8px; margin-bottom: 0; }
-  .page-head.v2 .title .t-hl { font-size: 22px; line-height: 28px; }
-  .set-card { padding: 12px 12px; }
-  .rows > .r { padding: 8px 10px; min-height: 52px; }
-  .rows.flat > .r { padding: 6px 6px; }
-  .sec-label { margin: 4px 4px 0; }
-
-  /* Every dialog is a bottom sheet. */
-  .sheet-scrim { align-items: flex-end; }
-  .sheet-scrim .dialog { width: 100% !important; max-width: 100% !important; border-radius: 24px 24px 0 0; padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
-    max-height: 92vh; animation: sheet-up 220ms var(--ease-emph); gap: 12px; transition: transform 120ms var(--ease); }
-  .sheet-handle { display: flex; justify-content: center; padding: 10px 0 2px; margin: 0 -16px; cursor: grab; touch-action: none; position: sticky; top: 0; background: inherit; z-index: 2; }
-  .sheet-handle i { width: 32px; height: 4px; border-radius: 2px; background: var(--outline); opacity: 0.5; }
-  .dialog-title { position: sticky; top: 16px; background: inherit; z-index: 1; padding-bottom: 4px; }
-  .dialog-title .t-hs { font-size: 20px; line-height: 28px; }
-  .dialog-actions { position: sticky; bottom: calc(-16px - env(safe-area-inset-bottom, 0px)); background: inherit; padding: 8px 0 4px; margin-bottom: -4px; }
-}
+/* Phones: shell, sheets and the kit's phone sizes are in phone.css. */
 @keyframes sheet-up { from { transform: translateY(40%); opacity: 0.4; } to { transform: none; opacity: 1; } }
-@media (max-width: 860px) {
-  .page-head.v2 .actions.dash-bar { flex-wrap: nowrap; gap: 6px; }
-  .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
-  .span-btn { font-weight: 500; }
-  .dash-bar .menu-btn { height: 36px; padding: 0 8px 0 12px; }
-  .dash-bar .daynav .ibtn { width: 36px; height: 36px; }
-}
 /* An app or category opened in a sheet: its name is the sheet's title. */
 .sheet-detail .detail { padding: 0; }
 .sheet-detail .detail-head .appmark, .sheet-detail .detail-head .t-tl { display: none; }
@@ -461,22 +423,22 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .ppane .card-head { margin-bottom: 4px; }
 .when-body { gap: 24px; }
 .title-input { border: 0; background: none; color: inherit; padding: 2px 8px; margin-left: -8px; border-radius: 8px; width: 100%; min-width: 0; outline: none; font-family: inherit; }
-.title-input:hover:not(:disabled) { background: var(--hover); }
+@media (hover: hover) { .title-input:hover:not(:disabled) { background: var(--hover); } }
 .title-input:focus { background: var(--surface-container); box-shadow: inset 0 -2px 0 var(--primary); }
 .prof-head .prof-title { display: flex; flex-direction: column; min-width: 0; flex: 1; padding: 0; margin: 0; cursor: auto; }
-.app-chooser .sort-list { border-radius: 12px; background: var(--surface-container-low, var(--surface-low)); }
+.app-chooser .sort-list { border-radius: 12px; background: var(--surface-container-low); }
 .chip-x { border: 0; background: none; color: inherit; display: grid; place-items: center; padding: 0; margin-left: 2px; cursor: pointer; }
 @media (max-width: 860px) { .prof-split { grid-template-columns: minmax(0, 1fr); } }
 
 /* Category tree (Where › Categories): open a category to see what's in it. */
 .ct .ct-row { display: flex; align-items: stretch; padding: 0; padding-left: calc(var(--d, 0) * 20px); gap: 0; }
-.ct .ct-row:hover { background: none; }
+@media (hover: hover) { .ct .ct-row:hover { background: none; } }
 .ct .ct-tog { flex: none; width: 32px; display: grid; place-items: center; border: 0; background: none; color: var(--on-surface-variant); border-radius: 8px; cursor: pointer; }
 .ct .ct-tog:disabled { cursor: default; }
-.ct .ct-tog:hover:not(:disabled) { background: var(--hover); }
+@media (hover: hover) { .ct .ct-tog:hover:not(:disabled) { background: var(--hover); } }
 .ct .ct-main { flex: 1; min-width: 0; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-rows: auto 5px; column-gap: 10px; row-gap: 5px; align-items: center;
   padding: 8px 10px 9px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; border-radius: 10px; cursor: pointer; }
-.ct .ct-main:hover { background: var(--hover); }
+@media (hover: hover) { .ct .ct-main:hover { background: var(--hover); } }
 .ct .ct-main > .cat-dot { grid-row: 1 / span 2; justify-self: center; }
 .ct .ct-main .bar { grid-column: 2 / span 2; height: 5px; border-radius: 3px; overflow: hidden; }
 .ct .ct-main .bar > i { display: block; height: 100%; border-radius: 3px; }
@@ -490,7 +452,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 /* Weeks / Months list */
 .plist { display: flex; flex-direction: column; gap: 2px; }
 .plist-row { display: grid; grid-template-columns: minmax(140px, 1.2fr) 110px minmax(0, 2fr) 140px; gap: 16px; align-items: center; min-height: 56px; padding: 8px 12px; border: 0; border-radius: 12px; background: none; color: var(--on-surface); text-align: left; cursor: pointer; }
-.plist-row:hover:not(:disabled) { background: var(--hover); }
+@media (hover: hover) { .plist-row:hover:not(:disabled) { background: var(--hover); } }
 .plist-row:disabled { opacity: 0.55; cursor: default; }
 .plist-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
 .plist-row .when { display: flex; flex-direction: column; min-width: 0; }
@@ -505,38 +467,6 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
   .plist-row .total { display: none; }
 }
 
-/* Phones (Build 28): every target at least 44 px, and the system bars drawn by the page itself. */
-.m-top { padding-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px)) !important; height: calc(56px + max(env(safe-area-inset-top, 0px), var(--sat, 0px))) !important; }
-.m-nav { padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--sab, 0px)) !important; height: calc(72px + max(env(safe-area-inset-bottom, 0px), var(--sab, 0px))) !important; }
-@media (max-width: 860px) {
-  .sheet-scrim .dialog { padding-bottom: calc(16px + max(env(safe-area-inset-bottom, 0px), var(--sab, 0px))); }
-  .ibtn { width: 44px; height: 44px; border-radius: 22px; }
-  .ibtn .icon { width: 22px; height: 22px; }
-  .ibtn.sm { width: 40px; height: 40px; border-radius: 12px; }
-  .m-top .ibtn { width: 48px; height: 48px; border-radius: 24px; }
-  .m-top .ibtn .icon { width: 24px; height: 24px; }
-  .dash-bar .menu-btn { height: 44px; padding: 0 10px 0 14px; border-radius: 22px; }
-  .dash-bar .daynav { gap: 4px; }
-  .dash-bar .daynav .ibtn { width: 44px; height: 44px; }
-  .seg { height: 40px; border-radius: 20px; }
-  .mini-seg button { min-height: 36px; padding: 0 14px; }
-  .opt-chip, .chip { height: 40px; }
-  .btn { min-height: 40px; }
-  .rule-line { min-height: 48px; }
-  .rule-line .ibtn { width: 40px; height: 40px; }
-  .rule-check { width: 40px; height: 40px; border-radius: 20px; left: 2px; }
-  .rule-line.can-pick { padding-left: 44px; }
-  .rule-search .ibtn { width: 40px; height: 40px; }
-  .wl-row { min-height: 48px; }
-  .ct .ct-tog { width: 40px; }
-  .sort-row { min-height: 52px; }
-  .menu-item { min-height: 48px; }
-  .days button { flex: 0 1 44px; }
-  /* Categories: no drag handle on a phone, less indent. */
-  .cat-node { min-height: 52px; gap: 10px; }
-  .cat-node .grip, .cat-node .grip-space { display: none; }
-  .cat-tree { padding: 4px; }
-}
 .strict-row { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; }
 
 /* ---------- Build 29 ---------- */
@@ -566,7 +496,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .scope-ed { display: flex; flex-direction: column; gap: 12px; }
 .scope-ed .seg { align-self: flex-start; }
 .scope-ed .rows.flat > .r.scope-r { cursor: pointer; min-height: 48px; }
-.scope-ed .rows.flat > .r.scope-r:hover { background: var(--hover); }
+@media (hover: hover) { .scope-ed .rows.flat > .r.scope-r:hover { background: var(--hover); } }
 .scope-ed .scope-r.sub { padding-left: 40px; }
 .scope-ed .scope-r.off { cursor: default; }
 .scope-ed .scope-r.off .t-bl, .scope-ed .scope-r.off .icon { opacity: 0.45; }
@@ -641,7 +571,7 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 /* Build 37: Partners' blocks and the dashboard's Blocked card. */
 .asks.blocks { border-color: var(--outline-variant); }
 .ask-row.click { text-decoration: none; color: inherit; border-radius: 12px; }
-.ask-row.click:hover { background: var(--surface-container-high); }
+@media (hover: hover) { .ask-row.click:hover { background: var(--surface-container-high); } }
 .blocked-card .blk-row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .blocked-card .blk-row .ellipsis { flex: 1; min-width: 0; }
 .blocked-card .link, .asks .link { margin-top: 8px; }

@@ -1,5 +1,5 @@
 // Categories: sort time any way you like and rate how you feel about each one (0–10).
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { StrictBanner, useStrict } from '../strict'
@@ -11,7 +11,7 @@ import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathO
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Field, IBtn, Select, cx, useNarrow } from '../ui/kit'
+import { Btn, Field, IBtn, Select, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
@@ -31,14 +31,12 @@ export default function Categories() {
   const { locked } = useStrict()
   // A phone: the list, and a category on its own page (not an editor far down the list).
   const phone = useNarrow()
+  const toSettings = useBack('/settings')
   if (phone && id) {
     const name = id === NEW ? 'New category' : id === UNCATEGORIZED ? 'Not sorted' : categories.find((c) => c.id === id)?.name ?? 'Category'
     return (
       <>
-        <div className="page-head v2 editor-head">
-          <IBtn icon="back" label="Categories" onClick={() => nav('/categories', { replace: true })} />
-          <div className="title"><h1 className="t-hl ellipsis">{name}</h1></div>
-        </div>
+        <TopBar title={name} back={() => nav('/categories', { replace: true })} />
         <StrictBanner />
         {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} />}
       </>
@@ -47,11 +45,16 @@ export default function Categories() {
 
   return (
     <>
-      <div className="page-head v2">
-        <IBtn icon="back" label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav('/settings'))} />
-        <div className="title"><h1 className="t-hl">Categories</h1></div>
-        <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
-      </div>
+      {phone ? (
+        <TopBar title="Categories" back={toSettings}
+          actions={<IBtn icon="add" label="New category" disabled={locked} onClick={() => nav(`/categories/${NEW}`)} />} />
+      ) : (
+        <div className="page-head v2">
+          <IBtn icon="back" label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav('/settings'))} />
+          <div className="title"><h1 className="t-hl">Categories</h1></div>
+          <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
+        </div>
+      )}
       <StrictBanner />
       <div className="cat-layout">
         <div className="col gap-16">
@@ -118,7 +121,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
           }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>
           <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
           <span className="t-bm">{c.name}</span>
-          <span className="t-bs" style={{ color: bandOf(ratingOf(c.id, catIndex)).color }}>{bandOf(ratingOf(c.id, catIndex)).name}</span>
+          <span className="t-bs band-word" style={{ '--band': bandOf(ratingOf(c.id, catIndex)).color } as CSSProperties}>{bandOf(ratingOf(c.id, catIndex)).name}</span>
           <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
         </div>,
       )
@@ -135,7 +138,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
         <span className="tw" />
         <span className="sw" style={{ background: 'var(--outline-variant)' }} />
         <span className="t-bm">Not sorted</span>
-        <span className="t-bs" style={{ color: bandOf(settings?.uncategorized_rating ?? 5).color }}>{bandOf(settings?.uncategorized_rating ?? 5).name}</span>
+        <span className="t-bs band-word" style={{ '--band': bandOf(settings?.uncategorized_rating ?? 5).color } as CSSProperties}>{bandOf(settings?.uncategorized_rating ?? 5).name}</span>
         <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(UNCATEGORIZED) ? fmtDuration(week.get(UNCATEGORIZED)!) : ''}</span>
       </div>
     </div>

@@ -1,0 +1,311 @@
+/* Phones (design.md §2): the shell, the type ramp and the kit's phone sizes. Imported last.
+   Every rule here sits inside @media (max-width: 860px), so computers (and the Windows app) never
+   see it. Values come from tokens.css only. Pages move onto the kit slice by slice (S2–S5); until
+   then the "Until each page moves onto the kit" section below holds their phone sizes. */
+
+@media (max-width: 860px) {
+  :root {
+    /* The Android app draws the page behind its system bars and passes their heights as --sat / --sab. */
+    --inset-top: max(env(safe-area-inset-top, 0px), var(--sat, 0px));
+    --inset-bottom: max(env(safe-area-inset-bottom, 0px), var(--sab, 0px));
+    --card-px: var(--card-pad);
+    --card-py: var(--card-pad);
+  }
+
+  /* ---------- Shell ---------- */
+  .app { flex-direction: column; }
+  .side { display: none; }
+  .main { padding: 0 var(--gutter) calc(var(--inset-bottom) + var(--space-6)); scroll-padding-top: calc(var(--top-h) + var(--inset-top)); }
+  /* The navigation bar sits below the scrolling area and already clears the gesture bar. */
+  .app:has(> .navbar) .main { padding-bottom: var(--space-6); }
+  /* The last row under an FAB stays reachable. */
+  body:has(.fab) .main { padding-bottom: calc(var(--fab-h) + 2 * var(--space-4)); }
+  .content { gap: var(--space-3); }
+
+  /* Top app bar: one per page, sticky; title at x = 16 (top level) or 64 (after Back). */
+  .topbar { position: sticky; top: 0; z-index: 10; flex: none; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter));
+    padding-top: var(--inset-top); background: var(--surface); transition: background-color var(--motion-short) var(--ease); }
+  .topbar.scrolled { background: var(--surface-container); }
+  .tb-row { display: flex; align-items: center; height: var(--top-h); padding: 0 var(--space-1); }
+  .tb-title { flex: 1; min-width: 0; margin: 0; padding: 0 var(--space-3); font: var(--t-title-l); letter-spacing: 0; color: var(--on-surface);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tb-title:focus { outline: none; }
+  .tb-title:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-xs); }
+  /* An editable title (the profile name) keeps the same metrics as a plain one. */
+  .tb-title > input { width: 100%; min-width: 0; height: var(--target); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit;
+    text-overflow: ellipsis; outline: none; box-shadow: none; }
+  .tb-title > input:focus { box-shadow: inset 0 -2px 0 var(--primary); }
+  .tb-title-btn { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-height: var(--target); margin-left: calc(-1 * var(--space-3)); padding: 0 var(--space-3);
+    border-radius: var(--r-full); font: inherit; color: inherit; }
+  .tb-title-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .tb-title-btn .icon { width: 20px; height: 20px; color: var(--on-surface-variant); }
+  .tb-actions { display: flex; align-items: center; flex: none; }
+  .tb-actions > .switch { margin: 0 var(--space-3); }
+  .tb-actions .ibtn { color: var(--on-surface-variant); }
+  .tb-toolbar { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--gutter) var(--space-2); }
+  /* Old Android apps (before Build 26) draw their own bar above the page: no second title or Back there. */
+  .embed .topbar.sub .tb-lead, .embed .topbar.sub .tb-title { visibility: hidden; }
+
+  /* Navigation bar: 4 destinations, top-level pages only. */
+  .navbar { display: flex; flex: none; height: calc(var(--nav-h) + var(--inset-bottom)); padding-bottom: var(--inset-bottom); background: var(--surface-container); }
+  .navbar a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-top: var(--space-3);
+    color: var(--on-surface-variant); font: var(--t-label-m); letter-spacing: 0.5px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  .navbar a:focus-visible { outline-offset: -2px; border-radius: var(--r-md); }
+  .navbar .ind { position: relative; display: grid; place-items: center; width: 64px; height: 32px; border-radius: var(--r-lg);
+    transition: background-color var(--motion-short) var(--ease); }
+  .navbar .ind::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--motion-short) var(--ease); }
+  .navbar a:active .ind::after { opacity: 0.12; }
+  .navbar a.on { color: var(--on-surface); }
+  .navbar a.on .ind { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .navbar .nav-badge { position: absolute; top: var(--space-1); left: calc(50% + var(--space-2)); width: 6px; height: 6px; border-radius: var(--r-full); background: var(--error); }
+
+  /* Page changes: a sub-page slides in on X, tabs fade through; the bars stay put. */
+  .content.page-push > :not(.topbar) { animation: page-push var(--motion-medium) var(--ease); }
+  .content.page-pop > :not(.topbar) { animation: page-pop var(--motion-medium) var(--ease); }
+  .content.page-fade > :not(.topbar) { animation: fade var(--motion-short) var(--ease); }
+
+  /* ---------- Type ramp (M3 phone roles) ---------- */
+  .t-bl { font: var(--t-body-l); letter-spacing: 0.5px; }
+  .t-bm { font: var(--t-body-m); letter-spacing: 0.25px; }
+  .t-bs { font: var(--t-body-s); letter-spacing: 0.4px; }
+  .t-tl { font: var(--t-title-m); letter-spacing: 0.15px; }
+  .t-tm, .t-ts { font: var(--t-title-s); letter-spacing: 0.1px; }
+  .t-hl, .t-hm, .t-hs { font: var(--t-title-l); letter-spacing: 0; }
+  .t-ll { font: var(--t-label-l); letter-spacing: 0.1px; }
+  .t-lm { font: var(--t-label-m); letter-spacing: 0.5px; }
+  .t-ls { font: var(--t-label-s); letter-spacing: 0.5px; }
+  /* Weights 400 and 500 only. */
+  :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 500; }
+  .accent-sw.on, .and-tag, .rule-line .v .and b, .set-nav a.on { font-weight: 500; }
+
+  /* ---------- Text colours: --on-surface or --on-surface-variant, never --outline, no opacity ---------- */
+  .tl2-axis .ticks span, .wk-row.axis .ticks span, .hr .lab, .hours-axis, .tl-axis .ticks, .section-label .n, .mcell.none, .jcal-day.out { color: var(--on-surface-variant); }
+  .wk-row.none .when, .plist-row:disabled, .lock-banner.locked .c-muted, .card.hi .c-muted { opacity: 1; }
+  .plist-row:disabled { color: var(--on-surface-variant); }
+  /* Rating and trend colours never colour text: the arrow keeps its colour, the words don't. */
+  .trend, .trend.better, .trend.worse, .band-word { color: var(--on-surface-variant); }
+  .trend.better .icon { color: var(--r-good); }
+  .trend.worse .icon { color: var(--r-rot); }
+  .hero-legend .over { color: var(--on-surface); }
+  .tooltip { white-space: normal; max-width: calc(100vw - 2 * var(--space-2)); }
+
+  /* ---------- Kit: controls ---------- */
+  /* Common buttons: 40 tall, fully rounded, 48 hit area. */
+  .btn { height: var(--btn-h); min-height: var(--btn-h); padding: 0 var(--space-4); border-radius: var(--btn-r); font: var(--t-label-l); letter-spacing: 0.1px; }
+  .btn.has-icon { padding-left: var(--space-3); }
+  .btn.has-trail { padding-right: var(--space-3); }
+  .btn.text { padding: 0 var(--space-3); }
+  .btn.big { height: var(--btn-h); border-radius: var(--btn-r); }
+  .btn::before, .chip::before, .opt-chip::before, .mini-chip::before, .seg > button::before, .mini-seg > button::before, .switch::before { content: ''; position: absolute; inset: calc((var(--btn-h) - var(--target)) / 2) 0; }
+  .opt-chip, .mini-chip, .switch, .mini-seg > button { position: relative; }
+
+  /* Icon buttons: 48 target; the ones with a container are 40 inside it. */
+  .ibtn { width: var(--target); height: var(--target); border-radius: var(--r-full); }
+  .ibtn .icon { width: 24px; height: 24px; }
+  .ibtn.sm, .ibtn.tonal, .ibtn.filled, .ibtn.selected, .ibtn.outlined, .ibtn.pc { width: var(--btn-h); height: var(--btn-h); border-radius: var(--r-full); }
+  .rule-line .ibtn::before, .rule-search .ibtn::before, .ibtn.sm::before, .ibtn.tonal::before, .ibtn.filled::before, .ibtn.selected::before, .ibtn.outlined::before, .ibtn.pc::before { content: ''; position: absolute; inset: calc((var(--btn-h) - var(--target)) / 2); }
+
+  /* Chips (assist, filter, input): 32 visual, 48 target, 8 radius. */
+  .chip, .opt-chip, .mini-chip { height: 32px; border-radius: var(--r-sm); font: var(--t-label-l); letter-spacing: 0.1px; }
+  .chip::before, .opt-chip::before, .mini-chip::before { inset: calc((32px - var(--target)) / 2) 0; }
+  .chip .icon, .opt-chip .icon { width: 18px; height: 18px; }
+  /* A row of chips scrolls sideways on one line: no chip alone on a second row. */
+  .chip-row { display: flex; flex-wrap: nowrap; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--card-pad)); padding: var(--space-2) var(--card-pad); }
+  .chip-row::-webkit-scrollbar { display: none; }
+
+  /* Segmented buttons: one outlined M3 style everywhere, 40 visual, 48 target, ring drawn inside. */
+  .seg { height: var(--btn-h); border: 1px solid var(--outline); border-radius: var(--r-full); overflow: visible; }
+  .seg > button { position: relative; padding: 0 var(--space-3); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface); }
+  .seg > button:first-child { border-radius: var(--r-full) 0 0 var(--r-full); }
+  .seg > button:last-child { border-radius: 0 var(--r-full) var(--r-full) 0; }
+  .seg > button + button { border-left: 1px solid var(--outline); }
+  .seg > button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .seg.full { display: flex; width: 100%; }
+  .seg.full > button { flex: 1 1 0; min-width: 0; }
+  .mini-seg > button { height: var(--btn-h); padding: 0 var(--space-3); border-radius: var(--btn-r); font: var(--t-label-l); }
+
+  /* Switch: M3 52×32, thumb 16 off / 24 on, 48 target. */
+  .switch { width: 52px; height: 32px; border-radius: var(--r-lg); padding: 0 6px; }
+  .switch::before { inset: calc((32px - var(--target)) / 2) 0; }
+  .switch .thumb { width: 16px; height: 16px; border-radius: var(--r-full); }
+  .switch.on { padding: 0 2px; }
+  .switch.on .thumb { width: 24px; height: 24px; }
+  .switch.on .thumb .icon { width: 16px; height: 16px; }
+
+  /* Fields and selects: 48 tall; a button beside a field matches it. */
+  .field, .field.sm { min-height: var(--field-h); border-radius: var(--r-sm); }
+  .field input, .field.sm input { padding: 0; height: calc(var(--field-h) - 2px); font: var(--t-body-l); }
+  .field textarea { font: var(--t-body-l); }
+  .field > label { font: var(--t-body-s); }
+  .select-btn, .sel-native, .time-input { height: var(--field-h); font: var(--t-body-l); }
+  .add-line > .btn, .rule-add > .btn, .field + .btn, .sel-native + .btn { height: var(--field-h); }
+  .menu-item { min-height: var(--target); font: var(--t-body-l); }
+  .menu-item .sub, .menu-item .sup { font: var(--t-body-s); }
+
+  /* Status badge (Off / On / Locked): never a tap target. */
+  .st-badge { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; height: 24px; padding: 0 var(--space-2); border-radius: var(--r-full);
+    font: var(--t-label-m); white-space: nowrap; background: var(--surface-high); color: var(--on-surface-variant); }
+  .st-badge .icon { width: 16px; height: 16px; }
+  .st-badge.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .st-badge.locked { background: var(--primary); color: var(--on-primary); }
+
+  /* ---------- Kit: lists, sections, cards ---------- */
+  .lgroup { display: flex; flex-direction: column; gap: 2px; }
+  .lrow { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4);
+    border-radius: var(--r-xs); background: var(--surface-low); color: var(--on-surface); }
+  .lrow.two { min-height: var(--row-2); }
+  .lgroup > .lrow:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+  .lgroup > .lrow:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+  .lrow-main { display: flex; align-items: center; gap: var(--space-4); flex: 1; min-width: 0; align-self: stretch; padding: 0; border: 0; background: none;
+    color: inherit; font: inherit; text-align: left; text-decoration: none; }
+  /* The whole row is the target; its trailing control sits above that. */
+  button.lrow-main::before, a.lrow-main::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0;
+    transition: opacity var(--motion-short) var(--ease); }
+  button.lrow-main:active::before, a.lrow-main:active::before { opacity: 0.12; }
+  .lrow-main:focus-visible { outline: none; }
+  .lrow:has(> .lrow-main:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .lrow-lead { display: grid; place-items: center; flex: none; color: var(--on-surface-variant); }
+  .lrow-lead > .icon { width: 24px; height: 24px; }
+  .lrow-lead.box { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--surface-high); }
+  .lrow-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .lrow-title { font: var(--t-body-l); letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lrow-sub { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .lrow-meta { flex: none; font: var(--t-label-m); color: var(--on-surface-variant); white-space: nowrap; }
+  .lrow-trail { position: relative; z-index: 1; display: flex; align-items: center; flex: none; }
+  .lrow-chev { flex: none; color: var(--on-surface-variant); }
+  .lrow.danger .lrow-title { color: var(--error); }
+
+  .sec-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); margin: var(--space-6) var(--space-1) var(--space-2); }
+  .sec-head.first { margin-top: var(--space-2); }
+  .sec-head > h2 { flex: 1; min-width: 0; margin: 0; font: var(--t-title-s); letter-spacing: 0.1px; color: var(--on-surface-variant); }
+  .sec-head > .btn { margin-right: calc(-1 * var(--space-3)); }
+
+  .card.kit { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--card-pad); border-radius: var(--r-md); background: var(--surface-low); }
+  .card-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); margin: calc(-1 * var(--space-2)) 0; }
+  .card-row > .card-title { flex: 1; min-width: 0; margin: 0; font: var(--t-title-m); letter-spacing: 0.15px; }
+
+  /* Banner (blocking off, Strict break): icon and words carry the meaning, not the colour. */
+  .banner { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
+  .banner > .icon { flex: none; }
+  .banner .b-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .banner .b-title { font: var(--t-body-l); font-weight: 500; }
+  .banner .b-line { font: var(--t-body-m); }
+  .banner.error { background: var(--error-container); color: var(--on-error-container); }
+  .banner.active { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .banner.info { background: var(--surface-high); color: var(--on-surface); }
+  .banner.info .b-line { color: var(--on-surface-variant); }
+  .banner .btn.tonal { background: var(--surface-lowest); color: var(--on-surface); }
+
+  /* Meter: a plain bar with its value always written. */
+  .meter { display: flex; flex-direction: column; gap: var(--space-2); }
+  .meter-head { display: flex; align-items: baseline; gap: var(--space-2); font: var(--t-body-m); }
+  .meter-head > :first-child { flex: 1; min-width: 0; }
+  .meter-sub { font: var(--t-body-s); color: var(--on-surface-variant); }
+  .meter-track { height: 8px; border-radius: var(--r-xs); background: var(--surface-high); overflow: hidden; }
+  .meter-track > i { display: block; height: 100%; border-radius: var(--r-xs); background: var(--primary); }
+  .meter.over .meter-track > i { background: var(--error); }
+
+  /* Extended FAB: collapses to its icon while you scroll down. */
+  .fab { right: var(--gutter); bottom: calc(var(--nav-h) + var(--inset-bottom) + var(--space-4)); height: var(--fab-h); min-width: var(--fab-h); gap: var(--space-3);
+    padding: 0 var(--space-5) 0 var(--space-4); border-radius: var(--r-lg); font: var(--t-label-l); letter-spacing: 0.1px;
+    transition: padding var(--motion-medium) var(--ease), gap var(--motion-medium) var(--ease); }
+  body:not(:has(.navbar)) .fab { bottom: calc(var(--inset-bottom) + var(--space-4)); }
+  .fab-label { max-width: 240px; overflow: hidden; white-space: nowrap; transition: max-width var(--motion-medium) var(--ease), opacity var(--motion-medium) var(--ease); }
+  .fab.collapsed { gap: 0; padding: 0 var(--space-4); }
+  .fab.collapsed .fab-label { max-width: 0; opacity: 0; }
+
+  /* Empty state: icon in a circle; the icon rule is scoped so a button's icon stays a button icon. */
+  .empty { gap: var(--space-2); padding: var(--space-8) var(--space-6); }
+  .empty > .icon { width: 64px; height: 64px; padding: var(--space-4); border-radius: var(--r-full); background: var(--surface-high); color: var(--on-surface-variant); }
+  .empty > .t-tm { font: var(--t-title-m); }
+  .empty > .t-bm { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+  /* Skeletons: the loaded component's boxes and heights, so nothing moves on load. */
+  .skel { border-radius: var(--r-md); }
+  .skel.hero { height: 212px; }
+  .skel.chart { height: 248px; }
+  .skel-list { display: flex; flex-direction: column; gap: 2px; }
+  .skel-list > .skeleton { height: var(--row-2); border-radius: var(--r-xs); }
+  .skel-list.one > .skeleton { height: var(--row-1); }
+  .skel-list > .skeleton:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+  .skel-list > .skeleton:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+
+  /* ---------- Kit: sheets, dialogs, snackbar ---------- */
+  /* Sheet: one level, one close pattern (handle, scrim, Back; ✕ only at full height), 56 px title row. */
+  .sheet-scrim { align-items: flex-end; }
+  .sheet-scrim .dialog { width: 100%; max-width: 100%; max-height: 90dvh; gap: 0; padding: 0 var(--gutter) calc(var(--space-4) + var(--inset-bottom));
+    border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-low); box-shadow: none;
+    animation: sheet-up var(--motion-medium) var(--ease-emph); transition: transform var(--motion-short) var(--ease); }
+  .sheet-scrim .dialog.full { height: 90dvh; }
+  .sheet-handle { display: flex; justify-content: center; align-items: center; height: var(--target); margin: 0 calc(-1 * var(--gutter)); position: sticky; top: 0; z-index: 2;
+    background: inherit; cursor: grab; touch-action: none; }
+  .sheet-handle i { width: 32px; height: 4px; border-radius: var(--r-full); background: var(--on-surface-variant); opacity: 0.4; }
+  .dialog-title { position: sticky; top: var(--target); z-index: 1; height: 56px; min-height: 56px; gap: var(--space-1); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); background: inherit; }
+  .dialog-title > h2, .dialog-title > .t-hs { flex: 1; min-width: 0; margin: 0; font: var(--t-title-l); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-scrim .dialog:not(.full) .sheet-x { display: none; }
+  .sheet-scrim .dialog-body { padding-top: var(--space-1); }
+  .dialog-body.view-push { animation: page-push var(--motion-medium) var(--ease); }
+  .dialog-body.view-pop { animation: page-pop var(--motion-medium) var(--ease); }
+  .dialog-actions { position: sticky; bottom: calc(-1 * (var(--space-4) + var(--inset-bottom))); background: inherit; padding: var(--space-3) 0 var(--space-1); margin-bottom: calc(-1 * var(--space-1)); }
+
+  /* Confirm: a centred M3 basic dialog, only for destructive or irreversible actions. */
+  .confirm-scrim { align-items: center; padding: var(--space-6); }
+  .confirm { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 560px; padding: var(--space-6); border-radius: var(--r-xl);
+    background: var(--surface-high); color: var(--on-surface); animation: pop var(--motion-medium) var(--ease-emph); }
+  .confirm > h2 { margin: 0; font: 400 24px/32px var(--font); }
+  .confirm > p { margin: 0; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-2); }
+  .confirm-actions .btn.danger { color: var(--error); }
+
+  /* Snackbar: full width minus the gutters, always clear of the navigation bar; over a sheet's scrim. */
+  .snackbar { left: var(--gutter); right: var(--gutter); bottom: calc(var(--inset-bottom) + var(--space-4)); transform: none; max-width: none; min-height: var(--target);
+    gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-4); border-radius: var(--r-xs); font: var(--t-body-m); letter-spacing: 0.25px; animation: snack-in var(--motion-medium) var(--ease-emph); }
+  body:has(.navbar) .snackbar { bottom: calc(var(--nav-h) + var(--inset-bottom) + var(--space-2)); }
+  body:has(.sheet-scrim) .snackbar, body:has(.confirm-scrim) .snackbar { bottom: calc(var(--inset-bottom) + var(--space-4)); }
+  .snackbar .msg { flex: 1; min-width: 0; padding: var(--space-3) 0; }
+
+  /* ---------- Until each page moves onto the kit (S2–S5): their phone sizes, from tokens ---------- */
+  .card.pad, section.card.pad, .set-card, .hero, .hide-group, .adult-card, .hide-tile, .profile-card, .notice, .where-list { padding: var(--card-pad); }
+  .lock-banner { padding: var(--space-3) var(--space-4); }
+  .rows > .r { gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4); }
+  .rows.flat > .r { min-height: var(--target); padding: var(--space-1) var(--space-2); }
+  .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--on-surface-variant); }
+  .sort-row { min-height: var(--row-1); }
+  .wl-row { min-height: var(--target); }
+  .rule-line { min-height: var(--target); }
+  .rule-line .ibtn, .rule-search .ibtn { width: var(--btn-h); height: var(--btn-h); }
+  .rule-check { width: var(--btn-h); height: var(--btn-h); border-radius: var(--r-full); left: var(--space-1); }
+  .rule-line.can-pick { padding-left: calc(var(--btn-h) + var(--space-1)); }
+  .ct .ct-tog { width: var(--target); }
+  .days button { flex: 0 1 var(--target); }
+  /* Categories: no drag handle on a phone. */
+  .cat-node { min-height: var(--row-1); gap: var(--space-3); }
+  .cat-node .grip, .cat-node .grip-space { display: none; }
+  .cat-tree { padding: var(--space-1); }
+  /* Dashboard controls under the top bar (S2 moves them into the bar). */
+  .dash-sub { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); color: var(--on-surface-variant); }
+  .dash-bar { display: flex; align-items: center; gap: var(--space-2); }
+  .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
+  .dash-bar .menu-btn { height: var(--target); padding: 0 var(--space-3) 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); }
+  .dash-bar .daynav { height: var(--target); gap: 0; padding: 0; border-radius: var(--r-full); }
+  .dash-bar .daynav .ibtn { width: var(--target); height: var(--target); }
+  .now-chip { position: relative; height: 32px; padding: 0 var(--space-3); border-radius: var(--r-sm); font: var(--t-label-l); }
+  .now-chip::before { content: ''; position: absolute; inset: calc((32px - var(--target)) / 2) 0; }
+  .partner-line { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); color: var(--on-surface-variant); font: var(--t-body-m); }
+  /* Raw font sizes from the compact desktop ramp, mapped to phone roles until each page uses role classes. */
+  .hero-legend, .wk-row .when, .usage-sub .t, .titles .tt, .bd-kid, .tl2-lane .who, .share-link, .dev-pill { font: var(--t-body-m); letter-spacing: 0.25px; }
+  .wl-row .time, .wl-more, .worth-steps button, .days button, .theme-seg-big button, .cat-pill, .daynav-mid, .move-mode button, .menu-btn, .sort-row .t-num { font: var(--t-label-l); letter-spacing: 0.1px; }
+  .wk-row .tot { font: var(--t-label-m); }
+  .wl-row, .sort-row, .where-search input, .rule-search input { font: var(--t-body-l); letter-spacing: 0.5px; }
+  .pav, .strict-hero .t-tl, .detail-head .t-tl { font: var(--t-title-m); letter-spacing: 0.15px; }
+  .pav.sm { font: var(--t-label-m); }
+  .stepper .v { font: var(--t-label-l); }
+  .stepper.big .v { font: var(--t-title-l); }
+  /* Nothing under 11 px. */
+  .wbar .v, .mcell .t, .day7 .t-num { font: var(--t-label-s); letter-spacing: 0; }
+  .mcell .t { line-height: 16px; }
+}
+
+@keyframes page-push { from { opacity: 0; transform: translateX(var(--space-8)); } }
+@keyframes page-pop { from { opacity: 0; transform: translateX(calc(-1 * var(--space-8))); } }
+@keyframes snack-in { from { opacity: 0; transform: translateY(var(--space-3)); } }

@@ -6,7 +6,7 @@ import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMetho
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Switch, cx, useNarrow } from './ui/kit'
+import { Btn, Chip, Dialog, Field, IBtn, Switch, TopBar, cx, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { AskStep } from './asks'
@@ -391,6 +391,7 @@ export function StrictPage() {
   const { st, locked } = useStrict()
   const info = usePhoneInfo()
   const narrow = useNarrow()
+  const toBlocking = useBack('/blocking')
   const [params, setParams] = useSearchParams()
   const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
   const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
@@ -440,19 +441,19 @@ export function StrictPage() {
   )
   if (narrow && pick) return (
     <>
-      <div className="page-head v2 editor-head">
-        <IBtn icon="back" label="Back" onClick={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
-        <div className="title"><h1 className="t-hl ellipsis">{pick.name}</h1></div>
-      </div>
+      <TopBar title={`Strict Mode · ${pick.phone ? pick.name : 'Computers'}`}
+        back={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
       <div className="col gap-16">{pane(pick)}</div>
     </>
   )
   return (
     <>
-      <div className="page-head v2 editor-head">
-        <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
-        <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
-      </div>
+      {narrow ? <TopBar title="Strict Mode" back={toBlocking} /> : (
+        <div className="page-head v2 editor-head">
+          <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
+          <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
+        </div>
+      )}
       {narrow || rows.length < 2 ? (
         <div className="col gap-16" style={{ maxWidth: 820 }}>{rows.length === 1 && !rows[0].here ? pane(rows[0]) : list}</div>
       ) : (

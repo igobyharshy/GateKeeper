@@ -5,6 +5,7 @@ import type { Appearance, BlockSet, Category, Device, Protection, Settings } fro
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
 import { phoneSyncNow } from './phone'
+import type { Snack } from './ui/kit'
 
 const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
 
@@ -27,9 +28,16 @@ interface Store {
   patchSettings: (patch: Partial<Settings>) => void
   /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
   blockSetsChanged: () => Promise<void>
-  toast: (msg: string) => void
-  message: string | null
+  /** Shows a snackbar; with an [action] (Undo) it stays longer. */
+  toast: (msg: string, opts?: ToastOptions) => void
+  snack: Snack | null
+  dismissToast: () => void
 }
+
+export interface ToastOptions { action?: { label: string; run: () => void }; ms?: number }
+const TOAST_MS = 4000
+const TOAST_ACTION_MS = 8000
+let snackIds = 0
 
 const Ctx = createContext<Store | null>(null)
 
@@ -41,7 +49,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aliases, setAliases] = useState<Map<string, string>>(new Map())
   const [categories, setCategories] = useState<Category[]>([])
   const [blockSets, setBlockSets] = useState<BlockSet[]>([])
-  const [message, setMessage] = useState<string | null>(null)
+  const [snack, setSnack] = useState<Snack | null>(null)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -121,10 +129,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     phoneSyncNow()
   }, [reload])
 
-  const toast = useCallback((msg: string) => {
-    setMessage(msg)
-    window.setTimeout(() => setMessage((m) => (m === msg ? null : m)), 3500)
+  const toast = useCallback((msg: string, opts: ToastOptions = {}) => {
+    const id = ++snackIds
+    setSnack({ id, msg, action: opts.action })
+    window.setTimeout(() => setSnack((s) => (s?.id === id ? null : s)), opts.ms ?? (opts.action ? TOAST_ACTION_MS : TOAST_MS))
   }, [])
+  const dismissToast = useCallback(() => setSnack(null), [])
+  // Dev server only: lets the screenshot harness show a snackbar (with an action) on any page.
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const w = window as unknown as { gkToast?: typeof toast }
+    w.gkToast = toast
+    return () => { delete w.gkToast }
+  }, [toast])
 
   const deviceMap = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices])
   const uncatRating = settings?.uncategorized_rating ?? 5
@@ -147,9 +164,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       patchSettings,
       blockSetsChanged,
       toast,
-      message,
+      snack,
+      dismissToast,
     }
-  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, message])
+  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, snack, dismissToast])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

@@ -226,7 +226,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   const used = lanes.flatMap(([, blocks]) => blocks)
 
   return (
-    <div className="tl2" onMouseLeave={() => setTip(null)}>
+    <div className="tl2" onPointerLeave={() => setTip(null)}>
       <div className="tl2-axis">
         <span />
         <div className="ticks" ref={axisRef}>
@@ -247,7 +247,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
               {blocks.filter((b) => b.end > vFrom && b.start < vTo).map((b, i) => (
                 <button type="button" key={i} className={cx('blk', focus && b.key !== focus && 'dim', selected === b.key && 'sel')}
                   style={{ left: `${pct(b.start)}%`, width: `${((b.end - b.start) / vSpan) * 100}%`, background: b.color }}
-                  onMouseMove={(e) => setTip({ b, x: e.clientX, y: e.clientY })}
+                  onPointerMove={(e) => { if (e.pointerType !== 'touch') setTip({ b, x: e.clientX, y: e.clientY }) }}
                   onClick={() => { if (swiped.current) { swiped.current = false; return } if (!b.key.startsWith('w:')) onSelect(selected === b.key ? null : b.key) }}
                   aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`} />
               ))}

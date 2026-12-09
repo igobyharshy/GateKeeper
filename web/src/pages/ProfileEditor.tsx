@@ -19,7 +19,7 @@ import { inPhoneApp, openPhone } from '../phone'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
-import { Btn, Dialog, Field as TextField, IBtn, Switch, cx, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field as TextField, IBtn, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'
 type Pane = GroupId | 'when' | 'allow'
@@ -99,7 +99,7 @@ export function CreateProfile() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   if (id === '') return <Navigate to="/blocking" replace />
   if (id) return <Navigate to={`/blocking/browser/${id}`} replace state={{ fresh: true }} />
-  return <div className="skeleton" style={{ height: 240 }} />
+  return <><PhoneBar title="New profile" /><div className="skeleton" style={{ height: 240 }} /></>
 }
 
 export function ProfileEditor() {
@@ -108,6 +108,7 @@ export function ProfileEditor() {
   const loc = useLocation()
   const fresh = !!(loc.state as { fresh?: boolean } | null)?.fresh
   const phoneUi = useNarrow()
+  const toBlocking = useBack('/blocking')
   const { blockSets, blockSetsChanged, toast, devices } = useStore()
   const { locked } = useStrict()
   const existing = blockSets.find((b) => b.id === id)
@@ -176,7 +177,7 @@ export function ProfileEditor() {
     openPath(nav, '/blocking')
   }
 
-  if (!existing || !cfg) return <div className="t-bm c-muted">{blockSets.length ? 'This profile is gone.' : 'Loading…'}</div>
+  if (!existing || !cfg) return <><PhoneBar title={existing?.name ?? ''} /><div className="t-bm c-muted">{blockSets.length ? 'This profile is gone.' : 'Loading…'}</div></>
 
   const groups = new Map<GroupId, Rule[]>(GROUPS.map((g) => [g.id, []]))
   for (const r of cfg.block) groups.get(groupOf(r))!.push(r)
@@ -197,22 +198,36 @@ export function ProfileEditor() {
       : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} />
   const paneTitle = (p: Pane) => (p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
-  const head = (
+  const nameInput = (
+    <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked}
+      onChange={(e) => setTitle(e.target.value)} onBlur={rename}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing.name); e.currentTarget.blur() } }} />
+  )
+  const moreMenu = (
+    <MoreMenu label="More">
+      {canTransfer() && <button type="button" className="menu-item" onClick={() => downloadProfiles([existing], existing.name)}><Icon name="download" />Export</button>}
+      {!locked && <button type="button" className="menu-item" onClick={remove}><Icon name="trash" />Delete</button>}
+    </MoreMenu>
+  )
+  const onSwitch = <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
+  // Phones: the name is the top bar's title (still editable in place; S4 moves renaming into a field).
+  const head = phoneUi ? (
+    <>
+      <TopBar back={toBlocking} title={nameInput} docTitle={existing.name} actions={<>{onSwitch}{moreMenu}</>} />
+      <span className="t-bm c-muted">{existing.enabled ? summary(cfg) : 'Off'}</span>
+      <StrictBanner />
+    </>
+  ) : (
     <>
       <div className="page-head v2 editor-head prof-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title prof-title">
-          <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked}
-            onChange={(e) => setTitle(e.target.value)} onBlur={rename}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing.name); e.currentTarget.blur() } }} />
+          {nameInput}
           <span className="t-bm c-muted ellipsis">{existing.enabled ? summary(cfg) : 'Off'}</span>
         </div>
         <div className="actions">
-          <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
-          <MoreMenu label="More">
-            {canTransfer() && <button type="button" className="menu-item" onClick={() => downloadProfiles([existing], existing.name)}><Icon name="download" />Export</button>}
-            {!locked && <button type="button" className="menu-item" onClick={remove}><Icon name="trash" />Delete</button>}
-          </MoreMenu>
+          {onSwitch}
+          {moreMenu}
         </div>
       </div>
       <StrictBanner />
@@ -296,6 +311,12 @@ export function ProfileEditor() {
       {pane && pane !== 'add' && <Dialog title={paneTitle(pane)} close onClose={() => setPane(null)} width={640}>{body(pane)}</Dialog>}
     </>
   )
+}
+
+/** A profile page's top bar while it loads (phones), so the bar is there from the first frame. */
+function PhoneBar({ title }: { title: string }) {
+  const back = useBack('/blocking')
+  return useNarrow() ? <TopBar back={back} title={title} /> : null
 }
 
 const PhoneTag = () => <span className="phone-tag" data-tip="On phones"><Icon name="phone" size={14} /></span>

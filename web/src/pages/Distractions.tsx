@@ -10,7 +10,7 @@ import { StrictBanner, useStrict } from '../strict'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
-import { IBtn, Switch, cx } from '../ui/kit'
+import { IBtn, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
 
 
@@ -134,10 +134,14 @@ export function HideSiteEditor() {
   const { devices } = useStore()
   const phone = devices.some((x) => x.kind === 'android')
   const nav = useNavigate()
+  const phoneUi = useNarrow()
+  const toBlocking = useBack('/blocking')
   if (!site) return <Navigate to="/blocking" replace />
   const s = d[site.id] ?? {}
   const on = siteOn(d, site.id)
   const n = hiddenCount(d, site)
+  const status = !n ? 'Nothing hidden yet' : on ? `${n} of ${total(site)} hidden` : 'Off'
+  const master = <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} onChange={(v) => save(site.id, { on: v })} />
   const optOf = (k?: string) => (k ? optionsOf(site).find((p) => p.key === k) : undefined)
   const the = (o: HideOption) => o.label.replace(/^(Hide|Block) (the )?/, 'the ')
 
@@ -168,18 +172,26 @@ export function HideSiteEditor() {
 
   return (
     <>
+      {phoneUi ? (
+        <>
+          <TopBar back={toBlocking} title={`Hide on ${site.name}`}
+            actions={<>{locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}{master}</>} />
+          <span className="t-bm c-muted">{status}</span>
+        </>
+      ) : (
       <div className="page-head v2 editor-head">
         <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
         <AppMark label={site.name} domain={SITE_DOMAIN[site.id]} size={36} />
         <div className="title">
           <h1 className="t-hl">{site.name}</h1>
-          <span className="t-bm c-muted">{!n ? 'Nothing hidden yet' : on ? `${n} of ${total(site)} hidden` : 'Off'}</span>
+          <span className="t-bm c-muted">{status}</span>
         </div>
         <div className="actions">
           {locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}
-          <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} onChange={(v) => save(site.id, { on: v })} />
+          {master}
         </div>
       </div>
+      )}
       <StrictBanner />
 
       <div className={cx('hide-groups', !on && 'off')}>

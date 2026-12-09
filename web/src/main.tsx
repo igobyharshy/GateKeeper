@@ -8,6 +8,7 @@ import './styles/themes.css'
 import './styles/base.css'
 import './styles/app.css'
 import './styles/v2.css'
+import './styles/phone.css'
 import App from './App'
 import { inPhoneApp } from './phone'
 

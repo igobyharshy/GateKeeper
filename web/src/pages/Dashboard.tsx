@@ -10,7 +10,7 @@ import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, 
 import { fmtDuration, levelFor, makeCategorizer, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
 import { Icon } from '../ui/Icon'
-import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, cx, useNarrow } from '../ui/kit'
+import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
@@ -76,6 +76,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const [hover, setHover] = useState<string | null>(null)
   const whereRef = useRef<HTMLDivElement>(null)
   const phone = useNarrow()
+  const toPartners = useBack('/partners')
 
   const n = daysBetween(start, last) + 1
   const end = addKey(last, 1)
@@ -136,7 +137,36 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     return out
   }, [locate, keys, dsm])
 
-  return (
+  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  const controls = (
+    <div className={cx('actions', phone && 'dash-bar')}>
+      <div className="pop-wrap">
+        {phone ? <SpanMenu span={span} onPick={pickSpan} /> : (
+          <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
+        )}
+        {rangeOpen && <RangePicker asSheet={phone} start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
+          onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
+      </div>
+      {phone && <span className="spacer" />}
+      <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
+      <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
+        onGo={(k) => go(span, k)} onRange={goRange} />
+    </div>
+  )
+  // Phones: the period is the top bar's title (a partner's day is a sub-page named after them); S2
+  // moves the controls into the bar.
+  const head = phone ? (
+    <>
+      {lens.readOnly ? (
+        <>
+          <TopBar title={`${lens.name ?? 'Someone'}’s day`} back={toPartners} />
+          <div className="partner-line"><span className="t-tm c-muted">{title}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
+        </>
+      ) : <TopBar title={title} />}
+      <div className="dash-sub t-bm">{sub}{nowChip}</div>
+      {controls}
+    </>
+  ) : (
     <>
       {lens.readOnly && (
         <div className="partner-bar">
@@ -152,23 +182,17 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           <h1 className="t-hl">{title}</h1>
           <span className="t-bm c-muted row gap-8">
             {sub}
-            {!isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>}
+            {nowChip}
           </span>
         </div>
-        <div className={cx('actions', phone && 'dash-bar')}>
-          <div className="pop-wrap">
-            {phone ? <SpanMenu span={span} onPick={pickSpan} /> : (
-              <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
-            )}
-            {rangeOpen && <RangePicker asSheet={phone} start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
-              onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
-          </div>
-          {phone && <span className="spacer" />}
-          <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
-          <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
-            onGo={(k) => go(span, k)} onRange={goRange} />
-        </div>
+        {controls}
       </div>
+    </>
+  )
+
+  return (
+    <>
+      {head}
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
 

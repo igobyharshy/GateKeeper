@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
@@ -10,7 +10,7 @@ import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../sha
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Dialog, Field, IBtn, Seg, Select, Switch, cx, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Seg, Select, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
@@ -27,8 +27,7 @@ const SECTIONS: { id: string; label: string; icon: IconName }[] = [
 export default function Settings() {
   const { section: param } = useParams()
   const phone = useNarrow()
-  const navigate = useNavigate()
-  const loc = useLocation()
+  const toSettings = useBack('/settings')
   const raw = param ?? (phone ? '' : inPhoneApp() ? 'phone' : 'general')
   // Strict Mode moved to Blocking (the phone app and old links still open /settings/strict).
   if (raw === 'protection' || raw === 'strict') return <Navigate to={STRICT_PATH + location.search} replace />
@@ -51,10 +50,7 @@ export default function Settings() {
     if (!cur) return <SettingsIndex />
     return (
       <>
-        <div className="page-head v2 editor-head">
-          <IBtn icon="back" label="Settings" onClick={() => (loc.key !== 'default' ? navigate(-1) : navigate('/settings', { replace: true }))} />
-          <div className="title"><h1 className="t-hl">{cur.label}</h1></div>
-        </div>
+        <TopBar title={cur.label} back={toSettings} />
         <div className="col gap-12">{content}</div>
       </>
     )
@@ -91,7 +87,7 @@ function SettingsIndex() {
   }
   return (
     <>
-      <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
+      <TopBar title="Settings" />
       <div className="rows">
         {SECTIONS.map((x) => (
           <button key={x.id} type="button" className="r click" onClick={() => nav(x.id === 'categories' ? '/categories' : `/settings/${x.id}`)}>

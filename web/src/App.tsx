@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react'
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
-import { IBtn, TooltipLayer, cx } from './ui/kit'
+import { SnackbarHost, TooltipLayer, cx, useNarrow } from './ui/kit'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
 import { CreateProfile, ProfileEditor } from './pages/ProfileEditor'
@@ -16,36 +16,34 @@ import Settings from './pages/Settings'
 import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 import { useAsks, useUnseenBlocks } from './asks'
+import { usePhoneInfo } from './phone'
+
+/** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
+const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
 
 /** Each page's icon, outlined, and filled while you're on it. */
-const NAV: { to: string; icon: IconName; on: IconName; label: string; match: RegExp }[] = [
+interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
+const NAV: Dest[] = [
   { to: '/', icon: 'dashboard', on: 'dashboardFill', label: 'Dashboard', match: /^\/((day|week|month|range)(\/.*)?)?$/ },
   { to: '/blocking', icon: 'block', on: 'blockFill', label: 'Blocking', match: /^\/blocking/ },
   { to: '/partners', icon: 'group', on: 'groupFill', label: 'Partners', match: /^\/(partners|join)/ },
 ]
-const SETTINGS = { to: '/settings', icon: 'settings' as IconName, label: 'Settings', match: /^\/(settings|categories)/ }
+const SETTINGS: Dest = { to: '/settings', icon: 'settings', on: 'settingsFill', label: 'Settings', match: /^\/(settings|categories)/ }
+/** Phones: the four destinations of the navigation bar, which shows on these pages only (sub-pages have Back). */
+const TABS = [...NAV, SETTINGS]
+const TOP_LEVEL = /^\/(((day|week|month|range)(\/.*)?)?|blocking|partners|settings)\/?$/
 
-function NavItems({ cls, ind }: { cls: string; ind?: boolean }) {
-  const { pathname } = useLocation()
-  // A partner asking you to unlock their Strict Mode: a dot on Partners (Build 35).
+/** A partner asking you to unlock their Strict Mode, or a block you haven't seen (Build 35). */
+function usePartnersNeedYou(): boolean {
   const asks = useAsks().theirs.length
   const unseen = useUnseenBlocks()
-  const asking = asks > 0 || unseen > 0
-  return (
-    <>
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} className={cx(cls, n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined}>
-          {ind ? <span className="ind"><Icon name={n.match.test(pathname) ? n.on : n.icon} />{asking && n.to === '/partners' && <i className="nav-dot" />}</span>
-            : <span className="nav-ico"><Icon name={n.match.test(pathname) ? n.on : n.icon} />{asking && n.to === '/partners' && <i className="nav-dot" />}</span>}{n.label}
-        </NavLink>
-      ))}
-    </>
-  )
+  return asks > 0 || unseen > 0
 }
 
 function Sidebar() {
   const nav = useNavigate()
   const { pathname } = useLocation()
+  const asking = usePartnersNeedYou()
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-top">
@@ -54,7 +52,11 @@ function Sidebar() {
         </button>
       </div>
       <nav className="nav">
-        <NavItems cls="nav-item state" />
+        {NAV.map((n) => (
+          <NavLink key={n.to} to={n.to} className={cx('nav-item state', n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined}>
+            <span className="nav-ico"><Icon name={n.match.test(pathname) ? n.on : n.icon} />{asking && n.to === '/partners' && <i className="nav-dot" />}</span>{n.label}
+          </NavLink>
+        ))}
       </nav>
       <div className="grow" />
       <StrictChip />
@@ -65,26 +67,60 @@ function Sidebar() {
   )
 }
 
-function MobileTop() {
-  const nav = useNavigate()
+/** Phones: the M3 navigation bar. A dot marks a destination that needs you. */
+function NavBar() {
   const { pathname } = useLocation()
-  const on = SETTINGS.match.test(pathname)
+  const partners = usePartnersNeedYou()
+  // The phone reports blocking off when Android took a permission back (S7; older apps don't say).
+  const blockingOff = usePhoneInfo()?.blockingOff === true
   return (
-    <header className="m-top">
-      <span className="brand"><span className="brand-logo big"><Icon name="shield" /></span>Gatekeeper</span>
-      <span className="spacer" />
-      <IBtn icon={on ? 'settingsFill' : 'settings'} label="Settings" kind={on ? 'selected' : undefined} onClick={() => nav('/settings')} />
-    </header>
-  )
-}
-
-function BottomNav() {
-  return (
-    <nav className="m-nav" aria-label="Pages">
-      <NavItems cls="" ind />
+    <nav className="navbar" aria-label="Pages">
+      {TABS.map((n) => {
+        const on = n.match.test(pathname)
+        const dot = (n === SETTINGS && blockingOff) || (n.to === '/partners' && partners)
+        return (
+          <NavLink key={n.to} to={n.to} className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
+            <span className="ind"><Icon name={on ? n.on : n.icon} />{dot && <i className="nav-badge" />}</span>{n.label}
+          </NavLink>
+        )
+      })}
     </nav>
   )
 }
+
+const PAGE_ANIMS = ['page-push', 'page-pop', 'page-fade']
+const PAGE_ANIM_MS = 300
+const depth = (path: string) => (TOP_LEVEL.test(path) ? 0 : path.split('/').filter(Boolean).length)
+const tabOf = (path: string) => TABS.find((t) => t.match.test(path))
+/**
+ * Phones: each new page starts at the top; a sub-page slides in (and back out on the way back), a
+ * tab fades in. Only the content moves, never the bars.
+ */
+function usePageMotion(content: React.RefObject<HTMLDivElement | null>, phone: boolean) {
+  const { pathname } = useLocation()
+  const prev = useRef(pathname)
+  useLayoutEffect(() => {
+    const from = prev.current
+    prev.current = pathname
+    const el = content.current
+    if (!phone || !el || from === pathname) return
+    document.querySelector('.main')?.scrollTo({ top: 0 })
+    const [a, b] = [depth(from), depth(pathname)]
+    const anim = b > a ? 'page-push' : b < a ? 'page-pop' : b > 0 ? 'page-push' : tabOf(pathname) !== tabOf(from) ? 'page-fade' : null
+    if (!anim) return
+    el.classList.remove(...PAGE_ANIMS)
+    void el.offsetWidth // restarts the animation
+    el.classList.add(anim)
+    // Content that arrives later must not slide in again.
+    const t = window.setTimeout(() => el.classList.remove(anim), PAGE_ANIM_MS)
+    return () => window.clearTimeout(t)
+  }, [pathname, phone, content])
+}
+
+/** Computers: the document title by section (on phones each page's TopBar sets it). */
+const PAGE_TITLES: [RegExp, string][] = [
+  [NAV[0].match, 'Dashboard'], [/^\/blocking/, 'Blocking'], [/^\/(partners|join)/, 'Partners'], [/^\/categories/, 'Categories'], [/^\/settings/, 'Settings'],
+]
 
 /**
  * Inside the Android app the native bar is the navigation: it switches pages through
@@ -108,8 +144,15 @@ function NativeBridge() {
 }
 
 function Shell() {
-  const { session, ready, message, appearance } = useStore()
+  const { session, ready, snack, dismissToast, appearance } = useStore()
   useApplyAppearance(appearance)
+  const phone = useNarrow()
+  const { pathname } = useLocation()
+  const content = useRef<HTMLDivElement>(null)
+  usePageMotion(content, phone)
+  useEffect(() => { document.documentElement.classList.toggle('phone', phone) }, [phone])
+  // Phones: each page's top bar names the document; computers name it by section.
+  useEffect(() => { if (!phone) document.title = `${PAGE_TITLES.find(([m]) => m.test(pathname))?.[1] ?? 'Dashboard'} · Gatekeeper` }, [phone, pathname])
   // Android apps from before Build 26 drew their own bars around the page; newer ones show the
   // web app's own mobile layout, the same as in a phone's browser.
   const android = host() === 'android'
@@ -119,10 +162,9 @@ function Shell() {
   return (
     <div className={cx('app', embed && 'embed')}>
       <Sidebar />
-      <MobileTop />
       {android && <NativeBridge />}
       <main className="main">
-        <div className="content">
+        <div className="content" ref={content}>
           <Routes>
             <Route path="/" element={<DashboardPage span="day" />} />
             <Route path="/day/:key" element={<DashboardPage span="day" />} />
@@ -159,12 +201,13 @@ function Shell() {
             <Route path="/settings/:section" element={<Settings />} />
             <Route path="/activity" element={<Navigate to="/week" replace />} />
             <Route path="/devices" element={<Navigate to="/settings/devices" replace />} />
+            {KitGallery && <Route path="/dev/kit" element={<Suspense><KitGallery /></Suspense>} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
       </main>
-      <BottomNav />
-      {message && <div className="snackbar" role="status">{message}</div>}
+      {phone && TOP_LEVEL.test(pathname) && <NavBar />}
+      <SnackbarHost snack={snack} onDismiss={dismissToast} />
       <TooltipLayer />
     </div>
   )

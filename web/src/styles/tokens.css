@@ -1,6 +1,6 @@
 /* Material 3 baseline tokens. Mirrors the Penpot page "Hi-fi v1 · Material 3 New". */
 :root {
-  /* cards and banners: one padding and corner everywhere (phones: see mobile.css) */
+  /* cards and banners: one padding and corner everywhere (phones: --card-pad, see phone.css) */
   --card-py: 16px; --card-px: 20px; --card-r: 12px;
   /* Material 3 baseline (purple), matching "Hi-fi v1 · Material 3 New" in Penpot */
   --primary: #6750a4;
@@ -67,9 +67,59 @@
   --ease: cubic-bezier(0.2, 0, 0, 1);
   --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1);
 
-    --nav-w: 272px;
+  --nav-w: 272px;
   --content-w: 1080px;
   --sheet-w: 400px;
+
+  /* ---------- Data colours (moved here from app.css and v2.css; same values) ---------- */
+  /* Ratings: one fixed scale from brain rot (red) to great (green), readable on every theme. */
+  --r-rot: #c62828; --r-bad: #e8710a; --r-meh: #c49000; --r-neutral: #8d8892; --r-okay: #4f9a8c; --r-good: #2e8540; --r-great: #1b6b31;
+  --star: #e8a800;
+  --phone: #0b57d0; --pc: #6750a4;
+  /* Worth it? three buckets */
+  --w-good: #2e8540; --w-neutral: #b9b4be; --w-wasted: #d9480f;
+  /* Timeline: the day's top apps, then everything else */
+  --tl-1: #1a73e8; --tl-2: #e8710a; --tl-3: #12a4af; --tl-4: #d01884; --tl-5: #7b52d6; --tl-6: #1e8e3e; --tl-7: #c49000; --tl-8: #a142f4;
+  --tl-other: #c9c4cf;
+  --tl-track: var(--surface-container);
+  /* Text and icons on a saturated colour fill (category swatches, the picked rating step). */
+  --on-swatch: #ffffff;
+  --on-rating: #ffffff;
+  /* Shadows that aren't elevation levels: the raised thumb of a compact segmented control, a sticky bar. */
+  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.12);
+  --shadow-sticky: 0 2px 8px rgb(0 0 0 / 0.12);
+
+  /* ---------- Phone system (design.md §2.1). Used by phone.css; names follow the visual audit. ---------- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
+  --gutter: 16px;
+  --card-pad: 16px;
+  --section-gap: 24px;
+  --target: 48px;
+  --row-1: 56px; --row-2: 72px; --row-3: 88px;
+  --field-h: 48px;
+  --btn-h: 40px; --btn-r: 20px;
+  --top-h: 64px;
+  --nav-h: 80px;
+  --fab-h: 56px;
+  --r-xs: 4px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 28px; --r-full: 999px;
+  --t-display: 400 36px/44px var(--font);
+  --t-title-l: 400 22px/28px var(--font);
+  --t-title-m: 500 16px/24px var(--font);
+  --t-title-s: 500 14px/20px var(--font);
+  --t-body-l: 400 16px/24px var(--font);
+  --t-body-m: 400 14px/20px var(--font);
+  --t-body-s: 400 12px/16px var(--font);
+  --t-label-l: 500 14px/20px var(--font);
+  --t-label-m: 500 12px/16px var(--font);
+  --t-label-s: 500 11px/16px var(--font);
+  --motion-short: 150ms;
+  --motion-medium: 250ms;
+  /* M3 names for two surfaces v2.css refers to. */
+  --surface-container-low: var(--surface-low);
+  --surface-container-high: var(--surface-high);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-short: 0ms; --motion-medium: 0ms; }
 }
 
 
@@ -137,6 +187,15 @@
   --c-yellow-bg: #574500; --c-yellow-fg: #f9e5a8; --c-yellow-dot: #e6c449;
   --c-peach-bg: #6b3a1d; --c-peach-fg: #ffdcc8; --c-peach-dot: #ffb68e;
   --c-grey-bg: #36343b; --c-grey-fg: #e6e0e9; --c-grey-dot: #938f99;
+
+  --r-rot: #ff8a80; --r-bad: #ffb36b; --r-meh: #f0cf5a; --r-neutral: #9b96a0; --r-okay: #86cbbd; --r-good: #8fd49b; --r-great: #5cc27a;
+  --star: #ffc940;
+  --phone: #a8c7fa; --pc: #cfbdfe;
+  --w-good: #6fcf8a; --w-neutral: #6b6770; --w-wasted: #ff9a6b;
+  --tl-1: #8ab4f8; --tl-2: #fcad70; --tl-3: #6fd3d9; --tl-4: #ff8bcb; --tl-5: #c5a8ff; --tl-6: #81c995; --tl-7: #fdd663; --tl-8: #d7aefb;
+  --tl-other: #57535c;
+  --tl-track: var(--surface-container);
+  --on-rating: #1c1b1f;
 }
 
 /* type scale: compact desktop ramp (UX pass 2). Same role names as M3, one size step down so lists fit more. */
@@ -157,7 +216,9 @@
 .t-ls { font: 500 11px/14px var(--font); letter-spacing: 0.4px; }
 
 .c-muted { color: var(--on-surface-variant); }
-.c-faint { color: var(--outline); }
+.c-faint { color: var(--on-surface-variant); }
+/* --outline is for non-text only (design.md §2.1): faint icons keep it. */
+.icon.c-faint { color: var(--outline); }
 .c-primary { color: var(--primary); }
 .c-error { color: var(--error); }
 .c-warn { color: var(--warning); }

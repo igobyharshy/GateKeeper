@@ -13,6 +13,8 @@ export interface PhoneInfo {
   strict?: { on: boolean; locked: boolean; method?: string; unlockedUntil?: number | null }
   blockSeconds?: number
   browsers?: number
+  /** Accessibility or Display over apps is missing, so blocking doesn't work (newer apps; design.md §5). */
+  blockingOff?: boolean
 }
 
 export const inPhoneApp = () => !!window.GatekeeperAndroid

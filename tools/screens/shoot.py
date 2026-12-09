@@ -35,6 +35,9 @@ RPC_DEFAULTS = {
     "strict_asks": {"mine": [], "theirs": []},
     "partner_blocks": [], "share_blocks": [], "merge_phones": None, "link_browsers": None,
 }
+# A partner's dashboard (/partners/s2): Sam's days are the synthetic account's own (share_view + the share-events function).
+RPC_DEFAULTS["share_view"] = {"name": "Sam", "devices": FX["devices"], "categories": FX["categories"], "settings": FX["settings"],
+                              "scope": {"apps": True, "titles": True, "addresses": True, "categories": True, "timeline": True, "devices": True}}
 
 def handle(state):
     def h(route):
@@ -44,6 +47,11 @@ def handle(state):
         q = up.parse_qsl(u.query)
         if path.startswith("/auth/"):
             return route.fulfill(status=200, content_type="application/json", body=json.dumps({"id": FX["uid"], "email": "owner@example.com"}))
+        if path == "/functions/v1/share-events" and req.method == "POST":
+            body = json.loads(req.post_data or "{}")
+            a, b = ts(body["from"]), ts(body["to"])
+            events = [e for e in FX["events"] if a <= ts(e["started_at"]) < b]
+            return route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps({"events": events}))
         m = re.match(r"/rest/v1/(rpc/)?(\w+)", path)
         if not m: return route.fulfill(status=404, body="")
         rpc, name = m.group(1), m.group(2)

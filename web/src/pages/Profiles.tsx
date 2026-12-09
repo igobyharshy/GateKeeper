@@ -11,7 +11,7 @@ import { AdultCard, DistractionCards } from './Distractions'
 import { inPhoneApp, usePhoneInfo } from '../phone'
 import type { BlockSet, Device } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
-import { Btn, Empty, Switch, cx } from '../ui/kit'
+import { Btn, Empty, Fab, Switch, TopBar, cx, useNarrow } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
@@ -23,6 +23,13 @@ export default function Blocking() {
   const phones = devices.filter((d) => d.kind === 'android')
   const newProfile = () => nav('/blocking/browser/new')
   const hasPc = devices.some((d) => d.kind !== 'android')
+  const phoneUi = useNarrow()
+  const transfer = canTransfer() && (
+    <MoreMenu>
+      <ImportButton asMenuItem />
+      {blockSets.length > 0 && <button type="button" className="menu-item" onClick={() => downloadProfiles(blockSets, 'All profiles')}><Icon name="download" />Export all</button>}
+    </MoreMenu>
+  )
 
   const toggleSet = async (b: BlockSet, on: boolean) => {
     const r = await supabase.from('block_sets').update({ enabled: on }).eq('id', b.id)
@@ -32,18 +39,21 @@ export default function Blocking() {
 
   return (
     <>
-      <div className="page-head v2 one-line">
-        <div className="title"><h1 className="t-hl">Blocking</h1></div>
-        <div className="actions">
-          <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>
-          {canTransfer() && (
-            <MoreMenu>
-              <ImportButton asMenuItem />
-              {blockSets.length > 0 && <button type="button" className="menu-item" onClick={() => downloadProfiles(blockSets, 'All profiles')}><Icon name="download" />Export all</button>}
-            </MoreMenu>
-          )}
+      {phoneUi ? (
+        <>
+          <TopBar title="Blocking" actions={transfer} />
+          {/* An empty list offers its own New profile: one create action per page. */}
+          {blockSets.length > 0 && <Fab icon="add" label="New profile" onClick={newProfile} />}
+        </>
+      ) : (
+        <div className="page-head v2 one-line">
+          <div className="title"><h1 className="t-hl">Blocking</h1></div>
+          <div className="actions">
+            <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>
+            {transfer}
+          </div>
         </div>
-      </div>
+      )}
 
       <StrictRow phones={phones} hasPc={hasPc} />
 

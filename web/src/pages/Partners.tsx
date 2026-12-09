@@ -11,7 +11,7 @@ import { FULL_SCOPE, PartnerLens, type Scope } from '../lens'
 import { DashboardPage } from './Dashboard'
 import { Icon } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
-import { Btn, Dialog, Empty, Field, IBtn, Seg, Switch, cx, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Empty, Fab, Field, IBtn, Seg, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import type { IconName } from '../ui/Icon'
 
 const initial = (name: string | null) => (name?.trim()[0] ?? '?').toUpperCase()
@@ -117,13 +117,21 @@ export function PartnersPage() {
 
   return (
     <>
-      <div className="page-head v2">
-        <div className="title"><h1 className="t-hl">Partners</h1></div>
-        <div className="actions">
-          <Btn kind="text" onClick={() => setJoining(true)}>Enter a code</Btn>
-          <Btn icon="add" onClick={() => setInviting(true)}>Invite</Btn>
+      {phone ? (
+        <>
+          <TopBar title="Partners" actions={<Btn kind="text" onClick={() => setJoining(true)}>Enter a code</Btn>} />
+          {/* An empty list offers its own Invite: one create action per page. */}
+          {!!shares?.length && <Fab icon="add" label="Invite" onClick={() => setInviting(true)} />}
+        </>
+      ) : (
+        <div className="page-head v2">
+          <div className="title"><h1 className="t-hl">Partners</h1></div>
+          <div className="actions">
+            <Btn kind="text" onClick={() => setJoining(true)}>Enter a code</Btn>
+            <Btn icon="add" onClick={() => setInviting(true)}>Invite</Btn>
+          </div>
         </div>
-      </div>
+      )}
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load: {error}</span></div>}
       <div style={{ maxWidth: 820 }}><PartnerAsks /><PartnerBlocks /></div>
       {!shares && !error ? <div className="skeleton" style={{ height: 160, maxWidth: 820 }} />
@@ -222,6 +230,8 @@ export function JoinPage() {
   const [scope, setScope] = useState<Scope>(FULL_SCOPE)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const phone = useNarrow()
+  const toPartners = useBack('/partners')
   useEffect(() => { shareApi.peek(code).then(setInfo).catch((e) => setErr(String(e.message))) }, [code])
   const accept = async () => {
     setBusy(true)
@@ -233,7 +243,9 @@ export function JoinPage() {
   }
   const back = <Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>
   return (
-    <div className="col gap-16" style={{ width: '100%', maxWidth: 520, margin: '40px auto 0' }}>
+    <>
+    {phone && <TopBar title="Invite" back={toPartners} />}
+    <div className="col gap-16 join" style={{ width: '100%', maxWidth: 520, margin: phone ? 0 : '40px auto 0' }}>
       <div className="set-card">
         {err ? <Empty icon="warn" title={err} action={back} />
           : !info ? <div className="skeleton" style={{ height: 120 }} />
@@ -251,6 +263,7 @@ export function JoinPage() {
               )}
       </div>
     </div>
+    </>
   )
 }
 
@@ -258,10 +271,14 @@ export function JoinPage() {
 export function PartnerRoutes() {
   const { id = '' } = useParams()
   const nav = useNavigate()
+  const phone = useNarrow()
+  const toPartners = useBack('/partners')
+  // Phones: the bar is there while their days load (it names them once they have).
+  const bar = phone && <TopBar title="" docTitle="Partner" back={toPartners} />
   return (
     <PartnerLens id={id} fallback={(err) => err ? (
-      <div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div>
-    ) : <><div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>}>
+      <>{bar}<div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div></>
+    ) : <>{bar}<div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>}>
       <Routes>
         <Route index element={<DashboardPage span="day" />} />
         <Route path="day/:key" element={<DashboardPage span="day" />} />
