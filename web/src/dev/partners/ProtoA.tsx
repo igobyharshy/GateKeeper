@@ -20,7 +20,7 @@ const daysLeft = (iso: string) => Math.max(1, DAYS_VALID - Math.floor((Date.now(
 
 export default function ProtoA() {
   return (
-    <ProtoFrame name="Partners · A, people first" other={{ href: '/dev/partners-b', label: 'Open variation B' }}>
+    <ProtoFrame name="Partners · people first">
       <PartnersA />
     </ProtoFrame>
   )
@@ -256,7 +256,7 @@ function PartnersA() {
           actions={sheet.view === 'share' || sheet.view === 'ask' ? (
             <div className="pp-send">
               <Btn kind="tonal" icon="copy" onClick={() => { void navigator.clipboard?.writeText(linkFor(sheet.code)).catch(() => {}); sent(sheet); toast(A.link.copied) }}>{A.link.copy}</Btn>
-              <Btn icon="share" onClick={() => { sent(sheet); setSheet(null); void sendLink(sheet.view === 'share' ? A.link.shareMessage : A.link.askMessage, linkFor(sheet.code), () => toast(A.link.copied)) }}>{A.link.send}</Btn>
+              <Btn icon="share" onClick={async () => { if (await sendLink(sheet.view === 'share' ? A.link.shareMessage : A.link.askMessage, linkFor(sheet.code), () => toast(A.link.copied))) { sent(sheet); setSheet(null) } }}>{A.link.send}</Btn>
             </div>
           ) : undefined}>
           {sheet.view === 'share' && (

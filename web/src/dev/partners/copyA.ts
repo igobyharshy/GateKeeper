@@ -34,6 +34,9 @@ const blockLabel = (what: string | null, limit: boolean, times: number) =>
     : limit ? `${what} time limit reached`
       : `${what} blocked${times === 2 ? ' twice' : times > 2 ? ` ${times} times` : ''}`
 
+/** "2 h ago" and "yesterday" read mid-sentence; a weekday reads "on Tue". */
+const lc = (when: string) => (/ago$|^Just now$|^Yesterday$/.test(when) ? when[0].toLowerCase() + when.slice(1) : `on ${when}`)
+
 export const A = {
   page: 'Partners',
   load: {
@@ -93,7 +96,7 @@ export const A = {
     section: 'Not opened yet',
     share: 'Link to share your days',
     ask: 'Link to see someone’s days',
-    line: (sent: string, daysLeft: number) => `Sent ${sent.toLowerCase()} · ends in ${daysLeft} days`,
+    line: (sent: string, daysLeft: number) => `Sent ${lc(sent)} · ends in ${daysLeft} days`,
     shares: (l: Level | 'custom') => sees(l).replace('Sees', 'Will see'),
     cancel: 'Cancel link',
     cancelled: 'Link cancelled',

@@ -1,6 +1,6 @@
-"""412 px screenshots of the Partners prototypes (/dev/partners-a, /dev/partners-b).
+"""412 px screenshots of the Partners prototypes (/dev/partners-a).
 
-Usage: python3 protos.py a|b OUTDIR [name-regex] [--dark]
+Usage: python3 protos.py a OUTDIR [name-regex] [--dark]
 Needs the preview server on :4173. No sign-in, no fixture: the prototypes use made-up data.
 Fails loudly if a prototype makes any request outside the app itself (they must make none).
 """
@@ -46,32 +46,6 @@ SHOTS = {
         ("51-waiting-sheet", "many", [C("text=Link to share your days")], False),
         ("60-ask-answered", "many", [C("text=Allow >> nth=0"), W(400)], False),
         ("61-new-ask-and-block", "one", [C("text=Link: shares with me"), C("text=Accept"), W(300), C("text=Partner asks"), C("text=Partner blocked"), S(0)], True),
-    ],
-    "b": [
-        ("01-none", "none", [], True),
-        ("02-one", "one", [], True),
-        ("03-many", "many", [], True),
-        ("04-waiting", "waiting", [], True),
-        ("05-error", "error", [], True),
-        ("06-long-names", "long", [], True),
-        ("10-add-sheet", "one", [C(".fab")], False),
-        ("11-add-named", "one", [C(".fab"), T(".dialog input", "Robin")], False),
-        ("12-add-ask", "one", [C(".fab"), T(".dialog input", "Robin"), C("[role=radio] >> nth=1")], False),
-        ("13-add-sent", "one", [C(".fab"), T(".dialog input", "Robin"), C(".dialog .pp-send .btn.filled"), W(400)], True),
-        ("14-empty-add", "none", [T(".pb-start input", "Robin")], True),
-        ("20-code", "one", [C(".fab"), C("text=Have a code or link?")], False),
-        ("21-code-wrong", "one", [C(".fab"), C("text=Have a code or link?"), T(".dialog input", "ZZ12AB"), W(700)], False),
-        ("22-code-own", "many", [C(".fab"), C("text=Have a code or link?"), T(".dialog input", "K7Q2PX"), W(700)], False),
-        ("30-incoming-share", "one", [C("text=Link: shares with me"), W(300)], True),
-        ("31-incoming-ask", "one", [C("text=Link: asks to see me"), W(300)], True),
-        ("32-incoming-dead", "one", [C("text=Link: expired"), W(300)], True),
-        ("40-level-menu", "many", [C(".pb-level >> nth=0")], False),
-        ("41-parts-sheet", "many", [C(".pb-level >> nth=0"), C("text=Pick each part…")], False),
-        ("42-their-day", "many", [C("text=Mia")], True),
-        ("43-waiting-sheet", "many", [C(".pb-wait >> nth=0")], False),
-        ("50-stopped-undo", "many", [C(".pb-level >> nth=0"), C("text=Stop sharing"), W(400)], False),
-        ("60-ask-answered", "many", [C("text=Allow >> nth=0"), W(400)], True),
-        ("61-new-block", "one", [C("text=Link: shares with me"), W(300), C("text=Accept"), W(300), C("text=Partner blocked"), S(0)], True),
     ],
 }
 

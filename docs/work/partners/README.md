@@ -1,4 +1,6 @@
-# Partners on the phone: two prototypes
+# Partners on the phone: prototype
+
+> **Decision, 2026-12-09:** the owner chose **A**. Variation B was stopped part-way through its critique fixes and removed from the branch (it remains in the git history). A is now being built as the real phone Partners page: see `docs/work/partners-phone/`.
 
 **A, people first:** Partners is a list of people. Each person has one page that holds everything between you (what they see of yours, what you see of theirs, their asks, their blocks), and adding someone starts with what you want to happen: share my days, ask to see theirs, or use a code.
 
@@ -11,7 +13,6 @@ These are prototypes only. They use no real app logic, no network, no database a
 | | Phone (open on a phone, or narrow the window) | Data sets |
 | --- | --- | --- |
 | A | `/dev/partners-a` | `?data=none`, `one` (default), `many`, `waiting`, `long`, `error` |
-| B | `/dev/partners-b` | same |
 
 - Add `&theme=dark` (or `light`) to force a theme.
 - On a wide screen the page shows in a 412 × 915 phone frame. There's a link to the other variation and a theme toggle.
@@ -39,27 +40,6 @@ Screenshots (412 px, 2×): `a/` and `b/`, each with `contact.png` and a `dark/` 
   - **I have a code or link** opens a field that checks the code as soon as it's complete.
   - On the empty page, the same three choices are on the page itself.
 - **Links you sent** wait under "Not opened yet", saying what they share and when they end. You can copy, send again or cancel them, with Undo.
-
-### B, what's new first
-
-- **New** (only when there's something):
-  - links someone sent you, answered right on the card (an ask has the level picker inline)
-  - unlock asks
-  - new blocks, which open that person's day
-  - an expired link, with Close
-- **You share with:** each row has a chip with its level. Tapping the row opens a menu anchored to the row with:
-  - the three levels
-  - "Pick each part…"
-  - "Tell them about blocks"
-  - "Stop sharing", with Undo
-- **Shared with you:** each row shows today's time and opens their day.
-- **Add partner** opens a request form (on the empty page the form *is* the page):
-  - their name ("Only you see this")
-  - the direction: "Ask Robin to see my days" or "Ask to see Robin’s days"
-  - the level, in a fixed-height slot so nothing moves
-  - **the message they'll get**, shown as a bubble, then Copy / Send to Robin
-  - "Have a code or link?" switches to the code field
-- **Requests you sent** are named rows ("Waiting for Robin"). Each opens the message again, with Send again and Cancel.
 
 ## Decisions I made instead of asking
 
@@ -128,7 +108,7 @@ The current design scored 21/40 (`critique-current.md`). Its findings and the ow
 - **A** scored 29/40 (`critique-a.md`).
   - All must-fixes are applied: blocks follow the level, no sheet jump, the code field gets the keyboard, your own code can be sent, Back keeps scroll, copy fixes, ARIA fixes.
   - Ignored: Undo on Allow (the unlock is time-boxed and was asked for) and the name shown twice (standard M3 top bar plus header).
-- **B:** see `critique-b.md`.
+- **B** scored 26/40 from its design review. It was stopped before its fixes were finished, when the owner chose A.
 
 The Impeccable interview step was skipped because the owner asked not to be stopped with questions. The brief and the gut list were used as the answers.
 

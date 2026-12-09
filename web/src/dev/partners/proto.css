@@ -181,7 +181,8 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pb-menu-sep { margin: var(--space-2) 0; border: 0; border-top: 1px solid var(--outline-variant); }
 .pb-bubble { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--r-lg) var(--r-lg) var(--r-lg) var(--r-xs); background: var(--surface-high); }
 .pb-bubble p { margin: 0; overflow-wrap: anywhere; }
-.pb-slot { min-height: 116px; }
+/* Tall enough for the "share" choices, so switching direction never moves the message or the buttons. */
+.pb-slot { min-height: 268px; }
 .pb-textbtn { position: relative; align-self: flex-start; min-height: var(--target); padding: 0 var(--space-3); margin-left: calc(-1 * var(--space-3)); border: 0; border-radius: var(--r-full); background: none;
   color: var(--primary); font: var(--t-label-l); }
 .pb-textbtn.center { align-self: center; margin: 0; }
@@ -196,7 +197,7 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-card.need .seg > button { color: var(--on-secondary-container); }
 .pp-card.need .seg > button + button { border-left-color: var(--on-secondary-container); }
 .pp-card.need .seg > button.on { background: var(--surface); color: var(--on-surface); }
-.pp-hello p, .pp-row-sub, .pp-note { text-wrap: pretty; }
+.pp-hello p, .pp-row-sub, .pp-note { text-wrap-style: pretty; }
 /* A field first in a sheet keeps its floating label clear of the title row. */
 .dialog .pb-add { padding-top: var(--space-3); }
 /* A tall sheet scrolls instead of squeezing its body under the title (kit: dialog-body can shrink). */
@@ -215,3 +216,11 @@ body:has(.pp-app) .dialog.full > .dialog-body { flex: 1 1 auto; min-height: 0; o
 .pp-need .pp-card-actions .btn.outlined, .pp-card.need .pp-card-actions .btn.outlined { color: var(--on-secondary-container); border-color: var(--on-secondary-container); }
 .pa-fab-menu { width: min(320px, calc(100vw - 32px)); transform-origin: bottom right; }
 .pa-fab-menu .menu-item { min-height: var(--row-2); }
+/* B: the code under the message, big enough to read out. */
+.pb-code-line { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); row-gap: var(--space-1); }
+.pb-code { font: var(--t-title-l); letter-spacing: 3px; font-variant-numeric: tabular-nums; color: var(--on-surface); }
+.pb-code-line .t-bs { flex-basis: 100%; }
+.pb-level-line { min-height: 20px; text-wrap-style: pretty; }
+.pb-textbtn > svg { margin-left: var(--space-1); vertical-align: middle; }
+/* B: in the request sheet, Copy and Send stay at the bottom while the choices scroll. */
+.dialog .pb-add > .pp-send { position: sticky; bottom: calc(-1 * var(--space-4)); z-index: 1; margin-inline: calc(-1 * var(--gutter)); padding: var(--space-3) var(--gutter); background: var(--surface-low); }

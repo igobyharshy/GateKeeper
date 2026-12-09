@@ -1,7 +1,7 @@
-// Shared parts of the Partners prototypes (/dev/partners-a, /dev/partners-b): fake data, the phone
+// Shared parts of the Partners prototype (/dev/partners-a): fake data, the phone
 // frame, a stand-in navigation bar and the demo controls. No network, no database: every person here
 // is made up and every change lives in memory until the page reloads.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type ReactNode } from 'react'
 import { useStore } from '../../store'
 import { Icon, type IconName } from '../../ui/Icon'
 import { createPortal } from 'react-dom'
@@ -115,12 +115,17 @@ export function when(iso: string): string {
 export const sinceDate = (iso: string) => new Date(iso).toLocaleDateString([], { day: 'numeric', month: 'short' })
 
 /** Send a link the way the phone sends things (the Android share sheet), or copy it. */
-export async function sendLink(text: string, url: string, copied: () => void) {
-  haptic('confirm')
+/** Resolves false when you cancel the phone's share sheet: then nothing is sent, made or copied. */
+export async function sendLink(text: string, url: string, copied: () => void): Promise<boolean> {
   const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> }
-  if (nav.share) { try { await nav.share({ text, url: `https://${url}` }); return } catch { /* cancelled: fall through to copy */ } }
+  if (nav.share) {
+    try { await nav.share({ text, url: `https://${url}` }); haptic('confirm'); return true }
+    catch (e) { if ((e as DOMException)?.name === 'AbortError') return false /* else: no share here, copy instead */ }
+  }
   try { await navigator.clipboard?.writeText(`${text} https://${url}`) } catch { /* not allowed */ }
+  haptic('confirm')
   copied()
+  return true
 }
 
 // Sub-pages ----------------------------------------------------------------------------------------
@@ -163,7 +168,7 @@ export function useSubPage<T>() {
 // The frame ----------------------------------------------------------------------------------------
 
 /** Phones get the page itself; a computer gets it inside a 412 px phone frame (the prototypes are phone-only). */
-export function ProtoFrame({ name, other, children }: { name: string; other: { href: string; label: string }; children: ReactNode }) {
+export function ProtoFrame({ name, children }: { name: string; children: ReactNode }) {
   const narrow = useNarrow()
   const q = new URLSearchParams(location.search)
   const framed = q.has('frame')
@@ -183,7 +188,6 @@ export function ProtoFrame({ name, other, children }: { name: string; other: { h
         <div className="pp-desk-side">
           <h1 className="t-hs">{name}</h1>
           <p className="t-bm c-muted">Phone prototype with made-up people. Nothing is saved.</p>
-          <a className="t-bm" href={other.href}>{other.label}</a>
           <a className="t-bm" href={`?theme=${dark ? 'light' : 'dark'}`}>{dark ? 'Light theme' : 'Dark theme'}</a>
         </div>
         <iframe className="pp-phone" title={name} src={`${location.pathname}?${q}`} />
@@ -260,14 +264,14 @@ export interface LevelCopy {
 const PART_ORDER: (keyof Scope)[] = ['apps', 'titles', 'addresses', 'categories', 'timeline', 'devices']
 const NEEDS_APPS: (keyof Scope)[] = ['titles', 'addresses']
 /** "Category names, timeline, device names" (the parts that are on, first three, then +n). */
-function partsLine(v: Scope, copy: LevelCopy): string {
+export function partsLine(v: Scope, copy: LevelCopy): string {
   const on = PART_ORDER.filter((k) => v[k] && (!NEEDS_APPS.includes(k) || v.apps)).map((k, i) => (i ? copy.parts[k].toLowerCase() : copy.parts[k]))
   if (!on.length) return copy.nothing
   return on.slice(0, 3).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '')
 }
 
 /** Three radio rows that say what's in them; "Choose each part" opens the switches in place. Saves as you tap. */
-export function LevelPicker({ value, onChange, copy, label, open }: { value: PScope; onChange: (s: PScope) => void; copy: LevelCopy; label: string; open?: boolean }) {
+export function LevelPicker({ value, onChange, copy, label, open, partsOnly }: { value: PScope; onChange: (s: PScope) => void; copy: LevelCopy; label: string; open?: boolean; /** Only the part switches (the levels are shown elsewhere). */ partsOnly?: boolean }) {
   const level = levelKey(value)
   const [parts, setParts] = useState(open || level === 'custom')
   const pickLevel = (l: Level) => { haptic('tick'); onChange({ ...LEVELS[l], blocks: value.blocks }) }
@@ -277,6 +281,20 @@ export function LevelPicker({ value, onChange, copy, label, open }: { value: PSc
     if (k === 'apps' && !on) { next.titles = false; next.addresses = false }
     onChange(next)
   }
+  const switches = (
+    <div className={cx('pp-parts', !partsOnly && 'pp-enter')}>
+      {PART_ORDER.map((k) => {
+        const off = NEEDS_APPS.includes(k) && !value.apps
+        return (
+          <label key={k} className={cx('pp-part', NEEDS_APPS.includes(k) && 'sub', off && 'off')}>
+            <span className="t-bl">{copy.parts[k]}</span>
+            <Switch on={value[k] && !off} disabled={off} label={copy.parts[k]} onChange={(on) => setPart(k, on)} />
+          </label>
+        )
+      })}
+    </div>
+  )
+  if (partsOnly) return switches
   return (
     <div className="col gap-8">
       <div className="pp-levels" role="radiogroup" aria-label={label}>
@@ -297,19 +315,7 @@ export function LevelPicker({ value, onChange, copy, label, open }: { value: PSc
         <span className="pp-row-text"><span className="pp-row-title">{copy.pickParts}</span></span>
         <Icon name={parts ? 'chevUp' : 'chevDown'} className="c-muted" />
       </button>
-      {parts && (
-        <div className="pp-parts pp-enter">
-          {PART_ORDER.map((k) => {
-            const off = NEEDS_APPS.includes(k) && !value.apps
-            return (
-              <label key={k} className={cx('pp-part', NEEDS_APPS.includes(k) && 'sub', off && 'off')}>
-                <span className="t-bl">{copy.parts[k]}</span>
-                <Switch on={value[k] && !off} disabled={off} label={copy.parts[k]} onChange={(on) => setPart(k, on)} />
-              </label>
-            )
-          })}
-        </div>
-      )}
+      {parts && switches}
     </div>
   )
 }
@@ -380,11 +386,27 @@ export function PopMenu({ at, above, label, onClose, children, className }: { at
     const below = at.bottom + 4
     const top = above || below + h > window.innerHeight - 8 ? Math.max(8, at.top - h - 4) : below
     setPos({ top, right: Math.max(8, window.innerWidth - at.right) })
-    box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role^="menuitem"]')?.focus()
   }, [at, above])
+  // Focus moves in once the menu is placed (not while hidden), and goes back where it was on close.
+  useEffect(() => {
+    if (!pos) return
+    const back = document.activeElement as HTMLElement | null
+    box.current?.querySelector<HTMLElement>('[aria-checked="true"], [role^="menuitem"]')?.focus()
+    return () => back?.focus?.()
+  }, [pos === null]) // eslint-disable-line react-hooks/exhaustive-deps
+  const keys = (e: KeyEvent) => {
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? [])]
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    const go = (n: number) => { e.preventDefault(); items[(n + items.length) % items.length]?.focus() }
+    if (e.key === 'ArrowDown') go(i + 1)
+    else if (e.key === 'ArrowUp') go(i - 1)
+    else if (e.key === 'Home') go(0)
+    else if (e.key === 'End') go(items.length - 1)
+    else if (e.key === 'Tab') { e.preventDefault(); onClose() }
+  }
   return createPortal(
     <div className="pb-menu-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={cx('menu pb-menu', className)} role="menu" aria-label={label} style={pos ? { top: pos.top, right: pos.right } : { visibility: 'hidden' }}>
+      <div ref={box} onKeyDown={keys} className={cx('menu pb-menu', className)} role="menu" aria-label={label} style={pos ? { top: pos.top, right: pos.right } : { visibility: 'hidden' }}>
         {children}
       </div>
     </div>,
