@@ -348,3 +348,194 @@ IDs for the testers. "Phone" means 412 px and 360 px wide, light and dark, and t
 
 - Database: **ship without migrations.** M1, M2 and M3 are not applied. The block-notice switch stays hidden, and people are merged by name as designed. Both go to `docs/backlog.md`.
 - "Their days" card: no answer was needed. The default applies: a static card that opens the real partner dashboard.
+
+---
+
+## 9. Round 1 design changes
+
+Date: 2026-12-09. Answers the design items of `fixes-r1.md` (R4, R5, R6 with U11, R9, R15). No migration, no `app/` change, desktop unchanged. Where this section and sections 2 to 7 disagree, this section wins; the old criteria it changes are listed at the end.
+
+### 9.1 R4: one tap from the list to a partner's day
+
+**Data check (client code and the RPCs read in section 2.1; nothing new queried).** Is today's total or star count for a partner available without new backend work?
+
+| Source | What it returns | Totals or stars? |
+| --- | --- | --- |
+| `share_list` | shares, scope, partner name | No |
+| `strict_asks().theirs`, `partner_blocks()` | asks, blocks | No |
+| `share_view(p_id)` (`lens.tsx`) | name, scope, settings, categories, devices | No (it is the setup, not usage) |
+| `share-events` edge function | one day of **raw events**, categorized and stripped by scope | Only by running the whole dashboard pipeline on the phone: `share_view` + `share-events` + `computeDay` (`shared/stats.ts`) + `starsFor` |
+
+**Decision: no.** There is no RPC that returns today's totals or stars. Running the dashboard pipeline on every person page is a full day of events for each visit, can fail, and makes the card change after it appears (breaks "controls never move"). So the card stays static and carries **no filler sentence**. The cost is moved from the card to the list: the shortcut below gets the day to one tap. A live summary needs a read-only `share_today(p_id)` RPC (total, score, stars, already masked by scope). It is logged in `docs/backlog.md` as **M4** and is not part of this release.
+
+**List row (people I see).** A row for a person with `iSee` is split in two targets, like a Material two-target list item:
+
+- Body (avatar, name, sub-lines): opens the person page, as today.
+- Trailing **Days** button: opens their dashboard (`/partners/<iSee.id>`) directly. **One tap from the list to their day.**
+
+| Part | Spec |
+| --- | --- |
+| Look | Text button, label **Days**, primary colour, `t-lm`, 1 px divider (`--outline-variant`) on its left, the full row height (72 px, so it is at least 44 px tall) and 64 px wide. |
+| Name for screen readers | `Open Sam’s days` (the visible word "Days" is part of it). |
+| Not shown | For people who only see me (no `iSee`): no button, nothing to open. Rows keep the same height with or without it. |
+| In an ask card | The button stays in the header row, above the Not now / Allow buttons. The header row's body opens the person page. |
+| Focus | Two tab stops per row: body, then Days. Visible focus ring on both, 3:1. |
+| States | Pressed uses the kit state layer. No loading state (it is navigation). |
+| Back | From the dashboard, Back returns to the list at the same scroll position. |
+
+**Person page, Their days card** (only when `iSee`): one card, the whole card is the target, 56 px tall, icon + **Their days** + chevron at the end. Nothing else in it (no sentence, no level, no "Open their days" link). It opens the same dashboard; Back returns to the person page. It stays because a person page opened from an ask, a block or a deep link needs a way to the day without going back to the list.
+
+Copy: `person.theirDays = 'Their days'`. Remove `person.sharesWhat`, `person.open`. Add `row.days = 'Days'`, `row.daysLabel = (name) => \`Open ${name}’s days\``.
+
+### 9.2 R5: Send versus Copy when nothing can share
+
+**Detection**, once per mount of the sheet or page, in `send.ts`:
+
+```
+canShare = typeof navigator.share === 'function'
+        || typeof window.GatekeeperAndroid?.share === 'function'
+```
+
+In the Android app today this is false (`Dashboard.kt`'s `Bridge` has `setSession`, `setTheme`, `open`, `info`, `syncNow`, `haptic`, no `share`). When the app later adds `share`, the two buttons come back with no web change.
+
+| | Buttons | Labels |
+| --- | --- | --- |
+| `canShare` | Two: tonal copy, primary send | **Copy** and **Send link** (as now) |
+| no share | **One** primary, full width | **Copy link** |
+
+The one button never says "Send". Same rule in the Share, Ask, Waiting and Code (own link) sheets and on `/join/<own code>`.
+
+**What Copy does now (both cases).** Copies the link only (`inviteLink(code)`), marks the link as sent, and **does not close the sheet**. The person copied the link in order to go and paste it, so the sheet staying is harmless, and it is where the feedback appears. Send link (a real share that succeeded) still closes the sheet. If a share attempt falls back to copying (`navigator.share` refuses for a reason other than the user cancelling), it behaves as Copy: stays open, shows the feedback below.
+
+**Copy feedback never uses a snackbar.** It is in the place the finger is:
+
+1. The Copy button changes to **Copied** with a check icon for 2 s, then returns. Same width in both states (the button reserves the wider label), so nothing moves. Tapping again copies again.
+2. A visually hidden `role="status"` line in the sheet says `Link copied` for screen readers (the snackbar host is not used, so it has to be announced here).
+3. The link stays selectable (`user-select: text`) as the fallback for a blocked clipboard.
+
+**Copy failed.** Try the async clipboard, then `document.execCommand('copy')` on a selected hidden field; only then fail. The failure replaces the grey caption under the code box ("Works once, for 14 days") for 4 s with an error-coloured line (text, not colour alone), `role="alert"`:
+
+`Couldn’t copy. Press and hold the link.` (replaces `errors.copy`; short enough for one line at 360 px, 100% text size.) The button stays "Copy link". Nothing covers the code or any menu.
+
+Copy strings: `link.copy = 'Copy'`, `link.copyOnly = 'Copy link'`, `link.copiedShort = 'Copied'`, `link.copied = 'Link copied'` (screen reader only now).
+
+**Backlog:** native `share` in the Android bridge (an `app/` change), then the pair returns on the phone app by itself.
+
+### 9.3 R6 and U11: say what partners can do and are told
+
+**Facts checked** (section 2.1, read from the database functions earlier; `LEVELS` in `share.ts`):
+
+| Fact | Source |
+| --- | --- |
+| A partner sees that something was blocked, and when, at **every** level | `partner_blocks` has no level condition; M2 (a switch) is not applied |
+| The app or site name comes with it only if `apps` is on: **All my days** (and a custom choice with App and site names on). Not at Categories or Score only | `partner_blocks`: `what`, `app_name` are `null` unless `apps` |
+| The device comes with it only if `devices` is on: **All my days** and **Categories** (`LEVELS.categories.devices` is `true`), not at Score only | `partner_blocks`: `device` is `null` unless `devices` |
+| Anyone who sees my days can approve my Strict Mode requests, at any level, and cannot be switched off | `strict_asks` goes to everyone whose days I... see, see 2.1; "unlocks" is part of every share |
+
+Correction to the earlier wording: the first draft implied Categories hides the device; it does not. Assumption to confirm in test: `share_blocks` (their dashboard) follows the same masking as `partner_blocks`; this section only claims what the Partners page itself shows.
+
+**One short paragraph, normal text colour and weight** (`t-bm`, `--on-surface`, not `c-muted`, no icon, no heading). It states both the permission and the notice, and it changes live with the level picked (the consequence is visible where the choice is made).
+
+Sharing side (I am the one being seen), `disclosure.mine(scope)`:
+
+> They can approve your requests to turn Strict Mode off for a while. They also see when something of yours is blocked{suffix}
+
+| `apps` | `devices` | suffix |
+| --- | --- | --- |
+| on | on | `, with the app or site and the device.` |
+| on | off | `, with the app or site.` |
+| off | on | `, and on which device.` |
+| off | off | `, but not what was blocked.` |
+
+So at Categories it reads "…is blocked, and on which device." and at Score only "…is blocked, but not what was blocked."
+
+Viewing side (I see them), `disclosure.theirs(scope)`, same suffix table:
+
+> You can approve their requests to turn Strict Mode off for a while. You’ll also see when something of theirs is blocked{suffix}
+
+Where it appears (replaces `link.includes`, `person.includes`, `incoming.shareIncludes`):
+
+| Place | Text | Position |
+| --- | --- | --- |
+| Share my days sheet | `mine(scope)` | Under the level picker, where the old note was. Updates as the level or a part changes; height reserved for three lines (the suffix only ever changes the last clause), so the sheet does not jump. |
+| Ask to see their days sheet | `They choose what you see. You can approve their requests to turn Strict Mode off for a while, and you’ll see when something of theirs is blocked, as far as they allow.` (`link.askIncludes`; they choose, so the suffix is unknown) | Above the code box, as now. |
+| Incoming, they ask to see me (`/join`, kind ask) | `mine(scope)` for the level currently picked | Directly under the picker, above the bottom actions. |
+| Incoming, they share with me (kind give) | line 1 stays: `You’ll see their categories and score. They can change this any time.` (from `shareLine`); then `theirs(scope)` using the scope from `share_peek` | Where `shareIncludes` was. |
+| Person page, What they see of yours | `mine(seesMe.scope)` | Under the picker, as the old note. |
+
+Level descriptions (`levels.levels`, second line of each radio), corrected so no level reads as "nothing else":
+
+| Level | Title | Description |
+| --- | --- | --- |
+| all | All my days | `Apps, sites, titles, devices and my timeline` |
+| categories | Categories | `Time per category, timeline and devices. No app names` |
+| score | Score only | `My daily score and stars. No categories or apps` |
+
+The paragraph, not the level line, carries the blocks notice, so each level line stays one idea. `levels.nothing` (`Only my score`) is unused and is removed.
+
+### 9.4 R9: an ask that matches nobody by name
+
+**Decision: show it.** Every pending ask gets a card, so the nav dot always has something to answer behind it.
+
+- `buildPeople` no longer drops an ask with no name match. It creates a **name-only card** for it: avatar with the first letter of `who` (or `S` for "Someone" when empty), `who` as the title (empty becomes `Someone`), the same ask line, device and time, and the same **Not now / Allow** buttons and full names.
+- It sorts with the other people who have an ask (by name, first on the list). Keyed by `ask.id`, so if the next refresh finds the person, the card does not remount; it becomes that person's card.
+- The header of a name-only card has no person page and no Days button (there is nothing to open), no chevron, and is not a link. The buttons are the only targets.
+- After Allow or Not now the card folds away exactly like others, with the same snackbar (`ask.allowed(name, …)`, `ask.declined(name)`).
+- Dot rule: asks count if they have a card (all of them). Unseen blocks count only when they belong to a person on the list (a block whose share is no longer mine has nobody to open, so it neither shows nor lights the dot). `App.tsx` must use the same derived data as the list, not the raw lists.
+- No new copy.
+
+### 9.5 R15: one close-button rule for all sheets
+
+**Rule: every Partners sheet has a ✕ in its title row** (Share my days, Ask to see their days, I have a code or link, Waiting link). Reason: these sheets take input (a typed code, a level choice) with the keyboard or a long body, where the scrim and the handle are hard to reach; one visible exit everywhere is learnable, and the ✕ does what Back and the scrim do.
+
+- Pass `close` on all four `Dialog`s (today only the Share sheet is `full` + `close`).
+- The kit hides the ✕ on non-full sheets (`phone.css`: `.sheet-scrim .dialog:not(.full) .sheet-x`). Do not change the kit (other pages, desktop). Override inside Partners only: `.pp-sheet .sheet-x { display: inline-flex }`.
+- Same position and size in all four: end of the title row, 44 x 44 px, accessible name "Close". Titles ellipsize before they reach it (criterion 27).
+- ✕ runs the sheet's own dismiss (the Share and Ask sheets discard the unsent link, criterion 5), exactly like Back and the scrim.
+- Backlog: whether the kit should show ✕ on every phone sheet is an app-wide decision for the owner.
+
+### 9.6 Backlog entries to add
+
+- **M4** `share_today(p_id)` read-only RPC (total, score, stars, masked by scope) so the person page can show a live Their days card.
+- Android `GatekeeperAndroid.share(text, url)` bridge (`app/`); the Send link / Copy pair returns on its own.
+- Kit-wide ✕ on phone sheets and kit `--btn-h` (already listed).
+
+### 9.7 Acceptance criteria added (continue from 52)
+
+**R4**
+53. On the list, a person I see has a **Days** button (44 px minimum tall, 64 px wide, divider, name `Open Sam’s days`). One tap opens `/partners/<id>` (their dashboard); Back returns to the list at the same scroll position. A person who only sees me has no Days button and the row has the same height.
+54. Tapping the row body (not Days) opens the person page; in an ask card the header body and Days behave the same, and Not now / Allow are unaffected.
+55. The person page Their days card is one 56 px target (icon, "Their days", chevron) with no other text; it opens the dashboard and Back returns to the person page. It never loads data and never changes size.
+
+**R5**
+56. With `navigator.share` and `GatekeeperAndroid.share` both missing, the Share, Ask, Waiting sheets and own-link `/join` show exactly one button, "Copy link". With either present they show "Copy" and "Send link".
+57. Copy (any case) copies the link only, marks it sent, keeps the sheet open, changes the button to "Copied" with a check for 2 s at the same width, announces "Link copied" to screen readers, and shows no snackbar. The code, the picker and any menu stay uncovered and nothing moves.
+58. A failed copy shows "Couldn’t copy. Press and hold the link." in the caption slot under the code box for 4 s, in error colour, on one line at 360 px; the link text is selectable.
+59. Send link that actually opened a share sheet closes the sheet; a cancelled share keeps it open and sends nothing; a share that falls back to copying behaves as criterion 57.
+
+**R6 and U11**
+60. The paragraph in 9.3 shows, in normal text colour and weight (not muted, contrast 4.5:1), in the Share sheet, the Ask sheet, both incoming cases, and the person page (when `seesMe`).
+61. The suffix follows the choice live: All my days "…, with the app or site and the device."; Categories "…, and on which device."; Score only "…, but not what was blocked."; custom per the apps and devices parts. Changing the level never changes the sheet height.
+62. The level descriptions read exactly as in 9.3 and no level suggests nothing else is shared.
+63. The statement is true: with a real share at each level, the partner's block line matches the suffix (name only with apps on, device only with devices on, "Something was blocked" otherwise). Tester checks all four combinations (needs a second account or the fixture).
+
+**R9**
+64. An ask whose `who` matches no person appears as a name-only card at the top of the list, with Not now and Allow and full accessible names; it has no person page and no Days button; answering folds it away; the nav dot clears. An empty `who` shows "Someone".
+65. When the next refresh matches the ask to a person, the card keeps its place without flashing and becomes that person's card.
+66. The nav dot is on only when there is a card to answer or an unseen block of a listed person.
+
+**R15**
+67. The Share, Ask, Code and Waiting sheets each show a 44 x 44 px ✕ named "Close" at the end of the title row, at 360 and 412 px, light and dark; it closes the sheet like Back; closing the Share or Ask sheet unsent removes the link (criterion 5). Long titles ellipsize before the ✕. The kit and the desktop dialogs are unchanged.
+
+### 9.8 Earlier criteria that change
+
+- **4**: replaced by 56 to 59. Without a share, the button is "Copy link", the sheet stays open and the feedback is in the button, not a snackbar and not a sheet that closes.
+- **12**: the Their days card is one target with no sentence (55).
+- **13**: "Their days" is reached from the list's Days button (53) or from the person page card (55); Back returns to where it started.
+- **36, 37, 39**: the Days button and the ✕ count as targets (44 px, nothing moves, they open where tapped).
+- **34**: the dot rule is 66.
+- **40 and the strings in 4.4, 4.5, 6**: `link.includes`, `person.includes`, `incoming.shareIncludes`, the level descriptions and `errors.copy` use the copy in 9.1 to 9.3.
+- **51**: in the Android embed the sheets show one button, "Copy link" (56); Owner verifies it on the device.
+- **Section 6**: "copy `text + ' ' + url` and show Link copied" no longer applies when nothing can share; Copy copies the link only and uses the in-button feedback.
+
+**Revisit if:** testers or the owner still miss a live day on the person page (then M4), or the Days button reads as clutter on a list of many people.
