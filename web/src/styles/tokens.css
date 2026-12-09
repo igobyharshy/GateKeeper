@@ -112,6 +112,7 @@
   --t-label-l: 500 14px/20px var(--font);
   --t-label-m: 500 12px/16px var(--font);
   --t-label-s: 500 11px/16px var(--font);
+  --fs-label-l: 14px;
   --motion-short: 150ms;
   --motion-medium: 250ms;
   /* M3 names for two surfaces v2.css refers to. */

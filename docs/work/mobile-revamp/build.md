@@ -54,3 +54,27 @@ Also: CLS 0.0000 on the four tabs; font census 360 px: nothing under 11 px, weig
 - Dashboard's date/controls under the bar are interim (S2 moves them into the bar).
 - Dev snackbar hook and gallery exist only under `import.meta.env.DEV`, so the screenshot checks for them use `vite --port 5173`.
 - `.claude/agents/*` and `plan.md` edits in the working tree belong to the director and are not committed here.
+
+## S1 round 1 fixes
+
+Source: `fixes-s1-r1.md` (UX tester FAIL with 2 majors, visual PASS with minors). Checks: `python3 tools/screens/phonecheck.py <out>` now has 91 checks, all pass. Screenshots: `/home/claude/shots/s1-r2-build` (full, `_vp`, `checks/`: `blocking_bottom_*`, `confirm_360`, `snackbar_fab_412`, `profile_scrolled_real_360`); desktop `/home/claude/shots/s1-r2-desktop` and `-diff`.
+
+| # | Item | Result | What changed / measurement |
+| --- | --- | --- | --- |
+| 1 | UX-S1-01 FAB covers last switch | fixed | `.app:has(> .navbar) .main` (specificity 0,3,0) beat `body:has(.fab) .main` (0,2,1), so the 88 px padding never applied. Rule is now `body:has(.fab) .app .main`. New `fab` check: 412/360 × `--sab` 24/48, Blocking and Partners, scrolled to the end: nothing tappable under the FAB, last row ≥ 8 px above it (e.g. 412: row bottom 723, FAB top 739). |
+| 2 | UX-S1-02 empty states before data, CLS | fixed | `store.loaded` (true after the first settings/devices/categories/profiles answer). Phone pages show `Skeleton` of their own heights until then: Blocking (strict row, profiles, adult, hide tiles; counts remembered), Settings > Devices (remembered height), Categories list (remembered count), category editor (remembered height, preview skeleton until usage arrives; "Loading…" replaced). Empty states only after a real empty answer. Dashboard, Partners, Join, Strict, Settings sections were already guarded or don't flash; the new check covers them. New `latecls` check: every fetch delayed 1.8 s, 21 pages × 412/360, CLS ≤ 0.01 and no `.empty` text visible before the answer: passes (category editor 0.0096 at worst, others 0). The check runs a first visit to fill the remembered sizes, then the slow one: a brand-new install (nothing remembered) uses a default size (3 rows, 6 categories, etc.) and can still move a little once. |
+| 3 | UX-S1-03 snackbar covers FAB | fixed | With a nav bar and a FAB the snackbar sits above the FAB (`snackbar_fab_412.png`). |
+| 4 | UX-S1-04 SafeSearch / NSFW chips 40 → 48 | fixed | The 48 px hit areas of two wrapped chips overlapped (8 px gap). `.opt-row` row gap is 16 px on phones, so each keeps its own 48. Adult-card skeleton height updated. |
+| 5 | UX-S1-05 / S1-V02 focus | fixed | Focus restore runs after the closing click (`setTimeout`), so a scrim tap returns to the opener. A sheet's second view moves focus to the title; Back returns it to the row that opened the step (matched by its text). Checks `scrimfocus` (two). |
+| 6 | UX-S1-06 tab history | fixed | Tab `NavLink`s use `replace`; Dashboard → Blocking → Partners → Settings → Dashboard leaves history idx 0 (`tabhistory`). |
+| 7 | UX-S1-07 / S1-V01 segmented hit areas | fixed | Segment `::before` accounts for the 1 px border (46 → 48); `min-width: var(--target)` (43 → 48). `targets` check still 201/201 ≥ 44, and the new seg rule gives 48. |
+| 8 | S1-V03 Confirm at 360 | fixed | `.confirm-actions.stacked` (when an alternative exists) at ≤ 400 px: full-width column, order alternative, Cancel, destructive last (`confirm_360.png`). |
+| 9 | S1-V04 sheet height between views | fixed | The sheet body keeps the first view's height as `min-height` (kit gallery: 286 → 286). |
+| 10 | S1-V05 / S1-V06 | fixed | AppMark letters on marks ≥ 32 px use `--fs-label-l` (14, new token) on phones; desktop keeps its size. `.share-item` radius is `--r-md`. |
+| 11 | UX-S1-08 profile scroll proof | fixed | New `scrolledreal` check: 360×420 screen, the real profile page overflows by 304 px with no filler; bar stays at the top, is `--surface-container`, has Back and the switch (`profile_scrolled_real_360.png`). |
+
+Other: `Skeleton` gets a `box` variant (page-sized block in tokens) and `lastCount` / `lastHeight` / `rememberHeight` helpers; skeleton heights are tokens in `phone.css` (`--skel-*`) and go away as S4/S5 move these sections onto kit rows.
+
+Verified: `npm run build` and 5/5 shared tests pass; phonecheck 91/91; desktop 1280/1440 against the clean-HEAD baseline: same 8 files differ by 0.02–0.04 % (faint-text colour) as in round 0, everything else identical (month flips between runs in the base build too).
+
+Not verified: real device (Android back with the tab history, `--sab` on gesture/3-button nav, focus with a screen reader).

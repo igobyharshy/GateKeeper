@@ -100,7 +100,7 @@ export function AppMark({ label, domain, app, web, size = 32, className }: { lab
   const t = tint(label.toLowerCase())
   const ch = label.replace(/^www\./, '').match(/[\p{L}\p{N}]/u)?.[0]?.toUpperCase() ?? '•'
   return (
-    <span className={cx('appmark letter', className)} aria-hidden
-      style={{ ...style, background: `var(--c-${t}-bg)`, color: `var(--c-${t}-fg)`, fontSize: Math.round(size * 0.42) }}>{ch}</span>
+    <span className={cx('appmark letter', size >= 32 && 'big', className)} aria-hidden
+      style={{ ...style, background: `var(--c-${t}-bg)`, color: `var(--c-${t}-fg)`, fontSize: `var(--mark-fs, ${Math.round(size * 0.42)}px)` }}>{ch}</span>
   )
 }

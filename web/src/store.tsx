@@ -29,6 +29,8 @@ interface Store {
   /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
   blockSetsChanged: () => Promise<void>
   /** Shows a snackbar; with an [action] (Undo) it stays longer. */
+  /** False until the first load of settings, devices, categories and blocking profiles has answered: show a Skeleton, not an empty state. */
+  loaded: boolean
   toast: (msg: string, opts?: ToastOptions) => void
   snack: Snack | null
   dismissToast: () => void
@@ -49,6 +51,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aliases, setAliases] = useState<Map<string, string>>(new Map())
   const [categories, setCategories] = useState<Category[]>([])
   const [blockSets, setBlockSets] = useState<BlockSet[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [snack, setSnack] = useState<Snack | null>(null)
 
   useEffect(() => {
@@ -96,6 +99,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAliases(new Map(all.filter(into).map((d) => [d.id, into(d)!])))
     setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [], rating: c.rating ?? null })))
     setBlockSets(((bs.data ?? []) as BlockSet[]).map((b) => ({ ...b, config: normalizeBlockConfig(b.config) })))
+    setLoaded(true)
   }, [session])
 
   useEffect(() => {
@@ -164,10 +168,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       patchSettings,
       blockSetsChanged,
       toast,
+      loaded,
       snack,
       dismissToast,
     }
-  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, snack, dismissToast])
+  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, loaded, snack, dismissToast])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

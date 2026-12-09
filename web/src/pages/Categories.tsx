@@ -1,5 +1,5 @@
 // Categories: sort time any way you like and rate how you feel about each one (0–10).
-import { Fragment, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { StrictBanner, useStrict } from '../strict'
@@ -11,7 +11,7 @@ import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathO
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Field, IBtn, Select, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
@@ -22,9 +22,10 @@ const NEW = 'new'
 export default function Categories() {
   const { id } = useParams()
   const nav = useNavigate()
-  const { categories, catIndex, settings, deviceMap } = useStore()
+  const { categories, catIndex, settings, deviceMap, loaded } = useStore()
   const today = todayKey(settings?.day_start_minute ?? 0)
-  const { days } = useDays(addKey(today, -6), addKey(today, 1))
+  const { days, loading: usageLoading } = useDays(addKey(today, -6), addKey(today, 1))
+  const usagePending = !loaded || (usageLoading && !days.length)
   // Last 7 days of apps and sites, to preview what a category catches.
   const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
@@ -38,7 +39,7 @@ export default function Categories() {
       <>
         <TopBar title={name} back={() => nav('/categories', { replace: true })} />
         <StrictBanner />
-        {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} />}
+        {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} usagePending={usagePending} />}
       </>
     )
   }
@@ -64,7 +65,7 @@ export default function Categories() {
           <Tester />
         </div>
         {phone ? null : selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
-          <Editor key={selected} id={selected} items={week.stats.items} />
+          <Editor key={selected} id={selected} items={week.stats.items} usagePending={usagePending} />
         )}
       </div>
     </>
@@ -72,7 +73,9 @@ export default function Categories() {
 }
 
 function Tree({ selected, week, onPick }: { selected: string; week: Map<string, number>; onPick: (id: string) => void }) {
-  const { catIndex, settings, reload, toast } = useStore()
+  const { catIndex, settings, reload, toast, loaded, categories } = useStore()
+  const narrow = useNarrow()
+  useEffect(() => { if (loaded) rememberCount('categories', categories.length + 1) }, [loaded, categories.length])
   const [closed, setClosed] = useState<Set<string>>(new Set())
   // Drag a category up or down among its siblings; the order is yours, not alphabetical.
   const [drag, setDrag] = useState<string | null>(null)
@@ -129,6 +132,12 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
     }
   }
   walk(null, 0)
+  if (narrow && !loaded) return (
+    <div className="cat-tree">
+      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
+      <Skeleton variant="box" height={`calc(${lastCount('categories', 6)} * var(--skel-cat-row) + var(--space-1))`} />
+    </div>
+  )
   return (
     <div className="cat-tree">
       <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
@@ -167,8 +176,8 @@ function Tester() {
   )
 }
 
-function Editor({ id, items }: { id: string; items: Item[] }) {
-  const { categories, catIndex, reload, toast } = useStore()
+function Editor({ id, items, usagePending }: { id: string; items: Item[]; usagePending: boolean }) {
+  const { categories, catIndex, reload, toast, loaded } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
   const isNew = id === NEW
@@ -205,7 +214,14 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
   }, [c, items, categories, catIndex, existing])
 
   const [open, setOpen] = useState<string | null>(null)
-  if (!isNew && !existing) return <div className="card pad"><span className="t-bm c-muted">Loading…</span></div>
+  const card = useRef<HTMLDivElement>(null)
+  const previewBox = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (!usagePending && previewBox.current) rememberHeight('category-preview', previewBox.current.offsetHeight) }, [usagePending, preview])
+  useEffect(() => { if (existing && !usagePending && card.current) rememberHeight('category-editor', card.current.offsetHeight) }, [existing, usagePending, preview])
+  if (!isNew && !existing) {
+    if (!loaded) return <Skeleton variant="box" height={`${lastHeight('category-editor') ?? 480}px`} />
+    return <div className="card pad"><span className="t-bm c-muted">This category isn’t there any more.</span></div>
+  }
 
   const save = async () => {
     const row = {
@@ -233,7 +249,7 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
   }
 
   return (
-    <div className="card pad" style={{ gap: 18 }}>
+    <div className="card pad" style={{ gap: 18 }} ref={card}>
       <div className="card-head">
         <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
         {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={remove} />}
@@ -258,9 +274,9 @@ function Editor({ id, items }: { id: string; items: Item[] }) {
         <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
           emptyText="No rules yet." />
       </div>
-      <div className="col gap-8">
+      <div className="col gap-8" ref={previewBox}>
         <span className="t-ts">Last 7 days</span>
-        {preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
+        {usagePending ? <Skeleton variant="box" height={`${(lastHeight('category-preview') ?? 160) - 28}px`} /> : preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
           <div className="rows flat">
             {preview.slice(0, 8).map((p) => {
               const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app, isPhoneBrowser(p.it.app)) : null) : null

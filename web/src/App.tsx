@@ -79,7 +79,7 @@ function NavBar() {
         const on = n.match.test(pathname)
         const dot = (n === SETTINGS && blockingOff) || (n.to === '/partners' && partners)
         return (
-          <NavLink key={n.to} to={n.to} className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
+          <NavLink key={n.to} to={n.to} replace className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
             <span className="ind"><Icon name={on ? n.on : n.icon} />{dot && <i className="nav-badge" />}</span>{n.label}
           </NavLink>
         )

@@ -19,7 +19,7 @@
   /* The navigation bar sits below the scrolling area and already clears the gesture bar. */
   .app:has(> .navbar) .main { padding-bottom: var(--space-6); }
   /* The last row under an FAB stays reachable. */
-  body:has(.fab) .main { padding-bottom: calc(var(--fab-h) + 2 * var(--space-4)); }
+  body:has(.fab) .app .main { padding-bottom: calc(var(--fab-h) + 2 * var(--space-4)); }
   .content { gap: var(--space-3); }
 
   /* Top app bar: one per page, sticky; title at x = 16 (top level) or 64 (after Back). */
@@ -113,16 +113,24 @@
   .chip-row { display: flex; flex-wrap: nowrap; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--card-pad)); padding: var(--space-2) var(--card-pad); }
   .chip-row::-webkit-scrollbar { display: none; }
 
+  /* Chips that wrap sit 16 px apart, so each keeps its own 48 px target. */
+  .opt-row { row-gap: var(--space-4); }
+
   /* Segmented buttons: one outlined M3 style everywhere, 40 visual, 48 target, ring drawn inside. */
   .seg { height: var(--btn-h); border: 1px solid var(--outline); border-radius: var(--r-full); overflow: visible; }
-  .seg > button { position: relative; padding: 0 var(--space-3); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface); }
+  .seg > button { position: relative; min-width: var(--target); padding: 0 var(--space-3); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface); }
   .seg > button:first-child { border-radius: var(--r-full) 0 0 var(--r-full); }
   .seg > button:last-child { border-radius: 0 var(--r-full) var(--r-full) 0; }
   .seg > button + button { border-left: 1px solid var(--outline); }
   .seg > button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  /* The segments sit inside a 1 px border, so their own height is 2 px less than the group's. */
+  .seg > button::before { inset: calc((var(--btn-h) - 2px - var(--target)) / 2) 0; }
   .seg.full { display: flex; width: 100%; }
   .seg.full > button { flex: 1 1 0; min-width: 0; }
   .mini-seg > button { height: var(--btn-h); padding: 0 var(--space-3); border-radius: var(--btn-r); font: var(--t-label-l); }
+
+  /* App letters on 32 px marks and larger use the label role (14 px), not a one-off 13. */
+  .appmark.letter.big { --mark-fs: var(--fs-label-l); }
 
   /* Switch: M3 52×32, thumb 16 off / 24 on, 48 target. */
   .switch { width: 52px; height: 32px; border-radius: var(--r-lg); padding: 0 6px; }
@@ -222,6 +230,11 @@
 
   /* Skeletons: the loaded component's boxes and heights, so nothing moves on load. */
   .skel { border-radius: var(--r-md); }
+  /* Heights of the Blocking page's own sections (until S4 moves them onto the kit's rows). */
+  :root { --skel-strict: calc(var(--row-1) + var(--space-1)); --skel-profile: calc(var(--row-1) + var(--space-2)); --skel-gap: 2px;
+    --skel-adult-off: calc(var(--row-1) + var(--space-3)); --skel-adult-on: calc(var(--row-3) + var(--row-1) + var(--space-4)); --skel-tiles: calc(4 * var(--row-2) + 3 * var(--space-2));
+    --skel-device-row: calc(var(--row-2) + var(--space-2)); --skel-cat-row: calc(var(--row-1) + 1px); }
+  .set-card > .skel.box { flex: 1; }
   .skel.hero { height: 212px; }
   .skel.chart { height: 248px; }
   .skel-list { display: flex; flex-direction: column; gap: 2px; }
@@ -256,11 +269,15 @@
   .confirm > p { margin: 0; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
   .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-2); }
   .confirm-actions .btn.danger { color: var(--error); }
+  /* Three choices don't fit one row on a small phone: stacked, full width, the destructive one last. */
+  @media (max-width: 400px) { .confirm-actions.stacked { flex-direction: column; align-items: stretch; } .confirm-actions.stacked .btn { width: 100%; } }
 
   /* Snackbar: full width minus the gutters, always clear of the navigation bar; over a sheet's scrim. */
   .snackbar { left: var(--gutter); right: var(--gutter); bottom: calc(var(--inset-bottom) + var(--space-4)); transform: none; max-width: none; min-height: var(--target);
     gap: var(--space-2); padding: 0 var(--space-2) 0 var(--space-4); border-radius: var(--r-xs); font: var(--t-body-m); letter-spacing: 0.25px; animation: snack-in var(--motion-medium) var(--ease-emph); }
   body:has(.navbar) .snackbar { bottom: calc(var(--nav-h) + var(--inset-bottom) + var(--space-2)); }
+  /* Above the FAB when there is one (the FAB stays tappable). */
+  body:has(.navbar):has(.fab) .snackbar { bottom: calc(var(--nav-h) + var(--inset-bottom) + var(--space-4) + var(--fab-h) + var(--space-2)); }
   body:has(.sheet-scrim) .snackbar, body:has(.confirm-scrim) .snackbar { bottom: calc(var(--inset-bottom) + var(--space-4)); }
   .snackbar .msg { flex: 1; min-width: 0; padding: var(--space-3) 0; }
 

@@ -489,7 +489,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 }
 
 /* Partners: what each partner sees. */
-.share-item { border-radius: 14px; }
+.share-item { border-radius: var(--r-md); }
 .share-item.open { background: var(--surface-container); }
 .share-main .sees { color: var(--on-surface-variant); font-weight: 500; }
 .share-scope { padding: 4px 12px 12px 60px; }

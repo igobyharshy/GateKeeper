@@ -1,6 +1,7 @@
 // Blocking (Build 26): one page on every device. Profiles belong to the account and apply on
 // computers, browsers and phones alike; adult content and hide distractions too. Only Strict Mode
 // is per device: your computers share one, each phone has its own.
+import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
@@ -11,19 +12,24 @@ import { AdultCard, DistractionCards } from './Distractions'
 import { inPhoneApp, usePhoneInfo } from '../phone'
 import type { BlockSet, Device } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
-import { Btn, Empty, Fab, Switch, TopBar, cx, useNarrow } from '../ui/kit'
+import { Btn, Empty, Fab, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useNarrow } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
 export default function Blocking() {
-  const { devices, blockSets, blockSetsChanged, toast } = useStore()
+  const { devices, blockSets, blockSetsChanged, toast, loaded, settings } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
   const phones = devices.filter((d) => d.kind === 'android')
   const newProfile = () => nav('/blocking/browser/new')
   const hasPc = devices.some((d) => d.kind !== 'android')
   const phoneUi = useNarrow()
+  useEffect(() => {
+    if (!loaded) return
+    rememberCount('profiles', blockSets.length)
+    rememberCount('adult', settings?.distractions?.adult?.on === true ? 2 : 1)
+  }, [loaded, blockSets.length, settings?.distractions?.adult?.on])
   const transfer = canTransfer() && (
     <MoreMenu>
       <ImportButton asMenuItem />
@@ -36,6 +42,17 @@ export default function Blocking() {
     if (r.error) { toast(locked ? 'Strict Mode is on. Unlock it to turn a profile off.' : r.error.message); return }
     await blockSetsChanged()
   }
+
+  // Phones: the page's own shapes until the first load answers, so nothing is empty, then jumps.
+  if (phoneUi && !loaded) return (
+    <>
+      <TopBar title="Blocking" actions={transfer} />
+      <Skeleton variant="box" height="var(--skel-strict)" />
+      <section className="col gap-8"><h2 className="sec-label">Profiles</h2><Skeleton variant="box" height={`calc(${lastCount('profiles', 2)} * var(--skel-profile) + ${lastCount('profiles', 2) - 1} * var(--skel-gap))`} /></section>
+      <section className="col gap-8"><h2 className="sec-label">Adult content</h2><Skeleton variant="box" height={lastCount('adult', 2) > 1 ? 'var(--skel-adult-on)' : 'var(--skel-adult-off)'} /></section>
+      <section className="col gap-8"><h2 className="sec-label">Hide distractions</h2><Skeleton variant="box" height="var(--skel-tiles)" /></section>
+    </>
+  )
 
   return (
     <>

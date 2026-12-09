@@ -303,9 +303,13 @@ const FAB_COLLAPSE_AFTER = 48
  * data arrives. A list shows [rows] rows, or as many as it had last time ([remember], see
  * rememberCount), else 3.
  */
-export function Skeleton({ variant, rows, remember, oneLine }: { variant: 'hero' | 'list' | 'chart'; rows?: number; remember?: string; oneLine?: boolean }) {
+export function Skeleton({ variant, rows, remember, oneLine, height }: {
+  variant: 'hero' | 'list' | 'chart' | 'box'; rows?: number; remember?: string; oneLine?: boolean; height?: string
+}) {
+  // 'box': one block of a page's own height, written with tokens, for sections that aren't on the kit's rows yet.
+  if (variant === 'box') return <div className="skeleton skel box" style={{ height }} aria-hidden />
   if (variant !== 'list') return <div className={cx('skeleton skel', variant)} aria-hidden />
-  const n = rows ?? lastCount(remember) ?? 3
+  const n = rows ?? readCount(remember) ?? 3
   return (
     <div className={cx('skel-list', oneLine && 'one')} aria-hidden>
       {Array.from({ length: n }, (_, i) => <div key={i} className="skeleton" />)}
@@ -313,14 +317,26 @@ export function Skeleton({ variant, rows, remember, oneLine }: { variant: 'hero'
   )
 }
 const COUNT_KEY = 'gk-count:'
-function lastCount(key?: string): number | null {
+/** How many rows a list had last time (up to 12), or [fallback]. */
+export function lastCount(key: string, fallback: number): number {
+  return readCount(key) ?? fallback
+}
+function readCount(key?: string, max = 12): number | null {
   if (!key) return null
   try {
     const n = Number(localStorage.getItem(COUNT_KEY + key))
-    return Number.isInteger(n) && n > 0 ? Math.min(n, 12) : null
+    return Number.isInteger(n) && n > 0 ? Math.min(n, max) : null
   } catch {
     return null // storage blocked: the default count
   }
+}
+/** The height in px a list had last time, for lists whose rows wrap differently from one another (null the first time). */
+export function lastHeight(key: string): number | null {
+  return readCount('px:' + key, 4000)
+}
+/** Remembers a list's height for its next skeleton. */
+export function rememberHeight(key: string, px: number) {
+  rememberCount('px:' + key, Math.min(Math.round(px), 4000))
 }
 /** Remembers how many rows a list had, for its next skeleton. */
 export function rememberCount(key: string, n: number) {
@@ -398,7 +414,8 @@ function useModalFocus(box: RefObject<HTMLElement | null>, title: RefObject<HTML
       document.removeEventListener('keydown', trap, true)
       modals.splice(modals.indexOf(el), 1)
       if (!modals.length) document.getElementById('root')?.removeAttribute('inert')
-      if (opener?.isConnected) opener.focus({ preventScroll: true })
+      // After the click that closed it has finished with focus (a tap on the scrim would otherwise drop focus to the page).
+      window.setTimeout(() => { if (!modals.length && opener?.isConnected) opener.focus({ preventScroll: true }) })
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 }
@@ -430,6 +447,18 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
   const shown = useRef(view)
   const step = view !== shown.current ? (onBack ? 'view-push' : 'view-pop') : ''
   useEffect(() => { shown.current = view }, [view])
+  // A second view keeps the first one's height, so the sheet doesn't jump between steps.
+  const body = useRef<HTMLDivElement>(null)
+  const [firstHeight, setFirstHeight] = useState<number | null>(null)
+  useLayoutEffect(() => { if (view !== undefined && body.current) setFirstHeight(body.current.offsetHeight) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // Focus follows the step: into the sheet's title on a second view, back to the row that opened it on return.
+  const opener = useRef<string | null>(null)
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    const row = !onBack && opener.current ? [...(body.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((e) => e.innerText.trim() === opener.current) : undefined
+    ;(row ?? head.current)?.focus({ preventScroll: true })
+  }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
   const [dy, setDy] = useState(0)
   const start = useRef<number | null>(null)
   const drag = {
@@ -448,7 +477,8 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
           <h2 className="t-hs grow" id={titleId} ref={head} tabIndex={-1}>{title}</h2>
           {close && <IBtn className="sheet-x" icon="close" label="Close" onClick={onClose} />}
         </div>
-        <div key={view} className={cx('col gap-12 dialog-body', step)}>{children}</div>
+        <div key={view} ref={body} className={cx('col gap-12 dialog-body', step)} style={firstHeight && view !== undefined ? { minHeight: firstHeight } : undefined}
+          onClickCapture={(e) => { if (!onBack) opener.current = (e.target as HTMLElement).closest<HTMLElement>(FOCUSABLE)?.innerText.trim() ?? null }}>{children}</div>
         {actions && <div className="dialog-actions"><span className="spacer" />{actions}</div>}
       </div>
     </div>,
@@ -477,7 +507,7 @@ export function Confirm({ title, body, confirm, danger, alt, onConfirm, onClose 
       <div ref={box} className="confirm" role="alertdialog" aria-modal aria-labelledby={titleId} aria-describedby={bodyId}>
         <h2 id={titleId} ref={head} tabIndex={-1}>{title}</h2>
         <p id={bodyId}>{body}</p>
-        <div className="confirm-actions">
+        <div className={cx('confirm-actions', alt && 'stacked')}>
           {alt && <Btn kind="text" onClick={() => { onClose(); alt.run() }}>{alt.label}</Btn>}
           <Btn kind="text" onClick={onClose}>Cancel</Btn>
           <Btn kind="text" className={cx(danger && 'danger')} onClick={() => { onClose(); onConfirm() }}>{confirm}</Btn>

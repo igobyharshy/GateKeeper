@@ -128,6 +128,23 @@ def check_scrolled(b):
         p.screenshot(path=f"{OUT}/{cap}.png")
         c.close()
 
+def check_scrolled_real(b):
+    """No injected filler: a short screen (360x420) makes the real profile page overflow; the bar stays and changes colour."""
+    c = context(b, 360, 420)
+    p = open_page(c, f"/blocking/browser/{BS}")
+    room = p.evaluate("() => { const m = document.querySelector('.main'); return m.scrollHeight - m.clientHeight }")
+    p.evaluate("() => document.querySelector('.main').scrollTo({ top: 1e6 })")
+    p.wait_for_timeout(500)
+    m = p.evaluate("""() => { const t = document.querySelector('.topbar'), r = t.getBoundingClientRect()
+      return { top: r.top, scroll: document.querySelector('.main').scrollTop, bg: getComputedStyle(t).backgroundColor,
+        want: getComputedStyle(document.documentElement).getPropertyValue('--surface-container').trim(), back: !!t.querySelector('.tb-lead'), sw: !!t.querySelector('.tb-actions .switch'),
+        title: t.querySelector('.tb-title input')?.value || t.querySelector('.tb-title').innerText } }""")
+    hx = m["want"].lstrip("#")
+    ok = room >= 200 and m["top"] == 0 and m["scroll"] >= 200 and m["bg"] == f"rgb({int(hx[0:2], 16)}, {int(hx[2:4], 16)}, {int(hx[4:6], 16)})" and m["back"] and m["sw"] and bool(m["title"])
+    report("scrolled bar on the real profile page (no filler)", ok, f"room={room} {json.dumps(m)}")
+    p.screenshot(path=f"{OUT}/profile_scrolled_real_360.png")
+    c.close()
+
 def check_sheet(b):
     c = context(b)
     p = open_page(c, "/")
@@ -370,9 +387,94 @@ def check_cls(b):
         report(f"CLS {name} <= 0.01", v <= 0.01, f"{v:.4f}")
         c.close()
 
-CHECKS = [("bars", check_bars), ("nav", check_nav), ("scrolled", check_scrolled), ("sheet", check_sheet), ("titles", check_titles), ("snackbar", check_snackbar),
+DELAY_JS = """(() => { const f = window.fetch.bind(window); window.fetch = (...a) => new Promise((ok) => setTimeout(ok, %d)).then(() => f(...a)) })()"""
+LATE = TOP + SUB + [("notifications", "/settings/notifications"), ("devices", "/settings/devices"), ("tracking", "/settings/tracking"), ("appearance", "/settings/appearance"),
+                    ("phone", "/settings/phone"), ("account", "/settings/account"), ("strict", "/blocking/strict"), ("join", "/join/ABC123"), ("week", "/week"), ("month", "/month/2026-11")]
+
+def check_late_cls(b):
+    """Every request answers 1.8 s late: nothing may flash empty and jump (CLS <= 0.01), and no empty state shows before the answer."""
+    for w, h in ((412, 915), (360, 780)):
+        bad = []
+        for name, path in LATE:
+            c = context(b, w, h)
+            # A first visit remembers how long each list was (localStorage), so the second one, with the slow answers, is the measured one.
+            warm = c.new_page(); warm.goto(PREVIEW + path + ("&" if "?" in path else "?") + "embed=android"); warm.wait_for_timeout(1800); warm.close()
+            c.add_init_script("window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true })")
+            c.add_init_script(DELAY_JS % 1800)
+            p = c.new_page()
+            p.goto(PREVIEW + path + ("&" if "?" in path else "?") + "embed=android")
+            p.wait_for_timeout(1500)
+            early = p.evaluate("() => [...document.querySelectorAll('.empty .t-tm, .empty .t-bm')].map((e) => e.innerText).slice(0, 2)")
+            p.wait_for_timeout(3500)
+            v = p.evaluate("() => window.__cls")
+            if v > 0.01 or early: bad.append((name, round(v, 4), early))
+            c.close()
+        report(f"delayed fetch: CLS <= 0.01 and no early empty state ({w}, {len(LATE)} pages)", not bad, json.dumps(bad))
+
+JS_FAB = """() => {
+  const fab = document.querySelector('.fab'); if (!fab) return null
+  const main = document.querySelector('.main'); main.scrollTo({ top: 1e6 })
+  return new Promise((ok) => setTimeout(() => {
+    const f = fab.getBoundingClientRect()
+    // Every interactive thing in the page's content: its bottom must clear the FAB's top.
+    const items = [...main.querySelectorAll('button, a, [role=link], [role=button], .switch, input')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.height })
+    const last = items.map((e) => e.getBoundingClientRect()).sort((a, b) => b.bottom - a.bottom)[0]
+    const rows = [...main.querySelectorAll('.rows > .r, .hide-tile, .share-item, .set-row')].map((e) => e.getBoundingClientRect()).sort((a, b) => b.bottom - a.bottom)[0]
+    const overlaps = (r) => r && r.right > f.left && r.left < f.right && r.bottom > f.top && r.top < f.bottom
+    const lastEl = items.filter((e) => { const r = e.getBoundingClientRect(); return overlaps(r) && !fab.contains(e) })
+    ok({ fabTop: f.top, lastBottom: last && last.bottom, rowBottom: rows && rows.bottom, covered: lastEl.map((e) => (e.innerText || e.className).toString().slice(0, 24)), scroll: main.scrollTop })
+  }, 200))
+}"""
+FABS = [("blocking", "/blocking"), ("partners", "/partners")]
+
+def check_fab(b):
+    """At the end of the page, nothing tappable sits under the FAB: 412/360, --sab 24 and 48."""
+    for w, h in ((412, 915), (360, 780)):
+        for sab in (24, 48):
+            for name, path in FABS:
+                c = context(b, w, h)
+                p = open_page(c, path)
+                p.evaluate(f"() => document.documentElement.style.setProperty('--sab', '{sab}px')")
+                m = p.evaluate(JS_FAB)
+                ok = m is not None and not m["covered"] and (m["rowBottom"] is None or m["rowBottom"] <= m["fabTop"] - 8)
+                report(f"FAB clears the last row: {name} {w} sab {sab}", ok, json.dumps(m))
+                c.close()
+
+def check_scrim_focus(b):
+    c = context(b)
+    p = open_page(c, "/")
+    row = p.locator(".wl-row").first
+    row.scroll_into_view_if_needed(); row.tap(); p.wait_for_timeout(600)
+    p.mouse.click(200, 60)  # the scrim above the sheet
+    p.wait_for_timeout(500)
+    back = p.evaluate("() => ({ cls: document.activeElement.className, open: !!document.querySelector('[role=dialog]') })")
+    report("closing a sheet by tapping the scrim returns focus to the row", "wl-row" in str(back["cls"]) and not back["open"], json.dumps(back))
+    c.close()
+    # A sheet's second view: focus goes to the title, and back to the row that opened it on return; the sheet keeps its height.
+    c = context(b)
+    p = open_page(c, "/dev/kit", base=DEV, wait=3000)
+    p.get_by_role("button", name="Sheet").click(); p.wait_for_timeout(500)
+    h1 = p.evaluate("() => document.querySelector('.dialog').getBoundingClientRect().height")
+    p.locator(".dialog .lrow-main").first.click(); p.wait_for_timeout(500)
+    f2 = p.evaluate("() => document.activeElement.tagName + ':' + document.activeElement.innerText")
+    h2 = p.evaluate("() => document.querySelector('.dialog').getBoundingClientRect().height")
+    p.locator(".dialog .ibtn[aria-label=Back]").click(); p.wait_for_timeout(500)
+    f3 = p.evaluate("() => document.activeElement.innerText.split('\\n')[0]")
+    report("sheet view change: focus on the title, then on the opening row; height stays", f2.startswith("H2:Category") and f3 == "Category" and h2 >= h1 - 1, f"{f2!r} {f3!r} h {h1}->{h2}")
+    c.close()
+
+def check_tab_history(b):
+    c = context(b)
+    p = open_page(c, "/")
+    for name in ("Blocking", "Partners", "Settings", "Dashboard"):
+        p.locator(".navbar a", has_text=name).click(); p.wait_for_timeout(400)
+    idx = p.evaluate("() => history.state?.idx ?? 0")
+    report("tab switches replace the history entry (Back doesn't walk the tabs)", idx == 0, f"history idx={idx}")
+    c.close()
+
+CHECKS = [("bars", check_bars), ("nav", check_nav), ("scrolled", check_scrolled), ("scrolledreal", check_scrolled_real), ("sheet", check_sheet), ("titles", check_titles), ("snackbar", check_snackbar),
           ("targets", check_targets), ("faint", check_faint), ("tooltip", check_tooltip), ("motion", check_motion), ("fonts", check_fonts), ("cards", check_cards),
-          ("hover", check_hover), ("cls", check_cls), ("contrast", check_contrast), ("kit", check_kit)]
+          ("hover", check_hover), ("cls", check_cls), ("scrimfocus", check_scrim_focus), ("tabhistory", check_tab_history), ("latecls", check_late_cls), ("fab", check_fab), ("contrast", check_contrast), ("kit", check_kit)]
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

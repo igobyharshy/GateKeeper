@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
@@ -10,7 +10,7 @@ import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../sha
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Dialog, Field, IBtn, Seg, Select, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field, IBtn, Seg, Select, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
@@ -192,7 +192,11 @@ export function ago(iso?: string | null): string {
 }
 
 function Devices() {
-  const { devices, reload, toast } = useStore()
+  const { devices, reload, toast, loaded } = useStore()
+  const phone = useNarrow()
+  const card = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (loaded && card.current) rememberHeight('devices', card.current.offsetHeight) }, [loaded, devices])
+  const savedHeight = lastHeight('devices')
   const [edit, setEdit] = useState<Device | null>(null)
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
@@ -201,9 +205,10 @@ function Devices() {
   const computers = devices.filter((d) => d.kind === 'windows')
   return (
     <>
-      <div className="set-card">
+      <div className="set-card" ref={card} style={!loaded && phone && savedHeight ? { minHeight: savedHeight } : undefined}>
         <h3 className="t-tm">Your devices</h3>
-        {devices.length === 0 && <span className="t-bm c-muted">Nothing connected yet.</span>}
+        {!loaded && phone && <Skeleton variant="box" height={savedHeight ? undefined : 'calc(3 * var(--skel-device-row))'} />}
+        {loaded && devices.length === 0 && <span className="t-bm c-muted">Nothing connected yet.</span>}
         {machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => {
           const sub = !!d.parent_id && devices.some((x) => x.id === d.parent_id)
           return (
