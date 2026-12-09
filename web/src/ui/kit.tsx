@@ -350,7 +350,7 @@ const openSheets = new Set<number>()
  * adds a history entry (same address) and closes when it's popped. While the sheet shows a second
  * view ([onBack] set), Back returns to the first view and the sheet stays open.
  */
-function useBackCloses(onClose: () => void, onBack?: () => void) {
+export function useBackCloses(onClose: () => void, onBack?: () => void) {
   const close = useRef(onClose)
   close.current = onClose
   const back = useRef(onBack)

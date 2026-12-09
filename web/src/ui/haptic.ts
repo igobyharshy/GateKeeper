@@ -1,4 +1,4 @@
-// Haptics for the Partners prototypes (DESIGN.md, Motion & Haptics): a light tick for toggles and
+// Haptics (DESIGN.md, Motion & Haptics): a light tick for toggles and
 // selection, firmer for confirm, a soft pulse for a rare milestone. Never for routine taps.
 // Does nothing until the Android app exposes window.GatekeeperAndroid.haptic(kind).
 export type HapticKind = 'tick' | 'confirm' | 'milestone'

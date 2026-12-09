@@ -58,16 +58,58 @@ export function useAsks(): Asks {
 }
 
 const SEEN = 'gk.partnerBlocksSeen'
+const SEEN_BY = 'gk.partnerBlocksSeenBy'
 const seenAt = () => { try { return Number(localStorage.getItem(SEEN) ?? 0) } catch { return 0 } }
+/** Per partner (share id): when you last opened their page on a phone. */
+const seenBy = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(SEEN_BY) ?? '{}') } catch { return {} } }
+
+// Seen-ness is local, so a change here has to tell whoever shows it.
+let seenVersion = 0
+const seenSubs = new Set<() => void>()
+const subscribeSeen = (f: () => void) => { seenSubs.add(f); return () => { seenSubs.delete(f) } }
+
+/** A block is new when it's later than both the everyone-seen time and the time this partner's page was last opened. */
+const isUnseen = (b: PartnerBlock, global: number, by: Record<string, number>) => Date.parse(b.at) > Math.max(global, by[b.share] ?? 0)
+
+/** The blocks of one partner (share id) that you haven't looked at yet. Re-renders when they are marked seen. */
+export function useUnseenBlocksOf(shareId: string | undefined): PartnerBlock[] {
+  const { blocks } = useAsks()
+  useSyncExternalStore(subscribeSeen, () => seenVersion)
+  if (!shareId) return []
+  const [global, by] = [seenAt(), seenBy()]
+  return blocks.filter((b) => b.share === shareId && isUnseen(b, global, by))
+}
+
+/** Marks one partner's blocks as seen (their page was opened). */
+export function markBlocksSeen(shareId: string) {
+  const newest = Math.max(0, ...state.blocks.filter((b) => b.share === shareId).map((b) => Date.parse(b.at)))
+  const by = seenBy()
+  if (newest <= (by[shareId] ?? 0)) return
+  try { localStorage.setItem(SEEN_BY, JSON.stringify({ ...by, [shareId]: newest })) } catch { /* private mode */ }
+  seenVersion++
+  seenSubs.forEach((f) => f())
+}
 
 /** Partners' blocks you haven't looked at yet (a dot on Partners). */
 export function useUnseenBlocks(): number {
   const { blocks } = useAsks()
-  const s = seenAt()
-  return blocks.filter((b) => Date.parse(b.at) > s).length
+  useSyncExternalStore(subscribeSeen, () => seenVersion)
+  const [global, by] = [seenAt(), seenBy()]
+  return blocks.filter((b) => isUnseen(b, global, by)).length
 }
 
 const KIND: Record<string, string> = { app: 'an app', site: 'a site', keyword: 'a keyword', section: 'part of an app', limit: 'a time limit', opens: 'an opens limit', settings: 'a protected setting', allow_only: 'an app not allowed' }
+
+/** Bursts (the same thing, by the same partner, within 10 minutes) become one line with a count. Newest first in, newest first out. */
+export function groupBlocks<B extends PartnerBlock>(blocks: B[]): (B & { n: number })[] {
+  const lines: (B & { n: number })[] = []
+  for (const b of blocks) {
+    const l = lines[lines.length - 1]
+    if (l && l.who === b.who && (l.what ?? l.kind) === (b.what ?? b.kind) && Date.parse(l.at) - Date.parse(b.at) < 10 * 60_000) l.n++
+    else lines.push({ ...b, n: 1 })
+  }
+  return lines
+}
 
 /** For the partner: the blocks your partners hit in the last two days, newest first. Atop Partners. */
 export function PartnerBlocks() {
@@ -80,13 +122,7 @@ export function PartnerBlocks() {
   }, [blocks])
   const [all, setAll] = useState(false)
   if (!blocks.length) return null
-  // Bursts (the same thing within 10 minutes) are one line with a count.
-  const lines: (PartnerBlock & { n: number })[] = []
-  for (const b of blocks) {
-    const l = lines[lines.length - 1]
-    if (l && l.who === b.who && (l.what ?? l.kind) === (b.what ?? b.kind) && Date.parse(l.at) - Date.parse(b.at) < 10 * 60_000) l.n++
-    else lines.push({ ...b, n: 1 })
-  }
+  const lines = groupBlocks(blocks)
   const shown = all ? lines : lines.slice(0, 8)
   const when = (iso: string) => {
     const d = new Date(iso)
