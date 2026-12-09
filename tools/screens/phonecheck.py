@@ -391,14 +391,15 @@ DELAY_JS = """(() => { const f = window.fetch.bind(window); window.fetch = (...a
 LATE = TOP + SUB + [("notifications", "/settings/notifications"), ("devices", "/settings/devices"), ("tracking", "/settings/tracking"), ("appearance", "/settings/appearance"),
                     ("phone", "/settings/phone"), ("account", "/settings/account"), ("strict", "/blocking/strict"), ("join", "/join/ABC123"), ("week", "/week"), ("month", "/month/2026-11")]
 
-def check_late_cls(b):
+def check_late_cls(b, warm_up=True):
     """Every request answers 1.8 s late: nothing may flash empty and jump (CLS <= 0.01), and no empty state shows before the answer."""
     for w, h in ((412, 915), (360, 780)):
         bad = []
         for name, path in LATE:
             c = context(b, w, h)
             # A first visit remembers how long each list was (localStorage), so the second one, with the slow answers, is the measured one.
-            warm = c.new_page(); warm.goto(PREVIEW + path + ("&" if "?" in path else "?") + "embed=android"); warm.wait_for_timeout(1800); warm.close()
+            if warm_up:
+                warm = c.new_page(); warm.goto(PREVIEW + path + ("&" if "?" in path else "?") + "embed=android"); warm.wait_for_timeout(1800); warm.close()
             c.add_init_script("window.__cls = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__cls += e.value }).observe({ type: 'layout-shift', buffered: true })")
             c.add_init_script(DELAY_JS % 1800)
             p = c.new_page()
@@ -409,7 +410,45 @@ def check_late_cls(b):
             v = p.evaluate("() => window.__cls")
             if v > 0.01 or early: bad.append((name, round(v, 4), early))
             c.close()
-        report(f"delayed fetch: CLS <= 0.01 and no early empty state ({w}, {len(LATE)} pages)", not bad, json.dumps(bad))
+        report(f"delayed fetch{'' if warm_up else ', cold start (empty localStorage)'}: CLS <= 0.01 and no early empty state ({w}, {len(LATE)} pages)", not bad, json.dumps(bad))
+
+def check_cold_cls(b):
+    check_late_cls(b, warm_up=False)
+
+JS_EARLY = """() => { const main = document.querySelector('.main')
+  const live = [...main.querySelectorAll('.switch, button, [role=radio]')].filter((e) => !e.disabled && e.getAttribute('aria-disabled') !== 'true' && e.getBoundingClientRect().height > 0 && !e.closest('.topbar'))
+  return { h: Math.round(main.scrollHeight), text: main.innerText.slice(0, 400), live: live.map((e) => (e.innerText || e.getAttribute('aria-label') || e.className).toString().slice(0, 30)) } }"""
+
+def check_early_states(b):
+    """Strict and Hide pages with answers 1.8 s late: nothing tappable and no wrong state early, and the same page height early and late."""
+    for w, h in ((412, 915), (360, 780)):
+        bad = []
+        for name, path, wrong in (("strict", "/blocking/strict", ["Strict Mode is off", "Turn on"]), ("hide-youtube", "/blocking/hide/youtube", ["Nothing hidden yet"]),
+                                  ("hide-instagram", "/blocking/hide/instagram", ["Nothing hidden yet"]), ("profile", f"/blocking/browser/{BS}", ["Loading"])):
+            c = context(b, w, h)
+            warm = c.new_page(); warm.goto(PREVIEW + path + "?embed=android"); warm.wait_for_timeout(1800); warm.close()
+            c.add_init_script(DELAY_JS % 1800)
+            p = c.new_page(); p.goto(PREVIEW + path + "?embed=android"); p.wait_for_timeout(1200)
+            early = p.evaluate(JS_EARLY)
+            p.wait_for_timeout(5500)
+            late = p.evaluate(JS_EARLY)
+            if early["live"] or any(x in early["text"] for x in wrong) or abs(early["h"] - late["h"]) > 40: bad.append((name, early["h"], late["h"], early["live"][:3], early["text"][:60]))
+            c.close()
+        report(f"early state: Strict, Hide and profile pages show no tappable control or wrong state before the answer, same height ({w})", not bad, json.dumps(bad))
+
+def check_aria_current(b):
+    c = context(b)
+    routes = [("/", "Dashboard"), ("/day/2026-11-29", "Dashboard"), ("/week", "Dashboard"), ("/month/2026-11", "Dashboard"), ("/range/2026-11-20/2026-11-29", "Dashboard"),
+              ("/blocking", "Blocking"), ("/partners", "Partners"), ("/settings", "Settings")]
+    bad = []
+    for path, want in routes:
+        p = open_page(c, path)
+        got = p.evaluate("() => [...document.querySelectorAll('.navbar a')].map((a) => [a.innerText.trim(), a.getAttribute('aria-current'), a.classList.contains('on')])")
+        cur = [g[0] for g in got if g[1] == "page"]
+        if cur != [want] or [g[0] for g in got if g[2]] != [want]: bad.append((path, cur))
+        p.close()
+    report("aria-current=page on exactly the active tab, every route", not bad, json.dumps(bad))
+    c.close()
 
 JS_FAB = """() => {
   const fab = document.querySelector('.fab'); if (!fab) return null
@@ -474,7 +513,7 @@ def check_tab_history(b):
 
 CHECKS = [("bars", check_bars), ("nav", check_nav), ("scrolled", check_scrolled), ("scrolledreal", check_scrolled_real), ("sheet", check_sheet), ("titles", check_titles), ("snackbar", check_snackbar),
           ("targets", check_targets), ("faint", check_faint), ("tooltip", check_tooltip), ("motion", check_motion), ("fonts", check_fonts), ("cards", check_cards),
-          ("hover", check_hover), ("cls", check_cls), ("scrimfocus", check_scrim_focus), ("tabhistory", check_tab_history), ("latecls", check_late_cls), ("fab", check_fab), ("contrast", check_contrast), ("kit", check_kit)]
+          ("hover", check_hover), ("cls", check_cls), ("scrimfocus", check_scrim_focus), ("tabhistory", check_tab_history), ("latecls", check_late_cls), ("coldcls", check_cold_cls), ("early", check_early_states), ("ariacurrent", check_aria_current), ("fab", check_fab), ("contrast", check_contrast), ("kit", check_kit)]
 
 if __name__ == "__main__":
     with sync_playwright() as pw:

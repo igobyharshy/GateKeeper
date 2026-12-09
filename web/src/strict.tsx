@@ -6,7 +6,7 @@ import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMetho
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Switch, TopBar, cx, useBack, useNarrow } from './ui/kit'
+import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { AskStep } from './asks'
@@ -387,7 +387,7 @@ interface StrictDev { id: string; name: string; icon: IconName; state: string; l
  */
 export function StrictPage() {
   const nav = useNavigate()
-  const { devices } = useStore()
+  const { devices, loaded } = useStore()
   const { st, locked } = useStrict()
   const info = usePhoneInfo()
   const narrow = useNarrow()
@@ -416,6 +416,7 @@ export function StrictPage() {
     ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: !st.enabled ? 'Off' : locked ? 'Locked' : temp ? 'Unlocked for now' : 'On', sub: pcCount ? `${pcCount} computer${pcCount === 1 ? '' : 's'}, one Strict Mode` : 'One Strict Mode for all' }] : []),
     ...phones.filter((p) => p !== thisPhone).map(phoneRow),
   ]
+  useEffect(() => { if (loaded) rememberCount('strict', rows.length) }, [loaded, rows.length])
   const asked = params.get('d')
   const pick = narrow ? (rows.find((r) => r.id === asked) ?? null) : (rows.find((r) => r.id === asked) ?? rows[0])
   const choose = (r: StrictDev) => {
@@ -439,6 +440,16 @@ export function StrictPage() {
       ))}
     </div>
   )
+  // Phones: the list's own height until the first load says which devices there are; Strict Mode must not claim "off" before it knows.
+  if (narrow && !loaded) {
+    const n = lastCount('strict', 2)
+    return (
+      <>
+        <TopBar title="Strict Mode" back={toBlocking} />
+        <div className="col gap-16"><Skeleton variant="box" height={`calc(${n} * var(--skel-strict-row) + ${n - 1} * var(--skel-gap) + var(--space-2))`} /></div>
+      </>
+    )
+  }
   if (narrow && pick) return (
     <>
       <TopBar title={`Strict Mode · ${pick.phone ? pick.name : 'Computers'}`}

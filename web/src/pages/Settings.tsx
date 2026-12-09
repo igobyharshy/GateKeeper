@@ -70,7 +70,7 @@ export default function Settings() {
 
 /** Settings on a phone: one row per section, with what's set in it. */
 function SettingsIndex() {
-  const { settings, devices, categories, appearance, session } = useStore()
+  const { settings, devices, categories, appearance, session, loaded } = useStore()
   const nav = useNavigate()
   const info = usePhoneInfo()
   const bg = settings?.tracking?.background?.length ?? 0
@@ -85,6 +85,8 @@ function SettingsIndex() {
     appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
     account: session?.user.email ?? '',
   }
+  // Until the first load answers these would read "0 devices" and the default day start: keep the line, leave it blank.
+  if (!loaded) for (const k of ['general', 'devices', 'tracking', 'notifications', 'categories']) sub[k] = '\u00A0'
   return (
     <>
       <TopBar title="Settings" />
@@ -207,7 +209,7 @@ function Devices() {
     <>
       <div className="set-card" ref={card} style={!loaded && phone && savedHeight ? { minHeight: savedHeight } : undefined}>
         <h3 className="t-tm">Your devices</h3>
-        {!loaded && phone && <Skeleton variant="box" height={savedHeight ? undefined : 'calc(3 * var(--skel-device-row))'} />}
+        {!loaded && phone && <Skeleton variant="box" height={savedHeight ? undefined : 'calc(5 * var(--skel-device-row))'} />}
         {loaded && devices.length === 0 && <span className="t-bm c-muted">Nothing connected yet.</span>}
         {machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => {
           const sub = !!d.parent_id && devices.some((x) => x.id === d.parent_id)

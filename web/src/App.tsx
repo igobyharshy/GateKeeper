@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react'
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { StoreProvider, useStore } from './store'
 import { host } from './supabase'
 import { useApplyAppearance } from './theme'
@@ -79,9 +79,9 @@ function NavBar() {
         const on = n.match.test(pathname)
         const dot = (n === SETTINGS && blockingOff) || (n.to === '/partners' && partners)
         return (
-          <NavLink key={n.to} to={n.to} replace className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
+          <Link key={n.to} to={n.to} replace className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
             <span className="ind"><Icon name={on ? n.on : n.icon} />{dot && <i className="nav-badge" />}</span>{n.label}
-          </NavLink>
+          </Link>
         )
       })}
     </nav>

@@ -78,3 +78,22 @@ Other: `Skeleton` gets a `box` variant (page-sized block in tokens) and `lastCou
 Verified: `npm run build` and 5/5 shared tests pass; phonecheck 91/91; desktop 1280/1440 against the clean-HEAD baseline: same 8 files differ by 0.02–0.04 % (faint-text colour) as in round 0, everything else identical (month flips between runs in the base build too).
 
 Not verified: real device (Android back with the tab history, `--sab` on gesture/3-button nav, focus with a screen reader).
+
+## S1 round 2 fixes
+
+Source: director's final batch (`test-visual-s1-r2.md`: 2 majors; `test-ux-s1-r2.md`: 2 minors). `phonecheck.py` now has 96 checks, all pass. Screenshots: `/home/claude/shots/s1-r3-build` (full, `_vp`, `checks/`); desktop `/home/claude/shots/s1-r3-desktop` and `-diff`.
+
+| # | Item | Result | What changed / measurement |
+| --- | --- | --- | --- |
+| 1 | R2-V01 Strict shows Computers pane before devices load | fixed | `strict.tsx`: on phones until `store.loaded` the page is the top bar plus a skeleton of the list height (remembered row count, default 2). New check `early`: with answers 1.8 s late, no tappable control, no "Strict Mode is off"/"Turn on", page height equal early and late (412/360). |
+| 2 | R2-V02 Hide pages show "Nothing hidden yet", tappable switches | fixed | `HideSiteEditor`: until loaded, top bar + blank status line + skeleton of the groups' height (remembered per site, else from the option and group counts: cold heights within 17 px of loaded at 412/360 on all four sites). `early` check covers YouTube and Instagram. |
+| 3 | R2-V03 profile editor "Loading…" | fixed | Skeleton of the page height (`--skel-profile-page`); "This profile is gone." only after a load that really lacks it. |
+| 4 | R2-V04 / S1-V05 letter marks 30 px | fixed | Letter marks of 28 px and up use `--fs-label-l` on phones. |
+| 5 | R2-V05 Settings counts before data | fixed | The sub-lines that depend on loaded data (General, Devices, Tracking, Notifications, Categories) stay blank (a non-breaking space keeps the row height) until `loaded`. |
+| 6 | UX-S1-09 aria-current on Day/Week/Month/Range | fixed | The cause was `NavLink` overwriting our `aria-current` with its own (false on those routes). The bar uses `Link`. New check `ariacurrent`: exactly one tab has `aria-current=page` and it is the highlighted one on `/`, `/day`, `/week`, `/month`, `/range`, `/blocking`, `/partners`, `/settings`. |
+| 7 | UX-S1-10 / R2-V06 cold start shifts | fixed | New check `coldcls` (empty localStorage, 1.8 s latency, 21 pages × 412/360): CLS ≤ 0.01 everywhere. Causes found: the Devices skeleton had `flex: 1` that ignored its height (card showed only its title) and now defaults to 5 rows of the loaded row height (two sizes: ≥ 381 px wide and narrower); the Categories list defaults to 10 rows; the category editor mounted before its category existed and filled in after (now a gate component mounts the form only once the category is there, with a skeleton of the editor's default height). One known remainder, not measured by CLS: Blocking's bottom padding is 24 px while the skeleton shows and 88 px once the FAB exists (the page end moves, nothing visible does). |
+| 8 | R2-V07 / R2-V08 | fixed | `.sd-state` uses the label-m role (12/16); `.lock-banner.strict-card` padding is `--card-pad` (the skeleton height follows: 68). |
+
+Verified: `npm run build` and 5/5 shared tests pass; phonecheck 96/96; desktop 1280/1440 against the clean-HEAD baseline: the same faint-text diffs (0.02–0.04 %), everything else identical. The month shots differ between runs because the Where list is captured at 10 rows or fully loaded ("13 more"); the layout is the same.
+
+Not verified: a real device and real network latency on Strict and Hide pages.

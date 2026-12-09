@@ -2,7 +2,7 @@
 // extension (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
 // Block adult content lives here too (settings.distractions.adult), with the same Strict Mode rules.
 // Strict Mode: while locked, a switch can be turned on but not off (the database enforces it too).
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
@@ -10,7 +10,7 @@ import { StrictBanner, useStrict } from '../strict'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
-import { IBtn, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
 
 
@@ -131,11 +131,13 @@ export function HideSiteEditor() {
   const { site: id = '' } = useParams()
   const site = siteById(id)
   const { d, save, locked } = useDistractions()
-  const { devices } = useStore()
+  const { devices, loaded } = useStore()
   const phone = devices.some((x) => x.kind === 'android')
   const nav = useNavigate()
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
+  const groups = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (loaded && site && groups.current) rememberHeight(`hide-${site.id}`, groups.current.offsetHeight) }, [loaded, site, d])
   if (!site) return <Navigate to="/blocking" replace />
   const s = d[site.id] ?? {}
   const on = siteOn(d, site.id)
@@ -170,6 +172,15 @@ export function HideSiteEditor() {
     )
   }
 
+  // Phones: the groups' own height until the first load says what is on, so no switch shows (or takes) a wrong state.
+  if (phoneUi && !loaded) return (
+    <>
+      <TopBar back={toBlocking} title={`Hide on ${site.name}`} />
+      <span className="t-bm c-muted">{'\u00A0'}</span>
+      <Skeleton variant="box" height={lastHeight(`hide-${site.id}`) ? `${lastHeight(`hide-${site.id}`)}px` : `calc(${optionsOf(site).length} * var(--skel-hide-option) + ${site.groups.length} * var(--skel-hide-group))`} />
+    </>
+  )
+
   return (
     <>
       {phoneUi ? (
@@ -194,7 +205,7 @@ export function HideSiteEditor() {
       )}
       <StrictBanner />
 
-      <div className={cx('hide-groups', !on && 'off')}>
+      <div ref={groups} className={cx('hide-groups', !on && 'off')}>
         {site.groups.map((g) => (
           <div key={g.title} className="card hide-group">
             <h2 className="t-ts">{g.title}</h2>

@@ -135,7 +135,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
   if (narrow && !loaded) return (
     <div className="cat-tree">
       <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
-      <Skeleton variant="box" height={`calc(${lastCount('categories', 6)} * var(--skel-cat-row) + var(--space-1))`} />
+      <Skeleton variant="box" height={`calc(${lastCount('categories', 10)} * var(--skel-cat-row) + var(--space-1))`} />
     </div>
   )
   return (
@@ -176,8 +176,21 @@ function Tester() {
   )
 }
 
+/**
+ * A category's editor. It mounts only once the category is there (its fields start from it), and
+ * shows the editor's own height until then, so nothing is empty and then filled.
+ */
 function Editor({ id, items, usagePending }: { id: string; items: Item[]; usagePending: boolean }) {
-  const { categories, catIndex, reload, toast, loaded } = useStore()
+  const { categories, loaded } = useStore()
+  if (id !== NEW && !categories.some((c) => c.id === id)) {
+    if (!loaded) return <Skeleton variant="box" height={lastHeight('category-editor') ? `${lastHeight('category-editor')}px` : 'var(--skel-editor)'} />
+    return <div className="card pad"><span className="t-bm c-muted">This category isn’t there any more.</span></div>
+  }
+  return <EditorForm id={id} items={items} usagePending={usagePending} />
+}
+
+function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; usagePending: boolean }) {
+  const { categories, catIndex, reload, toast } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
   const isNew = id === NEW
@@ -218,10 +231,7 @@ function Editor({ id, items, usagePending }: { id: string; items: Item[]; usageP
   const previewBox = useRef<HTMLDivElement>(null)
   useEffect(() => { if (!usagePending && previewBox.current) rememberHeight('category-preview', previewBox.current.offsetHeight) }, [usagePending, preview])
   useEffect(() => { if (existing && !usagePending && card.current) rememberHeight('category-editor', card.current.offsetHeight) }, [existing, usagePending, preview])
-  if (!isNew && !existing) {
-    if (!loaded) return <Skeleton variant="box" height={`${lastHeight('category-editor') ?? 480}px`} />
-    return <div className="card pad"><span className="t-bm c-muted">This category isn’t there any more.</span></div>
-  }
+  if (!existing && !isNew) return null // the gate (Editor) shows the skeleton or the message
 
   const save = async () => {
     const row = {
@@ -276,7 +286,7 @@ function Editor({ id, items, usagePending }: { id: string; items: Item[]; usageP
       </div>
       <div className="col gap-8" ref={previewBox}>
         <span className="t-ts">Last 7 days</span>
-        {usagePending ? <Skeleton variant="box" height={`${(lastHeight('category-preview') ?? 160) - 28}px`} /> : preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
+        {usagePending ? <Skeleton variant="box" height={`${(lastHeight('category-preview') ?? 226) - 28}px`} /> : preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
           <div className="rows flat">
             {preview.slice(0, 8).map((p) => {
               const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app, isPhoneBrowser(p.it.app)) : null) : null

@@ -19,7 +19,7 @@ import { inPhoneApp, openPhone } from '../phone'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
-import { Btn, Dialog, Field as TextField, IBtn, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'
 type Pane = GroupId | 'when' | 'allow'
@@ -109,7 +109,7 @@ export function ProfileEditor() {
   const fresh = !!(loc.state as { fresh?: boolean } | null)?.fresh
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
-  const { blockSets, blockSetsChanged, toast, devices } = useStore()
+  const { blockSets, blockSetsChanged, toast, devices, loaded } = useStore()
   const { locked } = useStrict()
   const existing = blockSets.find((b) => b.id === id)
   const hasPhone = devices.some((d) => d.kind === 'android')
@@ -177,7 +177,13 @@ export function ProfileEditor() {
     openPath(nav, '/blocking')
   }
 
-  if (!existing || !cfg) return <><PhoneBar title={existing?.name ?? ''} /><div className="t-bm c-muted">{blockSets.length ? 'This profile is gone.' : 'Loading…'}</div></>
+  if (!existing || !cfg) return (
+    <>
+      <PhoneBar title={existing?.name ?? ''} />
+      {loaded ? <div className="t-bm c-muted">This profile is gone.</div>
+        : <><div className="t-bm c-muted">{'\u00A0'}</div><Skeleton variant="box" height="var(--skel-profile-page)" /></>}
+    </>
+  )
 
   const groups = new Map<GroupId, Rule[]>(GROUPS.map((g) => [g.id, []]))
   for (const r of cfg.block) groups.get(groupOf(r))!.push(r)

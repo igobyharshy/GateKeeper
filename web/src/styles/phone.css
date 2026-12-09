@@ -231,10 +231,13 @@
   /* Skeletons: the loaded component's boxes and heights, so nothing moves on load. */
   .skel { border-radius: var(--r-md); }
   /* Heights of the Blocking page's own sections (until S4 moves them onto the kit's rows). */
-  :root { --skel-strict: calc(var(--row-1) + var(--space-1)); --skel-profile: calc(var(--row-1) + var(--space-2)); --skel-gap: 2px;
+  :root { --skel-strict: calc(var(--row-2) - var(--space-1)); --skel-profile: calc(var(--row-1) + var(--space-2)); --skel-gap: 2px;
     --skel-adult-off: calc(var(--row-1) + var(--space-3)); --skel-adult-on: calc(var(--row-3) + var(--row-1) + var(--space-4)); --skel-tiles: calc(4 * var(--row-2) + 3 * var(--space-2));
-    --skel-device-row: calc(var(--row-2) + var(--space-2)); --skel-cat-row: calc(var(--row-1) + 1px); }
-  .set-card > .skel.box { flex: 1; }
+    --skel-device-row: calc(var(--row-1) + var(--space-2) + 1px); --skel-strict-row: calc(var(--row-2) - var(--space-1)); --skel-hide-option: calc(var(--row-1) - 1px);
+    --skel-hide-group: calc(var(--row-1) + var(--space-4)); --skel-editor: calc(12 * var(--row-3) + 3 * var(--space-4)); --skel-profile-page: calc(6 * var(--row-3) + 2 * var(--space-1)); --skel-cat-row: calc(var(--row-1) + 1px); }
+  .set-card > .skel.box { flex: 1 0 auto; }
+  /* A narrow phone wraps the device rows to a third line. */
+  @media (max-width: 380px) { :root { --skel-device-row: calc(var(--row-2) + var(--space-2) + 1px); } }
   .skel.hero { height: 212px; }
   .skel.chart { height: 248px; }
   .skel-list { display: flex; flex-direction: column; gap: 2px; }
@@ -284,6 +287,8 @@
   /* ---------- Until each page moves onto the kit (S2–S5): their phone sizes, from tokens ---------- */
   .card.pad, section.card.pad, .set-card, .hero, .hide-group, .adult-card, .hide-tile, .profile-card, .notice, .where-list { padding: var(--card-pad); }
   .lock-banner { padding: var(--space-3) var(--space-4); }
+  .lock-banner.strict-card { padding: var(--card-pad); }
+  .sd-state { font: var(--t-label-m); padding: var(--space-1) var(--space-3); }
   .rows > .r { gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4); }
   .rows.flat > .r { min-height: var(--target); padding: var(--space-1) var(--space-2); }
   .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--on-surface-variant); }
