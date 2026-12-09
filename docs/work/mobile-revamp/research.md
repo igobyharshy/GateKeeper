@@ -15,7 +15,7 @@ Consequences for the audits and every later round:
 - No `--sat`/`--sab` are set, so status/gesture-bar padding is never exercised.
 - Fix before round 1: add `syncNow(){}` and `open(){return false}` to the mock, set `--sat:24px; --sab:24px` (gesture nav) and shoot at a fixed 412×915 / 360×800 viewport as well as full-page, so "first screen" is visible.
 
-The fixture also uses the owner's name ("Harshy", "Harshy's Graphene Phone") and a real-looking channel list (`tools/screens/fixture.py:13,17,118,136`). The repo is public and the owner rule says never use his data as examples: replace with neutral data.
+The old fixture used a real person's name and device names and a real-looking channel list (`tools/screens/fixture.py:13,17,118,136`). The repo is public and the owner rule says never use his data as examples: replace with neutral data.
 
 ---
 
@@ -78,7 +78,7 @@ Top bar: [shield] Gatekeeper ............................ [Settings]
 | Dashboard · Day | One page for day/week/month; honest totals; worth bar; item opens a sheet in place; Block from usage exists | Brand bar + title row + a full row of 3 pill controls before any number (≈180 px of 640 visible at 360). Device filter is a dropdown though the split is already shown in the card. "· so far" wraps alone at 360. "28m at the same time" is jargon. Range scrubber is a drag-only control (needs a tap alternative; WCAG 2.5.7). Sort + search icon buttons sit on their own row under the segmented button. Nothing about *protection*: limits left, Strict state, "blocking is off on this phone" are absent from the page people open most. |
 | Dashboard · Week / range | Weeks list with stars and level | "Day by day" = 7 rows of hairline colour slivers: unreadable at 360, colour-only meaning. Weeks list duplicates ‹ › navigation and shows "No data" rows. Long page (≈4,500 px at 412). |
 | Dashboard · Month | Calendar with per-day totals | Cells wrap "11h 26m" over 2 lines; text + mini bars in 44 px cells; Months list duplicates navigation again. |
-| Blocking | Everything on one page; switches inline | Four concepts stacked (Strict, Profiles, Adult, Hide distractions), ≈5 screens long. Strict row summary truncates ("Harshy's Graphene Pho…") and disagrees with the Strict page ("…Phone on" vs "Unlocked for now"). No "block something now" path; New profile is a tonal button at the top (far from the thumb). |
+| Blocking | Everything on one page; switches inline | Four concepts stacked (Strict, Profiles, Adult, Hide distractions), ≈5 screens long. Strict row summary truncates (long device name cut off) and disagrees with the Strict page ("…Phone on" vs "Unlocked for now"). No "block something now" path; New profile is a tonal button at the top (far from the thumb). |
 | Profile editor | Rows with counts + previews; each part edits in a sheet; auto-save; title edited in place | "Block something else" opens a sheet that opens another sheet. Long rule sheets (YouTube channels · 16) in a bottom sheet. |
 | Hide distractions (per site) | Grouped switches; phone-only tag | 20–30 switches, nested items marked with ↳ glyphs and "Hidden with the sidebar" subtitles repeated on each child. |
 | Strict (web list) | One list of devices with state chips | On the phone, an extra hop: Blocking → Strict list → this phone → native screen (3 taps, crosses web → native). State chip steals width from the name. |
