@@ -1,0 +1,62 @@
+from h import *
+def run(name, fn):
+    print('==', name)
+    try: fn()
+    except Exception as e: print('EXC', str(e).splitlines()[0])
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    # 1 share sheet on empty page
+    w = World(shares=[])
+    ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    print('empty main:', page.evaluate("()=>document.querySelector('.main').innerText").replace('\n',' | '))
+    print('fab?', page.locator('.fab').count(), 'save btn?', page.locator('text=/^Save$/').count())
+    page.screenshot(path='e1.png')
+    t0 = time.time()
+    page.locator('text=Share my days').first.click()
+    page.wait_for_selector('.pp-code', timeout=3000); page.wait_for_timeout(800)
+    print('code visible in', round(time.time()-t0,2), 's')
+    print('calls', w.names())
+    print('invite body', [c[2] for c in w.calls if c[1]=='share_invite'])
+    d = page.locator('.dialog'); bb = d.bounding_box(); print('dialog box before', bb)
+    # level taps
+    page.locator('.pp-level', has_text='All my days').first.click(); page.wait_for_timeout(500)
+    bb2 = d.bounding_box(); print('dialog box after level', bb2)
+    print('set_scope', [(c[2]) for c in w.calls if c[1]=='share_set_scope'])
+    page.locator('text=Pick each part').click(); page.wait_for_timeout(300)
+    print('dialog after parts', d.bounding_box())
+    # close via Back (history)
+    page.go_back(); page.wait_for_timeout(800)
+    print('dialog count after back', page.locator('.dialog').count(), 'url', page.url)
+    print('calls', w.names())
+    print('shares left', [s['id'] for s in w.shares])
+    print('errs', page.errs)
+    ctx.close()
+
+    # 2 double tap on Share my days (empty page row)
+    w = World(shares=[]); w.delay['share_invite'] = 0.6
+    ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    row = page.locator('text=Share my days').first
+    row.dblclick(); page.wait_for_timeout(1500)
+    print('invite count after dblclick', w.count('share_invite'), 'dialogs', page.locator('.dialog').count())
+    page.keyboard.press('Escape'); page.wait_for_timeout(500)
+    print('after esc dialogs', page.locator('.dialog').count(), w.names())
+    ctx.close()
+
+    # 3 FAB menu: Back closes
+    w = World(shares=[share('s1','owner','Sam',scope=SC_CAT)])
+    ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('.fab').click(); page.wait_for_timeout(400)
+    print('menu', page.locator('[role=menu]').count(), 'url', page.url)
+    page.go_back(); page.wait_for_timeout(500)
+    print('after back: menu', page.locator('[role=menu]').count(), 'url', page.url)
+    page.locator('.fab').click(); page.wait_for_timeout(400)
+    page.locator('text=Ask to see their days').click(); page.wait_for_timeout(1000)
+    print('ask sheet', page.locator('.dialog').count(), 'invite', [c[2] for c in w.calls if c[1]=='share_invite'])
+    # copy then close -> keep
+    page.locator('.dialog button', has_text='Copy').click(); page.wait_for_timeout(500)
+    print('toasts', toasts(page))
+    page.go_back(); page.wait_for_timeout(800)
+    print('calls', w.names(), 'url', page.url)
+    print('main:', page.evaluate("()=>document.querySelector('.main').innerText").replace('\n',' | '))
+    ctx.close()
+    b.close()

@@ -1,0 +1,61 @@
+from common import *
+def st(page): return page.evaluate("()=>({len:history.length, idx:history.state&&history.state.idx, sheet:history.state&&history.state.gkSheet, path:location.pathname})")
+shares = lambda: [share('s1','owner','Sam',scope=SC_CAT), share('w1','owner',None,'pending',None,'K7Q2PX9M',29)]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    # menu -> sheet -> Back
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    print('start', st(page))
+    page.locator('.fab').click(); page.wait_for_timeout(300); print('menu', st(page))
+    page.locator('text=Ask to see their days').click(); page.wait_for_timeout(900); print('sheet', st(page), 'menu?', page.locator('[role=menu]').count())
+    page.go_back(); page.wait_for_timeout(700); print('after back', st(page), 'dialogs', page.locator('.dialog').count())
+    page.go_back(); page.wait_for_timeout(700); print('after back2', page.url)
+    ctx.close()
+    # Send closes sheet via onClose
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1000)
+    page.locator('.dialog button', has_text='Send link').click(); page.wait_for_timeout(900); print('after send', st(page), 'dialogs', page.locator('.dialog').count())
+    page.go_back(); page.wait_for_timeout(600); print('Back after send ->', page.url)
+    ctx.close()
+    # Cancel link from waiting sheet
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('text=Link to share your days').click(); page.wait_for_timeout(900); print('waiting sheet', st(page))
+    page.locator('text=Cancel link').click(); T0=time.time(); page.wait_for_timeout(600)
+    print('after cancel', st(page), toasts(page)[:1], '| main', mainx(page)[:120])
+    page.go_back(); page.wait_for_timeout(500); print('Back after cancel ->', page.url)
+    ctx.close()
+    # Cancel + undo; cancel + wait
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('text=Link to share your days').click(); page.wait_for_timeout(900)
+    page.locator('text=Cancel link').click(); page.wait_for_timeout(500)
+    page.locator('.snackbar button', has_text='Undo').first.click(); page.wait_for_timeout(9000)
+    print('cancel+undo: ends', w.count('share_end'), '| main', mainx(page)[-70:])
+    page.locator('text=Link to share your days').click(); page.wait_for_timeout(900)
+    page.locator('text=Cancel link').click(); page.wait_for_timeout(9500)
+    print('cancel+wait: ends', [c[2] for c in w.calls if c[1]=='share_end'], '| main', mainx(page)[-70:])
+    ctx.close()
+    # waiting sheet: link line, copy, send
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('text=Link to share your days').click(); page.wait_for_timeout(900)
+    print('waiting sheet text', page.evaluate("()=>document.querySelector('.dialog').innerText").replace('\n',' | '))
+    ctx.close()
+    # code found -> join -> Back
+    w = World(shares=shares(), peek={"kind":"give","from":"Robin","mine":False,"scope":SC_CAT}); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('.fab').click(); page.locator('text=I have a code or link').click(); page.wait_for_timeout(900)
+    page.locator('.dialog input').fill('ABCD2345'); page.wait_for_timeout(900); print('join', st(page))
+    page.locator('.pp-bottom-actions button', has_text='Not now').click(); page.wait_for_timeout(600); print('Not now', st(page))
+    page.go_back(); page.wait_for_timeout(500); print('Back', page.url)
+    ctx.close()
+    # Escape/scrim closes sheets
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1000)
+    page.mouse.click(200, 30); page.wait_for_timeout(600); print('scrim click -> dialogs', page.locator('.dialog').count(), w.names()[-1], st(page))
+    ctx.close()
+    # menu scrim
+    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    page.locator('.fab').click(); page.wait_for_timeout(300); page.mouse.click(50, 300); page.wait_for_timeout(500)
+    print('menu scrim ->', page.locator('[role=menu]').count(), st(page), 'focus', page.evaluate("()=>document.activeElement.className"))
+    page.locator('.fab').click(); page.wait_for_timeout(300); page.keyboard.press('ArrowDown'); page.keyboard.press('Escape'); page.wait_for_timeout(400)
+    print('esc ->', page.locator('[role=menu]').count(), st(page), 'focus', page.evaluate("()=>document.activeElement.className"))
+    ctx.close()
+    b.close()
