@@ -188,8 +188,8 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pb-textbtn::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--pp-press) var(--ease); }
 .pb-textbtn:active::after { opacity: 0.12; }
 .pb-start .pp-hello { padding-top: var(--space-6); }
-.pb-add.inline { padding: var(--card-pad); border-radius: var(--r-md); background: var(--surface-low); }
-.pb-add.inline .pp-level { background: var(--surface-container); }
+/* On the empty page the form sits on the page itself: one tone layer, no card around cards. */
+.pb-add.inline { --label-bg: var(--surface); }
 .dialog .pb-add .pb-bubble, .pb-add.inline .pb-bubble { background: var(--surface-high); }
 .pp-card.need .btn.outlined { color: var(--on-secondary-container); border-color: var(--on-secondary-container); }
 .pp-card.need .seg { border-color: var(--on-secondary-container); }
