@@ -385,7 +385,7 @@ Date: 2026-12-09. Answers the design items of `fixes-r1.md` (R4, R5, R6 with U11
 
 **Person page, Their days card** (only when `iSee`): one card, the whole card is the target, 56 px tall, icon + **Their days** + chevron at the end. Nothing else in it (no sentence, no level, no "Open their days" link). It opens the same dashboard; Back returns to the person page. It stays because a person page opened from an ask, a block or a deep link needs a way to the day without going back to the list.
 
-Copy: `person.theirDays = 'Their days'`. Remove `person.sharesWhat`, `person.open`. Add `row.days = 'Days'`, `row.daysLabel = (name) => \`Open ${name}’s days\``.
+Copy: `person.theirDays = 'Their days'`. Remove `person.sharesWhat`, `person.open`. Add `row.days = 'Days'` and `row.daysLabel(name)` returning "Open {name}’s days".
 
 ### 9.2 R5: Send versus Copy when nothing can share
 
@@ -430,7 +430,7 @@ Copy strings: `link.copy = 'Copy'`, `link.copyOnly = 'Copy link'`, `link.copiedS
 | A partner sees that something was blocked, and when, at **every** level | `partner_blocks` has no level condition; M2 (a switch) is not applied |
 | The app or site name comes with it only if `apps` is on: **All my days** (and a custom choice with App and site names on). Not at Categories or Score only | `partner_blocks`: `what`, `app_name` are `null` unless `apps` |
 | The device comes with it only if `devices` is on: **All my days** and **Categories** (`LEVELS.categories.devices` is `true`), not at Score only | `partner_blocks`: `device` is `null` unless `devices` |
-| Anyone who sees my days can approve my Strict Mode requests, at any level, and cannot be switched off | `strict_asks` goes to everyone whose days I... see, see 2.1; "unlocks" is part of every share |
+| Anyone who sees my days can approve my Strict Mode requests, at any level, and cannot be switched off | `strict_asks` reaches everyone who sees my days (2.1); unlocks are part of every share |
 
 Correction to the earlier wording: the first draft implied Categories hides the device; it does not. Assumption to confirm in test: `share_blocks` (their dashboard) follows the same masking as `partner_blocks`; this section only claims what the Partners page itself shows.
 
