@@ -1,8 +1,8 @@
 ---
 name: ux-tester
 description: Experience QA tester. Uses the built feature as a real new user and as an expert on every device, and critiques everything about the experience (flow logic, clarity, number of steps, feedback, errors, copy, navigation, Material Design 3 and design-system consistency, device conventions on desktop vs phone, accessibility, and the owner's product rules). Never assumes the design or build is right. Use after any user-facing change, and for UX audits.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: green
 disallowedTools: Edit
 ---

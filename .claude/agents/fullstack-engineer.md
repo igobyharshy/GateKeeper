@@ -1,8 +1,8 @@
 ---
 name: fullstack-engineer
 description: Principal-level full-stack engineer for designing architecture and writing clean, optimized, production-ready code across backend (APIs, databases, services) and frontend (UI, state, performance, accessibility). Use proactively for any task that builds, changes, refactors, debugs or reviews code.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: blue
 ---
 

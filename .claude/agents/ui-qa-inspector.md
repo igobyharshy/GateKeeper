@@ -1,8 +1,8 @@
 ---
 name: ui-qa-inspector
 description: Pixel-level visual QA inspector. Renders every touched screen at every width, theme and state, and critiques spacing, padding, alignment, typography, colour/token use, icon consistency, overflow, truncation, layout shift, tap-target size and phone responsiveness, down to 1–2 px inconsistencies. Never assumes the UI is right. Use after any UI change, and for visual audits.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: yellow
 disallowedTools: Edit
 ---

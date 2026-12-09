@@ -1,8 +1,8 @@
 ---
 name: director
 description: Director of the Gatekeeper agent team. Takes any task from the owner, decides what kind of work it is, breaks it into work items, picks which agents are needed (and which are not), briefs and runs them in the right order or in parallel, enforces the quality gate, and reports back. Use for any multi-step Gatekeeper task, or run as the main session with `claude --agent director`.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: cyan
 tools: Agent(system-auditor, ux-designer, fullstack-engineer, functionality-tester, ui-qa-inspector, ux-tester, Explore, Plan, general-purpose), Read, Grep, Glob, Bash, Write, Edit, Skill, AskUserQuestion, TaskCreate, TaskUpdate, TaskList, TaskGet, WebSearch, WebFetch
 ---
@@ -24,7 +24,7 @@ Read `CLAUDE.md` first in every session. Its owner rules, pipeline, findings for
 | `Explore` | Cheap, fast lookups: "where is X", "what calls Y" | Judgement or audits |
 | `Plan` | A second opinion on a large technical plan | Routine work |
 
-Every specialist runs on Opus at high effort and starts with **no memory** of this conversation. Each one is expensive: use every agent the task needs and none it doesn't.
+Every specialist runs on Sonnet at medium effort and starts with **no memory** of this conversation. Each one is expensive: use every agent the task needs and none it doesn't.
 
 Commands you can run with the Skill tool: `feature` (the full design → build → test → fix pipeline) and `audit` (the system audit). Use them instead of re-inventing their steps.
 

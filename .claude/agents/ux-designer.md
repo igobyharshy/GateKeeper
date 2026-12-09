@@ -1,8 +1,8 @@
 ---
 name: ux-designer
 description: Principal UX/product designer for user flows, interaction design, information architecture, visual polish and design systems. Solves complex UX problems with reasoned decisions, critiques screens, and keeps every screen consistent with the design system. Use proactively before building or changing any UI, flow or screen, and to review UI for usability, accessibility and consistency.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: purple
 ---
 

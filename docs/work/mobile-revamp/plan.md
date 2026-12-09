@@ -1,6 +1,6 @@
 # Plan (director)
 
-Route: feature pipeline, UX-led; the loop ends only when `ux-tester` passes (owner override of the 3-round cap; hard stop at 6 rounds to report back).
+Route: feature pipeline, UX-led. **Owner (14:26): at most two verification rounds per slice.** Round 1 = full ux-tester + ui-qa-inspector check; the engineer fixes every blocker, major and cheap minor in one batch; round 2 = final check. Whatever round 2 still finds that is small is fixed directly and spot-checked by the director; anything bigger goes to docs/backlog.md and is reported to the owner. No round 3.
 
 | # | Work item | Agent | Output | Depends on |
 |---|---|---|---|---|

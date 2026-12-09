@@ -1,8 +1,8 @@
 ---
 name: system-auditor
 description: Read-only system auditor. Maps the architecture and every user flow (happy, negative, edge, failure) of one Gatekeeper surface or the whole system, and finds bugs, broken or half-built functions, dead code, duplication, performance, security and data-integrity problems, inconsistencies and missing pieces. Use for audits, before a rebuild or refactor, and when asked "what's wrong with X".
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: orange
 disallowedTools: Edit
 ---

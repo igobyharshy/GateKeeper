@@ -1,8 +1,8 @@
 ---
 name: functionality-tester
 description: Adversarial functional QA tester. Assumes the programmer's work is broken until proven otherwise; verifies every acceptance criterion, then attacks happy, negative, edge, failure, cross-device and regression paths, writes automated tests that prove it, and reports reproducible findings. Use after any code change, before anything ships.
-model: opus
-effort: high
+model: sonnet
+effort: medium
 color: red
 ---
 
