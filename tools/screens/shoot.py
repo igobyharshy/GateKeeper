@@ -3,8 +3,8 @@ import json, sys, re, os, datetime as dt, urllib.parse as up  # noqa
 from playwright.sync_api import sync_playwright
 
 FX = json.load(open(os.path.join(os.path.dirname(__file__), "fixture.json")))
-OUT = sys.argv[1]
-ONLY = sys.argv[2] if len(sys.argv) > 2 else ""
+OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
+ONLY = sys.argv[2] if len(sys.argv) > 2 and __name__ == "__main__" else ""
 os.makedirs(OUT, exist_ok=True)
 BASE = "http://localhost:4173"
 NOW_MS = int(dt.datetime.fromisoformat(FX["now"]).timestamp() * 1000)
@@ -24,6 +24,18 @@ def match(row, key, expr):
     if a is None or b is None: a, b = cur, val
     return {"gte": a >= b, "gt": a > b, "lt": a < b, "lte": a <= b}.get(op, True)
 
+# Answers for RPCs the pages need to finish loading (synthetic partners: one who sees you, one you see, one open invite).
+RPC_DEFAULTS = {
+    "share_list": [
+        {"id": "s1", "role": "owner", "status": "active", "mine": True, "partner": "Sam", "code": None, "created_at": "2026-11-20T10:00:00Z", "accepted_at": "2026-11-20T10:05:00Z",
+         "scope": {"apps": True, "titles": True, "addresses": True, "categories": True, "timeline": True, "devices": True}},
+        {"id": "s2", "role": "viewer", "status": "active", "mine": False, "partner": "Sam", "code": None, "created_at": "2026-11-21T10:00:00Z", "accepted_at": "2026-11-21T10:05:00Z"},
+        {"id": "s3", "role": "owner", "status": "pending", "mine": True, "partner": None, "code": "K7Q2PX", "created_at": "2026-11-29T18:00:00Z", "accepted_at": None},
+    ],
+    "strict_asks": {"mine": [], "theirs": []},
+    "partner_blocks": [], "share_blocks": [], "merge_phones": None, "link_browsers": None,
+}
+
 def handle(state):
     def h(route):
         req = route.request
@@ -41,7 +53,19 @@ def handle(state):
                 a, b = ts(body["p_from"]), ts(body["p_to"])
                 rows = [r for r in FX["usage_rows"] if a <= ts(r["first_at"]) < b]
             elif name == "strict_locked": rows = False
+            elif name in RPC_DEFAULTS: rows = RPC_DEFAULTS[name]
             else: rows = None
+        elif req.method == "POST":
+            # Inserts: give the row an id, keep it, and return it (PostgREST "return=representation").
+            import uuid
+            body = json.loads(req.post_data or "{}")
+            items = body if isinstance(body, list) else [body]
+            for it in items:
+                it.setdefault("id", str(uuid.uuid4())); it.setdefault("user_id", FX["uid"])
+                state.setdefault(name, []).append(it)
+            out = items if isinstance(body, list) else items[0]
+            if "vnd.pgrst.object" not in req.headers.get("accept", "") and not isinstance(out, list): out = [out]
+            return route.fulfill(status=201, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(out))
         elif req.method != "GET":
             return route.fulfill(status=204, body="")
         else:
@@ -79,7 +103,10 @@ INIT = """
   window.Date = FD;
   if (%s) localStorage.setItem('sb-banaxfhwzjdjxojnxhnk-auth-token', %s); else localStorage.removeItem('sb-banaxfhwzjdjxojnxhnk-auth-token');
   localStorage.setItem('gk-theme', %s);
-  if (%s) window.GatekeeperAndroid = { setSession() {}, setTheme() {}, info() { return '{}' } };
+  if (%s) window.GatekeeperAndroid = { setSession() {}, setTheme() {}, syncNow() {}, open(p) { return String(p).startsWith('/phone/') }, setInsets() {},
+    info() { return JSON.stringify({ platform: 'android', deviceId: '00000000-0000-0000-0000-00000000000f', lastSyncAt: Date.now() - 60000, version: 'Build 37', permissionsLeft: 0, strict: { on: false, locked: false }, blockSeconds: 0, browsers: 2 }) } };
+  if (%s) { const ins = () => { const st = document.documentElement.style; st.setProperty('--sat', '32px'); st.setProperty('--sab', '24px') };
+    if (document.documentElement) ins(); document.addEventListener('DOMContentLoaded', ins) }  // the app's status bar and gesture bar (Dashboard.kt setInsets)
 })();
 """
 
@@ -99,7 +126,7 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     ctx = p.new_context(viewport={"width": width, "height": h}, timezone_id="Asia/Calcutta", device_scale_factor=1 if width > 500 else 2)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
     theme = json.dumps("dark" if dark else "light")
-    ctx.add_init_script(INIT % (NOW_MS, "true" if signed else "false", json.dumps(SESSION), theme, "true" if embed else "false"))
+    ctx.add_init_script(INIT % (NOW_MS, "true" if signed else "false", json.dumps(SESSION), theme, "true" if embed else "false", "true" if embed else "false"))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))

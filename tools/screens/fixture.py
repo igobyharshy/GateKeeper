@@ -10,11 +10,11 @@ PC, VIV, CHR, FF, PHONE = (str(uuid.UUID(int=i)) for i in (11, 12, 13, 14, 15))
 def iso(t): return t.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
 
 devices = [
-    dict(id=PC, user_id=UID, kind="windows", name="Harshy", platform="Windows 11", app_version="8.0.0", last_seen_at=iso(NOW), created_at="2026-11-01T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False, meta={}),
+    dict(id=PC, user_id=UID, kind="windows", name="Home PC", platform="Windows 11", app_version="8.0.0", last_seen_at=iso(NOW), created_at="2026-11-01T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False, meta={}),
     dict(id=VIV, user_id=UID, kind="chrome", name="Chrome on Windows", platform="Windows", app_version="8.12", last_seen_at=iso(NOW), created_at="2026-11-02T00:00:00Z", parent_id=PC, browser="vivaldi.exe", browser_name="Vivaldi", link_manual=False, meta={}),
     dict(id=CHR, user_id=UID, kind="chrome", name="Chrome on Windows", platform="Windows", app_version="8.12", last_seen_at=iso(NOW - dt.timedelta(hours=3)), created_at="2026-11-03T00:00:00Z", parent_id=PC, browser="chrome.exe", browser_name="Google Chrome", link_manual=False, meta={}),
     dict(id=FF, user_id=UID, kind="firefox", name="Firefox on Windows", platform="Windows", app_version="8.12", last_seen_at=iso(NOW - dt.timedelta(days=9)), created_at="2026-11-04T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False, meta={}),
-    dict(id=PHONE, user_id=UID, kind="android", name="Harshy's Graphene Phone", platform="Android 16", app_version="Build 8", last_seen_at=iso(NOW - dt.timedelta(minutes=4)), created_at="2026-11-01T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False,
+    dict(id=PHONE, user_id=UID, kind="android", name="Pixel 9a", platform="Android 16", app_version="Build 8", last_seen_at=iso(NOW - dt.timedelta(minutes=4)), created_at="2026-11-01T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False,
          meta={"apps": [{"pkg": p, "label": l} for p, l in [("com.instagram.android", "Instagram"), ("com.google.android.youtube", "YouTube"), ("com.whatsapp", "WhatsApp"), ("org.telegram.messenger", "Telegram"), ("com.spotify.music", "Spotify"), ("com.android.chrome", "Chrome")]],
                "strict": {"on": True, "locked": False, "method": "cooldown"}, "blocks": {"p1": 41, "p2": 7}, "profilesAt": int(NOW.timestamp() * 1000)}),
 ]
@@ -115,7 +115,7 @@ cat("Development", 8, "#1a73e8", [rule("app", "Code.exe", "equals"), rule("app",
 cat("Design", 8, "#c2185b", [rule("app", "Figma.exe", "equals"), rule("domain", "m3.material.io"), rule("domain", "dribbble.com"), rule("domain", "pinterest.com", **{"and": [rule("page", "UI")]})])
 cat("Music", 6, "#6a9f5b", [rule("app", "Spotify.exe", "equals"), rule("app", "com.spotify.music", "equals")])
 
-settings = dict(user_id=UID, display_name="Harshy", timezone="Asia/Calcutta", day_start_minute=240,
+settings = dict(user_id=UID, display_name="Home PC", timezone="Asia/Calcutta", day_start_minute=240,
                 goals={"screenMinutes": 360, "distractingMinutes": 60}, protection={"method": "none"},
                 strict={"enabled": True, "method": "cooldown", "cooldownMinutes": 15, "typingWords": 30, "unlockMinutes": 15, "hasPin": False,
                         "schedule": {"on": True, "days": [True] * 5 + [False, False], "from": 600, "to": 1140}},
