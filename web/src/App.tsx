@@ -20,6 +20,13 @@ import { usePhoneInfo } from './phone'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
+/**
+ * /dev/partners-a and /dev/partners-b: two phone prototypes of Partners with made-up people (no
+ * network, nothing saved). Not linked anywhere; they open without signing in so a preview build can
+ * be tried on a phone.
+ */
+const PartnersProto = { a: lazy(() => import('./dev/partners/ProtoA')), b: lazy(() => import('./dev/partners/ProtoB')) }
+const PROTO_PATH = /^\/dev\/partners-(a|b)\/?$/
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -157,6 +164,8 @@ function Shell() {
   // web app's own mobile layout, the same as in a phone's browser.
   const android = host() === 'android'
   const embed = android && !window.GatekeeperAndroid?.syncNow
+  const proto = PROTO_PATH.exec(pathname)?.[1] as 'a' | 'b' | undefined
+  if (proto) { const P = PartnersProto[proto]; return <Suspense fallback={null}><P /></Suspense> }
   if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />
   return (
