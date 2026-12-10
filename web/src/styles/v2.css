@@ -578,3 +578,19 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 .blocked-card .blk-row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .blocked-card .blk-row .ellipsis { flex: 1; min-width: 0; }
 .blocked-card .link, .asks .link { margin-top: 8px; }
+
+/* A day sealed (activity/Reward.tsx): stars fill one by one, the row settles, the line fades in. Transform and opacity only. */
+.seal { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+.seal-stars { display: inline-flex; gap: 1px; }
+.seal-star { position: relative; display: inline-grid; }
+.seal-star > .icon { grid-area: 1 / 1; }
+.seal-o { color: var(--outline); }
+.seal-on { color: var(--star); }
+.seal.play .seal-on { animation: seal-star var(--seal-star) var(--ease) both; animation-delay: calc(var(--i) * var(--seal-stagger)); }
+.seal.play .seal-stars { animation: seal-settle var(--seal-settle) var(--ease) both; animation-delay: calc((var(--seal-n) - 1) * var(--seal-stagger) + var(--seal-star)); }
+.seal.play .seal-line { animation: seal-fade 200ms var(--ease) both; }
+.seal-line { display: flex; flex-direction: column; align-items: flex-end; font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+@keyframes seal-star { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes seal-settle { 50% { transform: scale(1.04); } }
+@keyframes seal-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .seal.play .seal-on, .seal.play .seal-stars, .seal.play .seal-line { animation: none; } }
