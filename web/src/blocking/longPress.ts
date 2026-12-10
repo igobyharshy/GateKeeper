@@ -27,7 +27,15 @@ export function useLongPress(onLong: (() => void) | null, ms = LONG_PRESS_MS): L
   cb.current = onLong
   const cancel = () => { window.clearTimeout(timer.current); start.current = null }
   const fire = () => { fired.current = true; start.current = null; haptic('tick'); cb.current?.() }
-  if (!onLong) return {}
+  // The click that ends a long-press is swallowed even after the list has switched to selecting
+  // (and turned long-press off), or it would unselect the row it just selected.
+  const swallow = (e: MouseEvent) => {
+    if (!fired.current) return
+    e.preventDefault()
+    e.stopPropagation()
+    fired.current = false
+  }
+  if (!onLong) return { onClickCapture: swallow }
   return {
     onPointerDown: (e) => {
       if (e.button !== 0) return
@@ -49,12 +57,7 @@ export function useLongPress(onLong: (() => void) | null, ms = LONG_PRESS_MS): L
       cancel()
       fire()
     },
-    onClickCapture: (e) => {
-      if (!fired.current) return
-      e.preventDefault()
-      e.stopPropagation()
-      fired.current = false
-    },
+    onClickCapture: swallow,
   }
 }
 
@@ -66,5 +69,5 @@ export function useLongPressFor<K>(onLong: ((key: K) => void) | null, ms = LONG_
     ...h,
     onPointerDown: (e) => { key.current = k; h.onPointerDown?.(e) },
     onContextMenu: (e) => { key.current = k; h.onContextMenu?.(e) },
-  } : {})
+  } : { onClickCapture: h.onClickCapture })
 }

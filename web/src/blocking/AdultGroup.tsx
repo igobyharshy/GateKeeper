@@ -25,11 +25,11 @@ export function AdultGroup({ on, safeSearch, redditNsfw, locked, onChange }: {
     )
   }
   return (
-    <section className="col" aria-labelledby="adult-h">
+    <section className="col adult-group" aria-labelledby="adult-h">
       <div className="sec-head"><h2 id="adult-h">Adult content</h2></div>
       <div className="lgroup">
         {row('on', 'Block adult sites', locked && on ? 'Strict Mode keeps this on' : 'Porn and other adult sites, in every browser', on, false)}
-        {row('safeSearch', 'Safe search everywhere', 'Google, Bing, DuckDuckGo and more', safeSearch, true)}
+        {row('safeSearch', 'Safe search', 'On Google, Bing, DuckDuckGo and more', safeSearch, true)}
         {row('redditNsfw', 'Hide NSFW on Reddit', "Not in feeds or search, and won't open", redditNsfw, true)}
       </div>
     </section>

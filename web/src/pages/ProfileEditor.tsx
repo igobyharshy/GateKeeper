@@ -235,7 +235,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     busy.current = busy.current.then(async () => {
       try {
         const position = Math.max(0, ...blockSets.map((b) => b.position)) + 1
-        const res = await supabase.from('block_sets').insert({ name: draftNameRef.current, config: next, position }).select('id').single()
+        const res = await supabase.from('block_sets').insert({ name: draftNameRef.current, enabled: true, config: next, position }).select('id').single()
         if (res.error) { making.current = false; toast(saveError(res.error.message)); setCfg(DEFAULT_BLOCK_CONFIG); return }
         const newId = (res.data as { id: string }).id
         idRef.current = newId
@@ -355,7 +355,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       <TopBar back={toBlocking} title={<span className={cx('tb-name', scrolled && 'on')}>{shownName}</span>} docTitle={shownName}
         actions={!existing ? undefined : archived ? <>{!locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn>}{moreMenu}</> : <>{onSwitch}{moreMenu}</>} />
       <ProfileHeader name={shownName} editable={!locked} select={draft && !existing} onRename={(n) => rename(n)} onHidden={setScrolled}
-        summary={!existing ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'} />
+        summary={!existing || (!cfg.block.length && !cfg.phone?.sections?.length && !cfg.phone?.allSites) ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'} />
       <StrictBanner />
     </>
   ) : existing && (
@@ -432,7 +432,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
           )}
         </div>
         <h2 className="sec-label">When</h2>
-        <div className="rows">{row('when', 'schedule', 'Schedule and limits', `${daysLine(cfg)} · ${allowanceLine(cfg)}`, false)}</div>
+        <div className="rows">{row('when', 'schedule', 'Schedule and limits', whenLine(cfg), false)}</div>
         <h2 className="sec-label">Exceptions</h2>
         <div className="rows">{row('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : 'Nothing', false)}</div>
       </section>
