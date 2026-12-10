@@ -240,7 +240,39 @@ AFTER_STATES = NAV + [
     ("g7-dev", "strict", "/dev/blocking/strict", {"embed": False}),
 ]
 
-STATES = AFTER_STATES if AFTER else BEFORE
+PHONE_ID = "00000000-0000-0000-0000-00000000000f"
+
+
+def phone_strict(**strict):
+    out = copy.deepcopy(FX["devices"])
+    for d in out:
+        if d["kind"] == "android": d["meta"] = dict(d["meta"], strict=strict)
+    return out
+
+
+def bottom(p):
+    p.evaluate("() => { const m = document.querySelector('.main'); if (m) m.scrollTop = m.scrollHeight }")
+    p.wait_for_timeout(500)
+
+
+# Round 2 (iteration): the screens the owner listed, light and dark. "vp" = the phone's viewport only.
+R2_BASE = [
+    ("r2-blocking", "top", "/blocking", {"vp": True}),
+    ("r2-blocking", "bottom", "/blocking", {"vp": True, "acts": [bottom]}),
+    ("r2-blocking", "locked-top", "/blocking", {"vp": True, "fx": {"settings": settings(strict=LOCKED)}}),
+    ("r2-strict", "list", "/blocking/strict", {}),
+    ("r2-strict", "computers-off", "/blocking/strict?d=pc", {"fx": {"settings": settings(strict={"enabled": False, "method": "cooldown", "cooldownMinutes": 15})}}),
+    ("r2-strict", "computers-locked", "/blocking/strict?d=pc", {"fx": {"settings": settings(strict=LOCKED)}}),
+    ("r2-strict", "phone-in-browser-off", f"/blocking/strict?d={PHONE_ID}", {"embed": False, "fx": {"devices": phone_strict(on=False, locked=False)}}),
+    ("r2-strict", "phone-in-browser-locked", f"/blocking/strict?d={PHONE_ID}", {"embed": False, "fx": {"devices": phone_strict(on=True, locked=True, method="typing")}}),
+    ("r2-profile", "profile", f"/blocking/browser/{P1}", {"acts": [skip_pause]}),
+    ("r2-profile", "rules", f"/blocking/browser/{P1}", {"sheet": True, "acts": [skip_pause, row("YouTube channels"), wait(500)]}),
+    ("r2-profile", "rules-select", f"/blocking/browser/{P1}", {"sheet": True, "acts": [skip_pause, row("YouTube channels"), wait(500), longpress(".rule-line"), tap(".rule-line", 1), tap(".rule-line", 2), wait(200)]}),
+    ("r2-profile", "pause", f"/blocking/browser/{P1}", {"sheet": True, "acts": [wait(4000)]}),
+]
+R2_STATES = [x for g, st, path, o in R2_BASE for x in ((g, st, path, o), (g, st + "-dark", path, dict(o, dark=True)))]
+
+STATES = R2_STATES if "--r2" in sys.argv else AFTER_STATES if AFTER else BEFORE
 
 
 def run(b, out, group, state, path, o):
@@ -278,7 +310,7 @@ def run(b, out, group, state, path, o):
         bx = el.bounding_box()
         page.screenshot(path=fn, clip={"x": 0, "y": max(0, bx["y"] - 40), "width": w, "height": bx["height"] + 56})
     else:
-        if not o.get("sheet") and not o.get("early"):
+        if not o.get("sheet") and not o.get("early") and not o.get("vp"):
             full = page.evaluate("() => { const m = document.querySelector('.main'); return m ? m.scrollHeight - m.clientHeight : 0 }")
             if full > 0:
                 page.set_viewport_size({"width": w, "height": min(H + full, 6000)}); page.wait_for_timeout(400)
