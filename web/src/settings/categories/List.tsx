@@ -64,7 +64,7 @@ export function CategoryList({ rows, notSorted, loading, locked, notice, onOpen,
             </ListGroup>
           </>
         )}
-        {!reordering && !loading && <WhereDoesItGo test={test} />}
+        {!reordering && !loading && rows.length > 0 && <WhereDoesItGo test={test} />}
       </div>
       {!reordering && !locked && !loading && rows.length > 0 && <Fab icon="add" label="New category" onClick={onNew} />}
     </>

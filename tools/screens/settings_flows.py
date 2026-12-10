@@ -49,6 +49,15 @@ def role(r, name, i=0):
     return lambda p: p.get_by_role(r, name=name).nth(i).click()
 
 
+def dev_row(i):
+    """The i-th row in the device list (rows open the rename/remove sheet)."""
+    return lambda p: p.locator(".lgroup").first.locator(".lrow-main").nth(i).click()
+
+
+def placeholder(ph, v):
+    return lambda p: p.get_by_placeholder(ph).first.fill(v)
+
+
 def fill(sel, v):
     return lambda p: p.locator(sel).first.fill(v)
 
@@ -70,8 +79,8 @@ STATES = [
     ("g1-home", "this-phone-perm-left", "/settings/phone", {"init": PHONE_INFO_PERM}),
     # G2 General, Appearance, Account
     ("g2-you", "general", "/settings/general", {}),
-    ("g2-you", "general-no-name", "/settings/general", {"fx": {"settings": settings(display_name=None)}}),
-    ("g2-you", "general-long-name", "/settings/general", {"fx": {"settings": settings(display_name=LONG)}}),
+    ("g2-you", "general-no-name", "/settings/account", {"fx": {"settings": settings(display_name=None)}}),
+    ("g2-you", "general-long-name", "/settings/account", {"fx": {"settings": settings(display_name=LONG)}}),
     ("g2-you", "appearance", "/settings/appearance", {}),
     ("g2-you", "appearance-dark", "/settings/appearance", {"dark": True}),
     ("g2-you", "account", "/settings/account", {}),
@@ -80,9 +89,9 @@ STATES = [
     ("g3-devices", "list", "/settings/devices", {}),
     ("g3-devices", "empty", "/settings/devices", {"fx": {"devices": []}}),
     ("g3-devices", "long-names", "/settings/devices", {"fx": {"devices": [dict(d, name=LONG if i in (0, 4) else d["name"]) for i, d in enumerate(FX["devices"])]}}),
-    ("g3-devices", "sheet-computer", "/settings/devices", {"sheet": True, "acts": [role("button", "Rename or remove", 0), wait(500)]}),
-    ("g3-devices", "sheet-browser", "/settings/devices", {"sheet": True, "acts": [role("button", "Rename or remove", 1), wait(500)]}),
-    ("g3-devices", "sheet-locked", "/settings/devices", {"sheet": True, "fx": {"settings": settings(strict=LOCKED)}, "acts": [role("button", "Rename or remove", 0), wait(500)]}),
+    ("g3-devices", "sheet-computer", "/settings/devices", {"sheet": True, "acts": [dev_row(0), wait(500)]}),
+    ("g3-devices", "sheet-browser", "/settings/devices", {"sheet": True, "acts": [dev_row(1), wait(500)]}),
+    ("g3-devices", "sheet-locked", "/settings/devices", {"sheet": True, "fx": {"settings": settings(strict=LOCKED)}, "acts": [dev_row(0), wait(500)]}),
     # G4 Tracking
     ("g4-tracking", "default", "/settings/tracking", {}),
     ("g4-tracking", "background-apps", "/settings/tracking", {"fx": {"settings": settings(tracking={"privateTabs": True, "background": [{"app": "spotify.exe", "name": "Spotify", "when": "running"}, {"app": "discord.exe", "name": "Discord", "when": "visible"}]})}}),
@@ -98,17 +107,18 @@ STATES = [
     ("g6-categories", "list-empty", "/categories", {"fx": {"categories": []}}),
     ("g6-categories", "list-many-long", "/categories", {"fx": {"categories": many_categories()}}),
     ("g6-categories", "list-locked", "/categories", {"fx": {"settings": settings(strict=LOCKED)}}),
-    ("g6-categories", "tester-match", "/categories", {"acts": [fill(".tester input", "youtube.com"), wait(300)]}),
-    ("g6-categories", "tester-conflict", "/categories", {"fx": {"categories": conflict_categories()}, "acts": [fill(".tester input", "youtube.com"), wait(300)]}),
-    ("g6-categories", "tester-none", "/categories", {"acts": [fill(".tester input", "duolingo"), wait(300)]}),
+    ("g6-categories", "tester-match", "/categories", {"acts": [placeholder("An app, site or title", "youtube.com"), wait(300)]}),
+    ("g6-categories", "tester-conflict", "/categories", {"fx": {"categories": conflict_categories()}, "acts": [placeholder("An app, site or title", "youtube.com"), wait(300)]}),
+    ("g6-categories", "tester-none", "/categories", {"acts": [placeholder("An app, site or title", "duolingo"), wait(300)]}),
     ("g6-categories", "editor", f"/categories/{CAT['Social media']}", {}),
     ("g6-categories", "editor-sub", f"/categories/{CAT['VFX breakdowns']}", {}),
     ("g6-categories", "editor-new", "/categories/new", {}),
-    ("g6-categories", "editor-rule-open", f"/categories/{CAT['Video']}", {"acts": [tap(".rule-line"), wait(300)]}),
-    ("g6-categories", "editor-rule-dup", f"/categories/{CAT['Video']}", {"acts": [fill(".rule-add input", "Corridor"), lambda p: p.locator(".rule-add select").nth(0).select_option("title"), tap(".rule-add button[type=submit]"), fill(".rule-add input", "Corridor"), tap(".rule-add button[type=submit]"), wait(200)]}),
-    ("g6-categories", "editor-regex-bad", f"/categories/{CAT['Video']}", {"acts": [lambda p: p.locator(".rule-add select").nth(1).select_option("regex"), fill(".rule-add input", "(shorts"), wait(200)]}),
+    ("g6-categories", "editor-rule-open", f"/categories/{CAT['Video']}", {"acts": [tap(".cat-rules .lrow-main"), wait(300)]}),
+    ("g6-categories", "editor-rule-dup", f"/categories/{CAT['Video']}", {"acts": [lambda p: p.locator(".cat-add-row select").first.select_option("title"), fill(".cat-add-row input", "Corridor"), tap(".cat-add-row button[type=submit]"), wait(600), fill(".cat-add-row input", "Corridor"), tap(".cat-add-row button[type=submit]"), wait(200)]}),
+    ("g6-categories", "editor-regex-bad", f"/categories/{CAT['Video']}", {"sheet": True, "acts": [tap(".cat-rules .lrow-main"), wait(300), lambda p: p.locator(".dialog select").nth(1).select_option("regex"), fill(".dialog input", "(shorts"), wait(200)]}),
     ("g6-categories", "editor-long-name", "/categories/00000000-0000-4000-9000-000000000099", {"fx": {"categories": many_categories()}}),
     ("g6-categories", "editor-gone", "/categories/00000000-0000-4000-9000-0000000000ff", {}),
+    ("g6-categories", "list-reorder", "/categories", {"acts": [lambda p: p.get_by_role("button", name="Reorder").click(), wait(300)]}),
     ("g6-categories", "editor-locked", f"/categories/{CAT['Social media']}", {"fx": {"settings": settings(strict=LOCKED)}}),
     ("g6-categories", "not-sorted", "/categories/__uncategorized__", {}),
     ("g6-categories", "not-sorted-locked", "/categories/__uncategorized__", {"fx": {"settings": settings(strict=LOCKED)}}),
