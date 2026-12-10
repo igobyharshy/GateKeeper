@@ -12,6 +12,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Seg, Select, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
+import { PHONE_PAGES } from './SettingsPhone'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   ...(inPhoneApp() ? [{ id: 'phone', label: 'This phone', icon: 'phone' as IconName }] : []),
@@ -44,8 +45,10 @@ export default function Settings() {
       {section === 'account' && <Account />}
     </>
   )
-  // A phone: a list of sections, each its own page.
+  // A phone: a list of sections, each its own page (web/src/settings/ via SettingsPhone.tsx).
   if (phone) {
+    const Page = PHONE_PAGES[SECTIONS.some((x) => x.id === section) ? section : '']
+    if (Page) return <Page />
     const cur = SECTIONS.find((x) => x.id === section)
     if (!cur) return <SettingsIndex />
     return (

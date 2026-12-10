@@ -23,7 +23,8 @@ interface Store {
   protection: Protection
   appearance: Appearance
   reload: () => Promise<void>
-  saveSettings: (patch: Partial<Settings>) => Promise<void>
+  /** Saves at once; resolves to the error message when the save failed (the change is then rolled back), else null. */
+  saveSettings: (patch: Partial<Settings>) => Promise<string | null>
   /** Updates settings here only (after a server function already changed them). */
   patchSettings: (patch: Partial<Settings>) => void
   /** After block sets change: tells the extension (if it's in this browser) to pick them up now. */
@@ -121,10 +122,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const patchSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...patch } : s)), [])
 
   const saveSettings = useCallback(
-    async (patch: Partial<Settings>) => {
-      if (!session) return
-      setSettings((s) => (s ? { ...s, ...patch } : s))
-      await supabase.from('settings').update(patch).eq('user_id', session.user.id)
+    async (patch: Partial<Settings>): Promise<string | null> => {
+      if (!session) return null
+      let before: Settings | null = null
+      setSettings((s) => { before = s; return s ? { ...s, ...patch } : s })
+      const res = await supabase.from('settings').update(patch).eq('user_id', session.user.id)
+      if (!res.error) return null
+      // Put back what was there, so nothing looks saved that isn't.
+      const keys = Object.keys(patch) as (keyof Settings)[]
+      setSettings((s) => (s && before ? { ...s, ...Object.fromEntries(keys.map((k) => [k, before![k]])) } : s))
+      return res.error.message
     },
     [session],
   )

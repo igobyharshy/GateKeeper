@@ -15,6 +15,7 @@ import { Btn, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, 
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
+import { CategoriesPhone } from './CategoriesPhone'
 
 const COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
 const NEW = 'new'
@@ -33,6 +34,8 @@ export default function Categories() {
   // A phone: the list, and a category on its own page (not an editor far down the list).
   const phone = useNarrow()
   const toSettings = useBack('/settings')
+  // A phone: its own screens (web/src/settings/categories/ via CategoriesPhone.tsx).
+  if (phone) return <CategoriesPhone id={id} usage={{ items: week.stats.items, byCategory: week.stats.byCategory, pending: usagePending }} />
   if (phone && id) {
     const name = id === NEW ? 'New category' : id === UNCATEGORIZED ? 'Not sorted' : categories.find((c) => c.id === id)?.name ?? 'Category'
     return (

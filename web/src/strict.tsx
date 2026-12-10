@@ -42,8 +42,8 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
-/** Shown on pages Strict Mode protects. */
-export function StrictBanner() {
+/** Shown on pages Strict Mode protects. [lockedLine] says what's allowed here while locked (default: adding, not removing). */
+export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lockedLine?: string } = {}) {
   const { st, locked, line, apply } = useStrict()
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
@@ -56,7 +56,7 @@ export function StrictBanner() {
         <Icon name={locked ? 'lock' : 'lockOpen'} />
         <div className="col grow">
           <span className="t-tm">{locked ? 'Strict Mode is on' : line}</span>
-          <span className="t-bs c-muted">{locked ? `You can add, not remove.` : 'Changes are allowed until it locks again.'}</span>
+          <span className="t-bs c-muted">{locked ? lockedLine : 'Changes are allowed until it locks again.'}</span>
         </div>
         {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
         {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
