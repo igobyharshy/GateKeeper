@@ -13,6 +13,7 @@ import {
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
   MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
+  MdArrowUpward, MdArrowDownward, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -43,6 +44,7 @@ const MAP = {
   touch: MdOutlineTouchApp, wifi: MdWifi, pause: MdPauseCircleOutline, play: MdPlayCircleOutline, camera: MdOutlinePhotoCamera, forum: MdOutlineForum, at: MdAlternateEmail,
   checkBox: MdCheckBox, checkBoxOff: MdCheckBoxOutlineBlank, move: MdDriveFileMove, group: MdOutlineGroups, link: MdOutlineLink, visibility: MdOutlineVisibility,
   call: MdOutlineCall, share: MdOutlineShare, key: MdOutlineKey, visibilityOff: MdOutlineVisibilityOff, bell: MdOutlineNotifications, sort: MdOutlineSort, cloudOff: MdOutlineCloudOff,
+  arrowUp: MdArrowUpward, arrowDown: MdArrowDownward, reorder: MdOutlineSwapVert, error: MdOutlineErrorOutline, radioOn: MdRadioButtonChecked, radioOff: MdRadioButtonUnchecked,
   // Filled, for the page you're on in the navigation.
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,
 } satisfies Record<string, IconType>

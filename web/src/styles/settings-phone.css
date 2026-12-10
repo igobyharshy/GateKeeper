@@ -1,0 +1,58 @@
+/* Settings on phones (web/src/settings/*). Phones only: computers keep their own Settings layout.
+   Values come from tokens.css; the kit's rows, sections and sheets do most of the work. */
+
+@media (max-width: 860px) {
+  /* A page of grouped rows: groups 2 px apart inside, sections 24 px apart. */
+  .set-page { display: flex; flex-direction: column; }
+  .set-page > .sec-head:first-child, .set-page > .set-error + .sec-head, .set-page > .banner + .sec-head { margin-top: var(--space-2); }
+  .set-page > .banner { margin: var(--space-2) 0; }
+
+  /* A failed save: stays until the next one works. */
+  .set-error { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-2) 0; padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4);
+    border-radius: var(--r-md); background: var(--error-container); color: var(--on-error-container); }
+  .set-error > .icon { flex: none; width: 24px; height: 24px; }
+  .set-error-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .set-error-text .t-bl { font-weight: 500; }
+  .set-error .btn.text { color: var(--on-error-container); }
+
+  /* A short note under a group. */
+  .set-note { display: flex; align-items: flex-start; gap: var(--space-2); margin: var(--space-2) var(--space-1) 0; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .set-note > .icon { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+
+  /* Rows that need you (blocking off) and rows that are quiet (a device that stopped syncing). */
+  .lrow.alert .lrow-lead.box { background: var(--error-container); color: var(--on-error-container); }
+  .lrow.alert .lrow-sub { color: var(--error); }
+  .lrow.disabled { color: var(--on-surface-variant); }
+  .lrow.disabled .lrow-main { cursor: default; }
+  .lrow.disabled button.lrow-main::before { display: none; }
+  .lrow.sub { padding-left: calc(var(--space-4) + var(--space-6)); }
+  .lrow-lead .set-dot { width: 16px; height: 16px; border-radius: var(--r-full); }
+  .lrow-meta.t-num { font-variant-numeric: tabular-nums; }
+  .set-trail-text { font: var(--t-label-l); color: var(--on-surface-variant); white-space: nowrap; }
+
+  /* A block inside a group: a title, a line, and a control under them (segmented choices). */
+  .set-block { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--r-xs); background: var(--surface-low); }
+  .lgroup > .set-block:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+  .lgroup > .set-block:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+  .set-block-text { display: flex; flex-direction: column; }
+  .set-block-text .t-bl { color: var(--on-surface); }
+  .set-block-text .t-bm { color: var(--on-surface-variant); }
+  .set-fields { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-low); }
+  .field.disabled { opacity: 0.6; }
+
+  /* Sheets of choices: one 56 px row per choice, the radio at the end. */
+  .pick-list { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)); }
+  .pick-row { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4) var(--space-2) var(--space-4);
+    text-align: left; color: var(--on-surface); }
+  .pick-row:disabled { color: var(--on-surface-variant); }
+  .pick-lead { display: grid; place-items: center; flex: none; width: 24px; color: var(--on-surface-variant); }
+  .pick-lead .set-dot { width: 16px; height: 16px; border-radius: var(--r-full); }
+  .pick-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .pick-text .t-bl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick-text .t-bm { color: var(--on-surface-variant); }
+  .pick-radio { flex: none; width: 24px; height: 24px; color: var(--on-surface-variant); }
+  .pick-row.on .pick-radio { color: var(--primary); }
+
+  /* Rows that leave a list (sorted, removed): a short fade, nothing under reduced motion. */
+  .leaving { opacity: 0; transition: opacity var(--motion-short) var(--ease); }
+}

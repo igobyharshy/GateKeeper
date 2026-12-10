@@ -199,9 +199,9 @@ export function ListGroup({ children, className }: { children: ReactNode; classN
  * slot is [meta] text, then [trail]: 'chev' for a chevron, or a control (a Switch) that keeps its
  * own taps. A switch-only row passes the same toggle as [onClick].
  */
-export function ListRow({ lead, box, title, sub, meta, trail, onClick, href, danger }: {
+export function ListRow({ lead, box, title, sub, meta, trail, onClick, href, danger, disabled, className }: {
   lead?: ReactNode; box?: boolean; title: ReactNode; sub?: ReactNode; meta?: ReactNode; trail?: 'chev' | ReactNode
-  onClick?: () => void; href?: string; danger?: boolean
+  onClick?: () => void; href?: string; danger?: boolean; disabled?: boolean; className?: string
 }) {
   const body = (
     <>
@@ -213,9 +213,9 @@ export function ListRow({ lead, box, title, sub, meta, trail, onClick, href, dan
     </>
   )
   return (
-    <div className={cx('lrow', sub != null && 'two', danger && 'danger')}>
+    <div className={cx('lrow', sub != null && 'two', danger && 'danger', disabled && 'disabled', className)}>
       {href ? <Link className="lrow-main" to={href}>{body}</Link>
-        : onClick ? <button type="button" className="lrow-main" onClick={onClick}>{body}</button>
+        : onClick ? <button type="button" className="lrow-main" onClick={onClick} disabled={disabled}>{body}</button>
           : <div className="lrow-main">{body}</div>}
       {meta != null && <span className="lrow-meta">{meta}</span>}
       {trail === 'chev' ? <Icon name="chevRight" className="lrow-chev" /> : trail != null && <span className="lrow-trail">{trail}</span>}

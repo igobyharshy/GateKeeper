@@ -22,6 +22,8 @@ import { usePhoneInfo } from './phone'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
+/** /dev/settings/*: the phone Settings screens with fake data, before sign-in and without the network (delete when approved). */
+const DevSettings = lazy(() => import('./dev/DevSettings'))
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -218,6 +220,7 @@ function Shell() {
 }
 
 export default function App() {
+  if (location.pathname.startsWith('/dev/settings')) return <BrowserRouter><Suspense><DevSettings /></Suspense></BrowserRouter>
   return (
     <StoreProvider>
       <BrowserRouter>
