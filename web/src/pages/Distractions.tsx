@@ -91,6 +91,7 @@ const SITE_DOMAIN: Record<SiteId, string> = { youtube: 'youtube.com', instagram:
 export function DistractionCards() {
   const { d, save, locked } = useDistractions()
   const nav = useNavigate()
+  const phoneUi = useNarrow()
   return (
     <section className="col gap-8">
       <h2 className="sec-label">Hide distractions</h2>
@@ -104,12 +105,13 @@ export function DistractionCards() {
               <AppMark label={s.name} domain={SITE_DOMAIN[s.id]} size={36} />
               <span className="col grow" style={{ minWidth: 0 }}>
                 <span className="t-bl">{s.name}</span>
-                <span className="t-bs c-muted ellipsis">{!n ? 'Nothing hidden' : on ? `${n} hidden` : 'Off'}</span>
+                <span className="t-bs c-muted ellipsis">{!n ? (phoneUi ? 'Choose what to hide' : 'Nothing hidden') : on ? `${n} hidden` : 'Off'}</span>
               </span>
-              <span onClick={(e) => e.stopPropagation()}>
+              {/* Phones: with nothing chosen yet there is nothing to switch, so the tile just opens. */}
+              {phoneUi && !n ? <Icon name="chevRight" className="c-faint" /> : <span onClick={(e) => e.stopPropagation()}>
                 <Switch on={on && n > 0} label={`Hide distractions on ${s.name}`} disabled={(locked && on && n > 0) || n === 0}
                   onChange={(v) => save(s.id, { on: v })} />
-              </span>
+              </span>}
             </div>
           )
         })}
