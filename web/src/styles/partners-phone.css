@@ -189,12 +189,8 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .dialog .pp-link { background: var(--surface-high); }
 .dialog .pp-link.skeleton { background: linear-gradient(90deg, var(--surface-high), var(--surface-highest), var(--surface-high)); background-size: 200% 100%; }
 
-/* The sheet's handle and title never shrink; a tall sheet scrolls (kit: they can shrink inside the 90dvh cap).
-   The real fix belongs in phone.css and is a separate task (docs/backlog.md). */
-.dialog.pp-sheet > :not(.dialog-body) { flex-shrink: 0; }
-.dialog.pp-sheet:not(.full) > .dialog-body { flex: none; }
-/* A full-height sheet scrolls its body between the fixed title and the fixed buttons. */
-.dialog.pp-sheet.full > .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-top: var(--space-3); }
+/* A full-height sheet: a little more room under the title. */
+.sheet-scrim .dialog.pp-sheet.full > .dialog-body { padding-top: var(--space-3); }
 
 /* Every Partners sheet has the close button, 44 px, at the end of the title row. */
 .sheet-scrim .dialog.pp-sheet:not(.full) .sheet-x { display: inline-flex; }

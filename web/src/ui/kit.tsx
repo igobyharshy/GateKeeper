@@ -459,6 +459,9 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
     const row = !onBack && opener.current ? [...(body.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].find((e) => e.innerText.trim() === opener.current) : undefined
     ;(row ?? head.current)?.focus({ preventScroll: true })
   }, [view]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Scrolled content shows a hairline under the title (phones: only the content scrolls).
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => setScrolled(false), [view])
   const [dy, setDy] = useState(0)
   const start = useRef<number | null>(null)
   const drag = {
@@ -469,7 +472,7 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
   }
   return createPortal(
     <div className="scrim sheet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={cx('dialog', full && 'full', className)} role="dialog" aria-modal aria-labelledby={titleId}
+      <div ref={box} className={cx('dialog', full && 'full', scrolled && 'scrolled', className)} role="dialog" aria-modal aria-labelledby={titleId}
         style={{ ...(narrow ? {} : { width, maxWidth: 'calc(100vw - 32px)' }), transform: dy ? `translateY(${dy}px)` : undefined }}>
         <div className="sheet-handle" {...drag}><i /></div>
         <div className="dialog-title">
@@ -478,6 +481,7 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
           {close && <IBtn className="sheet-x" icon="close" label="Close" onClick={onClose} />}
         </div>
         <div key={view} ref={body} className={cx('col gap-12 dialog-body', step)} style={firstHeight && view !== undefined ? { minHeight: firstHeight } : undefined}
+          onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
           onClickCapture={(e) => { if (!onBack) opener.current = (e.target as HTMLElement).closest<HTMLElement>(FOCUSABLE)?.innerText.trim() ?? null }}>{children}</div>
         {actions && <div className="dialog-actions"><span className="spacer" />{actions}</div>}
       </div>

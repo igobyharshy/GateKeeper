@@ -247,22 +247,27 @@
   .skel-list > .skeleton:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
 
   /* ---------- Kit: sheets, dialogs, snackbar ---------- */
-  /* Sheet: one level, one close pattern (handle, scrim, Back; ✕ only at full height), 56 px title row. */
+  /* Sheet: one level, one close pattern (handle, scrim, Back; ✕ only at full height), 56 px title row.
+     The handle, title and buttons stay put; only the content between them scrolls, so nothing ever slides under the title.
+     Once the content is scrolled, a hairline under the title marks the edge. */
   .sheet-scrim { align-items: flex-end; }
-  .sheet-scrim .dialog { width: 100%; max-width: 100%; max-height: 90dvh; gap: 0; padding: 0 var(--gutter) calc(var(--space-4) + var(--inset-bottom));
+  .sheet-scrim .dialog { width: 100%; max-width: 100%; max-height: 90dvh; gap: 0; padding: 0; overflow: hidden;
     border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-low); box-shadow: none;
     animation: sheet-up var(--motion-medium) var(--ease-emph); transition: transform var(--motion-short) var(--ease); }
   .sheet-scrim .dialog.full { height: 90dvh; }
-  .sheet-handle { display: flex; justify-content: center; align-items: center; height: var(--target); margin: 0 calc(-1 * var(--gutter)); position: sticky; top: 0; z-index: 2;
-    background: inherit; cursor: grab; touch-action: none; }
+  .sheet-scrim .dialog > :not(.dialog-body) { flex: none; }
+  .sheet-handle { display: flex; justify-content: center; align-items: center; height: var(--target); cursor: grab; touch-action: none; }
   .sheet-handle i { width: 32px; height: 4px; border-radius: var(--r-full); background: var(--on-surface-variant); opacity: 0.4; }
-  .dialog-title { position: sticky; top: var(--target); z-index: 1; height: 56px; min-height: 56px; gap: var(--space-1); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-1)) 0; padding: 0 var(--space-1); background: inherit; }
+  .dialog-title { height: 56px; gap: var(--space-1); margin-top: calc(-1 * var(--space-2)); padding: 0 var(--gutter); transition: box-shadow var(--motion-short) var(--ease); }
   .dialog-title > h2, .dialog-title > .t-hs { flex: 1; min-width: 0; margin: 0; font: var(--t-title-l); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-scrim .dialog.scrolled > .dialog-title { box-shadow: inset 0 -1px var(--outline-variant); }
   .sheet-scrim .dialog:not(.full) .sheet-x { display: none; }
-  .sheet-scrim .dialog-body { padding-top: var(--space-1); }
+  .sheet-scrim .dialog-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+    padding: var(--space-2) var(--gutter) calc(var(--space-4) + var(--inset-bottom)); }
+  .sheet-scrim .dialog:has(> .dialog-actions) > .dialog-body { padding-bottom: var(--space-2); }
   .dialog-body.view-push { animation: page-push var(--motion-medium) var(--ease); }
   .dialog-body.view-pop { animation: page-pop var(--motion-medium) var(--ease); }
-  .dialog-actions { position: sticky; bottom: calc(-1 * (var(--space-4) + var(--inset-bottom))); background: inherit; padding: var(--space-3) 0 var(--space-1); margin-bottom: calc(-1 * var(--space-1)); }
+  .dialog-actions { padding: var(--space-3) var(--gutter) calc(var(--space-4) + var(--inset-bottom)); }
 
   /* Confirm: a centred M3 basic dialog, only for destructive or irreversible actions. */
   .confirm-scrim { align-items: center; padding: var(--space-6); }

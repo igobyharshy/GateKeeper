@@ -271,6 +271,8 @@ a.state, button.state { cursor: pointer; }
   .rule-line .k { grid-column: 1; grid-row: 1; }
   .rule-line .v { grid-column: 1; grid-row: 2; }
   .rule-line .ibtn { grid-column: 2; grid-row: 1 / span 2; }
+  /* A plain list has no kind line: the value takes the only row, level with the checkbox and ✕. */
+  .rule-list.plain .rule-line .v, .rule-list.plain .rule-line .ibtn { grid-row: 1; }
 }
 .sel-native { position: relative; cursor: pointer; padding-right: 30px; min-width: 0; }
 .sel-native select { appearance: none; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; min-width: 0; width: 100%; }
