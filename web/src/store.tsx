@@ -31,9 +31,11 @@ interface Store {
   /** Shows a snackbar; with an [action] (Undo) it stays longer. */
   /** False until the first load of settings, devices, categories and blocking profiles has answered: show a Skeleton, not an empty state. */
   loaded: boolean
-  toast: (msg: string, opts?: ToastOptions) => void
+  /** Returns the snackbar's id, to dismiss exactly this one later. */
+  toast: (msg: string, opts?: ToastOptions) => number
   snack: Snack | null
-  dismissToast: () => void
+  /** Hides the snackbar; with an [id], only if that one is still showing. */
+  dismissToast: (id?: number) => void
 }
 
 export interface ToastOptions { action?: { label: string; run: () => void }; ms?: number }
@@ -137,8 +139,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const id = ++snackIds
     setSnack({ id, msg, action: opts.action })
     window.setTimeout(() => setSnack((s) => (s?.id === id ? null : s)), opts.ms ?? (opts.action ? TOAST_ACTION_MS : TOAST_MS))
+    return id
   }, [])
-  const dismissToast = useCallback(() => setSnack(null), [])
+  const dismissToast = useCallback((id?: number) => setSnack((s) => (id === undefined || s?.id === id ? null : s)), [])
   // Dev server only: lets the screenshot harness show a snackbar (with an action) on any page.
   useEffect(() => {
     if (!import.meta.env.DEV) return

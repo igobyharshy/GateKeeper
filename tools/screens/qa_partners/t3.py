@@ -4,11 +4,12 @@ def mainx(page): return page.evaluate("()=>document.querySelector('.main').inner
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
     base = [share('s1','owner','Sam',scope=SC_CAT)]
-    # A. Send without navigator.share => copies, closes, listed
+    # A. No navigator.share (the Android app): one Copy link button; it copies the link, the sheet stays, feedback is in the button
     w = World(shares=list(base)); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
     print('navigator.share present?', page.evaluate("()=>typeof navigator.share"))
     page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1200)
-    page.locator('.dialog button', has_text='Send link').click(); page.wait_for_timeout(900)
+    print('A buttons', page.evaluate("()=>[...document.querySelectorAll('.dialog-actions .btn')].map(e=>e.innerText.trim())"))
+    page.locator('.dialog-actions .btn').click(); page.wait_for_timeout(900)
     print('A toasts', toasts(page)[:1], 'dialogs', page.locator('.dialog').count(), '| main', mainx(page)[-90:])
     print('A clipboard', page.evaluate("()=>navigator.clipboard.readText()"))
     print('A calls', w.names())
@@ -30,17 +31,15 @@ with sync_playwright() as p:
     ctx.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new Error('no'))}})")
     page = open_page(ctx, '/partners')
     page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1200)
-    page.locator('.dialog button', has_text='Copy').click(); page.wait_for_timeout(600)
-    print('C toast', toasts(page)[:1], 'dialog open', page.locator('.dialog').count())
-    page.locator('.dialog button', has_text='Send link').click(); page.wait_for_timeout(600)
-    print('C send toast', toasts(page)[:1], 'dialog open', page.locator('.dialog').count())
+    page.locator('.dialog-actions .btn').click(); page.wait_for_timeout(600)
+    print('C caption', page.evaluate("()=>document.querySelector('.pp-link [role=alert]')?.innerText"), 'toast', toasts(page)[:1], 'dialog open', page.locator('.dialog').count())
     page.go_back(); page.wait_for_timeout(700); print('  after close:', w.names()[3:])
     ctx.close()
     # D. create fails (offline) then retry
     w = World(shares=list(base)); w.fail['share_invite']='net'; ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
     page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1500)
     print('D sheet', sheet_text(page))
-    print('D buttons disabled', page.locator('.dialog button', has_text='Copy').is_disabled(), page.locator('.dialog button', has_text='Send link').is_disabled())
+    print('D buttons disabled', page.locator('.dialog-actions .btn').is_disabled())
     del w.fail['share_invite']
     page.locator('.dialog button', has_text='Try again').click(); page.wait_for_timeout(900)
     print('D after retry', sheet_text(page)[:80], 'invites', w.count('share_invite'))

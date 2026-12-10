@@ -1,7 +1,7 @@
 // What the phone Partners pages read and do: shares, asks and blocks from the app's own polls,
 // turned into people (model.ts), with the not-yet-final changes (Undo, answered asks) applied.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { refreshAsks, useAsks, type TheirAsk } from '../../asks'
+import { refreshAsks, useAsks, useUnseenBlockCount, type TheirAsk } from '../../asks'
 import { useStore } from '../../store'
 import { supabase } from '../../supabase'
 import { shareApi, useShares, type Share } from '../../share'
@@ -26,6 +26,23 @@ let answered: ReadonlySet<string> = new Set()
 const answeredSubs = new Set<() => void>()
 const setAnswered = (f: (s: Set<string>) => void) => { const next = new Set(answered); f(next); answered = next; answeredSubs.forEach((g) => g()) }
 const useAnswered = () => useSyncExternalStore((f) => { answeredSubs.add(f); return () => { answeredSubs.delete(f) } }, () => answered)
+
+// A beat after an answer ----------------------------------------------------------------------------
+// When one ask leaves, the next one from the same person takes its place under the same finger. A
+// second tap of the same gesture must not answer it unread (an Allow can turn Strict Mode off), so
+// every ask's buttons stay inert for a moment after any answer.
+export const ANSWER_SETTLE_MS = 600
+let settling = false
+let settleTimer: ReturnType<typeof setTimeout> | undefined
+const settlingSubs = new Set<() => void>()
+const setSettling = (on: boolean) => { settling = on; settlingSubs.forEach((f) => f()) }
+const beginSettling = () => {
+  clearTimeout(settleTimer)
+  setSettling(true)
+  settleTimer = setTimeout(() => setSettling(false), ANSWER_SETTLE_MS)
+}
+/** True for a moment after an ask was answered: its Allow and Not now buttons must ignore taps. */
+export const useAnswerSettling = () => useSyncExternalStore((f) => { settlingSubs.add(f); return () => { settlingSubs.delete(f) } }, () => settling)
 
 /** Shares, asks and blocks as people. [loaded] is false until the first answer; [error] is the load error while there is nothing to show. */
 export function usePartnerData() {
@@ -52,6 +69,7 @@ export function usePartnerData() {
 export function useAnswerAsk() {
   const { toast } = useStore()
   return useCallback(async (ask: TheirAsk, yes: boolean, name: string) => {
+    beginSettling()
     setAnswered((s) => s.add(ask.id))
     if (yes) haptic('confirm')
     try {
@@ -111,9 +129,24 @@ export function useScopeSaver(server: Scope, save: (scope: Scope) => Promise<unk
 
 /** Stop sharing, stop seeing or cancel a link, with Undo: the share ends after the Undo time (see defer.ts). */
 export function useStopLater() {
-  const { toast } = useStore()
+  const { toast, dismissToast } = useStore()
   return useCallback((shareId: string, message: string, failure: string) => {
-    const undo = deferEnd(shareId, async () => { await shareApi.end(shareId); await refreshShares() }, () => toast(failure))
-    toast(message, { action: { label: A.person.undo, run: undo }, ms: UNDO_MS })
-  }, [toast])
+    // Once the ending has started (the app was hidden, so it ran early) Undo can't work: take it away.
+    let snack = 0
+    const undo = deferEnd(shareId, async () => { await shareApi.end(shareId); await refreshShares() }, () => toast(failure), UNDO_MS, () => dismissToast(snack))
+    snack = toast(message, { action: { label: A.person.undo, run: undo }, ms: UNDO_MS })
+  }, [toast, dismissToast])
+}
+
+/**
+ * The dot on Partners (phones): there is something to answer, or something new to read. Counts what
+ * the list shows, so the dot never lights for a thing that has no card or row to open.
+ */
+export function usePartnersNeedYou(): boolean {
+  const { people } = usePartnerData()
+  const { theirs } = useAsks()
+  const answeredIds = useAnswered()
+  const unseen = useUnseenBlockCount(people.flatMap((p) => (p.iSee ? [p.iSee.id] : [])))
+  // Every ask that is still open gets a card, even before the list has loaded.
+  return theirs.some((a) => !answeredIds.has(a.id)) || unseen > 0
 }

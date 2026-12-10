@@ -41,8 +41,11 @@ test('puts people with an ask first', () => {
   assert.equal(asks[0].personId, '2')
 })
 // Attaching
-test('an ask from someone whose days I do not see is dropped', () => {
-  assert.equal(buildPeople([share('1', 'owner', 'Sam')], [ask('a', 'Sam')], []).asks.length, 0)
+test('an ask from someone whose days I do not see gets a name-only card, not their row', () => {
+  const { people, asks } = buildPeople([share('1', 'owner', 'Sam')], [ask('a', 'Sam')], [])
+  assert.equal(asks.length, 1)
+  assert.equal(people.find((p) => p.id === asks[0].personId)?.nameOnly, true)
+  assert.equal(people.find((p) => p.seesMe)?.nameOnly, undefined)
 })
 test('a block attaches by share id, and unknown shares are dropped', () => {
   const { blocks } = buildPeople([share('2', 'viewer', 'Sam')], [], [block('b1', '2'), block('b2', '9')])

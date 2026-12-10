@@ -32,7 +32,7 @@ with sync_playwright() as p:
     page.evaluate("()=>{window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))}"); page.wait_for_timeout(1000)
     print('after failing refresh:', mainx(page)[:40], 'alerts', page.locator('[role=alert]').count(), 'share_list calls', w.count('share_list')); ctx.close()
     # long names
-    w = World(shares=[share('s1','owner',LONG,scope=SC_CAT), share('s2','viewer',LONG), share('s3','viewer','Z'*60), share('w1','viewer',None,'pending',None,'K7Q2PX9M',29)],
+    w = World(shares=[share('s1','owner',LONG,scope=SC_CAT), share('s2','viewer',LONG), share('s3','viewer','Z'*60), share('w1','viewer',None,'pending',None,'K7Q2PX9M',29,mine=True)],
               asks=[{"id":"a1","who":LONG,"where":"A very long device name that keeps going and going on","action":"unlock","minutes":15,"asked_at":"2026-11-30T15:55:00Z"}])
     ctx = make_ctx(b, w, width=360, height=740); page = open_page(ctx, '/partners')
     print('hscroll', page.evaluate("()=>[document.documentElement.scrollWidth, document.querySelector('.main').scrollWidth, innerWidth]"))

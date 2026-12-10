@@ -6,9 +6,9 @@ import { useNavigate } from 'react-router-dom'
 import { groupBlocks, useUnseenBlocksOf } from '../../asks'
 import { Icon, type IconName } from '../../ui/Icon'
 import { Btn, Fab, TopBar, cx } from '../../ui/kit'
-import { Avatar, Hello, LoadError, PopMenu, SkeletonRows } from './controls'
+import { AskLine, Avatar, Hello, LoadError, PopMenu, SkeletonRows } from './controls'
 import { A } from './copy'
-import { useAnswerAsk, useFold, usePartnerData, useStopLater } from './data'
+import { useAnswerAsk, useAnswerSettling, useFold, usePartnerData, useStopLater } from './data'
 import { daysLeft, levelKey, when, type PeekResult, type Person, type PersonAsk, type Waiting } from './model'
 import { AskSheet, CodeSheet, ShareSheet, WaitingSheet } from './Sheets'
 import { useStore } from '../../store'
@@ -33,7 +33,7 @@ const main = () => document.querySelector<HTMLElement>('.main')
 export function PartnersPhone() {
   const data = usePartnerData()
   const nav = useNavigate()
-  const { toast } = useStore()
+  const { toast, dismissToast } = useStore()
   const answer = useAnswerAsk()
   const stopLater = useStopLater()
   const [folding, fold] = useFold()
@@ -54,8 +54,12 @@ export function PartnersPhone() {
     return () => window.clearTimeout(t)
   }, [loaded])
 
-  const openPerson = (p: Person) => { savedScroll = main()?.scrollTop ?? 0; nav(`/partners/p/${p.id}`) }
-  const openSheet = (view: Way) => { setMenu(null); setSheet({ view }) }
+  const remember = () => { savedScroll = main()?.scrollTop ?? 0 }
+  const openPerson = (p: Person) => { remember(); nav(`/partners/p/${p.id}`) }
+  const openDays = (p: Person) => { remember(); nav(`/partners/${p.iSee!.id}`) }
+  const openMenu = () => setMenu(document.querySelector('.fab')?.getBoundingClientRect() ?? null)
+  // A snackbar would cover the sheet's buttons: it goes before the sheet opens. (The menu hides it in CSS instead, so Undo survives.)
+  const openSheet = (view: Way) => { dismissToast(); setMenu(null); setSheet({ view }) }
   const found = (code: string, info: PeekResult) => {
     setSheet(null)
     window.setTimeout(() => nav(`/join/${code}`, { state: { code, info } }), SHEET_CLOSE_MS)
@@ -75,7 +79,7 @@ export function PartnersPhone() {
   const empty = loaded && !people.length && !waiting.length
 
   return (
-    <>
+    <div className="pp-root">
       <TopBar title={A.page} />
       {!loaded && (data.error && !retrying ? <LoadError onRetry={retry} /> : <SkeletonRows />)}
       {empty && (
@@ -97,7 +101,11 @@ export function PartnersPhone() {
         <>
           {people.length > 0 && (
             <div className="pp-list" role="list">
-              {people.map((p, i) => <PersonRow key={p.id} p={p} asks={askOf(p)} i={i} fresh={fresh(p.id)} open={() => openPerson(p)} answer={answer} />)}
+              {people.map((p, i) => {
+                const asks = askOf(p)
+                // A card with an ask is keyed by the ask: a name-only card that later finds its person is the same card.
+                return <PersonRow key={asks[0] ? `ask:${asks[0].id}` : p.id} p={p} asks={asks} i={i} fresh={fresh(p.id)} open={() => openPerson(p)} openDays={() => openDays(p)} answer={answer} />
+              })}
             </div>
           )}
           {waiting.length > 0 && (
@@ -118,9 +126,9 @@ export function PartnersPhone() {
               </div>
             </>
           )}
-          <Fab icon="add" label={A.add.fab} onClick={() => setMenu(document.querySelector('.fab')?.getBoundingClientRect() ?? null)} />
+          <Fab icon="add" label={A.add.fab} onClick={openMenu} />
           {menu && (
-            <PopMenu at={menu} label={A.add.sheet} onClose={() => setMenu(null)}>
+            <PopMenu at={menu} label={A.add.sheet} onClose={() => setMenu(null)} returnFocusTo={() => document.querySelector<HTMLElement>('.fab')}>
               {WAYS.map((w) => (
                 <button key={w.way} type="button" role="menuitem" className="menu-item" onClick={() => openSheet(w.way)}>
                   <Icon name={w.icon} /><span className="text grow"><span>{w.title}</span><span className="sub">{w.line}</span></span>
@@ -135,7 +143,7 @@ export function PartnersPhone() {
       {sheet?.view === 'ask' && <AskSheet onClose={() => setSheet(null)} />}
       {sheet?.view === 'code' && <CodeSheet own={waiting} onFound={found} onClose={() => setSheet(null)} />}
       {waitingSheet && <WaitingSheet w={waitingSheet} onClose={() => setSheet(null)} onCancel={cancelLink} />}
-    </>
+    </div>
   )
 }
 
@@ -153,30 +161,17 @@ function rowLine(p: Person): string {
   return A.row.shares
 }
 
-function PersonRow({ p, asks, i, fresh, open, answer }: {
-  p: Person; asks: PersonAsk[]; i: number; fresh: boolean; open: () => void; answer: (a: PersonAsk, yes: boolean, name: string) => Promise<void>
+function PersonRow({ p, asks, i, fresh, open, openDays, answer }: {
+  p: Person; asks: PersonAsk[]; i: number; fresh: boolean; open: () => void; openDays: () => void; answer: (a: PersonAsk, yes: boolean, name: string) => Promise<void>
 }) {
   const blockLine = useBlockLine(p)
   const [folding, fold] = useFold()
+  const settling = useAnswerSettling()
   const ask = asks[0]
-  return (
-    <div role="listitem" className={cx(ask ? 'pp-need' : 'pp-row two', fresh && 'pp-enter', ask && folding.has(ask.id) && 'pp-leave')} style={{ ['--i' as string]: i }}>
-      {ask ? (
-        <>
-          <button type="button" className="pp-row-main pp-need-head" onClick={open}>
-            <Avatar name={p.name} />
-            <span className="pp-row-text">
-              <span className="pp-row-title pp-clamp1">{p.name}</span>
-              <span className="pp-row-sub">{ask.action === 'off' ? A.ask.off : A.ask.unlock(ask.minutes)}</span>
-              <span className="pp-row-sub">{A.ask.where(ask.where, when(ask.asked_at))}</span>
-            </span>
-          </button>
-          <div className="pp-card-actions">
-            <Btn kind="outlined" aria-label={A.ask.notNowLabel(p.name)} onClick={() => fold(ask.id, () => void answer(ask, false, p.name))}>{A.ask.notNow}</Btn>
-            <Btn kind="outlined" aria-label={A.ask.allowLabel(p.name, ask.minutes)} onClick={() => fold(ask.id, () => void answer(ask, true, p.name))}>{A.ask.allow}</Btn>
-          </div>
-        </>
-      ) : (
+  const days = p.iSee && <button type="button" className="pp-days state" aria-label={A.row.daysLabel(p.name)} onClick={openDays}>{A.row.days}</button>
+  if (!ask) {
+    return (
+      <div role="listitem" className={cx('pp-row two', p.iSee && 'has-days', fresh && 'pp-enter')} style={{ ['--i' as string]: i }}>
         <button type="button" className="pp-row-main" onClick={open}>
           <Avatar name={p.name} />
           <span className="pp-row-text">
@@ -185,7 +180,31 @@ function PersonRow({ p, asks, i, fresh, open, answer }: {
             {blockLine && <span className="pp-row-sub pp-clamp1">{blockLine}</span>}
           </span>
         </button>
-      )}
+        {days}
+      </div>
+    )
+  }
+  const headText = (
+    <>
+      <Avatar name={p.name} />
+      <span className="pp-row-text">
+        <span className="pp-row-title pp-clamp1">{p.name}</span>
+        <AskLine ask={ask} />
+        <span className="pp-row-sub">{A.ask.where(ask.where, when(ask.asked_at))}</span>
+      </span>
+    </>
+  )
+  return (
+    <div role="listitem" className={cx('pp-need', fresh && 'pp-enter', folding.has(ask.id) && 'pp-leave')} style={{ ['--i' as string]: i }}>
+      <div className="pp-need-top">
+        {p.nameOnly ? <div className="pp-row-main pp-need-head">{headText}</div> : <button type="button" className="pp-row-main pp-need-head" onClick={open}>{headText}</button>}
+        {days}
+      </div>
+      {/* Inert for a moment after any answer: the next ask takes this ask's place under the same finger. */}
+      <div className="pp-card-actions" inert={settling}>
+        <Btn kind="outlined" aria-label={A.ask.notNowLabel(p.name)} onClick={() => fold(ask.id, () => void answer(ask, false, p.name))}>{A.ask.notNow}</Btn>
+        <Btn kind="outlined" aria-label={A.ask.allowLabel(p.name, ask.minutes)} onClick={() => fold(ask.id, () => void answer(ask, true, p.name))}>{A.ask.allow}</Btn>
+      </div>
     </div>
   )
 }

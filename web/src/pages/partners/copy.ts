@@ -8,19 +8,17 @@ export interface LevelCopy {
   levels: Record<Level, [string, string]>
   custom: [string, string]
   pickParts: string
-  nothing: string
   parts: Record<keyof Scope, string>
 }
 
 const levelCopy: LevelCopy = {
   levels: {
-    all: ['All my days', 'Apps, sites, titles and my timeline'],
-    categories: ['Categories', 'Time per category and my score, no app names'],
-    score: ['Score only', 'My daily score and stars'],
+    all: ['All my days', 'Apps, sites, titles, devices and my timeline'],
+    categories: ['Categories', 'Time per category, timeline and devices. No app names'],
+    score: ['Score only', 'My daily score and stars. No categories or apps'],
   },
   custom: ['Some parts', ''],
   pickParts: 'Pick each part',
-  nothing: 'Only my score',
   parts: {
     apps: 'App and site names',
     titles: 'Video and page titles',
@@ -35,6 +33,16 @@ const levelCopy: LevelCopy = {
 const sees = (l: Level | 'custom') => (l === 'all' ? 'Sees all your days' : l === 'categories' ? 'Sees your categories' : l === 'score' ? 'Sees your score' : 'Sees parts of your days')
 /** What you'll see of theirs, in a sentence. */
 const theirs = (l: Level | 'custom') => (l === 'all' ? 'all their days' : l === 'categories' ? 'their categories and score' : l === 'score' ? 'their score' : 'parts of their days')
+
+/** How a block reaches a partner: always that it happened; the app or site only with Apps, the device only with Devices. */
+const blockSuffix = ({ apps, devices }: Pick<Scope, 'apps' | 'devices'>) =>
+  apps && devices ? ', with the app or site and the device.' : apps ? ', with the app or site.' : devices ? ', and on which device.' : ', but not what was blocked.'
+
+/** What a partner can do and is told, for the share that [scope] describes. Said where the level is chosen. */
+const disclosure = {
+  mine: (scope: Scope) => `They can approve your requests to turn Strict Mode off for a while. They also see when something of yours is blocked${blockSuffix(scope)}`,
+  theirs: (scope: Scope) => `You can approve their requests to turn Strict Mode off for a while. You’ll also see when something of theirs is blocked${blockSuffix(scope)}`,
+}
 
 /** A block, said as plainly as the partner may see it. Blocks are the app working, not a slip. */
 const blockLabel = (what: string | null, limit: boolean, times: number) =>
@@ -76,10 +84,12 @@ export const A = {
     shareTitle: 'Share my days',
     askTitle: 'Ask to see their days',
     whatTheySee: 'What they’ll see',
-    includes: 'They can also allow your Strict Mode unlocks.',
-    askIncludes: 'They choose what you see. You can allow their Strict Mode unlocks.',
+    askIncludes: 'They choose what you see. You can approve their requests to turn Strict Mode off for a while, and you’ll see when something of theirs is blocked, as far as they allow.',
     send: 'Send link',
     copy: 'Copy',
+    copyOnly: 'Copy link',
+    copiedShort: 'Copied',
+    /** Read out only: the button itself says Copied. */
     copied: 'Link copied',
     code: 'Code',
     expires: 'Works once, for 14 days',
@@ -114,12 +124,15 @@ export const A = {
     shares: 'Shares their days with you',
     both: (l: Level | 'custom') => `${sees(l)} · shares theirs`,
     blocked: (when: string, label: string) => `${when} · ${label}`,
+    days: 'Days',
+    daysLabel: (name: string) => `Open ${name}’s days`,
   },
 
   // Strict Mode unlock asks.
   ask: {
     unlock: (minutes: number | null) => `Asks for ${minutes} minutes off Strict Mode`,
-    off: 'Asks to turn Strict Mode off, no end time',
+    // The open-ended ask leads with what makes it different, so it is read before the tap.
+    off: 'No end time: asks to turn Strict Mode off',
     where: (device: string | null, when: string) => (device ? `${when} · ${device}` : when),
     allow: 'Allow',
     notNow: 'Not now',
@@ -133,14 +146,11 @@ export const A = {
   person: {
     theirDays: 'Their days',
     today: 'Today',
-    sharesWhat: (l: Level | 'custom') => `Shares ${theirs(l)} with you`,
-    open: 'Open their days',
     dayTitle: (name: string) => `${name}’s days`,
     blocked: 'Blocked recently',
     blockWhere: (device: string | null, when: string) => (device ? `${when} · ${device}` : when),
     moreBlocks: (n: number) => `${n} more`,
     whatTheySee: 'What they see of yours',
-    includes: 'They can also allow your Strict Mode unlocks.',
     since: (date: string) => `Partners since ${date}`,
     stopSharing: 'Stop sharing my days',
     stopSharingLine: 'They won’t see your days or allow your unlocks',
@@ -152,6 +162,7 @@ export const A = {
   },
 
   levels: levelCopy,
+  disclosure,
   blockLabel,
 
   // Someone else's link or code, opened here.
@@ -160,7 +171,6 @@ export const A = {
     checkTitle: 'Couldn’t check this link',
     shareTitle: (name: string) => `${name} wants to share their days with you`,
     shareLine: (l: Level | 'custom') => `You’ll see ${theirs(l)}. They can change this any time.`,
-    shareIncludes: 'They can ask you to allow their Strict Mode unlocks.',
     askTitle: (name: string) => `${name} would like to see your days`,
     askLine: 'Choose what they see. You can change it or stop any time.',
     accept: 'Accept',
@@ -175,9 +185,9 @@ export const A = {
 
   // Whatever goes wrong: said plainly, with what to do. Never the server's own words.
   errors: {
-    makeLink: 'Couldn’t make a link. Check your connection and try again.',
+    makeLink: 'Check your connection and try again.',
     makeLinkTitle: 'Couldn’t make your link',
-    copy: 'Couldn’t copy. Press and hold the link to copy it.',
+    copy: 'Couldn’t copy. Press and hold the link.',
     cancelLink: 'Couldn’t cancel the link. Try again.',
     stopSharing: 'Couldn’t stop sharing. Try again.',
     stopSeeing: 'Couldn’t stop seeing their days. Try again.',

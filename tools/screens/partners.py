@@ -34,6 +34,10 @@ BLOCKS = [
     {"id": "b2", "share": "s2", "who": "Sam", "at": "2026-11-30T15:35:00Z", "kind": "site", "what": "reddit.com", "app_name": None, "device": "Pixel 8"},
     {"id": "b3", "share": "s5", "who": "Alex Rivera", "at": "2026-11-30T09:10:00Z", "kind": "limit", "what": None, "app_name": None, "device": "Home PC"},
     {"id": "b4", "share": "s6", "who": "Mia", "at": "2026-11-29T22:10:00Z", "kind": "app", "what": "Instagram", "app_name": "Instagram", "device": None}]
+STRANGER_ASKS = {"mine": [], "theirs": [{"id": "z1", "who": "Zoe Nobody", "where": "Pixel 8", "action": "unlock", "minutes": 15, "asked_at": "2026-11-30T15:55:00Z"},
+                                         {"id": "z2", "who": "", "where": None, "action": "off", "minutes": None, "asked_at": "2026-11-30T15:45:00Z"}]}
+TWO_ASKS = {"mine": [], "theirs": [{"id": "a3", "who": "Alex Rivera", "where": "Home PC", "action": "unlock", "minutes": 30, "asked_at": "2026-11-30T15:55:00Z"},
+                                   {"id": "a4", "who": "Alex Rivera", "where": None, "action": "off", "minutes": None, "asked_at": "2026-11-30T15:45:00Z"}]}
 MADE = {"id": "s9", "code": "K7Q2PX9M"}
 PEEK_GIVE = {"kind": "give", "from": "Robin", "mine": False, "scope": SCOPE_CAT}
 PEEK_ASK = {"kind": "ask", "from": "Robin", "mine": False}
@@ -46,6 +50,7 @@ def T(sel, text): return ("type", sel, text)
 
 FLOWS = [
     # The list in each state.
+    ("07-list-name-only-ask", "/partners", {"share_list": ONE, "strict_asks": STRANGER_ASKS}, [], False),
     ("01-list-none", "/partners", {"share_list": []}, [], False),
     ("02-list-one", "/partners", {"share_list": ONE}, [], False),
     ("03-list-many", "/partners", {"share_list": MANY, "strict_asks": ASKS, "partner_blocks": BLOCKS}, [], False),
@@ -59,10 +64,13 @@ FLOWS = [
     ("13-ask-sheet", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Ask to see their days")], True),
     ("14-link-error", "/partners", {"share_list": ONE, "share_invite": ("error", "Too many open invites. Cancel some first.")}, [C(".fab"), C("text=Share my days")], True),
     ("15-empty-share-from-page", "/partners", {"share_list": [], "share_invite": MADE}, [C("text=Share my days")], True),
+    ("16-copied", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Share my days"), C(".dialog-actions .btn")], True),
+    ("17-copy-failed", "/partners", {"share_list": ONE, "share_invite": MADE}, [C(".fab"), C("text=Ask to see their days"), C(".dialog-actions .btn")], True),
     ("20-code-empty", "/partners", {"share_list": ONE}, [C(".fab"), C("text=I have a code or link")], True),
     ("21-code-wrong", "/partners", {"share_list": ONE, "share_peek": ("error", "This invite is no longer valid")}, [C(".fab"), C("text=I have a code or link"), T(".dialog input", "ZZZZZZZZ")], True),
     ("22-code-own", "/partners", {"share_list": PENDING, "share_peek": {"kind": "give", "from": "You", "mine": True}}, [C(".fab"), C("text=I have a code or link"), T(".dialog input", "K7Q2PX9M")], True),
     ("23-waiting-sheet", "/partners", {"share_list": PENDING}, [C("text=Link to share your days")], True),
+    ("24-code-own-copied", "/partners", {"share_list": PENDING, "share_peek": {"kind": "give", "from": "You", "mine": True}}, [C(".fab"), C("text=I have a code or link"), T(".dialog input", "K7Q2PX9M"), C(".dialog .pp-send .btn")], True),
     # Someone else's link (/join/:code).
     ("30-join-they-share", "/join/K7Q2PX9M", {"share_peek": PEEK_GIVE}, [], True),
     ("31-join-they-ask", "/join/K7Q2PX9M", {"share_peek": PEEK_ASK}, [], True),
@@ -76,10 +84,26 @@ FLOWS = [
     ("42-person-i-see-only", "/partners/p/s5", {"share_list": MANY, "partner_blocks": BLOCKS}, [], False),
     ("43-person-parts", "/partners/p/s4", {"share_list": MANY}, [C("text=Pick each part")], False),
     ("44-person-long-name", "/partners/p/s2", {"share_list": LONGS, "strict_asks": LONG_ASKS}, [], False),
+    ("46-person-two-asks", "/partners/p/s5", {"share_list": MANY, "strict_asks": TWO_ASKS, "partner_blocks": BLOCKS}, [], False),
     ("45-person-not-found", "/partners/p/nope", {"share_list": MANY}, [], True),
     # A partner's dashboard.
+    # Loading (every call waits 8 s).
+    ("50-list-loading", "/partners", {"share_list": MANY}, [], True),
+    ("51-person-loading", "/partners/p/s2", {"share_list": MANY}, [], True),
+    ("52-join-loading", "/join/K7Q2PX9M", {"share_peek": PEEK_ASK}, [], True),
     ("70-partner-dashboard", "/partners/s2", {"share_list": MANY}, [], True),
 ]
+
+
+# Per-flow extras: JS to run before the page loads, and how long to wait before the steps (for loading states).
+SLOW = "(()=>{const f=window.fetch;window.fetch=function(u,o){return new Promise(r=>setTimeout(r,8000)).then(()=>f.apply(this,arguments))}})()"
+NO_COPY = "Object.defineProperty(navigator,'clipboard',{value:{writeText:()=>Promise.reject(new Error('no'))}});document.execCommand=()=>false"
+EXTRA = {
+    "17-copy-failed": {"init": NO_COPY},
+    "50-list-loading": {"init": SLOW, "wait": 600},
+    "51-person-loading": {"init": SLOW, "wait": 600},
+    "52-join-loading": {"init": SLOW, "wait": 600},
+}
 
 
 def run(p, out, name, path, rpcs, steps, vp_only, dark):
@@ -103,11 +127,13 @@ def run(p, out, name, path, rpcs, steps, vp_only, dark):
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), h)
     theme = json.dumps("dark" if dark else "light")
     ctx.add_init_script(S.INIT % (S.NOW_MS, "true", json.dumps(S.SESSION), theme, "true", "true"))
+    extra = EXTRA.get(name, {})
+    if "init" in extra: ctx.add_init_script(extra["init"])
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(S.BASE + path + "?embed=android")
-    page.wait_for_timeout(1500)
+    page.wait_for_timeout(extra.get("wait", 1500))
     for st in steps:
         if st[0] == "click": page.locator(st[1]).first.click()
         elif st[0] == "type": page.locator(st[1]).first.fill(st[2])

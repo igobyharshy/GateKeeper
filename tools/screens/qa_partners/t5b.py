@@ -12,7 +12,7 @@ with sync_playwright() as p:
     del w.fail['share_peek']; w.peek = GIVE
     page.get_by_role('button', name='Try again').click(); page.wait_for_timeout(700); print(' retry:', mainx(page)[:100]); ctx.close()
     w, ctx, page = go({"kind":"give","from":"You","mine":True}, path='/join/K7Q2PX9M'); print('own:', mainx(page)[:300])
-    page.locator('.main button', has_text='Send link').click(); page.wait_for_timeout(500); print(' send toast', toasts(page)[:1]); ctx.close()
+    page.locator('.main .pp-send .btn').click(); page.wait_for_timeout(500); print(' copy label', page.locator('.main .pp-send .btn').inner_text().replace(chr(10),' '), 'toast', toasts(page)[:1]); ctx.close()
     # own, list not loaded/ code not in list
     w, ctx, page = go({"kind":"give","from":"You","mine":True}, path='/join/ZZZZ2222'); print('own-notinlist:', mainx(page)[:300]); ctx.close()
     # loading skeleton jump: slow peek

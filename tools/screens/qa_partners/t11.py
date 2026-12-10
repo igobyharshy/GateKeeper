@@ -11,8 +11,8 @@ with sync_playwright() as p:
     page.go_back(); page.wait_for_timeout(700); print('after back', st(page), 'dialogs', page.locator('.dialog').count())
     page.go_back(); page.wait_for_timeout(700); print('after back2', page.url)
     ctx.close()
-    # Send closes sheet via onClose
-    w = World(shares=shares()); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
+    # Send closes sheet via onClose (with a share sheet to send to)
+    w = World(shares=shares()); ctx = make_ctx(b, w); ctx.add_init_script("navigator.share = async()=>{}"); page = open_page(ctx, '/partners')
     page.locator('.fab').click(); page.locator('text=Share my days').click(); page.wait_for_timeout(1000)
     page.locator('.dialog button', has_text='Send link').click(); page.wait_for_timeout(900); print('after send', st(page), 'dialogs', page.locator('.dialog').count())
     page.go_back(); page.wait_for_timeout(600); print('Back after send ->', page.url)

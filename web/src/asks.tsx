@@ -80,6 +80,15 @@ export function useUnseenBlocksOf(shareId: string | undefined): PartnerBlock[] {
   return blocks.filter((b) => b.share === shareId && isUnseen(b, global, by))
 }
 
+/** How many of these partners' blocks (share ids) you haven't looked at yet. */
+export function useUnseenBlockCount(shareIds: string[]): number {
+  const { blocks } = useAsks()
+  useSyncExternalStore(subscribeSeen, () => seenVersion)
+  const [global, by] = [seenAt(), seenBy()]
+  const listed = new Set(shareIds)
+  return blocks.filter((b) => listed.has(b.share) && isUnseen(b, global, by)).length
+}
+
 /** Marks one partner's blocks as seen (their page was opened). */
 export function markBlocksSeen(shareId: string) {
   const newest = Math.max(0, ...state.blocks.filter((b) => b.share === shareId).map((b) => Date.parse(b.at)))

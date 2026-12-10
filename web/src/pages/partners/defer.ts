@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react'
 /** How long the Undo snackbar stays (the app's action-snackbar time; passed on explicitly so the two can't drift). */
 export const UNDO_MS = 8000
 
-interface Pending { run: () => Promise<void>; onFail: (e: unknown) => void; timer: ReturnType<typeof setTimeout>; started: boolean }
+interface Pending { run: () => Promise<void>; onFail: (e: unknown) => void; onStart?: () => void; timer: ReturnType<typeof setTimeout>; started: boolean }
 const pending = new Map<string, Pending>()
 let ids: ReadonlySet<string> = new Set()
 const subs = new Set<() => void>()
@@ -30,6 +30,7 @@ async function settle(id: string) {
   if (!p || p.started) return
   p.started = true
   clearTimeout(p.timer)
+  p.onStart?.()
   try { await p.run() } catch (e) { p.onFail(e) }
   pending.delete(id)
   publish()
@@ -40,12 +41,13 @@ export const flushPendingEnds = () => Promise.all([...pending.keys()].map(settle
 
 /**
  * Ends [id] after [ms] unless the returned function (Undo) is called first. [run] does the ending
- * and the refresh; if it throws, [onFail] runs and the id stops being hidden.
+ * and the refresh; if it throws, [onFail] runs and the id stops being hidden. [onStart] runs the
+ * moment the ending begins, when Undo is no longer possible (the caller removes its Undo button).
  */
-export function deferEnd(id: string, run: () => Promise<void>, onFail: (e: unknown) => void, ms = UNDO_MS): () => void {
+export function deferEnd(id: string, run: () => Promise<void>, onFail: (e: unknown) => void, ms = UNDO_MS, onStart?: () => void): () => void {
   flushWhenHidden()
   if (pending.has(id)) return () => undefined
-  pending.set(id, { run, onFail, timer: setTimeout(() => void settle(id), ms), started: false })
+  pending.set(id, { run, onFail, onStart, timer: setTimeout(() => void settle(id), ms), started: false })
   publish()
   return () => {
     const p = pending.get(id)

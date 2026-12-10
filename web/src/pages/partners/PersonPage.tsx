@@ -6,10 +6,10 @@ import { shareApi } from '../../share'
 import { useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
 import { Btn, TopBar, cx, useBack, useNarrow } from '../../ui/kit'
-import { Avatar, LevelPicker, LoadError } from './controls'
+import { Avatar, LevelPicker, LoadError, PersonSkeleton } from './controls'
 import { A } from './copy'
-import { useAnswerAsk, useFold, usePartnerData, useScopeSaver, useStopLater } from './data'
-import { findPerson, levelKey, sinceDate, when, type Direction, type Person, type PersonAsk, type PersonBlock } from './model'
+import { useAnswerAsk, useAnswerSettling, useFold, usePartnerData, useScopeSaver, useStopLater } from './data'
+import { findPerson, sinceDate, when, type Direction, type Person, type PersonAsk, type PersonBlock } from './model'
 
 const BLOCKS_SHOWN = 5
 
@@ -34,15 +34,10 @@ function PersonView() {
 
   if (!person) {
     return (
-      <>
-        <TopBar title="" docTitle="Partner" back={back} />
-        {data.error ? <LoadError onRetry={() => void data.reload()} /> : (
-          <div aria-busy className="col gap-16">
-            <div className="pp-person-head"><span className="skeleton pp-av big" /><span className="skeleton pp-skel-name" /></div>
-            <div className="skeleton pp-skel-card" /><div className="skeleton pp-skel-card" />
-          </div>
-        )}
-      </>
+      <div className="pp-root">
+        <TopBar title={data.error ? '' : <span className="skeleton pp-skel-title" />} docTitle="Partner" back={back} />
+        {data.error ? <LoadError onRetry={() => void data.reload()} /> : <PersonSkeleton />}
+      </div>
     )
   }
   return (
@@ -58,6 +53,7 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
   const stopLater = useStopLater()
   const answer = useAnswerAsk()
   const [folding, fold] = useFold()
+  const settling = useAnswerSettling()
   const [allBlocks, setAllBlocks] = useState(false)
   const since = [p.seesMe?.since, p.iSee?.since].filter((s): s is string => !!s).sort()[0]
 
@@ -85,13 +81,13 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
 
       {asks.map((a) => (
         <section key={a.id} className={cx('pp-card need pp-enter', folding.has(a.id) && 'pp-leave')}>
-          <div className="pp-card-head"><Icon name="lockOpen" />
+          <div className="pp-card-head"><Icon name={a.action === 'off' ? 'lockOpen' : 'timer'} />
             <span className="pp-row-text">
               <span className="pp-row-title">{a.action === 'off' ? A.ask.off : A.ask.unlock(a.minutes)}</span>
               <span className="pp-row-sub">{A.ask.where(a.where, when(a.asked_at))}</span>
             </span>
           </div>
-          <div className="pp-card-actions">
+          <div className="pp-card-actions" inert={settling}>
             <Btn kind="outlined" aria-label={A.ask.notNowLabel(p.name)} onClick={() => fold(a.id, () => void answer(a, false, p.name))}>{A.ask.notNow}</Btn>
             <Btn kind="outlined" aria-label={A.ask.allowLabel(p.name, a.minutes)} onClick={() => fold(a.id, () => void answer(a, true, p.name))}>{A.ask.allow}</Btn>
           </div>
@@ -100,10 +96,10 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
 
       {p.iSee && (
         <>
-          <h2 className="pp-sec">{A.person.theirDays}</h2>
           <button type="button" className="pp-card pp-day-card pp-press state" onClick={() => nav(`/partners/${p.iSee!.id}`)}>
-            <span className="t-bm c-muted">{A.person.sharesWhat(levelKey(p.iSee.scope))}</span>
-            <span className="t-ll pp-link-text">{A.person.open}</span>
+            <Icon name="today" />
+            <span className="pp-row-title grow">{A.person.theirDays}</span>
+            <Icon name="chevRight" className="c-muted" />
           </button>
           {lines.length > 0 && (
             <>
@@ -131,7 +127,6 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
         <>
           <h2 className="pp-sec">{A.person.whatTheySee}</h2>
           <WhatTheySee share={p.seesMe} reload={reload} />
-          <p className="t-bm c-muted pp-note">{A.person.includes}</p>
         </>
       )}
 
@@ -153,8 +148,13 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
   )
 }
 
-/** What they see of my days: saves as I tap. */
+/** What they see of my days, and what comes with it: saves as I tap, and the sentence follows the choice. */
 function WhatTheySee({ share, reload }: { share: Direction; reload: () => Promise<void> }) {
   const [scope, change] = useScopeSaver(share.scope, (s) => shareApi.setScope(share.id, s), reload)
-  return <LevelPicker value={scope} onChange={change} label={A.person.whatTheySee} />
+  return (
+    <>
+      <LevelPicker value={scope} onChange={change} label={A.person.whatTheySee} />
+      <p className="t-bm pp-note pp-disclosure">{A.disclosure.mine(scope)}</p>
+    </>
+  )
 }

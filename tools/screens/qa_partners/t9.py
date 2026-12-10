@@ -24,7 +24,10 @@ with sync_playwright() as p:
     ctx.close()
     # Allow + Not now both clicked fast on the same card
     w = mk(); ctx = make_ctx(b, w); page = open_page(ctx, '/partners')
-    page.locator('.pp-need .btn', has_text='Allow').click(); page.locator('.pp-need .btn', has_text='Not now').click(timeout=1000) if page.locator('.pp-need .btn', has_text='Not now').count() else None
+    page.locator('.pp-need .btn', has_text='Allow').click()
+    # R1: the buttons are inert for a beat after an answer, so a quick second tap (Not now) cannot land
+    try: page.locator('.pp-need .btn', has_text='Not now').click(timeout=400); print('second tap landed (unexpected)')
+    except Exception: print('second tap ignored (inert)')
     page.wait_for_timeout(1500)
     print('allow+notnow answers', [c[2] for c in w.calls if c[1]=='strict_answer'])
     ctx.close()

@@ -1,8 +1,7 @@
 // QA round 1 for the phone Partners page: extra cases next to partners.test.ts. Run from the repo root:
 //   npx esbuild web/test/partners.qa.test.ts --bundle --platform=node --format=esm --outfile=/tmp/tq.mjs --define:import.meta.env.DEV=false && node /tmp/tq.mjs
-// "bug" cases assert the wanted behaviour for a finding that is still open (see
-// docs/work/partners-phone/test-functional-r1.md). They print KNOWN BUG while the bug exists and
-// do not fail the run; when one starts passing it prints FIXED: move it into the normal cases.
+// Findings from docs/work/partners-phone/test-functional-r1.md that are fixed (F1-07, F1-08, and the
+// R7, R9, R11, R12 items of fixes-r1.md) are locked in here.
 import assert from 'node:assert/strict'
 import type { TheirAsk } from '../src/asks'
 import type { Share } from '../src/share'
@@ -15,9 +14,7 @@ const share = (id: string, role: 'owner' | 'viewer', partner: string | null, ext
 const ask = (id: string, who: string): TheirAsk => ({ id, who, where: 'Pixel', action: 'unlock', minutes: 15, asked_at: '2026-11-30T10:00:00Z' })
 
 const tests: [string, () => void | Promise<void>][] = []
-const bugs: [string, () => void | Promise<void>][] = []
 const test = (name: string, f: () => void | Promise<void>) => tests.push([name, f])
-const bug = (name: string, f: () => void | Promise<void>) => bugs.push([name, f])
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 // ---- Locks: acceptance criteria 7, 18, 25, 26, 33
@@ -84,22 +81,61 @@ test('AC16 a failed end is reported once and the id is no longer pending', async
   assert.equal(UNDO_MS, 8000)
 })
 
-// ---- Open findings
-bug('F1-07 "Yesterday" means the calendar day before, not 20 to 40 hours ago', () => {
-  const now = new Date(2026, 10, 30, 0, 30).getTime() // 00:30
-  const twoDaysAgo = new Date(2026, 10, 28, 20, 0).toISOString() // 28.5 h earlier, but the 28th
-  assert.notEqual(when(twoDaysAgo, now), 'Yesterday')
+// ---- Round 1 fixes
+test('R11 "Yesterday" means the calendar day before; two days back is a weekday', () => {
+  const now = new Date(2026, 10, 30, 0, 30).getTime() // Mon 00:30
+  assert.equal(when(new Date(2026, 10, 29, 23, 50).toISOString(), now), '40 min ago')
+  assert.equal(when(new Date(2026, 10, 29, 20, 0).toISOString(), now), 'Yesterday')
+  assert.notEqual(when(new Date(2026, 10, 28, 20, 0).toISOString(), now), 'Yesterday') // 28.5 h earlier, but the 28th
+  assert.equal(when(new Date(2026, 10, 28, 20, 0).toISOString(), now), new Date(2026, 10, 28).toLocaleDateString([], { weekday: 'short' }))
 })
-bug('F1-08 two different people who both have no name are not one person', () => {
+test('R11 the same afternoon is hours, and anything older than six days is a date', () => {
+  const now = new Date(2026, 10, 30, 15, 0).getTime()
+  assert.equal(when(new Date(2026, 10, 30, 12, 0).toISOString(), now), '3 h ago')
+  assert.equal(when(new Date(2026, 10, 24, 9, 0).toISOString(), now), new Date(2026, 10, 24).toLocaleDateString([], { weekday: 'short' })) // 6 days
+  assert.equal(when(new Date(2026, 10, 23, 9, 0).toISOString(), now), new Date(2026, 10, 23).toLocaleDateString([], { month: 'short', day: 'numeric' })) // 7 days
+})
+test('R12 two different people who both have no name are not one person', () => {
   const { people } = buildPeople([share('1', 'owner', null), share('2', 'viewer', null)], [], [])
   assert.equal(people.length, 2)
+  assert.deepEqual(people.map((p) => [!!p.seesMe, !!p.iSee]).sort(), [[false, true], [true, false]])
+})
+test('R12 a blank name is not a name either, and an ask never attaches to an unnamed person', () => {
+  const { people, asks } = buildPeople([share('1', 'owner', '  '), share('2', 'viewer', '  ')], [ask('a', 'Someone')], [])
+  assert.equal(people.filter((p) => !p.nameOnly).length, 2)
+  assert.equal(people.find((p) => p.id === asks[0].personId)?.nameOnly, true)
+})
+test('R9 an ask that matches nobody gets a name-only card under its own name, first on the list', () => {
+  const { people, asks } = buildPeople([share('1', 'viewer', 'Alex')], [ask('a1', 'Zoe Nobody')], [])
+  assert.equal(people[0].name, 'Zoe Nobody')
+  assert.equal(people[0].nameOnly, true)
+  assert.equal(people[0].id, 'ask:a1')
+  assert.deepEqual(asks.map((a) => a.personId), ['ask:a1'])
+})
+test('R9 an ask with no name is "Someone"; two asks from one stranger share one card', () => {
+  const { people, asks } = buildPeople([], [ask('a1', ''), ask('a2', '  '), ask('a3', 'Mo'), ask('a4', 'mo')], [])
+  assert.deepEqual(people.map((p) => p.name).sort(), ['Mo', 'Someone'])
+  assert.equal(new Set(asks.filter((a) => ['a1', 'a2'].includes(a.id)).map((a) => a.personId)).size, 1)
+  assert.equal(new Set(asks.filter((a) => ['a3', 'a4'].includes(a.id)).map((a) => a.personId)).size, 1)
+})
+test('R9 when the person shows up, the same ask belongs to their row', () => {
+  const { people, asks } = buildPeople([share('1', 'viewer', 'Zoe')], [ask('a1', 'Zoe')], [])
+  assert.equal(people.length, 1)
+  assert.equal(asks[0].personId, '1')
+})
+test('R7 the end announces itself the moment it starts (on its own timer or flushed early), and never after Undo', async () => {
+  const log: string[] = []
+  deferEnd('r7a', async () => { log.push('run-a') }, () => undefined, 5_000, () => log.push('start-a'))
+  await flushPendingEnds()
+  assert.deepEqual(log, ['start-a', 'run-a'])
+  const undo = deferEnd('r7b', async () => { log.push('run-b') }, () => undefined, 20, () => log.push('start-b'))
+  undo()
+  await wait(50)
+  assert.deepEqual(log, ['start-a', 'run-a'])
 })
 
 let failures = 0
 for (const [name, f] of tests) {
   try { await f(); console.log('ok  ', name) } catch (e) { failures++; console.log('FAIL', name, e) }
-}
-for (const [name, f] of bugs) {
-  try { await f(); console.log('FIXED', name, '(now passes: move it to the normal cases)') } catch { console.log('KNOWN BUG', name) }
 }
 if (failures) process.exit(1)

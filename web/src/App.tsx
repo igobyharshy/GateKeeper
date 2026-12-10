@@ -16,6 +16,7 @@ import Settings from './pages/Settings'
 import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 import { PersonPage } from './pages/partners/PersonPage'
+import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
 import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
 
@@ -71,7 +72,7 @@ function Sidebar() {
 /** Phones: the M3 navigation bar. A dot marks a destination that needs you. */
 function NavBar() {
   const { pathname } = useLocation()
-  const partners = usePartnersNeedYou()
+  const partners = usePartnersNeedYouPhone()
   // The phone reports blocking off when Android took a permission back (S7; older apps don't say).
   const blockingOff = usePhoneInfo()?.blockingOff === true
   return (

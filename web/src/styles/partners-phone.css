@@ -9,6 +9,14 @@
   --pp-sheet: 320ms;     /* sheets: 250-350 ms */
 }
 
+/* ---------- Scope ---------- */
+/* Everything the phone Partners screens draw (pages, sheets, and the snackbar over them) has 44 px buttons. The kit's
+   40 px stays for the other pages and the desktop (logged in docs/backlog.md). .pp-root adds no box of its own. */
+.pp-root { display: contents; }
+.pp-root, .pp-page, .dialog.pp-sheet, body:has(.pp-root) .snackbar, body:has(.pp-page) .snackbar, body:has(.pp-sheet) .snackbar { --btn-h: 44px; }
+/* The Add menu sits where the snackbar would: the snackbar waits (Undo stays alive) until the menu closes. */
+body:has(.pp-menu) .snackbar { visibility: hidden; }
+
 /* ---------- Motion ---------- */
 .pp-press { transition: transform var(--pp-press) var(--ease); }
 .pp-press:active:not(:disabled) { transform: scale(0.98); }
@@ -57,6 +65,15 @@ button.pp-row-main::before { content: ''; position: absolute; inset: 0; border-r
 button.pp-row-main:active::before { opacity: 0.12; }
 @media (hover: hover) { button.pp-row-main:hover::before { opacity: 0.08; } }
 .pp-row-main:focus-visible { outline: none; }
+/* The row's button is the whole row, top to bottom: the padding is inside it, so every pixel of the row is the target. */
+.pp-row:has(> .pp-row-main) { padding-block: 0; }
+.pp-row > .pp-row-main { padding: var(--space-2) 0; }
+/* Two targets: the person (opens their page) and Days (opens their dashboard). */
+.pp-row.has-days { padding: 0; overflow: hidden; }
+.pp-row.has-days > .pp-row-main { position: relative; padding: var(--space-2) var(--space-4); }
+.pp-days { flex: none; align-self: stretch; width: calc(var(--space-8) * 2); display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-left: 1px solid var(--outline-variant); background: none; color: var(--primary); font: var(--t-label-l); letter-spacing: 0.1px; }
+.pp-days:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .pp-row:has(> .pp-row-main:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
 .pp-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .pp-row-title { font: var(--t-body-l); letter-spacing: 0.5px; }
@@ -64,8 +81,13 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-row-lead { display: grid; place-items: center; flex: none; width: calc(var(--space-8) + var(--space-2)); color: var(--on-surface-variant); }
 .pp-row.danger .pp-row-title { color: var(--error); }
 .pp-skel { height: var(--row-2); border-radius: var(--r-xs); }
-.pp-skel-name { flex: 1; height: var(--space-6); }
-.pp-skel-card { height: var(--row-3); border-radius: var(--r-md); }
+.pp-list > .pp-skel:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+.pp-list > .pp-skel:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+.pp-skel-text { gap: var(--space-2); }
+.pp-skel-bar { display: block; height: var(--space-4); border-radius: var(--r-xs); }
+.pp-skel-bar.short { width: 60%; }
+.pp-skel-title { display: block; width: 40%; height: var(--space-5); border-radius: var(--r-xs); }
+.pp-skel-day { height: var(--row-1); border-radius: var(--r-md); }
 .pp-skel-line { height: var(--space-6); border-radius: var(--r-xs); }
 
 /* Cards, and the tonal card for things that need an answer. */
@@ -75,21 +97,29 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-card-head { display: flex; align-items: flex-start; gap: var(--space-3); }
 .pp-card-head > .icon { flex: none; width: var(--space-6); height: var(--space-6); margin-top: 2px; }
 .pp-card-actions { display: flex; justify-content: flex-end; gap: var(--space-2); flex-wrap: wrap; }
-.pp-need { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-4) var(--space-3); border-radius: var(--r-xs);
-  background: var(--secondary-container); color: var(--on-secondary-container); }
+.pp-need { display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-3); border-radius: var(--r-xs);
+  background: var(--secondary-container); color: var(--on-secondary-container); overflow: hidden; }
 .pp-need .pp-row-sub { color: var(--on-secondary-container); }
-.pp-need-head { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-4); border-radius: var(--r-xs); }
+/* The header is the person (a button, or plain text for an ask whose sender isn't on the list) and, for people I see, Days. */
+.pp-need-top { display: flex; align-items: stretch; margin: 0 calc(-1 * var(--space-4)); }
+.pp-need-head { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); padding: var(--space-2) var(--space-4); }
+.pp-need .pp-days { color: var(--on-secondary-container); border-left-color: var(--on-secondary-container); }
+.pp-ask-line { display: flex; align-items: center; gap: var(--space-2); }
+.pp-ask-line > .icon { flex: none; width: var(--space-4); height: var(--space-4); }
 .pp-need .pp-card-actions .btn.outlined, .pp-card.need .pp-card-actions .btn.outlined { color: var(--on-secondary-container); border-color: var(--on-secondary-container); }
 .pp-need .pp-av, .pp-card.need .pp-av { background: var(--surface-high); color: var(--on-surface); }
 .pp-error .pp-card-head > .icon { color: var(--error); }
-.pp-day-card { width: 100%; text-align: left; border: 0; font: inherit; color: var(--on-surface); }
-.pp-link-text { color: var(--primary); white-space: nowrap; }
+.pp-day-card { flex-direction: row; align-items: center; gap: var(--space-4); width: 100%; min-height: var(--row-1); padding-block: 0; text-align: left; border: 0; font: inherit; color: var(--on-surface); }
+.pp-day-card > .icon { flex: none; width: var(--space-6); height: var(--space-6); }
+.pp-day-card .grow { flex: 1; }
 .pp-more { align-self: flex-start; }
 
 /* Empty page and messages. */
 .pp-hello { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-8) var(--space-6) var(--space-6); text-align: center; }
 .pp-hello p { margin: 0; }
 .pp-hello .btn { margin-top: var(--space-3); }
+.pp-hello .pp-send { align-self: stretch; margin-top: var(--space-3); }
+.pp-hello .pp-send .btn { margin-top: 0; }
 .pp-hello-icon { display: grid; place-items: center; width: calc(var(--space-8) * 2); height: calc(var(--space-8) * 2); border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
 .pp-hello-icon .icon { width: var(--space-8); height: var(--space-8); }
 .pp-hello-title { margin: var(--space-2) 0 0; font: var(--t-title-l); color: var(--on-surface); }
@@ -98,9 +128,12 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-person-head { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-1); }
 .pp-person-name { margin: 0; font: var(--t-title-l); color: var(--on-surface); }
 .pp-stops { margin-top: var(--space-8); }
-.pp-incoming { min-height: 100%; }
 /* Always there, so the page keeps its height before the link has loaded. */
-.pp-bottom-actions { display: flex; justify-content: flex-end; gap: var(--space-2); min-height: var(--btn-h); margin-top: var(--space-6); }
+.pp-incoming { min-height: 100%; }
+/* The bar is fixed to the bottom edge, edge to edge, and always there (empty until the link has loaded) so nothing moves; the page leaves room for it. */
+.pp-incoming { padding-bottom: calc(var(--btn-h) + 2 * var(--space-3) + var(--inset-bottom)); }
+.pp-bottom-actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; justify-content: flex-end; gap: var(--space-2); box-sizing: content-box; min-height: var(--btn-h);
+  padding: var(--space-3) var(--gutter) calc(var(--space-3) + var(--inset-bottom)); background: var(--surface); }
 
 /* Level choice: three radio rows, each says what's included. */
 .pp-levels { display: flex; flex-direction: column; gap: 2px; }
@@ -138,8 +171,18 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-link .t-bm { color: var(--on-surface-variant); text-align: center; overflow-wrap: anywhere; }
 .pp-send { display: flex; gap: var(--space-2); }
 .pp-send > .btn { flex: 1; }
+/* Copy says Copied without changing width: both words take the room, one is hidden. */
+.pp-swap { display: inline-grid; justify-items: center; }
+.pp-swap > * { grid-area: 1 / 1; }
+.pp-swap > .off { visibility: hidden; }
+.pp-copy-note { display: block; min-height: var(--space-4); text-align: center; }
 .pp-code-entry { padding-top: var(--space-3); }
-.pp-field-help { padding: 0 var(--space-4); }
+/* Room for the longest message (it wraps to two lines on a small phone) and for what a result adds, from the start. */
+.pp-field-help { min-height: calc(var(--space-4) * 2); padding: 0 var(--space-4); }
+.pp-code-result { display: flex; flex-direction: column; justify-content: center; min-height: var(--btn-h); }
+.pp-code-result > .pp-send { flex-wrap: nowrap; }
+/* What a partner can do and is told: ordinary text, and the room for its longest wording, so choosing a level never moves the sheet. */
+.pp-disclosure { min-height: 4lh; color: var(--on-surface); }
 
 /* Inside a sheet (itself surface-low) rows and boxes sit one tone up. */
 .dialog .pp-level, .dialog .pp-part, .dialog .pp-row { background: var(--surface-container); }
@@ -152,6 +195,10 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .dialog.pp-sheet:not(.full) > .dialog-body { flex: none; }
 /* A full-height sheet scrolls its body between the fixed title and the fixed buttons. */
 .dialog.pp-sheet.full > .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-top: var(--space-3); }
+
+/* Every Partners sheet has the close button, 44 px, at the end of the title row. */
+.sheet-scrim .dialog.pp-sheet:not(.full) .sheet-x { display: inline-flex; }
+.dialog.pp-sheet .sheet-x { width: var(--btn-h); height: var(--btn-h); }
 
 /* The Add menu, above the FAB. */
 .pp-menu-scrim { position: fixed; inset: 0; z-index: 60; }
