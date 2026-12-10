@@ -69,4 +69,7 @@
   /* 44 px to touch under the 18 px bar and 16 px handles (the lanes stay clear above). */
   .zbar::before { content: ''; position: absolute; inset: -13px 0; }
   .zh::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+
+  /* A block is the rule working, not an error: the icon stays quiet. */
+  .blocked-card .blk-row > .icon.c-error { color: var(--on-surface-variant); }
 }
