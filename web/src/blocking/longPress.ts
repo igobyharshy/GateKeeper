@@ -57,3 +57,14 @@ export function useLongPress(onLong: (() => void) | null, ms = LONG_PRESS_MS): L
     },
   }
 }
+
+/** The same gesture for every row of a list: `for(key)` gives one row's handlers ([onLong] null turns it off). */
+export function useLongPressFor<K>(onLong: ((key: K) => void) | null, ms = LONG_PRESS_MS): (key: K) => LongPressHandlers {
+  const key = useRef<K | null>(null)
+  const h = useLongPress(onLong ? () => { if (key.current !== null) onLong(key.current) } : null, ms)
+  return (k: K) => (onLong ? {
+    ...h,
+    onPointerDown: (e) => { key.current = k; h.onPointerDown?.(e) },
+    onContextMenu: (e) => { key.current = k; h.onContextMenu?.(e) },
+  } : {})
+}

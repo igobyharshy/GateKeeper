@@ -19,14 +19,19 @@ import { inPhoneApp, openPhone } from '../phone'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
-import { Btn, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
+import { ProfileHeader } from '../blocking/ProfileHeader'
+import { PauseScreen } from '../blocking/PauseScreen'
+import { MoveView } from '../blocking/MoveView'
+import { saveError } from './BlockingPhone'
 
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'
 type Pane = GroupId | 'when' | 'allow'
 
 interface GroupDef { id: GroupId; title: string; icon: IconName; noun: string; add?: string; phoneOnly?: boolean }
 const GROUPS: GroupDef[] = [
-  { id: 'sites', title: 'Websites', icon: 'globe', noun: 'websites', add: 'Site or page, like reddit.com or youtube.com/shorts' },
+  { id: 'sites', title: 'Websites', icon: 'globe', noun: 'websites', add: 'Site or page, like reddit.com' },
   { id: 'keywords', title: 'Keywords', icon: 'label', noun: 'keywords', add: 'A word or phrase' },
   { id: 'channels', title: 'YouTube channels', icon: 'video', noun: 'channels', add: 'Channel name or @handle' },
   { id: 'reddit', title: 'Reddit', icon: 'forum', noun: 'communities', add: 'r/community or u/user' },
@@ -80,8 +85,15 @@ function daysLine(c: BlockSetConfig) {
 }
 const allowanceLine = (c: BlockSetConfig) => (c.allowanceMinutes ? `${c.allowanceMinutes} min a day, then blocked` : 'Blocked right away')
 
-/** /blocking/browser/new: makes "New profile" and opens it, name ready to type. */
+/**
+ * /blocking/browser/new. A phone opens a draft: nothing is made until something is added, so a
+ * stray tap leaves no empty profile behind. A computer makes "New profile" at once and opens it.
+ */
 export function CreateProfile() {
+  return useNarrow() ? <ProfileEditor draft /> : <CreateProfileNow />
+}
+
+function CreateProfileNow() {
   const { blockSets, blockSetsChanged, toast } = useStore()
   const [id, setId] = useState<string | null>(null)
   const started = useRef(false)
@@ -102,20 +114,49 @@ export function CreateProfile() {
   return <><PhoneBar title="New profile" /><div className="skeleton" style={{ height: 240 }} /></>
 }
 
-export function ProfileEditor() {
-  const { id = '' } = useParams()
+/** A name no other profile has: "New profile", "New profile 2"… */
+const freeName = (names: string[]) => {
+  let name = 'New profile'
+  for (let i = 2; names.includes(name); i++) name = `New profile ${i}`
+  return name
+}
+
+export function ProfileEditor({ draft = false }: { draft?: boolean }) {
+  const params = useParams()
   const nav = useNavigate()
   const loc = useLocation()
-  const fresh = !!(loc.state as { fresh?: boolean } | null)?.fresh
+  const st8 = loc.state as { fresh?: boolean; made?: boolean } | null
+  const fresh = !!st8?.fresh
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
   const { blockSets, blockSetsChanged, toast, devices, loaded } = useStore()
   const { locked } = useStrict()
+  // A draft (phones): made on the first change that blocks something; until then it has no id.
+  const [madeId, setMadeId] = useState<string | null>(null)
+  const id = draft ? madeId ?? '' : params.id ?? ''
+  const idRef = useRef(id)
+  idRef.current = id
+  const [draftName, setDraftName] = useState(() => freeName(blockSets.map((b) => b.name)))
+  const draftNameRef = useRef(draftName)
+  draftNameRef.current = draftName
   const existing = blockSets.find((b) => b.id === id)
   const hasPhone = devices.some((d) => d.kind === 'android')
   const hasPc = devices.some((d) => d.kind === 'windows')
-  const [cfg, setCfg] = useState<BlockSetConfig | null>(existing?.config ?? null)
+  const [cfg, setCfg] = useState<BlockSetConfig | null>(existing?.config ?? (draft ? DEFAULT_BLOCK_CONFIG : null))
   const [title, setTitle] = useState(existing?.name ?? '')
+  const cfgRef = useRef(cfg)
+  cfgRef.current = cfg
+  const [scrolled, setScrolled] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+  const [askDelete, setAskDelete] = useState(false)
+  // The pause (phones): opening a profile that protects you right now waits 10 seconds, once per
+  // visit. Not for a profile you just made, one that's off or archived, or while Strict Mode is locked.
+  const [gate, setGate] = useState<'wait' | 'pause' | 'open'>(phoneUi && !draft && !fresh && !st8?.made ? 'wait' : 'open')
+  useEffect(() => {
+    if (gate !== 'wait' || !loaded) return
+    setGate(existing && pauseNeeded(existing, { locked }) ? 'pause' : 'open')
+  }, [gate, loaded, existing, locked])
+  // Once a draft is made, its address becomes the profile's own (when no sheet is open, so Back still closes the sheet).
   const [pane, setPane] = useState<Pane | 'add' | null>(null)
   const base = useRef<BlockSetConfig | null>(existing?.config ?? null)
   const busy = useRef(Promise.resolve())
@@ -130,11 +171,38 @@ export function ProfileEditor() {
   useEffect(() => { if (fresh && hasIt) { titleRef.current?.focus(); titleRef.current?.select() } }, [fresh, hasIt])
 
   /** Saves at once (in order), keeping rules added elsewhere since this page read the profile. */
-  const save = (next: BlockSetConfig, removed: Rule[] = [], rename?: string) => {
+  const save = (next: BlockSetConfig, removed: Rule[] = [], rename?: string, quiet = false) => {
+    const before = cfgRef.current
     setCfg(next)
+    cfgRef.current = next
+    // Anything taken out can be put back (phones and computers alike: a snackbar, no layout change).
+    if (before && !quiet) {
+      const lost = (list: 'block' | 'allow') => before[list].filter((r) => !next[list].some((n) => sameRule(n, r)))
+      const gone = { block: lost('block'), allow: lost('allow') }
+      const n = gone.block.length + gone.allow.length
+      if (n && next.block.length + next.allow.length < before.block.length + before.allow.length) {
+        toast(n === 1 ? `Removed ${label([...gone.block, ...gone.allow][0])}` : `Removed ${n} rules`, {
+          action: {
+            label: 'Undo',
+            run: () => {
+              const now = cfgRef.current ?? next
+              const back = (list: 'block' | 'allow') => {
+                const want = [...now[list], ...gone[list]]
+                // Where they were: the old order first, then anything added since.
+                const old = before[list].filter((r) => want.some((w) => sameRule(w, r)))
+                return [...old, ...now[list].filter((r) => !old.some((o) => sameRule(o, r)))]
+              }
+              save({ ...now, block: back('block'), allow: back('allow') }, [], undefined, true)
+            },
+          },
+        })
+      }
+    }
+    if (draft && !idRef.current) { make(next); return }
     pending.current++
     busy.current = busy.current.then(async () => {
       try {
+        const id = idRef.current
         let mine = next
         const freshRow = await supabase.from('block_sets').select('config').eq('id', id).single()
         if (!freshRow.error && freshRow.data?.config && base.current) {
@@ -146,7 +214,7 @@ export function ProfileEditor() {
         const row: Record<string, unknown> = { config: mine }
         if (rename != null) row.name = rename.trim() || 'Profile'
         const r = await supabase.from('block_sets').update(row).eq('id', id)
-        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is on: things can be added, not taken out.' : r.error.message)
+        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is on: you can add, not remove.' : phoneUi ? saveError(r.error.message) : r.error.message)
         base.current = mine
         setCfg(mine)
       } catch (e) {
@@ -158,15 +226,64 @@ export function ProfileEditor() {
       }
     })
   }
-  const rename = () => {
+  /** A draft's first change: the profile is made now, with its name and that change, and on. */
+  const making = useRef(false)
+  const make = (next: BlockSetConfig) => {
+    if (making.current) { pending.current++; busy.current = busy.current.then(() => { pending.current--; save(next, [], undefined, true) }); return }
+    making.current = true
+    pending.current++
+    busy.current = busy.current.then(async () => {
+      try {
+        const position = Math.max(0, ...blockSets.map((b) => b.position)) + 1
+        const res = await supabase.from('block_sets').insert({ name: draftNameRef.current, config: next, position }).select('id').single()
+        if (res.error) { making.current = false; toast(saveError(res.error.message)); setCfg(DEFAULT_BLOCK_CONFIG); return }
+        const newId = (res.data as { id: string }).id
+        idRef.current = newId
+        base.current = next
+        setMadeId(newId)
+      } finally {
+        pending.current--
+        if (!pending.current) await blockSetsChanged()
+      }
+    })
+  }
+  useEffect(() => {
+    if (draft && madeId && existing && pane === null) nav(`/blocking/browser/${madeId}`, { replace: true, state: { made: true } })
+  }, [draft, madeId, existing, pane, nav])
+  const rename = (to = title) => {
+    if (draft && !existing) { const n = to.trim() || draftName; setDraftName(n); draftNameRef.current = n; return }
     if (!cfg || !existing) return
-    if (!title.trim()) { setTitle(existing.name); return }
-    if (title.trim() !== existing.name) save(cfg, [], title.trim())
+    if (!to.trim()) { setTitle(existing.name); return }
+    if (to.trim() !== existing.name) save(cfg, [], to.trim())
   }
   const setOn = async (on: boolean) => {
     const r = await supabase.from('block_sets').update({ enabled: on }).eq('id', id)
-    if (r.error) toast(locked ? 'Strict Mode is on. Unlock it to turn a profile off.' : r.error.message)
+    if (r.error) toast(phoneUi ? saveError(r.error.message) : locked ? 'Strict Mode is on. Unlock it to turn a profile off.' : r.error.message)
     await blockSetsChanged()
+  }
+  const archive = async (yes: boolean) => {
+    if (!existing) return
+    const r = await supabase.from('block_sets').update(yes ? archivePatch(existing) : restorePatch(existing)).eq('id', id)
+    if (r.error) { toast(saveError(r.error.message)); return }
+    await blockSetsChanged()
+    const undo = { ...existing, ...archivePatch(existing) }
+    if (yes) toast(`Archived ${existing.name}`, { action: { label: 'Undo', run: async () => { await supabase.from('block_sets').update(restorePatch(undo)).eq('id', id); await blockSetsChanged() } } })
+    else toast(`Restored ${existing.name}`)
+  }
+  /** Phones: deleted after Confirm, and Undo puts the same profile back. */
+  const removeNow = async () => {
+    if (!existing) return
+    const { name, enabled, position, config } = existing
+    const r = await supabase.from('block_sets').delete().eq('id', id)
+    if (r.error) { toast(saveError(r.error.message)); return }
+    setDeleted(true)
+    await blockSetsChanged()
+    openPath(nav, '/blocking')
+    toast(`Deleted ${name}`, { action: { label: 'Undo', run: async () => {
+      const back = await supabase.from('block_sets').insert({ id, name, enabled, position, config })
+      if (back.error) toast(saveError(back.error.message))
+      await blockSetsChanged()
+    } } })
   }
   const remove = async () => {
     if (!confirm(`Delete “${title || 'this profile'}”?`)) return
@@ -177,13 +294,26 @@ export function ProfileEditor() {
     openPath(nav, '/blocking')
   }
 
-  if (!existing || !cfg) return (
+  if (gate !== 'open' || ((!existing || !cfg) && !(draft && cfg))) return (
     <>
-      <PhoneBar title={existing?.name ?? ''} />
-      {loaded ? <div className="t-bm c-muted">This profile is gone.</div>
-        : <><div className="t-bm c-muted">{'\u00A0'}</div><Skeleton variant="box" height="var(--skel-profile-page)" /></>}
+      <PhoneBar title={phoneUi ? '' : existing?.name ?? ''} />
+      {loaded && gate === 'open' && !deleted ? (
+        phoneUi ? (
+          <div className="col gap-12 prof-gone">
+            <span className="t-bl">This profile was deleted.</span>
+            <span><Btn kind="tonal" onClick={() => openPath(nav, '/blocking')}>Back to Blocking</Btn></span>
+          </div>
+        ) : <div className="t-bm c-muted">This profile is gone.</div>
+      ) : <><div className="t-bm c-muted">{'\u00A0'}</div><Skeleton variant="box" height="var(--skel-profile-page)" /></>}
+      {gate === 'pause' && existing && (
+        <PauseScreen title={existing.name} line="A short pause before you change this. Take a breath."
+          onCancel={toBlocking} onContinue={() => setGate('open')} />
+      )}
     </>
   )
+  if (!cfg) return null
+  const shownName = existing?.name ?? draftName
+  const archived = !!existing && isArchived(existing)
 
   const groups = new Map<GroupId, Rule[]>(GROUPS.map((g) => [g.id, []]))
   for (const r of cfg.block) groups.get(groupOf(r))!.push(r)
@@ -200,30 +330,35 @@ export function ProfileEditor() {
   const body = (p: Pane): ReactNode => p === 'when'
     ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
     : p === 'allow'
-      ? <RuleList rules={cfg.allow} disabled={locked} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS} emptyText="Nothing is excepted." />
-      : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} />
+      ? <RuleList rules={cfg.allow} disabled={locked} touch={phoneUi} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS}
+          emptyText={phoneUi ? 'Nothing yet. What you add here is never blocked, even when a rule matches it.' : 'Nothing is excepted.'} />
+      : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} touch={phoneUi} />
   const paneTitle = (p: Pane) => (p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
-  const nameInput = (
+  const nameInput = existing && (
     <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked}
-      onChange={(e) => setTitle(e.target.value)} onBlur={rename}
+      onChange={(e) => setTitle(e.target.value)} onBlur={() => rename()}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing.name); e.currentTarget.blur() } }} />
   )
-  const moreMenu = (
+  const moreMenu = existing && (
     <MoreMenu label="More">
+      {phoneUi && !locked && !archived && <button type="button" className="menu-item" onClick={() => void archive(true)}><Icon name="archive" />Archive</button>}
       {canTransfer() && <button type="button" className="menu-item" onClick={() => downloadProfiles([existing], existing.name)}><Icon name="download" />Export</button>}
-      {!locked && <button type="button" className="menu-item" onClick={remove}><Icon name="trash" />Delete</button>}
+      {!locked && <button type="button" className="menu-item" onClick={phoneUi ? () => setAskDelete(true) : remove}><Icon name="trash" />Delete</button>}
     </MoreMenu>
   )
-  const onSwitch = <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
-  // Phones: the name is the top bar's title (still editable in place; S4 moves renaming into a field).
+  const onSwitch = existing && <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
+  // Phones (owner's list 5): the name has its own full-width line under the bar, and shows in the
+  // bar once it scrolls away. A draft has nothing to switch off or delete yet.
   const head = phoneUi ? (
     <>
-      <TopBar back={toBlocking} title={nameInput} docTitle={existing.name} actions={<>{onSwitch}{moreMenu}</>} />
-      <span className="t-bm c-muted">{existing.enabled ? summary(cfg) : 'Off'}</span>
+      <TopBar back={toBlocking} title={<span className={cx('tb-name', scrolled && 'on')}>{shownName}</span>} docTitle={shownName}
+        actions={!existing ? undefined : archived ? <>{!locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn>}{moreMenu}</> : <>{onSwitch}{moreMenu}</>} />
+      <ProfileHeader name={shownName} editable={!locked} select={draft && !existing} onRename={(n) => rename(n)} onHidden={setScrolled}
+        summary={!existing ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'} />
       <StrictBanner />
     </>
-  ) : (
+  ) : existing && (
     <>
       <div className="page-head v2 editor-head prof-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
@@ -302,7 +437,7 @@ export function ProfileEditor() {
         <div className="rows">{row('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : 'Nothing', false)}</div>
       </section>
       {pane === 'add' && (
-        <Dialog title="Block…" close onClose={() => setPane(null)}>
+        <Dialog title={phoneUi ? 'Block something else' : 'Block…'} close onClose={() => setPane(null)}>
           <div className="rows flat">
             {more.map((g) => (
               <button key={g.id} type="button" className="r click" onClick={() => setPane(g.id)}>
@@ -314,7 +449,18 @@ export function ProfileEditor() {
           </div>
         </Dialog>
       )}
-      {pane && pane !== 'add' && <Dialog title={paneTitle(pane)} close onClose={() => setPane(null)} width={640}>{body(pane)}</Dialog>}
+      {pane && pane !== 'add' && (
+        <Dialog title={paneTitle(pane)} close onClose={() => setPane(null)} width={640}>
+          {locked && <span className="prof-locked-line">Strict Mode is on: you can add, not remove.</span>}
+          {body(pane)}
+        </Dialog>
+      )}
+      {askDelete && existing && (
+        <Confirm title={`Delete ${existing.name}?`} danger confirm="Delete"
+          body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? '' : 's'} go too, on every device.`}
+          alt={!archived ? { label: 'Archive instead', run: () => void archive(true) } : undefined}
+          onConfirm={() => void removeNow()} onClose={() => setAskDelete(false)} />
+      )}
     </>
   )
 }
@@ -328,16 +474,19 @@ function PhoneBar({ title }: { title: string }) {
 const PhoneTag = () => <span className="phone-tag" data-tip="On phones"><Icon name="phone" size={14} /></span>
 
 /** One group: a box to add, then the list (search, select and move, remove). */
-function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }: {
+function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, touch }: {
   def: GroupDef; cfg: BlockSetConfig; rules: Rule[]; locked: boolean; hasPhone: boolean; hasPc: boolean; profileId: string
-  save: (c: BlockSetConfig, removed?: Rule[]) => void
+  save: (c: BlockSetConfig, removed?: Rule[], rename?: string, quiet?: boolean) => void
+  /** Phone: long-press selection, and Move opens in the sheet. */
+  touch?: boolean
 }) {
   const { blockSets, blockSetsChanged, toast } = useStore()
   const nav = useNavigate()
   const [text, setText] = useState('')
   const [note, setNote] = useState('')
   const [newFrom, setNewFrom] = useState<{ rules: Rule[]; done: () => void; copy: boolean } | null>(null)
-  const others = blockSets.filter((b) => b.id !== profileId)
+  const [moving, setMoving] = useState<{ rules: Rule[]; done: () => void } | null>(null)
+  const others = blockSets.filter((b) => b.id !== profileId && !isArchived(b))
   const phone = cfg.phone ?? {}
   useEffect(() => { setText(''); setNote('') }, [def.id])
 
@@ -350,10 +499,10 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
     setNote('')
   }
   /** The group's rules changed (removed, edited, moved out): put them back among the others. */
-  const setGroup = (next: Rule[]) => {
+  const setGroup = (next: Rule[], quiet = false) => {
     const gone = rules.filter((r) => !next.includes(r))
     const rest = cfg.block.filter((r) => !rules.includes(r))
-    save({ ...cfg, block: [...rest, ...next] }, gone)
+    save({ ...cfg, block: [...rest, ...next] }, gone, undefined, quiet)
   }
   /** Move or copy picked rules to another profile (or a new one): added there first, then taken out here. */
   const sendTo = async (picked: Rule[], target: string, copy: boolean, done: () => void, newName?: string) => {
@@ -374,13 +523,21 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
         if (res.error) { toast(res.error.message); return }
       }
     }
-    if (!copy && !locked) setGroup(rules.filter((r) => !picked.includes(r)))
+    if (!copy && !locked) setGroup(rules.filter((r) => !picked.includes(r)), true)
     else await blockSetsChanged()
     done()
     toast(`${copy || locked ? 'Copied' : 'Moved'} ${picked.length} to ${targetName}`)
     if (newId) nav(`/blocking/browser/${newId}`)
   }
   const bulk = (picked: Rule[], done: () => void) => <MoveMenu others={others} canMove={!locked} onPick={(t, copy) => (t === 'new' ? setNewFrom({ rules: picked, done, copy }) : sendTo(picked, t, copy, done))} />
+  const onMove = touch ? (picked: Rule[], done: () => void) => setMoving({ rules: picked, done }) : undefined
+  // Phone: the sheet's second view, where the picked rules go. Back returns to the rules.
+  if (moving) return (
+    <MoveView count={moving.rules.length} mode={locked ? 'copy' : 'move'} onBack={() => setMoving(null)}
+      targets={others.map((b) => ({ id: b.id, name: b.name, line: profileLine(b) }))}
+      onPick={(t) => { const m = moving; setMoving(null); void sendTo(m.rules, t, locked, m.done) }}
+      onNew={(n) => { const m = moving; setMoving(null); void sendTo(m.rules, 'new', locked, m.done, n) }} />
+  )
   const newDialog = newFrom && <NewProfileDialog count={newFrom.rules.length} copy={newFrom.copy || locked} onClose={() => setNewFrom(null)}
     onCreate={(n) => { const f = newFrom; setNewFrom(null); void sendTo(f.rules, 'new', f.copy, f.done, n) }} />
 
@@ -453,8 +610,8 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
   if (def.id === 'advanced') {
     return (
       <div className="col gap-12">
-        <span className="t-bm c-muted">Any field, any match, with “and also” conditions. Phones skip rules with “and” and YouTube categories.</span>
-        <RuleList rules={rules} disabled={locked} fields={ALL_FIELDS} emptyText="No advanced rules." onChange={setGroup} bulk={bulk} />
+        <span className="t-bm c-muted">For what the other groups can't say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
+        <RuleList rules={rules} disabled={locked} fields={ALL_FIELDS} emptyText="No advanced rules." onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
         {newDialog}
       </div>
     )
@@ -472,7 +629,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save }
           <Switch on={!!phone.allSites} disabled={locked && !!phone.allSites} label="Every website on phones" onChange={(allSites) => save({ ...cfg, phone: { ...phone, allSites } })} />
         </div>
       )}
-      <RuleList rules={rules} plain hideAdd disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} />
+      <RuleList rules={rules} plain hideAdd disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
       {def.id === 'keywords' && hasPhone && <KeywordWhere cfg={cfg} locked={locked} save={save} />}
       {newDialog}
     </div>

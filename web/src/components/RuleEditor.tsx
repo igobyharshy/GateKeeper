@@ -2,7 +2,9 @@ import type { Cond, Field, Op, Rule } from '../../../shared/rules'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
 import { Icon } from '../ui/Icon'
-import { Btn, IBtn, Select, cx } from '../ui/kit'
+import { Btn, IBtn, Select, cx, useBackCloses } from '../ui/kit'
+import { SelectionBar } from '../blocking/SelectionBar'
+import { useLongPressFor } from '../blocking/longPress'
 
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
 
@@ -13,8 +15,12 @@ const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
  *
  * Select like a file list: Ctrl-click (⌘ on a Mac) picks lines one by one, Shift-click picks a run,
  * the box at the start of a line picks it too. Then remove them, or hand them to `bulk` (Move to…).
+ *
+ * On a phone ([touch]) there are no boxes: long-press a line to start selecting (the sheet's title
+ * row becomes the selection bar), tap lines to add or remove them, Back or ✕ to stop. Tapping a
+ * line otherwise edits it, as before.
  */
-export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk, hideAdd, plain }: {
+export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk, hideAdd, plain, touch, onMove }: {
   rules: Rule[]; onChange: (r: Rule[]) => void; fields: Field[]; disabled?: boolean; emptyText: string; addLabel?: string; andHint?: string
   /** The list only: the page has its own way to add (profile sheets). */
   hideAdd?: boolean
@@ -22,6 +28,10 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   plain?: boolean
   /** Extra actions for the selected rules; call `done` once they're handled. */
   bulk?: (picked: Rule[], done: () => void) => ReactNode
+  /** Phone: long-press selection, no boxes at rest. */
+  touch?: boolean
+  /** Phone: Move (or Copy while Strict Mode is locked) for the selected rules. */
+  onMove?: (picked: Rule[], done: () => void) => void
 }) {
   const [draft, setDraft] = useState<Cond>({ field: fields[0], op: fields[0] === 'domain' || fields[0] === 'app' ? 'equals' : 'contains', value: '' })
   const [editing, setEditing] = useState<number | null>(null)
@@ -49,8 +59,9 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const order = rules.map((r, i) => ({ r, i })).reverse()
   const needle = q.trim().toLowerCase()
   const shown = needle ? order.filter(({ r }) => [r.value, r.label ?? '', FIELD_LABELS[r.field], ...(r.and ?? []).map((a) => a.value)].some((v) => v.toLowerCase().includes(needle))) : order
-  const canSelect = !disabled || !!bulk
+  const canSelect = !disabled || !!bulk || !!onMove
   const selecting = sel.size > 0
+  const press = useLongPressFor<number>(touch && canSelect && !selecting ? (i) => { setEditing(null); anchor.current = i; setSel(new Set([i])) } : null)
   const allShown = shown.length > 0 && shown.every(({ i }) => sel.has(i))
 
   /** Ctrl toggles one, Shift picks the run from the last one picked (Ctrl+Shift adds the run). */
@@ -93,7 +104,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const picked = rules.filter((_, i) => sel.has(i))
 
   return (
-    <div className={cx('col gap-8 rule-list', plain && 'plain')}>
+    <div className={cx('col gap-8 rule-list', plain && 'plain', touch && 'touch')}>
       {!disabled && !hideAdd && (
         <div className="col gap-4">
           <form className="rule-add" onSubmit={(e) => { e.preventDefault(); add() }}>
@@ -115,7 +126,17 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           {q && <IBtn icon="close" label="Clear" onClick={() => setQ('')} />}
         </div>
       )}
-      {selecting && (
+      {selecting && touch && (
+        <>
+          <SelectionBar inSheet count={sel.size} onExit={clear} actions={<>
+            {!allShown && <IBtn icon="selectAll" label="Select all" onClick={() => setSel(new Set([...sel, ...shown.map((x) => x.i)]))} />}
+            {onMove && <IBtn icon="move" label={disabled ? 'Copy to another profile' : 'Move to another profile'} onClick={() => onMove(picked, clear)} />}
+            {!disabled && <IBtn icon="trash" label="Delete" onClick={() => { onChange(rules.filter((_, i) => !sel.has(i))); clear() }} />}
+          </>} />
+          <BackExits onExit={clear} />
+        </>
+      )}
+      {selecting && !touch && (
         <div className="rule-bulk" role="toolbar" aria-label="Selected rules">
           <IBtn icon="close" label="Clear selection" onClick={clear} />
           <span className="t-ls grow">{sel.size} selected</span>
@@ -153,13 +174,14 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               </div>
             </div>
           ) : (
-            <div className={cx('rule-line', canSelect && 'can-pick', selecting && 'picking', sel.has(i) && 'picked')} key={i} role="button" tabIndex={0} aria-pressed={selecting ? sel.has(i) : undefined}
-              title={selecting ? 'Click to pick or unpick · Shift-click picks a run' : disabled ? undefined : 'Tap to edit · Ctrl-click or Shift-click to select'}
+            <div className={cx('rule-line', canSelect && 'can-pick', touch && 'touch', selecting && 'picking', sel.has(i) && 'picked')} key={i} role="button" tabIndex={0} aria-pressed={selecting ? sel.has(i) : undefined}
+              title={touch ? undefined : selecting ? 'Click to pick or unpick · Shift-click picks a run' : disabled ? undefined : 'Tap to edit · Ctrl-click or Shift-click to select'}
+              {...press(i)}
               // Shift-click would also select the text in between.
               onMouseDown={(e) => { if (e.shiftKey && canSelect) e.preventDefault() }}
               onClick={(e) => lineClick(i, e)}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), selecting ? pick(i, e, true) : !disabled && setEditing(i))}>
-              {canSelect && (
+              {canSelect && !touch && (
                 <span className="rule-check" role="checkbox" aria-checked={sel.has(i)} aria-label="Select"
                   onClick={(e) => { e.stopPropagation(); setEditing(null); pick(i, e, true) }}>
                   <Icon name={sel.has(i) ? 'checkBox' : 'checkBoxOff'} size={18} />
@@ -178,6 +200,12 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
       )}
     </div>
   )
+}
+
+/** While rules are selected on a phone, Back stops selecting (the sheet stays). */
+function BackExits({ onExit }: { onExit: () => void }) {
+  useBackCloses(onExit)
+  return null
 }
 
 function CondRow({ cond, fields, onChange, onRemove, disabled }: { cond: Cond; fields: Field[]; onChange: (c: Cond) => void; onRemove: () => void; disabled?: boolean }) {
