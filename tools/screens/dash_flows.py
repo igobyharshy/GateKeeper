@@ -27,6 +27,10 @@ def label(t, i=0):
     return lambda p: p.get_by_label(t, exact=True).nth(i).click()
 
 
+def role(r, name, i=0):
+    return lambda p: p.get_by_role(r, name=name, exact=True).nth(i).click()
+
+
 def wait(ms):
     return lambda p: p.wait_for_timeout(ms)
 
@@ -89,8 +93,8 @@ STATES = [
     ("lv", "lv-day-past", "/day/2026-11-29", {"sheet": True}),
     ("lv", "lv-week", "/week", {}),
     ("lv", "lv-month", "/month", {}),
-    ("lv", "lv-week-days", "/week", {"acts": [label("Days"), wait(1500)]}),
-    ("lv", "lv-month-days", "/month", {"acts": [label("Days"), wait(1500)]}),
+    ("lv", "lv-week-days", "/week", {"acts": [role("tab", "Days"), wait(1500)]}),
+    ("lv", "lv-month-days", "/month", {"acts": [role("tab", "Days"), wait(1500)]}),
     ("dev", "dev-lists", "/dev/dashboard/lists", {}),
     ("dev", "dev-timeline", "/dev/dashboard/timeline", {"sheet": True}),
     ("dev", "dev-timeline-zoomed-in", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300)]}),

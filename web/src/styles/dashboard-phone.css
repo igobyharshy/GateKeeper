@@ -83,3 +83,15 @@
   .wk.rated .blk { top: 4px; bottom: 10px; }
   .wk.rated .blk::after { bottom: -6px; }
 }
+
+/* Variation 1, tabs: flat tabs across the top of the period card (Timeline · Days). Not pills: a
+   label and a line under the open one, the full width of the card. */
+@media (max-width: 860px) {
+  .card.tabbed { overflow: clip; }
+  .ctabs { display: flex; margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) var(--space-3); border-bottom: 1px solid var(--outline-variant); }
+  .ctab { flex: 1; display: flex; justify-content: center; min-height: 48px; padding: 0 var(--space-4); font: var(--t-title-s); color: var(--on-surface-variant); }
+  .ctab > span { position: relative; display: flex; align-items: center; }
+  .ctab.on { color: var(--primary); }
+  .ctab.on > span::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+  .card.tabbed .plist2 { margin-top: calc(-1 * var(--space-3)); }
+}

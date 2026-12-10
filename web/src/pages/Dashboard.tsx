@@ -16,12 +16,21 @@ import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activ
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
+import { PeriodList, useDayRows } from '../activity/PeriodList'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
 /** The longest custom range: each day is its own request the first time it's opened. */
 const MAX_RANGE = 92
+
+/** Phones: which tab of the period card is open (the timeline or its days). Kept between visits. */
+type Tab = 'line' | 'days'
+const TAB_KEY = 'gk-dash-tab'
+function useTab(): [Tab, (v: Tab) => void] {
+  const [v, setV] = useState<Tab>(() => { try { return localStorage.getItem(TAB_KEY) === 'days' ? 'days' : 'line' } catch { return 'line' } })
+  return [v, (n) => { setV(n); try { localStorage.setItem(TAB_KEY, n) } catch { /* storage blocked */ } }]
+}
 
 const validKey = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseIso(k).getTime())
 const daysBetween = (a: string, b: string) => {
@@ -97,6 +106,10 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const showLine = scope.timeline || (span !== 'day' && !strips0(span, n))
   // Phones show the rating as a line under each block, so there's no Apps / Rating switch.
   const rateLine = phone && rated && scope.apps
+  // Phones, a week or longer: the card has two tabs, the timeline (or calendar) and its days as a list.
+  const [tab, setTab] = useTab()
+  const tabbed = phone && span !== 'day'
+  const daysTab = tabbed && (tab === 'days' || !showLine)
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
@@ -213,12 +226,17 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
-          {showLine && <section className="card pad">
-            <div className="card-head">
+          {(showLine || tabbed) && <section className={cx('card pad', tabbed && 'tabbed')}>
+            {tabbed ? (
+              showLine ? <CardTabs<Tab> value={daysTab ? 'days' : 'line'} onChange={setTab} items={[{ value: 'line', label: strips ? 'Timeline' : 'Calendar' }, { value: 'days', label: 'Days' }]} />
+                : <div className="card-head"><span className="t-tm">Days</span></div>
+            ) : <div className="card-head">
               <span className="t-tm">{span === 'day' ? 'Timeline' : strips ? 'Day by day' : 'Calendar'}</span>
               {!phone && rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
-            </div>
-            {span === 'day' ? (
+            </div>}
+            {daysTab ? (
+              <DayRows first={start} last={last} today={today} device={device} onDay={(k) => go('day', k)} />
+            ) : span === 'day' ? (
               <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
                 colorBy={rated ? colorBy : 'apps'} rateLine={rateLine} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
             ) : strips ? (
@@ -570,4 +588,23 @@ function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'm
       )}
     </section>
   )
+}
+
+/** Flat tabs across the top of a card: the label, and a line under the open one. */
+function CardTabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: { value: T; label: string }[] }) {
+  return (
+    <div className="ctabs" role="tablist">
+      {items.map((it) => (
+        <button key={it.value} type="button" role="tab" aria-selected={it.value === value} className={cx('ctab state', it.value === value && 'on')} onClick={() => onChange(it.value)}>
+          <span>{it.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The days [first, last], newest first, one row each. */
+function DayRows({ first, last, today, device, onDay }: { first: string; last: string; today: string; device: string; onDay: (k: string) => void }) {
+  const { rows, loading } = useDayRows(first, last, today, device)
+  return <PeriodList rows={rows} onOpen={onDay} loading={loading} count={Math.min(7, daysBetween(first, last) + 1)} />
 }
