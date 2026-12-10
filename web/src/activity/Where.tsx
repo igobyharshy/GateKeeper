@@ -87,6 +87,38 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   return (
     <div className="where">
       <div className="where-list">
+        {sheet ? (
+          <>
+            {/* Phones: the title and Apps / Categories on one line; under it one bar that never changes
+                place: the order on the left (it says which), search on the right, or the search field. */}
+            <div className="card-head where-head">
+              <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
+              {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); setQ(null); onSelect(null) }}
+                items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
+            </div>
+            {worth && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
+            {scope.apps && mode === 'items' && (
+              <div className="where-bar">
+                {q === null ? (
+                  <>
+                    <button type="button" className="where-sort state" onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')}
+                      aria-label={sort === 'latest' ? 'Order: latest first. Tap for most time first.' : 'Order: most time first. Tap for latest first.'}>
+                      <Icon name="sort" size={20} />{sort === 'latest' ? 'Latest first' : 'Most time'}
+                    </button>
+                    <IBtn icon="search" label="Search" onClick={() => setQ('')} />
+                  </>
+                ) : (
+                  <div className="where-search">
+                    <Icon name="search" size={20} className="c-muted" />
+                    <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setMore(false) }} placeholder="Search titles, sites, channels…" aria-label="Search" onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />
+                    {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
+                    <IBtn icon="close" label="Close search" onClick={() => setQ(null)} />
+                  </div>
+                )}
+              </div>
+            )}
+          </>
+        ) : (<>
         <div className="card-head">
           <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
@@ -108,6 +140,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           </div>
         )}
         {sort === 'latest' && mode === 'items' && <span className="t-bs c-muted where-note">Latest first</span>}
+        </>)}
         {mode === 'items' ? (
           <div className="wl">
             {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>{query ? `“${query}” wasn’t seen in this period.` : 'Nothing here.'}</div>}

@@ -71,7 +71,7 @@ STATES = [
     ("f08-zoom", "pinched-out", "/", {"sheet": True, "acts": [scroll_to(".tl2"), pinch(60, 300), pinch(300, 30)]}),
     ("f10-open", "app-sheet", "/", {"sheet": True, "acts": [text("Visual Studio Code")]}),
     ("f13-search", "search-open", "/", {"sheet": True, "acts": [scroll_to(".where"), label("Search"), lambda p: p.keyboard.type("youtube")]}),
-    ("f14-sort", "sort-latest", "/", {"sheet": True, "acts": [scroll_to(".where"), tap(".where-tools .ibtn")]}),
+    ("f14-sort", "sort-latest", "/", {"sheet": True, "acts": [scroll_to(".where"), tap(".where-sort, .where-tools .ibtn")]}),
     ("f15-cats", "categories", "/", {"sheet": True, "acts": [scroll_to(".where"), text("Categories")]}),
     ("f16-blocked", "blocked", "/", {"fx": {"block_events": BLOCKS}}),
     ("f18-partner", "partner-day", "/partners/s2", {}),
