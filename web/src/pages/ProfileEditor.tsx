@@ -504,7 +504,10 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
     if (!plus.length) { if (dupes) setNote(dupes === 1 ? 'Already here.' : 'All of those are already here.'); return }
     save({ ...cfg, block: [...cfg.block, ...plus] })
     setText('')
-    setNote(plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '')
+    // O2: where else it already lives, so a second copy is a choice, not a surprise.
+    const also = others.filter((b) => b.config.block.some((x) => plus.some((r) => sameRule(x, r)))).map((b) => b.name)
+    const alsoLine = also.length ? ` Also in ${also.length > 2 ? `${also.slice(0, 2).join(', ')} and ${also.length - 2} more` : also.join(' and ')}.` : ''
+    setNote(((plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '') + alsoLine).trim())
   }
   /** The group's rules changed (removed, edited, moved out): put them back among the others. */
   const setGroup = (next: Rule[], quiet = false) => {
