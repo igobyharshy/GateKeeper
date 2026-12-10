@@ -83,6 +83,14 @@ STATES = [
     ("f18-partner", "partner-day", "/partners/s2", {}),
     ("f18-partner", "partner-week", "/partners/s2/week", {}),
     ("f-empty", "nothing-today", "/", {"fx": {"usage_events": []}}),
+    # Fake-data dev pages (dev server on :5173): every state of the new parts.
+    ("dev", "dev-lists", "/dev/dashboard/lists", {}),
+    ("dev", "dev-timeline", "/dev/dashboard/timeline", {"sheet": True}),
+    ("dev", "dev-timeline-zoomed-in", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300)]}),
+    ("dev", "dev-timeline-zoomed-out", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300), pinch(300, 30)]}),
+    ("dev", "dev-reward-3", "/dev/dashboard/reward", {"sheet": True}),
+    ("dev", "dev-reward-5", "/dev/dashboard/reward", {"sheet": True, "acts": [text("5 stars"), wait(1500)]}),
+    ("dev", "dev-reward-1", "/dev/dashboard/reward", {"sheet": True, "acts": [text("1 star")]}),
 ]
 
 
