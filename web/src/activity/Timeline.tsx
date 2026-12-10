@@ -408,6 +408,8 @@ function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit }: {
   return (
     <div className="tl2-zoom">
       <div className="zbtns">
+        {/* Phones: back to the whole day (the zoom buttons are for computers). Its place is kept while it's hidden. */}
+        <button type="button" className={cx('ibtn state sm zfit', fit && 'held')} aria-label="Show the whole day" aria-hidden={fit || undefined} tabIndex={fit ? -1 : undefined} onClick={onFit}><Icon name="fit" /></button>
         <button type="button" className="ibtn state sm" aria-label="Zoom out" data-tip="Zoom out" onClick={() => onZoom(2)} disabled={view[1] - view[0] >= total}><Icon name="remove" /></button>
         <button type="button" className="ibtn state sm" aria-label="Zoom in" data-tip="Zoom in" onClick={() => onZoom(0.5)} disabled={view[1] - view[0] <= MIN_VIEW}><Icon name="add" /></button>
       </div>

@@ -306,6 +306,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 .tl2-zoom { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 2px; }
 .tl2-zoom .zbtns { display: flex; gap: 2px; }
+.tl2-zoom .zfit { display: none; }
 .tl2 { touch-action: pan-y; }
 .zbar { position: relative; height: 18px; border-radius: 9px; background: var(--tl-track); touch-action: none; }
 .zbar .u { position: absolute; top: 6px; bottom: 6px; border-radius: 1px; background: var(--outline); opacity: 0.35; pointer-events: none; }

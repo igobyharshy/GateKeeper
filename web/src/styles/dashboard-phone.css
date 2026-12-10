@@ -58,4 +58,12 @@
 
   /* The "Today" chip keeps its place on today, so the line under the title never reflows. */
   .now-chip.held { visibility: hidden; }
+
+  /* ---------- Zoom bar: back to the whole day ---------- */
+  .tl2-zoom { margin-top: var(--space-2); }
+  .tl2-zoom .zbtns { visibility: visible; }
+  .tl2-zoom .zbtns > .ibtn:not(.zfit) { display: none; }
+  .tl2-zoom .zfit { display: grid; position: relative; width: 28px; height: 28px; color: var(--on-surface-variant); }
+  .tl2-zoom .zfit::before { content: ''; position: absolute; inset: calc((28px - var(--target)) / 2); }
+  .tl2-zoom .zfit.held { visibility: hidden; }
 }
