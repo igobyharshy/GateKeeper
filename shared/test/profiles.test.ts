@@ -1,7 +1,7 @@
 // Run: npx esbuild shared/test/profiles.test.ts --bundle --platform=node --outfile=/tmp/pr.cjs && node /tmp/pr.cjs
 import assert from 'node:assert/strict'
 import { DEFAULT_BLOCK_CONFIG } from '../model'
-import { archivePatch, clockShort, contentsLine, copyName, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../profiles'
+import { archivePatch, clockShort, contentsLine, copyName, isArchived, pauseNeeded, pauseOn, profileLine, restorePatch, whenLine } from '../profiles'
 
 const cfg = (p: Partial<typeof DEFAULT_BLOCK_CONFIG> = {}) => ({ ...DEFAULT_BLOCK_CONFIG, ...p })
 const NOW = Date.parse('2026-11-30T16:00:00Z')
@@ -23,6 +23,10 @@ const old = { ...on, created_at: '2026-11-01T00:00:00Z' }
 assert.equal(pauseNeeded(old, { locked: false, now: NOW }), true)
 assert.equal(pauseNeeded(old, { locked: true, now: NOW }), false, 'Strict Mode locked: Strict decides')
 assert.equal(pauseNeeded({ ...old, enabled: false }, { locked: false, now: NOW }), false, 'off')
+assert.equal(pauseNeeded(old, { locked: false, now: NOW, pauseOff: true }), false, 'pause turned off')
+assert.equal(pauseOn(undefined), true, 'on by default')
+assert.equal(pauseOn({}), true, 'on by default')
+assert.equal(pauseOn({ pause: false }), false)
 assert.equal(pauseNeeded({ ...old, ...archivePatch(old) }, { locked: false, now: NOW }), false, 'archived')
 assert.equal(pauseNeeded({ ...on, created_at: new Date(NOW - 5 * 60_000).toISOString() }, { locked: false, now: NOW }), false, '5 min old')
 assert.equal(pauseNeeded({ ...on, created_at: new Date(NOW - 11 * 60_000).toISOString() }, { locked: false, now: NOW }), true, '11 min old')

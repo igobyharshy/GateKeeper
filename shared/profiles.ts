@@ -27,13 +27,19 @@ export const PAUSE_SECONDS = 10
 /** A profile this new is still being set up: no pause. */
 export const FRESH_MS = 10 * 60_000
 
+/** Whether the 10-second pause is on (it is unless turned off; stored with the other protection settings). */
+export function pauseOn(protection: { pause?: boolean } | null | undefined): boolean {
+  return protection?.pause !== false
+}
+
 /**
  * Whether opening [b] (or turning it off, archiving or deleting it) waits for the pause first.
  * Never while Strict Mode is locked (Strict Mode already decides what can change), never for a
- * profile that blocks nothing right now (off or archived), never for one made in the last 10 minutes.
+ * profile that blocks nothing right now (off or archived), never for one made in the last 10 minutes,
+ * and never once the person has turned the pause off ([pauseOff]).
  */
-export function pauseNeeded(b: ProfileLike, opts: { locked: boolean; now?: number }): boolean {
-  if (opts.locked || !b.enabled || isArchived(b)) return false
+export function pauseNeeded(b: ProfileLike, opts: { locked: boolean; now?: number; pauseOff?: boolean }): boolean {
+  if (opts.pauseOff || opts.locked || !b.enabled || isArchived(b)) return false
   const made = b.created_at ? Date.parse(b.created_at) : NaN
   return !(Number.isFinite(made) && (opts.now ?? Date.now()) - made < FRESH_MS)
 }

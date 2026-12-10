@@ -21,6 +21,7 @@ import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { Btn, Confirm, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
+import { usePauseSetting } from '../blocking/PauseSetting'
 import { ProfileHeader } from '../blocking/ProfileHeader'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { MoveView } from '../blocking/MoveView'
@@ -151,11 +152,12 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const [askDelete, setAskDelete] = useState(false)
   // The pause (phones): opening a profile that protects you right now waits 10 seconds, once per
   // visit. Not for a profile you just made, one that's off or archived, or while Strict Mode is locked.
+  const pause = usePauseSetting()
   const [gate, setGate] = useState<'wait' | 'pause' | 'open'>(phoneUi && !draft && !fresh && !st8?.made ? 'wait' : 'open')
   useEffect(() => {
     if (gate !== 'wait' || !loaded) return
-    setGate(existing && pauseNeeded(existing, { locked }) ? 'pause' : 'open')
-  }, [gate, loaded, existing, locked])
+    setGate(existing && pauseNeeded(existing, { locked, pauseOff: !pause.on }) ? 'pause' : 'open')
+  }, [gate, loaded, existing, locked, pause.on])
   // Once a draft is made, its address becomes the profile's own (when no sheet is open, so Back still closes the sheet).
   const [pane, setPane] = useState<Pane | 'add' | null>(null)
   const base = useRef<BlockSetConfig | null>(existing?.config ?? null)

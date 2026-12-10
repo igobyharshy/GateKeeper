@@ -2,6 +2,7 @@
 // Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
 // page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
 //   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked   &inset=48 adds a gesture bar
+//             &pause=off starts with the 10-second pause turned off (the switch is at the bottom)
 //   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects three
 //             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
@@ -17,6 +18,7 @@ import { ProfileList, type Scope } from '../../blocking/ProfileList'
 import { StrictCard, strictView, type StrictDevice } from '../../blocking/StrictCard'
 import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
 import { PauseScreen } from '../../blocking/PauseScreen'
+import { PauseSetting } from '../../blocking/PauseSetting'
 import { SelAction, SelectionBar } from '../../blocking/SelectionBar'
 import { ProfileHeader } from '../../blocking/ProfileHeader'
 import { MoveView } from '../../blocking/MoveView'
@@ -58,7 +60,7 @@ export default function DevBlocking() {
   }, [inset])
   const state = q.get('state') ?? SCREENS[screen]?.[0] ?? 'default'
   const page: Record<string, ReactNode> = {
-    blocking: <BlockingDev state={state} />,
+    blocking: <BlockingDev state={state} pauseParam={q.get('pause')} />,
     profile: <ProfileDev state={state} sheet={q.get('sheet') === '1'} select={q.get('select') === '1'} />,
     pause: <PauseDev state={state} reduced={q.get('reduced') === '1'} />,
     strict: <StrictDev />,
@@ -80,13 +82,14 @@ export default function DevBlocking() {
   )
 }
 
-function BlockingDev({ state }: { state: string }) {
+function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string | null }) {
   const locked = state === 'locked'
   const [sets, setSets] = useState<BlockSet[]>(() => profiles(state))
   const [sel, setSel] = useState<{ scope: Scope; ids: Set<string> } | null>(state === 'selection' ? { scope: 'active', ids: new Set([profiles(state)[0]?.id ?? '']) } : null)
   const [open, setOpen] = useState(state === 'archived')
-  const [pause, setPause] = useState<{ title: string; run: () => void } | null>(null)
+  const [pause, setPause] = useState<{ title: string; line: string; run: () => void } | null>(null)
   const [adult, setAdult] = useState({ on: true, safeSearch: true, redditNsfw: false })
+  const [pauseOn, setPauseOn] = useState(pauseParam !== 'off')
   const snack = useSnack()
   useEffect(() => { if (state === 'error') snack.show(ERROR) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const flip = (id: string, on: boolean) => {
@@ -114,14 +117,16 @@ function BlockingDev({ state }: { state: string }) {
         onOpen={(id) => snack.show(`Opens ${sets.find((b) => b.id === id)?.name}`)}
         onToggle={(id, on) => {
           const b = sets.find((x) => x.id === id)!
-          if (!on && pauseNeeded(b, { locked })) setPause({ title: b.name, run: () => flip(id, false) })
+          if (!on && pauseNeeded(b, { locked, pauseOff: !pauseOn })) setPause({ title: b.name, line: 'A short pause before turning this off.', run: () => flip(id, false) })
           else flip(id, on)
         }}
         onLongPress={(id, scope) => setSel({ scope, ids: new Set([id]) })}
         onSelect={(id) => setSel((s) => { if (!s) return s; const ids = new Set(s.ids); if (ids.has(id)) ids.delete(id); else ids.add(id); return ids.size ? { ...s, ids } : null })}
         onNew={() => snack.show('New profile')} />
       <AdultGroup {...adult} locked={locked} onChange={(k: AdultKey, v) => setAdult((a) => ({ ...a, [k]: v }))} />
-      {pause && <PauseScreen title={pause.title} line="A short pause before turning this off." onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
+      <PauseSetting on={pauseOn} locked={locked}
+        onChange={(on) => (on ? setPauseOn(true) : setPause({ title: '10-second pause', line: 'A short pause before you turn the pause off.', run: () => setPauseOn(false) }))} />
+      {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
       {snack.host}
     </>
   )

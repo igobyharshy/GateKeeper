@@ -16,6 +16,7 @@ import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, strictView, type StrictDevice } from '../blocking/StrictCard'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { PauseScreen } from '../blocking/PauseScreen'
+import { PauseSetting, usePauseSetting } from '../blocking/PauseSetting'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
 import { Confirm, Fab, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
@@ -56,7 +57,8 @@ export default function BlockingPhone() {
   }, [blockSets]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const byIds = (ids: Iterable<string>) => [...ids].map((id) => blockSets.find((b) => b.id === id)).filter(Boolean) as BlockSet[]
-  const needPause = (list: BlockSet[]) => list.some((b) => pauseNeeded(b, { locked }))
+  const pauseSetting = usePauseSetting()
+  const needPause = (list: BlockSet[]) => list.some((b) => pauseNeeded(b, { locked, pauseOff: !pauseSetting.on }))
   /** Runs [run] now, or after the pause when [list] holds something that protects you. */
   const gate = (list: BlockSet[], line: string, run: () => void) => (needPause(list) ? setPause({ title: nameOf(list), line, run }) : run())
 
@@ -175,6 +177,7 @@ export default function BlockingPhone() {
       <section className="col"><div className="sec-head"><h2>Profiles</h2></div><Skeleton variant="list" rows={lastCount('profiles', 2)} /></section>
       <section className="col"><div className="sec-head"><h2>Adult content</h2></div><Skeleton variant="list" rows={3} /></section>
       <section className="col gap-8"><h2 className="sec-label">Hide distractions</h2><Skeleton variant="box" height="var(--skel-tiles)" /></section>
+      <section className="col"><div className="sec-head"><h2>Before changes</h2></div><Skeleton variant="list" rows={1} /></section>
     </>
   )
 
@@ -202,6 +205,13 @@ export default function BlockingPhone() {
       <AdultGroup on={a.on === true} safeSearch={a.safeSearch !== false} redditNsfw={a.redditNsfw !== false} locked={adult.locked}
         onChange={(key, v) => void adult.save('adult', { [key]: v })} />
       <DistractionCards />
+      {/* Locked by either Strict Mode: your computers' (account-wide) or, in the app, this phone's own. */}
+      <PauseSetting on={pauseSetting.on} locked={locked || !!(inPhoneApp() && info?.strict?.locked)}
+        onChange={(on) => {
+          const save = async () => { const err = await pauseSetting.save(on); if (err) toast(saveError(err)) }
+          if (on) void save()
+          else setPause({ title: '10-second pause', line: 'A short pause before you turn the pause off.', run: () => void save() })
+        }} />
 
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
       {confirmDel && (

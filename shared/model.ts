@@ -98,6 +98,8 @@ export interface Protection {
   /** Window: editable only between these minutes of the day, locks again after. */
   windowFrom?: number
   windowTo?: number
+  /** Phones: the 10-second pause before loosening a profile that's on. On unless false. */
+  pause?: boolean
 }
 
 export interface Settings {
