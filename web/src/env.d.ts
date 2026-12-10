@@ -7,3 +7,4 @@ interface ImportMeta {
 
 // Mobile revamp S1 is live (Build 37 + S1).
 // Partners on the phone (Variation A) is live.
+// Settings on phones revamp: preview on the settings-revamp branch.
