@@ -14,6 +14,8 @@ import { rememberCount, useBack } from '../ui/kit'
 import { SettingsHome, ThisPhone, type HomeGroup } from '../settings/Home'
 import { AccountPage, AppearancePage, DayPage, type SaveState } from '../settings/You'
 import { DevicesPage, type DeviceView, type Download } from '../settings/Devices'
+import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tracking'
+import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
@@ -156,6 +158,39 @@ function DevicesPhone() {
   )
 }
 
+/** Loads the PC apps only while the picker is open (a two-week usage read), and hands them up. */
+function PcAppsLoader({ onApps }: { onApps: (apps: PcApp[] | null) => void }) {
+  const { apps, loading } = useComputerApps()
+  useEffect(() => { onApps(loading && !apps.length ? null : apps) }, [apps, loading]) // eslint-disable-line react-hooks/exhaustive-deps
+  return null
+}
+
+function TrackingPhone() {
+  const { settings, devices, toast } = useStore()
+  const back = useBack('/settings')
+  const { save, state } = useSettingsSaver()
+  const [list, saveList] = useBackgroundApps()
+  const [picker, setPicker] = useState(false)
+  const [apps, setApps] = useState<PcApp[] | null>(null)
+  const t = settings?.tracking ?? {}
+  const switches: TrackingSwitches = { calls: t.calls !== false, media: t.media !== false, inApps: t.inApps !== false, privateTabs: !!t.privateTabs }
+  return (
+    <>
+      {picker && <PcAppsLoader onApps={setApps} />}
+      <TrackingPage switches={switches} hasPc={devices.some((d) => d.kind === 'windows')} background={list} picker={{ open: picker, apps }}
+        onBack={back} save={state} onPicker={setPicker}
+        onSwitch={(key, on) => void save({ tracking: { ...t, [key]: on } })}
+        onAdd={(a) => void saveList([...list, { app: a.app, name: a.name, when: 'visible' }])}
+        onWhen={(app, when) => void saveList(list.map((b) => (b.app === app ? { ...b, when } : b)))}
+        onRemove={(b) => {
+          const before = list
+          void saveList(list.filter((x) => x.app !== b.app))
+          toast(`${b.name} stopped counting in the background`, { action: { label: 'Undo', run: () => void saveList(before) } })
+        }} />
+    </>
+  )
+}
+
 /** Phone pages by section id ('' is the list of sections). */
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
@@ -164,4 +199,5 @@ export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   appearance: AppearancePhone,
   account: AccountPhone,
   devices: DevicesPhone,
+  tracking: TrackingPhone,
 }
