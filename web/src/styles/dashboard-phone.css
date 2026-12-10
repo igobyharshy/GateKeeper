@@ -55,4 +55,7 @@
   .wk-row .tot { padding-right: 0; }
   /* Blocked: rows on the same 48 px rhythm as the other lists. */
   .blocked-card .blk-row { min-height: var(--target); }
+
+  /* The "Today" chip keeps its place on today, so the line under the title never reflows. */
+  .now-chip.held { visibility: hidden; }
 }
