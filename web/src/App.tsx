@@ -23,7 +23,8 @@ import { usePhoneInfo } from './phone'
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
 /** /dev/dashboard/<screen>: the Dashboard's phone parts with fake data (dev server only; delete before merge). */
-const DashboardDev = import.meta.env.DEV ? lazy(() => import('./dev/DashboardDev')) : null
+// Also on Vercel preview builds (never production), so the dashboard dev pages can be judged on a phone.
+const DashboardDev = import.meta.env.DEV || import.meta.env.VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/DashboardDev')) : null
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }

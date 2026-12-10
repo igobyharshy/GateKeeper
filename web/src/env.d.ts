@@ -1,6 +1,6 @@
-// The one Vite build flag the app reads (tsconfig has "types": [], so vite/client isn't loaded).
+// The Vite build flags the app reads (VITE_VERCEL_ENV is set by Vercel) (tsconfig has "types": [], so vite/client isn't loaded).
 interface ImportMeta {
-  readonly env: { readonly DEV: boolean }
+  readonly env: { readonly DEV: boolean; readonly VITE_VERCEL_ENV?: string }
 }
 
 // Mobile revamp S1 is live (Build 37 + S1).
