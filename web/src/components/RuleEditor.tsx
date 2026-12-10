@@ -1,9 +1,10 @@
 import type { Cond, Field, Op, Rule } from '../../../shared/rules'
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
 import { Icon } from '../ui/Icon'
-import { Btn, IBtn, Select, cx, useBackCloses } from '../ui/kit'
-import { SelectionBar } from '../blocking/SelectionBar'
+import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
+import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { useLongPressFor } from '../blocking/longPress'
 
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
@@ -63,6 +64,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const selecting = sel.size > 0
   const press = useLongPressFor<number>(touch && canSelect && !selecting ? (i) => { setEditing(null); anchor.current = i; setSel(new Set([i])) } : null)
   const allShown = shown.length > 0 && shown.every(({ i }) => sel.has(i))
+  const headSlot = useContext(SheetHeadSlot)
 
   /** Ctrl toggles one, Shift picks the run from the last one picked (Ctrl+Shift adds the run). */
   const pick = (i: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, toggle = false) => {
@@ -128,11 +130,17 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
       )}
       {selecting && touch && (
         <>
-          <SelectionBar inSheet count={sel.size} onExit={clear} actions={<>
-            {!allShown && <IBtn icon="selectAll" label="Select all" onClick={() => setSel(new Set([...sel, ...shown.map((x) => x.i)]))} />}
-            {onMove && <IBtn icon="move" label={disabled ? 'Copy to another profile' : 'Move to another profile'} onClick={() => onMove(picked, clear)} />}
-            {!disabled && <IBtn icon="trash" label="Delete" onClick={() => { onChange(rules.filter((_, i) => !sel.has(i))); clear() }} />}
-          </>} />
+          {/* In a sheet the bar takes the title row's place; elsewhere it sits above the list. */}
+          {(() => {
+            const bar = (
+              <SelectionBar inSheet count={sel.size} onExit={clear} actions={<>
+                <SelAction icon="selectAll" label="Select all" disabled={allShown} onClick={() => setSel(new Set([...sel, ...shown.map((x) => x.i)]))} />
+                {onMove && <SelAction icon={disabled ? 'copy' : 'move'} label={disabled ? 'Copy' : 'Move'} onClick={() => onMove(picked, clear)} />}
+                {!disabled && <SelAction icon="trash" label="Delete" onClick={() => { onChange(rules.filter((_, i) => !sel.has(i))); clear() }} />}
+              </>} />
+            )
+            return headSlot ? createPortal(bar, headSlot) : bar
+          })()}
           <BackExits onExit={clear} />
         </>
       )}
@@ -181,6 +189,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               onMouseDown={(e) => { if (e.shiftKey && canSelect) e.preventDefault() }}
               onClick={(e) => lineClick(i, e)}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), selecting ? pick(i, e, true) : !disabled && setEditing(i))}>
+              {touch && selecting && <span className="rule-tick" aria-hidden><Icon name={sel.has(i) ? 'checkCircle' : 'radioOff'} size={22} /></span>}
               {canSelect && !touch && (
                 <span className="rule-check" role="checkbox" aria-checked={sel.has(i)} aria-label="Select"
                   onClick={(e) => { e.stopPropagation(); setEditing(null); pick(i, e, true) }}>

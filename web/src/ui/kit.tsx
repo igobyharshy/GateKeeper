@@ -1,5 +1,5 @@
 // Small component kit in Ontrack's design language (see styles/base.css).
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon, type IconName } from './Icon'
@@ -428,6 +428,12 @@ let sheetsOpen = 0
  * puts a back arrow in the title row and makes Back return to the first step).
  * Focus starts on the title (or [initialFocus]), stays inside, and returns to the opener.
  */
+/**
+ * A sheet's header slot: content portalled into it (a selection bar) takes the title row's place,
+ * the same height, so nothing under it moves. Empty (and hidden) otherwise.
+ */
+export const SheetHeadSlot = createContext<HTMLElement | null>(null)
+
 export function Dialog({ title, onClose, children, actions, width = 520, close, className, onBack, view, initialFocus, full }: {
   title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; width?: number; close?: boolean; className?: string
   onBack?: () => void; view?: string; initialFocus?: RefObject<HTMLElement | null>; full?: boolean
@@ -462,6 +468,7 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
   // Scrolled content shows a hairline under the title (phones: only the content scrolls).
   const [scrolled, setScrolled] = useState(false)
   useEffect(() => setScrolled(false), [view])
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null)
   const [dy, setDy] = useState(0)
   const start = useRef<number | null>(null)
   const drag = {
@@ -479,10 +486,13 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
           {onBack && <IBtn icon="back" label="Back" onClick={onBack} />}
           <h2 className="t-hs grow" id={titleId} ref={head} tabIndex={-1}>{title}</h2>
           {close && <IBtn className="sheet-x" icon="close" label="Close" onClick={onClose} />}
+          <div className="dialog-slot" ref={setSlot} />
         </div>
         <div key={view} ref={body} className={cx('col gap-12 dialog-body', step)} style={firstHeight && view !== undefined ? { minHeight: firstHeight } : undefined}
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
-          onClickCapture={(e) => { if (!onBack) opener.current = (e.target as HTMLElement).closest<HTMLElement>(FOCUSABLE)?.innerText.trim() ?? null }}>{children}</div>
+          onClickCapture={(e) => { if (!onBack) opener.current = (e.target as HTMLElement).closest<HTMLElement>(FOCUSABLE)?.innerText.trim() ?? null }}>
+          <SheetHeadSlot.Provider value={slot}>{children}</SheetHeadSlot.Provider>
+        </div>
         {actions && <div className="dialog-actions"><span className="spacer" />{actions}</div>}
       </div>
     </div>,

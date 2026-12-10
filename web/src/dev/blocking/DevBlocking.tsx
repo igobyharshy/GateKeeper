@@ -2,7 +2,7 @@
 // Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
 // page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
 //   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked
-//   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects one
+//   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects three
 //             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
 //   strict    every Strict Mode card
@@ -17,7 +17,7 @@ import { ProfileList, type Scope } from '../../blocking/ProfileList'
 import { StrictCard, strictView, type StrictDevice } from '../../blocking/StrictCard'
 import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
 import { PauseScreen } from '../../blocking/PauseScreen'
-import { SelectionBar } from '../../blocking/SelectionBar'
+import { SelAction, SelectionBar } from '../../blocking/SelectionBar'
 import { ProfileHeader } from '../../blocking/ProfileHeader'
 import { MoveView } from '../../blocking/MoveView'
 import { RuleList } from '../../components/RuleEditor'
@@ -94,10 +94,10 @@ function BlockingDev({ state }: { state: string }) {
     <>
       {sel ? (
         <SelectionBar count={sel.ids.size} onExit={() => setSel(null)} actions={<>
-          <IBtn icon="copy" label="Duplicate" onClick={() => setSel(null)} />
-          {!locked && <IBtn icon="archive" label="Archive" onClick={() => setSel(null)} />}
-          {!locked && <IBtn icon="trash" label="Delete" onClick={() => setSel(null)} />}
-          <IBtn icon="moreV" label="More actions" />
+          <SelAction icon="copy" label="Duplicate" onClick={() => setSel(null)} />
+          <SelAction icon="archive" label="Archive" disabled={locked} onClick={() => setSel(null)} />
+          <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => setSel(null)} />
+          <SelAction icon="moreV" label="More" />
         </>} />
       ) : <TopBar title="Blocking" />}
       {!sel && sets.some((b) => !isArchived(b)) && <Fab icon="add" label="New profile" onClick={() => snack.show('New profile')} />}
@@ -134,10 +134,15 @@ function ProfileDev({ state, sheet, select }: { state: string; sheet: boolean; s
   const snack = useSnack()
   const archived = state === 'archived'
   useEffect(() => { if (state === 'error') snack.show(ERROR) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // ?select=1: the first rule, as if long-pressed.
+  // ?select=1: the first rule long-pressed, then the 2nd and 4th tapped: three selected.
   useEffect(() => {
     if (!select || !open) return
-    const t = window.setTimeout(() => document.querySelector('.rule-line.touch')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 300)
+    const t = window.setTimeout(() => {
+      const lines = () => [...document.querySelectorAll<HTMLElement>('.rule-line.touch')]
+      lines()[0]?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+      // (A real long-press ends with a release tap the list swallows; this stands in for it.)
+      ;[0, 1, 3].forEach((n, k) => window.setTimeout(() => lines()[n]?.click(), 60 * (k + 1)))
+    }, 300)
     return () => window.clearTimeout(t)
   }, [select, open])
   const setList = (next: Rule[]) => {

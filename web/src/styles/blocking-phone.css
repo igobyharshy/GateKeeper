@@ -22,12 +22,19 @@
   /* ---------- Selection mode: the contextual top bar ---------- */
   .sel-bar.topbar, .topbar.scrolled.sel-bar { background: var(--secondary-container); color: var(--on-secondary-container); }
   .sel-bar .tb-title { font: var(--t-title-l); }
-  .sel-bar .tb-actions .ibtn { color: var(--on-secondary-container); }
-  /* In a sheet it covers the title row, the same height, so nothing under it moves. */
-  .sheet-scrim .dialog { position: relative; }
-  .sel-bar.in-sheet { position: absolute; left: 0; right: 0; top: var(--target); z-index: 2; height: 56px; margin-top: calc(-1 * var(--space-2));
-    padding: 0 var(--space-1); background: var(--secondary-container); color: var(--on-secondary-container); }
-  .sel-bar.in-sheet .tb-row { height: 56px; padding: 0; }
+  .sel-bar .tb-title { flex: 1; min-width: 0; color: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sel-bar .tb-actions { gap: 0; }
+  /* An action: its icon with its name under it (M3 labelled icon button), a 56 dp tall target. */
+  .sel-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; height: 56px; padding: 0 var(--space-1);
+    border: 0; border-radius: var(--r-md); background: none; color: var(--on-secondary-container); font: var(--t-label-m); letter-spacing: 0.5px; cursor: pointer; }
+  .sel-act:active:not(:disabled) { background: color-mix(in srgb, var(--on-secondary-container) 12%, transparent); }
+  .sel-act:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .sel-act:disabled { opacity: 0.38; cursor: default; }
+  /* In a sheet it fills the header slot: the title row's own place and height, edge to edge. */
+  .dialog-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; margin: 0 calc(-1 * var(--gutter)); }
+  .dialog-title:has(> .dialog-slot:not(:empty)) > :not(.dialog-slot) { display: none; }
+  .sel-bar.in-sheet { flex: 1; min-width: 0; padding: 0 var(--space-1); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .sel-bar.in-sheet .tb-row { height: 100%; padding: 0; }
   .sel-bar.in-sheet .tb-title { padding: 0 var(--space-2); }
 
   /* ---------- Strict Mode card ---------- */
@@ -77,8 +84,15 @@
     padding: var(--space-1) calc(var(--space-4) - 13px) var(--space-1) var(--space-4); }
   .rule-list.touch .rule-line .ibtn { width: 44px; height: 44px; }
   .rule-list.touch .rule-line .ibtn::before { content: none; }
+  /* Selecting: a check circle leads every row (filled when picked) and picked rows are tinted. */
   .rule-line.touch.picked { background: var(--secondary-container); }
   .rule-line.touch.picking .ibtn { visibility: hidden; }
+  .rule-list.touch .rule-line.picking { grid-template-columns: 24px minmax(0, 1fr) 44px; column-gap: var(--space-3); }
+  .rule-list.touch .rule-line.picking > .rule-tick { grid-column: 1; grid-row: 1 / span 2; display: flex; color: var(--on-surface-variant); }
+  .rule-list.touch .rule-line.picked > .rule-tick { color: var(--primary); }
+  .rule-list.touch .rule-line.picking > .k, .rule-list.touch .rule-line.picking > .v { grid-column: 2; }
+  .rule-list.touch .rule-line.picking > :last-child { grid-column: 3; grid-row: 1 / span 2; }
+  .rule-list.touch.plain .rule-line.picking > .rule-tick, .rule-list.touch.plain .rule-line.picking > :last-child { grid-row: 1; }
 
   /* ---------- Move view ---------- */
   .mv-head { display: flex; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-3)); }
@@ -93,6 +107,9 @@
   /* Sub-lines and the empty state wrap without a lone last word. */
   .adult-group .lrow-sub, .prof-row .lrow-sub, .prof-empty, .pause-line, .sc-line { text-wrap: pretty; }
 }
+
+/* A sheet's header slot takes no room until something fills it (every width). */
+.dialog-slot:empty { display: none; }
 
 /* ---------- /dev/blocking pages: the state links under the page ---------- */
 .dev-states { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); padding: var(--space-3); border-radius: var(--r-md); background: var(--surface-low); }

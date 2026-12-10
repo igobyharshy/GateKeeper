@@ -16,9 +16,9 @@ import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, strictView, type StrictDevice } from '../blocking/StrictCard'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { PauseScreen } from '../blocking/PauseScreen'
-import { SelectionBar } from '../blocking/SelectionBar'
+import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
-import { Confirm, Fab, IBtn, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
+import { Confirm, Fab, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 
 /** Plain words for a failed write. */
@@ -123,12 +123,13 @@ export default function BlockingPhone() {
   const picked = sel ? byIds(sel.ids) : []
   const inScope = blockSets.filter((b) => (sel?.scope === 'archived') === isArchived(b))
   const done = (fn: (l: BlockSet[]) => unknown, list = picked) => () => { exit(); void fn(list) }
+  // Labelled actions (icon + name). Strict Mode greys out what it holds rather than hiding it, so nothing moves.
   const selActions = sel && (sel.scope === 'active' ? (
     <>
-      <IBtn icon="copy" label="Duplicate" onClick={done(duplicate)} />
-      {!locked && <IBtn icon="archive" label="Archive" onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you put this away.', () => void archive(l)) }} />}
-      {!locked && <IBtn icon="trash" label="Delete" onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you delete this.', () => setConfirmDel(l)) }} />}
-      <MoreMenu label="More actions">
+      <SelAction icon="copy" label="Duplicate" onClick={done(duplicate)} />
+      <SelAction icon="archive" label="Archive" disabled={locked} onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you put this away.', () => void archive(l)) }} />
+      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you delete this.', () => setConfirmDel(l)) }} />
+      <MoreMenu label="More actions" trigger={({ onClick, expanded }) => <SelAction icon="moreV" label="More" onClick={onClick} aria-expanded={expanded} />}>
         {inScope.length > picked.length && <button type="button" className="menu-item" onClick={() => setSel({ scope: 'active', ids: new Set(inScope.map((b) => b.id)) })}><Icon name="selectAll" />Select all</button>}
         {picked.some((b) => !b.enabled) && <button type="button" className="menu-item" onClick={done((l) => setOn(l.filter((b) => !b.enabled), true))}><Icon name="play" />Turn on</button>}
         {!locked && picked.some((b) => b.enabled) && (
@@ -138,9 +139,9 @@ export default function BlockingPhone() {
     </>
   ) : (
     <>
-      {inScope.length > picked.length && <IBtn icon="selectAll" label="Select all" onClick={() => setSel({ scope: 'archived', ids: new Set(inScope.map((b) => b.id)) })} />}
-      {!locked && <IBtn icon="unarchive" label="Restore" onClick={done(restore)} />}
-      {!locked && <IBtn icon="trash" label="Delete" onClick={() => { const l = picked; exit(); setConfirmDel(l) }} />}
+      <SelAction icon="selectAll" label="Select all" disabled={inScope.length <= picked.length} onClick={() => setSel({ scope: 'archived', ids: new Set(inScope.map((b) => b.id)) })} />
+      <SelAction icon="unarchive" label="Restore" disabled={locked} onClick={done(restore)} />
+      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); setConfirmDel(l) }} />
     </>
   ))
 

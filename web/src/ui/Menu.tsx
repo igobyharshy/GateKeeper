@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IBtn } from './kit'
 
-export function MoreMenu({ children, label = 'More' }: { children: ReactNode; label?: string }) {
+/** [trigger] replaces the ⋮ button (a selection bar's labelled "More"). */
+export function MoreMenu({ children, label = 'More', trigger }: { children: ReactNode; label?: string; trigger?: (p: { onClick: () => void; expanded: boolean }) => ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -15,7 +16,7 @@ export function MoreMenu({ children, label = 'More' }: { children: ReactNode; la
   }, [open])
   return (
     <div className="pop-wrap" ref={ref}>
-      <IBtn icon="moreV" label={label} onClick={() => setOpen(!open)} aria-expanded={open} />
+      {trigger ? trigger({ onClick: () => setOpen(!open), expanded: open }) : <IBtn icon="moreV" label={label} onClick={() => setOpen(!open)} aria-expanded={open} />}
       {/* Kept mounted (hidden) so a file picker started from the menu survives it closing. */}
       <div className="menu" role="menu" hidden={!open} onClick={(e) => { if ((e.target as HTMLElement).closest('.menu-item')) setOpen(false) }}>{children}</div>
     </div>
