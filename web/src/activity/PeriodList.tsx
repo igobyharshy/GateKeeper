@@ -28,12 +28,9 @@ export interface PeriodSum {
 }
 
 const DAY_FMT: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }
-const range = (a: string, b: string) => {
-  const A = parseIso(a), B = parseIso(b)
-  return A.getMonth() === B.getMonth()
-    ? `${A.getDate()} – ${B.toLocaleDateString([], { day: 'numeric', month: 'short' })}`
-    : `${A.toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${B.toLocaleDateString([], { day: 'numeric', month: 'short' })}`
-}
+const DM = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' })
+/** "Nov 10 – 16" (or "10–16 Nov"), as the phone's language writes a range. */
+const range = (a: string, b: string) => DM.formatRange(parseIso(a), parseIso(b))
 
 /** Where a day's or period's time went, as top-level categories (largest first). */
 export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope): Slice[] {

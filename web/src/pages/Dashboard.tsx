@@ -3,7 +3,7 @@
 // counted twice: not a site and its browser window, not a phone and a computer used at once.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
 import { levelOf, scopeLabel } from '../share'
 import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
@@ -16,7 +16,7 @@ import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activ
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
-import { PeriodList, useDayRows } from '../activity/PeriodList'
+import { PeriodList, useDayRows, usePeriodRows } from '../activity/PeriodList'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
@@ -74,7 +74,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const lens = useLens()
   const { catIndex, deviceMap, dsm } = lens
   const navigate = useNavigate()
-  const nav = (p: string) => navigate(lensPath(lens, p))
+  const nav = (p: string, state?: { days: true }, replace?: boolean) => navigate(lensPath(lens, p), { state, replace })
+  // A week or month opened from the list of weeks (or months) shows its days (phones, List).
+  const openedDays = (useLocation().state as { days?: boolean } | null)?.days === true
   const [device, setDevice] = useState('all')
   const [colorBy, setColorBy] = useState<ColorBy>('apps')
   const [selected, setSelected] = useState<string | null>(null)
@@ -109,13 +111,11 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
-  const go = (s: Span, k: string) => {
-    reset()
-    if (s === 'custom') nav(`/range/${addKey(k, -13)}/${k}`)
-    else if (s === 'day') nav(k >= today ? '/' : `/day/${k}`)
-    else if (s === 'week') nav(k >= today ? '/week' : `/week/${k}`)
-    else nav(k.slice(0, 7) >= today.slice(0, 7) ? '/month' : `/month/${k.slice(0, 7)}`)
-  }
+  const pathOf = (s: Span, k: string) => s === 'custom' ? `/range/${addKey(k, -13)}/${k}`
+    : s === 'day' ? (k >= today ? '/' : `/day/${k}`)
+      : s === 'week' ? (k >= today ? '/week' : `/week/${k}`)
+        : k.slice(0, 7) >= today.slice(0, 7) ? '/month' : `/month/${k.slice(0, 7)}`
+  const go = (s: Span, k: string, state?: { days: true }) => { reset(); nav(pathOf(s, k), state) }
   const anchor = last > today ? today : last
   const pickSpan = (s: Span) => {
     if (s === 'custom') setRangeOpen(!rangeOpen)
@@ -161,7 +161,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
       {phone && <span className="spacer" />}
       <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
       <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
-        onGo={(k) => go(span, k)} onRange={goRange} />
+        onGo={(k) => go(span, k, openedDays ? { days: true } : undefined)} onRange={goRange} />
     </div>
   )
   // Phones: the period is the top bar's title (a partner's day is a sub-page named after them); S2
@@ -231,7 +231,12 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
                 ) : <span className="t-tm">Day by day</span>}
                 {!list && rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
               </div>
-              {list ? <DayRows first={span === 'day' ? addKey(start, -6) : start} last={last} today={today} device={device} current={span === 'day' ? start : undefined} onDay={(k) => go('day', k)} />
+              {list && (span === 'week' || span === 'month') && !openedDays ? (
+                <PeriodRows kind={span} today={today} device={device} current={span === 'week' ? last : start} onOpen={(k) => go(span, k, { days: true })} />
+              ) : list ? (
+                <DayRows first={span === 'day' ? addKey(start, -6) : start} last={last} today={today} device={device} current={span === 'day' ? start : undefined} onDay={(k) => go('day', k)}
+                  back={openedDays ? { label: span === 'week' ? 'All weeks' : 'All months', onClick: () => nav(pathOf(span, span === 'week' ? last : start), undefined, true) } : undefined} />
+              )
                 : span === 'day' ? (
                   <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
                     colorBy={rated ? colorBy : 'apps'} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
@@ -257,7 +262,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
             )}
           </section>}
-          {(span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
+          {!phone && (span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
               period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
@@ -595,7 +600,15 @@ function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'm
 }
 
 /** The days [first, last], newest first, one row each; the one on screen is marked. */
-function DayRows({ first, last, today, device, current, onDay }: { first: string; last: string; today: string; device: string; current?: string; onDay: (k: string) => void }) {
+function DayRows({ first, last, today, device, current, onDay, back }: {
+  first: string; last: string; today: string; device: string; current?: string; onDay: (k: string) => void; back?: { label: string; onClick: () => void }
+}) {
   const { rows, loading } = useDayRows(first, last, today, device)
-  return <PeriodList rows={rows} current={current} onOpen={onDay} loading={loading} count={Math.min(7, daysBetween(first, last) + 1)} />
+  return <PeriodList rows={rows} current={current} onOpen={onDay} loading={loading} back={back} count={Math.min(7, daysBetween(first, last) + 1)} />
+}
+
+/** Weeks (the 7 days ending today, and every 7 before) or months, newest first; opening one lists its days. */
+function PeriodRows({ kind, today, device, current, onOpen }: { kind: 'week' | 'month'; today: string; device: string; current: string; onOpen: (k: string) => void }) {
+  const { rows, loading } = usePeriodRows(kind, today, today, device, kind === 'week' ? 12 : 6)
+  return <PeriodList rows={rows} current={current} onOpen={onOpen} loading={loading} count={4} />
 }
