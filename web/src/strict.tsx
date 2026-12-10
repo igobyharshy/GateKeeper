@@ -452,7 +452,7 @@ export function StrictPage() {
   }
   if (narrow && pick) return (
     <>
-      <TopBar title={`Strict Mode · ${pick.phone ? pick.name : 'Computers'}`}
+      <TopBar title={pick.phone ? pick.name : 'Computers and browsers'}
         back={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
       <div className="col gap-16">{pane(pick)}</div>
     </>
