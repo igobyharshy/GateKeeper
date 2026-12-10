@@ -83,9 +83,26 @@ export function PeriodList({ rows, current, onOpen, back, loading, count = 7 }: 
     <div className="plist2" role="list">
       {back && <button type="button" className="plist2-back state" onClick={back.onClick}><Icon name="back" size={20} />{back.label}</button>}
       {loading ? Array.from({ length: count }, (_, i) => <div key={i} className="prow skeleton" aria-hidden />)
-        : rows.map((p) => <div key={p.key} role="listitem"><PeriodRow p={p} on={p.key === current} onOpen={onOpen} /></div>)}
+        : quiet(rows, current).map((p) => <div key={p.key} role="listitem"><PeriodRow p={p} on={p.key === current} onOpen={onOpen} /></div>)}
     </div>
   )
+}
+
+/** Three or more empty rows in a row become one ("Thu, Oct 1 – Fri, Oct 30 · Nothing tracked"), so gaps don't bury the days that count. */
+function quiet(rows: PeriodSum[], current?: string): PeriodSum[] {
+  const out: PeriodSum[] = []
+  let run: PeriodSum[] = []
+  const flush = () => {
+    if (run.length >= 3) out.push({ ...run[run.length - 1], label: `${run[run.length - 1].label} – ${run[0].label}` })
+    else out.push(...run)
+    run = []
+  }
+  for (const r of rows) {
+    if (r.value == null && r.key !== current) run.push(r)
+    else { flush(); out.push(r) }
+  }
+  flush()
+  return out
 }
 
 // Loading ---------------------------------------------------------------------------------------
