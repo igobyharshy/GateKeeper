@@ -90,7 +90,12 @@ export function useAnswerAsk() {
 export const FOLD_MS = 180
 export function useFold() {
   const [folding, setFolding] = useState<ReadonlySet<string>>(new Set())
+  // A second press before the fold ends (a fast double tap or a repeated Enter) does nothing: one answer per row.
+  const busy = useRef(new Set<string>())
   const fold = useCallback((id: string, then: () => void) => {
+    if (busy.current.has(id)) return
+    busy.current.add(id)
+    window.setTimeout(() => busy.current.delete(id), FOLD_MS + ANSWER_SETTLE_MS)
     setFolding((s) => new Set(s).add(id))
     window.setTimeout(() => { then(); setFolding((s) => { const n = new Set(s); n.delete(id); return n }) }, FOLD_MS)
   }, [])
