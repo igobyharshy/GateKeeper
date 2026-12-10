@@ -1,14 +1,18 @@
 // Settings on a phone: wires the screens in web/src/settings/ to the store and Supabase.
 // Computers keep their own layout (Settings.tsx). A section missing from PHONE_PAGES falls back to
 // Settings.tsx's own phone page.
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { supabase } from '../supabase'
+import { useIsDark } from '../theme'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
-import { clock12 } from '../strict'
-import type { NotifyMode } from '../../../shared/model'
+import { clock12, useStrict } from '../strict'
+import type { NotifyMode, Settings } from '../../../shared/model'
 import { useBack } from '../ui/kit'
 import { SettingsHome, ThisPhone, type HomeGroup } from '../settings/Home'
+import { AccountPage, AppearancePage, DayPage, type SaveState } from '../settings/You'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
 
@@ -54,8 +58,52 @@ function ThisPhonePhone() {
   )
 }
 
+/** Saves settings and remembers a failure, with a retry of the same change. */
+function useSettingsSaver(): { save: (patch: Partial<Settings>) => Promise<void>; state: SaveState } {
+  const { saveSettings } = useStore()
+  const [failed, setFailed] = useState<{ msg: string; patch: Partial<Settings> } | null>(null)
+  const save = async (patch: Partial<Settings>) => {
+    const err = await saveSettings(patch)
+    setFailed(err ? { msg: err, patch } : null)
+  }
+  return { save, state: { error: failed?.msg ?? null, onRetry: failed ? () => void save(failed.patch) : undefined } }
+}
+
+function DayPhone() {
+  const { settings } = useStore()
+  const back = useBack('/settings')
+  const { save, state } = useSettingsSaver()
+  return <DayPage dayStart={settings?.day_start_minute ?? 0} onChange={(m) => void save({ day_start_minute: m })} onBack={back} save={state} />
+}
+
+function AppearancePhone() {
+  const { appearance } = useStore()
+  const back = useBack('/settings')
+  const dark = useIsDark()
+  const { save, state } = useSettingsSaver()
+  return (
+    <AppearancePage theme={appearance.theme} accent={appearance.accent || 'purple'} accents={ACCENTS as unknown as AccentList} dark={dark} onBack={back} save={state}
+      onTheme={(theme) => void save({ appearance: { ...appearance, theme } })} onAccent={(accent) => void save({ appearance: { ...appearance, accent } })} />
+  )
+}
+type AccentList = Parameters<typeof AppearancePage>[0]['accents']
+
+function AccountPhone() {
+  const { settings, session } = useStore()
+  const { locked } = useStrict()
+  const back = useBack('/settings')
+  const { save, state } = useSettingsSaver()
+  return (
+    <AccountPage email={session?.user.email ?? ''} name={settings?.display_name ?? ''} locked={locked} onBack={back} save={state}
+      onName={(name) => void save({ display_name: name || null })} onSignOut={() => void supabase.auth.signOut()} />
+  )
+}
+
 /** Phone pages by section id ('' is the list of sections). */
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
   phone: ThisPhonePhone,
+  general: DayPhone,
+  appearance: AppearancePhone,
+  account: AccountPhone,
 }

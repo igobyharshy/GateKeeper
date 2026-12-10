@@ -61,3 +61,12 @@
   /* The first group under the top bar, with no header above it. */
   .set-page .lgroup.set-first { margin-top: var(--space-2); }
 }
+
+@media (max-width: 860px) {
+  .set-page > .set-first-block { margin-top: var(--space-2); }
+  /* A time shown as a tonal chip at the end of a row; the row opens the picker. */
+  .time-chip { position: relative; z-index: 1; height: var(--btn-h); padding: 0 var(--space-3); border: 0; border-radius: var(--r-sm); background: var(--secondary-container);
+    color: var(--on-secondary-container); font: var(--t-label-l); font-variant-numeric: tabular-nums; }
+  .time-chip::-webkit-calendar-picker-indicator { display: none; }
+  .time-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+}
