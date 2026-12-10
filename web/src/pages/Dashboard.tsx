@@ -222,10 +222,10 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
                 colorBy={rated ? colorBy : 'apps'} rateLine={rateLine} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
             ) : strips ? (
-              <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'} rateLine={rateLine}
+              <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'} rateLine={rateLine} merged={phone}
                 selected={hover ?? (selected?.startsWith('cat:') ? null : selected)} locate={locate} onDay={(k) => go('day', k)} />
             ) : (
-              <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} short={phone} />
+              <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} short={phone} onWeek={phone ? (k) => go('week', k) : undefined} />
             )}
           </section>}
           {!phone && (span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
@@ -396,8 +396,10 @@ function Hero({ d, prevTotal, soFar, device, per = 1, periodWord, extra, worth, 
 interface Strip { key: string; s: number; e: number; label: string; title: string; color: string; rate: string }
 
 /** A week as seven timelines, one per day: what had your attention, hour by hour. */
-function WeekStrips({ days, keys, today, dsm, items, colorBy, rateLine, selected, locate, onDay }: {
-  days: ActDay[]; keys: string[]; today: string; dsm: number; items: { key: string }[]; colorBy: ColorBy; rateLine?: boolean; selected: string | null; locate: Locate | null; onDay: (k: string) => void
+function WeekStrips({ days, keys, today, dsm, items, colorBy, rateLine, merged, selected, locate, onDay }: {
+  days: ActDay[]; keys: string[]; today: string; dsm: number; items: { key: string }[]; colorBy: ColorBy; rateLine?: boolean
+  /** Phones: each row is also the day's list row, its stars under its total. */
+  merged?: boolean; selected: string | null; locate: Locate | null; onDay: (k: string) => void
 }) {
   const { catIndex, scope } = useLens()
   const [tip, setTip] = useState<{ b: Strip; x: number; y: number } | null>(null)
@@ -438,7 +440,7 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, rateLine, selected
   const max = Math.max(1, ...days.map((x) => x.stats.totalS))
   const hourLabel = (t: number) => new Date(parseIso(start).getTime() + dsm * 60_000 + t).toLocaleTimeString([], { hour: 'numeric' })
   return (
-    <div className={cx('wk', rateLine && 'rated')} onMouseLeave={() => setTip(null)}>
+    <div className={cx('wk', rateLine && 'rated', merged && 'merged')} onMouseLeave={() => setTip(null)}>
       <div className="wk-row axis">
         <span />
         <div className="ticks">{ticks.map((t) => <span key={t} style={{ left: `${pct(t)}%` }}>{hourLabel(t)}</span>)}</div>
@@ -463,7 +465,7 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, rateLine, selected
             </span>
             <span className="tot">
               <span className="t-num">{s ? fmtDuration(s) : ''}</span>
-              <span className="mini"><i style={{ width: `${(s / max) * 100}%` }} /></span>
+              {merged ? (s > 0 && d?.score ? <Stars n={d.score.stars} size={10} /> : null) : <span className="mini"><i style={{ width: `${(s / max) * 100}%` }} /></span>}
             </span>
           </button>
         )
@@ -484,29 +486,55 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, rateLine, selected
 /** Phones: a cell is ~48 px wide, so its time is whole hours ("11h") or minutes; the exact time is in its name. */
 const shortTime = (s: number) => (s >= 3600 ? `${Math.round(s / 3600)}h` : `${Math.max(1, Math.round(s / 60))}m`)
 
-function MonthGrid({ days, start, n, today, hits, onDay, short }: { days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void; short?: boolean }) {
+function MonthGrid({ days, start, n, today, hits, onDay, short, onWeek }: {
+  days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void; short?: boolean
+  /** Phones: each week ends with a cell of its own (average a day, stars) that opens that week. */
+  onWeek?: (last: string) => void
+}) {
+  const { catIndex, deviceMap } = useLens()
   const byKey = new Map(days.map((x) => [x.key, x]))
   const lead = (parseIso(start).getDay() + 6) % 7
   const max = Math.max(3600, ...days.map((x) => x.stats.totalS))
+  const cells: ReactNode[] = []
+  let week: ActDay[] = []
+  const endWeek = (k: string, pad: number) => {
+    for (let j = 0; j < pad; j++) cells.push(<span key={`p${k}${j}`} />)
+    const tracked = week.filter((x) => x.stats.totalS > 0)
+    const whole = tracked.length ? periodOf(tracked, tracked[0].key, catIndex, deviceMap) : undefined
+    const avg = whole ? whole.stats.totalS / tracked.length : 0
+    const open = k > today ? today : k
+    cells.push(
+      <button key={`w${k}`} type="button" className="mweek state" disabled={!avg} onClick={() => onWeek!(open)}
+        aria-label={avg ? `Week to ${parseIso(k).toLocaleDateString([], { day: 'numeric', month: 'long' })}: ${fmtDuration(avg)} a day${whole?.score ? `, ${whole.score.stars} of 5 stars` : ''}` : undefined}>
+        {avg > 0 && <><span className="t t-num">{fmtDuration(avg)}</span>{whole?.score && <Stars n={whole.score.stars} size={9} label={false} />}</>}
+      </button>,
+    )
+    week = []
+  }
+  for (let i = 0; i < n; i++) {
+    const k = addKey(start, i)
+    const x = byKey.get(k)
+    const s = x?.stats.totalS ?? 0
+    const parts = x && anyRated(x.stats) ? split(x.stats) : null
+    if (x) week.push(x)
+    cells.push(
+      <button key={k} type="button" className={cx('mcell state', k === today && 'today', !s && 'none', hits?.has(k) && 'hit')} disabled={!s} onClick={() => onDay(k)}
+        aria-label={short && s ? `${parseIso(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmtDuration(s)}` : undefined}
+        style={{ ['--a' as string]: `${Math.round(4 + (s / max) * 22)}%` }}>
+        <span className="n">{n > 31 && (i === 0 || parseIso(k).getDate() === 1) ? parseIso(k).toLocaleDateString([], { month: 'short', day: 'numeric' }) : parseIso(k).getDate()}</span>
+        {s > 0 && <span className="t t-num">{short ? shortTime(s) : fmtDuration(s)}</span>}
+        {parts && <span className="mini">{(['good', 'neutral', 'wasted'] as Worth[]).map((w) => parts[w] > 0 && <i key={w} style={{ flexGrow: parts[w], background: WORTH[w].color }} />)}</span>}
+      </button>,
+    )
+    const dow = (parseIso(k).getDay() + 6) % 7
+    if (onWeek && (dow === 6 || i === n - 1)) endWeek(k, 6 - dow)
+  }
   return (
-    <div className="mgrid">
+    <div className={cx('mgrid', onWeek && 'weeks')}>
       {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((w) => <span key={w} className="dow">{w}</span>)}
+      {onWeek && <span className="dow avg">A day</span>}
       {Array.from({ length: lead }, (_, i) => <span key={`o${i}`} />)}
-      {Array.from({ length: n }, (_, i) => {
-        const k = addKey(start, i)
-        const x = byKey.get(k)
-        const s = x?.stats.totalS ?? 0
-        const parts = x && anyRated(x.stats) ? split(x.stats) : null
-        return (
-          <button key={k} type="button" className={cx('mcell state', k === today && 'today', !s && 'none', hits?.has(k) && 'hit')} disabled={!s} onClick={() => onDay(k)}
-            aria-label={short && s ? `${parseIso(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmtDuration(s)}` : undefined}
-            style={{ ['--a' as string]: `${Math.round(4 + (s / max) * 22)}%` }}>
-            <span className="n">{n > 31 && (i === 0 || parseIso(k).getDate() === 1) ? parseIso(k).toLocaleDateString([], { month: 'short', day: 'numeric' }) : parseIso(k).getDate()}</span>
-            {s > 0 && <span className="t t-num">{short ? shortTime(s) : fmtDuration(s)}</span>}
-            {parts && <span className="mini">{(['good', 'neutral', 'wasted'] as Worth[]).map((w) => parts[w] > 0 && <i key={w} style={{ flexGrow: parts[w], background: WORTH[w].color }} />)}</span>}
-          </button>
-        )
-      })}
+      {cells}
     </div>
   )
 }

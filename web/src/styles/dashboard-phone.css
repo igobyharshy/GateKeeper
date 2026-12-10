@@ -83,3 +83,19 @@
   .wk.rated .blk { top: 4px; bottom: 10px; }
   .wk.rated .blk::after { bottom: -6px; }
 }
+
+/* Variation 3, merged: no separate list. A week's rows carry each day's stars under its total; a
+   month's calendar ends each week with that week's average a day and stars (tap it to open the week). */
+@media (max-width: 860px) {
+  .wk.merged .wk-row:not(.axis) { min-height: 48px; }
+  .wk.merged .wk-row .tot { gap: 2px; }
+  .wk.merged .wk-row .tot .stars { display: flex; justify-content: flex-end; }
+  .mgrid.weeks { grid-template-columns: repeat(7, minmax(0, 1fr)) 58px; gap: 4px; }
+  .mgrid.weeks .mcell { padding: 6px 4px; }
+  .mgrid .dow.avg { padding: 0 2px 2px; text-align: right; }
+  .mweek { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 2px; min-height: 52px; padding: 0 2px; border-radius: 10px; color: var(--on-surface); }
+  .mweek:disabled { cursor: default; }
+  .mweek:disabled::after { display: none; }
+  .mweek .t { font: var(--t-label-m); white-space: nowrap; }
+  .mweek .stars { display: flex; }
+}
