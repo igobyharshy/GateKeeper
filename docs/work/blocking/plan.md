@@ -126,3 +126,22 @@ A calm full-screen page over everything (status bar colour, no nav bar):
 ### Assumptions
 - Ten seconds, fixed (no setting). The owner asked for 10; a setting would be a way to turn it down in a weak moment.
 - The desktop keeps its layout; the pause rule applies on phones only (the owner asked for the phone; the desktop has its own flows).
+
+
+---
+
+## Step 5. Opportunities
+
+From the critique (docs/work/blocking/critique.md) and the owner's list 9 (well-known interactions). Effort: S = under an hour, web only; M = a day; L = more, or needs another layer.
+
+| # | Opportunity | Effort | Needs DB / native? | Recommendation |
+| --- | --- | --- | --- | --- |
+| O1 | Paste or type several at once in a group's add field ("reddit.com, x.com" or one per line): each is added, duplicates skipped, and the note says how many | S | No | **Built** (own commit) |
+| O2 | When something you add is already in another profile, say so under the field ("Also in Work hours") so you know where it already lives; it is still added | S | No | **Built** (own commit) |
+| O3 | Undo snackbar for every removal, archive, delete, turn off | S | No | Built as part of the plan (G1, G2), not a separate opportunity |
+| O4 | Long-press for selection on profiles and rules | M | No | Built as part of the plan (owner's list 7, 8) |
+| O5 | "Blocking now" / "Starts 9 AM" in a profile's sub-line | M | No (shared/engine has the schedule check) | Not built: needs a clock that ticks on the list and care with allowances; worth doing next |
+| O6 | Start a new profile from a template ("Short videos", "Social media at night") | M | No | Not built: needs agreed template contents |
+| O7 | Per-rule "blocked 12 times this week" | L | Yes: the phone and extension would have to report hits per rule, and a table to keep them | Not built |
+| O8 | Swipe a rule or profile to delete | S | No | Rejected: a hidden gesture (DESIGN.md dislikes), and long-press + Undo already cover it |
+| O9 | Drag to reorder profiles | M | No | Rejected: hidden gesture, and the order means nothing to blocking |
