@@ -272,7 +272,20 @@ R2_BASE = [
 ]
 R2_STATES = [x for g, st, path, o in R2_BASE for x in ((g, st, path, o), (g, st + "-dark", path, dict(o, dark=True)))]
 
-STATES = R2_STATES if "--r2" in sys.argv else AFTER_STATES if AFTER else BEFORE
+# Round 3: Settings → Blocking (the pause moved there; Hide distractions hidden on phones unless shown).
+SHOWN = {"method": "none", "distractionsOnPhones": True}
+R3_BASE = [
+    ("r3-blocking", "bottom", "/blocking", {"vp": True, "acts": [bottom]}),
+    ("r3-blocking", "bottom-shown", "/blocking", {"vp": True, "acts": [bottom], "fx": {"settings": settings(protection=SHOWN)}}),
+    ("r3-settings", "home", "/settings", {"vp": True}),
+    ("r3-settings", "blocking", "/settings/blocking", {"vp": True}),
+    ("r3-settings", "blocking-locked", "/settings/blocking", {"vp": True, "fx": {"settings": settings(strict=LOCKED, protection=SHOWN)}}),
+    ("r3-settings", "blocking-pause-off", "/settings/blocking", {"vp": True, "sheet": True, "acts": [tap(".lrow-main", 0), wait(600)]}),
+]
+R3_STATES = [x for g, st, path, o in R3_BASE for x in ((g, st, path, o), (g, st + "-dark", path, dict(o, dark=True)))]
+R3_STATES.append(("r3-settings", "desktop", "/settings/blocking", {"w": 1280, "embed": False}))
+
+STATES = R3_STATES if "--r3" in sys.argv else R2_STATES if "--r2" in sys.argv else AFTER_STATES if AFTER else BEFORE
 
 
 def run(b, out, group, state, path, o):
