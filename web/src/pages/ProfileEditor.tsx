@@ -490,13 +490,21 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
   const phone = cfg.phone ?? {}
   useEffect(() => { setText(''); setNote('') }, [def.id])
 
+  /** Adds what was typed; several at once when separated by commas or new lines (sites and Reddit: spaces too). */
   const add = () => {
-    const r = ruleFor(def.id, text)
-    if (!r) return
-    if (cfg.block.some((x) => sameRule(x, r))) { setNote('Already here.'); return }
-    save({ ...cfg, block: [...cfg.block, r] })
+    const parts = text.split(def.id === 'sites' || def.id === 'reddit' ? /[\s,]+/ : /[,\n]+/)
+    const plus: Rule[] = []
+    let dupes = 0
+    for (const part of parts) {
+      const r = ruleFor(def.id, part)
+      if (!r) continue
+      if ([...cfg.block, ...plus].some((x) => sameRule(x, r))) dupes++
+      else plus.push(r)
+    }
+    if (!plus.length) { if (dupes) setNote(dupes === 1 ? 'Already here.' : 'All of those are already here.'); return }
+    save({ ...cfg, block: [...cfg.block, ...plus] })
     setText('')
-    setNote('')
+    setNote(plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '')
   }
   /** The group's rules changed (removed, edited, moved out): put them back among the others. */
   const setGroup = (next: Rule[], quiet = false) => {
@@ -618,7 +626,15 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
   }
   return (
     <div className="col gap-12">
-      <form className="add-line" onSubmit={(e) => { e.preventDefault(); add() }}>
+      <form className="add-line" onSubmit={(e) => { e.preventDefault(); add() }}
+        // A one-line box drops line breaks from a pasted list: keep them as commas.
+        onPasteCapture={(e) => {
+          const t = e.clipboardData.getData('text')
+          if (!/\n/.test(t.trim())) return
+          e.preventDefault()
+          setText((v) => [v.trim(), ...t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)].filter(Boolean).join(', '))
+          setNote('')
+        }}>
         <TextField value={text} onChange={(v) => { setText(v); setNote('') }} placeholder={def.add} autoFocus={rules.length === 0} />
         <Btn type="submit" icon="add" disabled={!text.trim()}>Add</Btn>
       </form>
