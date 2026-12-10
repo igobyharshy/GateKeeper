@@ -171,6 +171,8 @@ export interface BlockSetConfig {
   allow: Rule[]
   /** What only phones do with this profile (Build 26); computers ignore it. */
   phone?: PhoneExtras
+  /** Put away (shared/profiles.ts): the profile is off and listed under Archived; [wasOn] is restored. */
+  archived?: { at: number; wasOn: boolean }
 }
 
 /**
@@ -219,6 +221,7 @@ export interface BlockSet {
   position: number
   config: BlockSetConfig
   updated_at?: string
+  created_at?: string
 }
 
 export const DEFAULT_BLOCK_CONFIG: BlockSetConfig = {

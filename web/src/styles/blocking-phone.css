@@ -1,0 +1,86 @@
+/* Blocking on the phone (Build 38, docs/work/blocking/plan.md): the Strict Mode card, the profile
+   list with selection, the profile's name line, rule selection in sheets, the move view, adult
+   content and the 10-second pause. Tokens only. Imported after phone.css. */
+
+/* ---------- The pause (full screen, over everything; phones only open it) ---------- */
+.pause { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); color: var(--on-surface);
+  padding: var(--inset-top, 0px) var(--gutter) calc(var(--inset-bottom, 0px) + var(--space-4)); animation: fade var(--motion-medium) var(--ease); }
+.pause-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; max-width: 420px; width: 100%; margin: 0 auto; }
+.pause-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
+.pause-icon > .icon { width: 28px; height: 28px; }
+.pause-title { margin: 0; font: var(--t-title-l); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.pause-line { margin: 0; font: var(--t-body-l); letter-spacing: 0.5px; color: var(--on-surface-variant); max-width: 32ch; }
+.pause-track { position: relative; display: block; width: 100%; max-width: 280px; height: 4px; margin-top: var(--space-4); border-radius: var(--r-full); background: var(--surface-high); overflow: hidden; }
+.pause-track > i { position: absolute; inset: 0; border-radius: inherit; background: var(--primary); transform-origin: left center; transform: scaleX(0); animation: pause-fill linear forwards; }
+@keyframes pause-fill { to { transform: scaleX(1); } }
+.pause-count { margin-top: var(--space-2); font: var(--t-display); color: var(--on-surface-variant); }
+.pause-actions { display: flex; justify-content: space-between; gap: var(--space-3); max-width: 420px; width: 100%; margin: 0 auto; }
+.pause-actions .btn { min-width: 120px; height: var(--target); }
+@media (prefers-reduced-motion: reduce) { .pause { animation: none; } }
+
+@media (max-width: 860px) {
+  /* ---------- Selection mode: the contextual top bar ---------- */
+  .sel-bar.topbar, .topbar.scrolled.sel-bar { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .sel-bar .tb-title { font: var(--t-title-l); }
+  .sel-bar .tb-actions .ibtn { color: var(--on-secondary-container); }
+  /* In a sheet it covers the title row, the same height, so nothing under it moves. */
+  .sheet-scrim .dialog { position: relative; }
+  .sel-bar.in-sheet { position: absolute; left: 0; right: 0; top: var(--target); z-index: 2; height: 56px; margin-top: calc(-1 * var(--space-2));
+    padding: 0 var(--space-1); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .sel-bar.in-sheet .tb-row { height: 56px; padding: 0; }
+  .sel-bar.in-sheet .tb-title { padding: 0 var(--space-2); }
+
+  /* ---------- Strict Mode card ---------- */
+  .strict-card2 { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--surface-high); color: var(--on-surface); overflow: hidden; }
+  .strict-card2.off { background: var(--primary-container); color: var(--on-primary-container); }
+  .strict-card2.locked { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .sc-main { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); padding: var(--space-3) var(--space-4); border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+  .sc-main::before { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0; transition: opacity var(--motion-short) var(--ease); }
+  .sc-main:active::before { opacity: 0.1; }
+  .sc-main:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-md); }
+  .sc-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r-full); background: var(--surface-lowest); color: var(--primary); }
+  .strict-card2.locked .sc-icon { color: var(--on-secondary-container); }
+  .sc-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .sc-title { font: var(--t-title-m); letter-spacing: 0.15px; font-weight: 500; }
+  .sc-line { font: var(--t-body-m); letter-spacing: 0.25px; opacity: 0.85; }
+  .sc-chev { flex: none; opacity: 0.7; }
+  .sc-actions { display: flex; justify-content: flex-end; padding: 0 var(--space-4) var(--space-4); margin-top: calc(-1 * var(--space-1)); }
+
+  /* ---------- Profile list ---------- */
+  .prof-row .lrow-main, .rule-line.touch { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .prof-row.on .lrow-lead.box { background: var(--primary-container); color: var(--on-primary-container); }
+  .prof-row.archived .lrow-title, .prof-row.archived .lrow-lead { opacity: 0.7; }
+  .prof-row.sel { background: var(--secondary-container); }
+  .prof-row.sel .lrow-lead.box { background: var(--primary); color: var(--on-primary); }
+  .lrow.resting > .lrow-main, .lrow-trail.resting, .lrow.resting { opacity: 0.38; }
+  .lrow-trail.resting { pointer-events: none; }
+  .prof-empty { border-radius: var(--r-md); background: var(--surface-low); }
+  .prof-archived { margin-top: var(--space-3); }
+
+  /* ---------- A profile: the name on its own line (M3 medium top app bar) ---------- */
+  .prof-head { display: flex; flex-direction: column; gap: var(--space-1); margin: 0 0 var(--space-1); }
+  .prof-name { width: 100%; margin: 0 0 0 calc(-1 * var(--space-1)); padding: var(--space-1); border: 0; border-radius: var(--r-xs); background: none; color: var(--on-surface);
+    font: var(--t-title-l); resize: none; overflow: hidden; box-shadow: inset 0 -1px transparent; transition: box-shadow var(--motion-short) var(--ease); }
+  .prof-name:not([readonly]):focus { outline: none; background: var(--surface-low); box-shadow: inset 0 -2px var(--primary); }
+  .prof-name[readonly] { cursor: default; }
+  .prof-sum { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .tb-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0; transition: opacity var(--motion-short) var(--ease); }
+  .tb-name.on { opacity: 1; }
+  .prof-locked-line { font: var(--t-body-m); color: var(--on-surface-variant); }
+
+  /* ---------- Rules in a sheet: no checkboxes at rest; long-press selects ---------- */
+  .rule-list.touch .rule-line { padding-left: var(--space-4); }
+  .rule-line.touch.picked { background: var(--secondary-container); }
+  .rule-line.touch.picking .ibtn { visibility: hidden; }
+
+  /* ---------- Move view ---------- */
+  .mv-head { display: flex; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-3)); }
+  .mv-title { font: var(--t-title-m); }
+  .mv-new { display: flex; align-items: flex-end; gap: var(--space-2); }
+  .mv-new > .field { flex: 1; min-width: 0; --label-bg: var(--surface-low); }
+  .mv-new > .btn { height: var(--target); }
+
+  /* ---------- Adult content ---------- */
+  .lrow-lead.adult-indent { width: 40px; }
+  .lrow.disabled .lrow-title, .lrow.disabled .lrow-sub { opacity: 0.5; }
+}

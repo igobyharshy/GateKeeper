@@ -12,19 +12,24 @@ import { AdultCard, DistractionCards } from './Distractions'
 import { inPhoneApp, usePhoneInfo } from '../phone'
 import type { BlockSet, Device } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
-import { Btn, Empty, Fab, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useNarrow } from '../ui/kit'
+import { Btn, Empty, Switch, cx, rememberCount, useNarrow } from '../ui/kit'
+import BlockingPhone from './BlockingPhone'
 import { MoreMenu } from '../ui/Menu'
 
 const count = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
+// Phones get their own page (BlockingPhone.tsx); this one is the computer's, unchanged.
 export default function Blocking() {
+  return useNarrow() ? <BlockingPhone /> : <BlockingDesktop />
+}
+
+function BlockingDesktop() {
   const { devices, blockSets, blockSetsChanged, toast, loaded, settings } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
   const phones = devices.filter((d) => d.kind === 'android')
   const newProfile = () => nav('/blocking/browser/new')
   const hasPc = devices.some((d) => d.kind !== 'android')
-  const phoneUi = useNarrow()
   useEffect(() => {
     if (!loaded) return
     rememberCount('profiles', blockSets.length)
@@ -43,34 +48,15 @@ export default function Blocking() {
     await blockSetsChanged()
   }
 
-  // Phones: the page's own shapes until the first load answers, so nothing is empty, then jumps.
-  if (phoneUi && !loaded) return (
-    <>
-      <TopBar title="Blocking" actions={transfer} />
-      <Skeleton variant="box" height="var(--skel-strict)" />
-      <section className="col gap-8"><h2 className="sec-label">Profiles</h2><Skeleton variant="box" height={`calc(${lastCount('profiles', 2)} * var(--skel-profile) + ${lastCount('profiles', 2) - 1} * var(--skel-gap))`} /></section>
-      <section className="col gap-8"><h2 className="sec-label">Adult content</h2><Skeleton variant="box" height={lastCount('adult', 2) > 1 ? 'var(--skel-adult-on)' : 'var(--skel-adult-off)'} /></section>
-      <section className="col gap-8"><h2 className="sec-label">Hide distractions</h2><Skeleton variant="box" height="var(--skel-tiles)" /></section>
-    </>
-  )
-
   return (
     <>
-      {phoneUi ? (
-        <>
-          <TopBar title="Blocking" actions={transfer} />
-          {/* An empty list offers its own New profile: one create action per page. */}
-          {blockSets.length > 0 && <Fab icon="add" label="New profile" onClick={newProfile} />}
-        </>
-      ) : (
-        <div className="page-head v2 one-line">
-          <div className="title"><h1 className="t-hl">Blocking</h1></div>
-          <div className="actions">
-            <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>
-            {transfer}
-          </div>
+      <div className="page-head v2 one-line">
+        <div className="title"><h1 className="t-hl">Blocking</h1></div>
+        <div className="actions">
+          <Btn kind="tonal" icon="add" onClick={newProfile}>New profile</Btn>
+          {transfer}
         </div>
-      )}
+      </div>
 
       <StrictRow phones={phones} hasPc={hasPc} />
 

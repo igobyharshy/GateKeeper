@@ -15,7 +15,7 @@ import { AppMark } from '../ui/AppMark'
 
 
 /** Reads and saves settings.distractions; tells the extension in this browser to pick it up now. */
-function useDistractions() {
+export function useDistractions() {
   const { settings, session, patchSettings, toast } = useStore()
   const { locked } = useStrict()
   const d: Distractions = settings?.distractions ?? {}
