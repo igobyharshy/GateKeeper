@@ -32,10 +32,10 @@ const DM = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' })
 /** "Nov 10 – 16" (or "10–16 Nov"), as the phone's language writes a range. */
 const range = (a: string, b: string) => DM.formatRange(parseIso(a), parseIso(b))
 
-/** Where a day's or period's time went, as top-level categories (largest first). */
-export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope): Slice[] {
+/** Where a day's or period's time went, as top-level categories (largest first), or as its rating ([byWorth]). */
+export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope, byWorth = false): Slice[] {
   if (!d || !d.stats.totalS) return []
-  if (!scope.categories) {
+  if (byWorth || !scope.categories) {
     const p = split(d.stats)
     return (['good', 'neutral', 'wasted'] as const).map((w) => ({ id: w, name: WORTH[w].label, color: WORTH[w].color, s: p[w] })).filter((x) => x.s > 0)
   }
@@ -45,10 +45,10 @@ export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope
 }
 
 /** A day as a row. */
-export function daySum(key: string, d: ActDay | undefined, today: string, idx: CategoryIndex, scope: Scope): PeriodSum {
+export function daySum(key: string, d: ActDay | undefined, today: string, idx: CategoryIndex, scope: Scope, byWorth = false): PeriodSum {
   const s = d?.stats.totalS ?? 0
   const label = key === today ? 'Today' : key === addKey(today, -1) ? 'Yesterday' : parseIso(key).toLocaleDateString([], DAY_FMT)
-  return { key, label, value: s ? fmtDuration(s) : null, note: key === today && s ? 'so far' : undefined, stars: s && d?.score ? d.score.stars : null, slices: slicesOf(d, idx, scope), totalS: s }
+  return { key, label, value: s ? fmtDuration(s) : null, note: key === today && s ? 'so far' : undefined, stars: s && d?.score ? d.score.stars : null, slices: slicesOf(d, idx, scope, byWorth), totalS: s }
 }
 
 /**
@@ -110,16 +110,16 @@ function quiet(rows: PeriodSum[], current?: string): PeriodSum[] {
 const narrowTo = (days: ActDay[], device: string, idx: CategoryIndex, devices: Map<string, Device>) => (device === 'all' ? days : days.map((d) => onMachine(d, device, idx, devices)))
 
 /** The days [first, last] as rows, newest first. */
-export function useDayRows(first: string, last: string, today: string, device: string): { rows: PeriodSum[]; loading: boolean } {
+export function useDayRows(first: string, last: string, today: string, device: string, byWorth = false): { rows: PeriodSum[]; loading: boolean } {
   const { catIndex, deviceMap, scope } = useLens()
   const end = last >= today ? addKey(today, 1) : addKey(last, 1)
   const { days, loading } = useActivity(first, end)
   const rows = useMemo(() => {
     const by = new Map(narrowTo(days, device, catIndex, deviceMap).map((d) => [d.key, d]))
     const out: PeriodSum[] = []
-    for (let k = last > today ? today : last; k >= first; k = addKey(k, -1)) out.push(daySum(k, by.get(k), today, catIndex, scope))
+    for (let k = last > today ? today : last; k >= first; k = addKey(k, -1)) out.push(daySum(k, by.get(k), today, catIndex, scope, byWorth))
     return out
-  }, [days, first, last, today, device, catIndex, deviceMap, scope])
+  }, [days, first, last, today, device, catIndex, deviceMap, scope, byWorth])
   return { rows, loading }
 }
 
@@ -165,5 +165,36 @@ export function usePeriodRows(kind: 'week' | 'month', last: string, today: strin
     while (keep > 1 && out[keep - 1].value == null) keep--
     return out.slice(0, keep)
   }, [periods, days, device, catIndex, deviceMap, scope, kind, today])
+  return { rows, loading: loading && !days.length }
+}
+
+/**
+ * The calendar weeks (Monday to Sunday) of [first, last], cut to it, newest first. A row's value is
+ * its time a day and its note the total, or the other way round when [total] (the hero shows totals).
+ * Its key is the week's last day, which is what a week opens on.
+ */
+export function useWeekRows(first: string, last: string, today: string, device: string, byWorth = false, total = false): { rows: PeriodSum[]; loading: boolean } {
+  const { catIndex, deviceMap, scope } = useLens()
+  const endKey = last > today ? today : last
+  const { days, loading } = useActivity(first, addKey(endKey, 1))
+  const rows = useMemo(() => {
+    const all = narrowTo(days, device, catIndex, deviceMap)
+    const out: PeriodSum[] = []
+    for (let a = first; a <= endKey;) {
+      let b = a
+      while (b < endKey && parseIso(b).getDay() !== 0) b = addKey(b, 1)
+      const tracked = all.filter((d) => d.key >= a && d.key <= b && d.stats.totalS > 0)
+      const whole = tracked.length ? periodOf(tracked, a, catIndex, deviceMap) : undefined
+      const sum = whole?.stats.totalS ?? 0
+      const avg = sum ? `${fmtDuration(sum / tracked.length)} a day` : null
+      const all_ = sum ? `${fmtDuration(sum)} in all` : null
+      out.push({
+        key: b, label: a === b ? parseIso(a).toLocaleDateString([], DAY_FMT) : range(a, b), value: total ? all_ : avg, note: tracked.length > 1 ? (total ? avg : all_) ?? undefined : undefined,
+        stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope, byWorth), totalS: sum,
+      })
+      a = addKey(b, 1)
+    }
+    return out.reverse()
+  }, [days, first, endKey, device, catIndex, deviceMap, scope, byWorth, total])
   return { rows, loading: loading && !days.length }
 }
