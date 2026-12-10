@@ -168,6 +168,22 @@
   .lrow.disabled .lrow-title, .lrow.disabled .lrow-sub { opacity: 0.5; }
   /* Sub-lines and the empty state wrap without a lone last word. */
   .adult-group .lrow-sub, .prof-row .lrow-sub, .prof-empty, .pause-line { text-wrap: pretty; }
+
+  /* Adult content: the extras unfold under "Block adult sites" when it's on and fold away when it's
+     off. The fold animates the row track (0fr to 1fr), with a fade and a short drop on the rows; the
+     main row's bottom corners round off as it becomes the group's only row. Reduced motion: instant. */
+  .adult-lg { gap: 0; }
+  .adult-lg > .adult-main { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md);
+    transition: border-radius var(--motion-medium) var(--ease); }
+  .adult-lg.open > .adult-main { border-bottom-left-radius: var(--r-xs); border-bottom-right-radius: var(--r-xs); }
+  .adult-more { display: grid; grid-template-rows: 0fr; opacity: 0;
+    transition: grid-template-rows var(--motion-medium) var(--ease), opacity var(--motion-short) var(--ease); }
+  .adult-lg.open > .adult-more { grid-template-rows: 1fr; opacity: 1;
+    transition: grid-template-rows var(--motion-medium) var(--ease-emph), opacity var(--motion-medium) var(--ease) 50ms; }
+  .adult-more-in { min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding-top: 2px; }
+  .adult-more-in > .lrow { transform: translateY(-8px); transition: transform var(--motion-medium) var(--ease); }
+  .adult-lg.open .adult-more-in > .lrow { transform: none; transition: transform var(--motion-medium) var(--ease-emph); }
+  .adult-more-in > .lrow:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
 }
 
 /* A sheet's header slot takes no room until something fills it (every width). */
