@@ -102,7 +102,6 @@
   .mv-new > .btn { height: var(--target); }
 
   /* ---------- Adult content ---------- */
-  .lrow-lead.adult-indent { width: 40px; }
   .lrow.disabled .lrow-title, .lrow.disabled .lrow-sub { opacity: 0.5; }
   /* Sub-lines and the empty state wrap without a lone last word. */
   .adult-group .lrow-sub, .prof-row .lrow-sub, .prof-empty, .pause-line, .sc-line { text-wrap: pretty; }
