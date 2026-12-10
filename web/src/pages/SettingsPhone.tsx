@@ -1,7 +1,7 @@
 // Settings on a phone: wires the screens in web/src/settings/ to the store and Supabase.
 // Computers keep their own layout (Settings.tsx). A section missing from PHONE_PAGES falls back to
 // Settings.tsx's own phone page.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
@@ -9,10 +9,12 @@ import { useIsDark } from '../theme'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { clock12, useStrict } from '../strict'
-import type { NotifyMode, Settings } from '../../../shared/model'
-import { useBack } from '../ui/kit'
+import type { Device, NotifyMode, Settings } from '../../../shared/model'
+import { rememberCount, useBack } from '../ui/kit'
 import { SettingsHome, ThisPhone, type HomeGroup } from '../settings/Home'
 import { AccountPage, AppearancePage, DayPage, type SaveState } from '../settings/You'
+import { DevicesPage, type DeviceView, type Download } from '../settings/Devices'
+import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
 
@@ -99,6 +101,61 @@ function AccountPhone() {
   )
 }
 
+const REPO = 'https://github.com/igobyharshy/GateKeeper/releases'
+const DOWNLOADS: Download[] = [
+  { key: 'android', icon: 'phone', title: 'Android', line: 'Phone time and blocking', href: `${REPO}/download/latest/Gatekeeper.apk` },
+  { key: 'windows', icon: 'pc', title: 'Windows', line: 'App and window time', href: `${REPO}/download/desktop-latest/Gatekeeper-Setup.exe` },
+  { key: 'chrome', icon: 'web', title: 'Chrome, Edge, Brave, Vivaldi', line: 'Site time and blocking. Unzip, then add it on the browser’s Extensions page.', href: `${REPO}/download/extension-latest/gatekeeper-chrome.zip` },
+  { key: 'firefox', icon: 'web', title: 'Firefox', line: 'Site time and blocking', href: `${REPO}/download/extension-latest/gatekeeper-firefox.xpi` },
+]
+const DAY_MS = 86_400_000
+/** "Synced 4 min ago"; after 3 days without a sync, "Not synced for 9 days". */
+function syncedLine(iso: string | null | undefined): { line: string; stale: boolean } {
+  if (!iso) return { line: 'Never synced', stale: false }
+  const s = (Date.now() - new Date(iso).getTime()) / 1000
+  if (s < 90) return { line: 'Synced just now', stale: false }
+  if (s < 3600) return { line: `Synced ${Math.round(s / 60)} min ago`, stale: false }
+  if (s < 86400) return { line: `Synced ${Math.round(s / 3600)} h ago`, stale: false }
+  const days = Math.round((s * 1000) / DAY_MS)
+  return days >= 3 ? { line: `Not synced for ${days} days`, stale: true } : { line: `Synced ${days} d ago`, stale: false }
+}
+
+function DevicesPhone() {
+  const { devices, reload, toast, loaded } = useStore()
+  const { locked } = useStrict()
+  const back = useBack('/settings')
+  const [failed, setFailed] = useState<{ msg: string; retry: () => void } | null>(null)
+  const isBrowser = (d: Device) => d.kind === 'chrome' || d.kind === 'firefox' || d.kind === 'edge'
+  const views: DeviceView[] = machinesOf(devices).flatMap(({ machine, browsers }) => [machine, ...browsers]).map((d) => {
+    const sub = !!d.parent_id && devices.some((x) => x.id === d.parent_id)
+    const sync = syncedLine(d.last_seen_at)
+    return {
+      id: d.id, icon: deviceIcon(d.kind), name: d.name, sub, isBrowser: isBrowser(d), parentId: d.parent_id ?? null,
+      title: sub ? `${shortDevice(d)} on ${shortDevice(devices.find((x) => x.id === d.parent_id))}` : d.name,
+      detail: isBrowser(d) ? `Browser${d.app_version ? ` · ${d.app_version}` : ''}` : `${d.platform ?? d.kind}${d.app_version ? ` · ${d.app_version}` : ''}`,
+      synced: sync.line, stale: sync.stale,
+    }
+  })
+  useEffect(() => { if (loaded && views.length) rememberCount('devices', views.length) }, [loaded, views.length])
+  const update = async (id: string, patch: Partial<Device>) => {
+    const r = await supabase.from('devices').update(patch).eq('id', id)
+    setFailed(r.error ? { msg: r.error.message, retry: () => void update(id, patch) } : null)
+    await reload()
+  }
+  return (
+    <DevicesPage devices={views} computers={devices.filter((d) => d.kind === 'windows').map((d) => ({ id: d.id, name: d.name }))} downloads={DOWNLOADS}
+      loading={!loaded} locked={locked} onBack={back} save={{ error: failed?.msg ?? null, onRetry: failed?.retry }}
+      onRename={(id, name) => void update(id, { name })}
+      onLink={(id, parent) => void update(id, { parent_id: parent, link_manual: true, ...(parent ? {} : { browser: null, browser_name: null }) })}
+      onRemove={async (id) => {
+        const r = await supabase.from('devices').delete().eq('id', id)
+        if (r.error) { toast(r.error.message); return }
+        await reload()
+        toast('Device removed with its history')
+      }} />
+  )
+}
+
 /** Phone pages by section id ('' is the list of sections). */
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
@@ -106,4 +163,5 @@ export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   general: DayPhone,
   appearance: AppearancePhone,
   account: AccountPhone,
+  devices: DevicesPhone,
 }

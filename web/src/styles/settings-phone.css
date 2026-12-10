@@ -70,3 +70,10 @@
   .time-chip::-webkit-calendar-picker-indicator { display: none; }
   .time-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 }
+
+@media (max-width: 860px) {
+  /* A device that stopped syncing says so in the error colour; the row stays the same size. */
+  .lrow.stale .lrow-sub { color: var(--error); }
+  .set-sheet-danger { align-self: flex-start; margin-left: calc(-1 * var(--space-3)); }
+  .set-page > .empty { margin-top: var(--space-2); border-radius: var(--r-md); background: var(--surface-low); }
+}
