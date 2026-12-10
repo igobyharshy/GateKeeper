@@ -79,6 +79,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .tl2-lane .who .icon { flex: none; }
 .tl2-lane .track { position: relative; height: 40px; border-radius: 10px; background: var(--tl-track); overflow: hidden; }
 .tl2-lane .track > .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--outline-variant); opacity: 0.45; }
+.tl2-lane .loc { min-width: 4px; }
 .tl2-lane .blk { position: absolute; top: 5px; bottom: 5px; min-width: 2px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
 @media (hover: hover) { .tl2-lane .blk:hover { transform: scaleY(1.14); z-index: 1; } }
 .tl2-lane .blk.dim { opacity: 0.18; }
@@ -305,6 +306,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 .tl2-zoom { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 2px; }
 .tl2-zoom .zbtns { display: flex; gap: 2px; }
+.tl2 { touch-action: pan-y; }
 .zbar { position: relative; height: 18px; border-radius: 9px; background: var(--tl-track); touch-action: none; }
 .zbar .u { position: absolute; top: 6px; bottom: 6px; border-radius: 1px; background: var(--outline); opacity: 0.35; pointer-events: none; }
 .zbar .m { position: absolute; top: 2px; bottom: 2px; border-radius: 1px; background: var(--on-surface); opacity: 0.9; pointer-events: none; z-index: 2; }

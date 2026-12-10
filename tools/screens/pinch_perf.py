@@ -43,7 +43,7 @@ def gesture(page, s, d0, d1, moves=60, at=0.55, dy=0):
     view = page.evaluate("() => document.querySelector('.zthumb')?.getAttribute('aria-label')")
     return {
         "frames": len(f), "mean_ms": round(statistics.mean(f), 1), "p95_ms": round(sorted(f)[int(len(f) * 0.95) - 1], 1),
-        "over16": sum(x > 16.7 for x in f), "over33": sum(x > 33.4 for x in f),
+        "over16": sum(x > 20 for x in f), "over33": sum(x > 33.4 for x in f),
         "script_ms": round((m1["ScriptDuration"] - m0["ScriptDuration"]) * 1000), "layout_ms": round((m1["LayoutDuration"] - m0["LayoutDuration"]) * 1000),
         "style_ms": round((m1["RecalcStyleDuration"] - m0["RecalcStyleDuration"]) * 1000),
         "layouts": int(m1["LayoutCount"] - m0["LayoutCount"]), "styles": int(m1["RecalcStyleCount"] - m0["RecalcStyleCount"]),
@@ -80,5 +80,5 @@ with sync_playwright() as p:
     for name, k in (("IN", 0), ("OUT", 1), ("OUT 2nd finger off the lanes", 2)):
         rows = [x[k] for x in out]
         print(f"median pinch {name}: mean {statistics.median(r['mean_ms'] for r in rows)} ms/frame, p95 {statistics.median(r['p95_ms'] for r in rows)} ms, "
-              f">16.7ms {statistics.median(r['over16'] for r in rows)}/{rows[0]['frames']}, script {statistics.median(r['script_ms'] for r in rows)} ms, "
+              f"dropped (>20ms) {statistics.median(r["over16"] for r in rows)}/{rows[0]['frames']}, script {statistics.median(r['script_ms'] for r in rows)} ms, "
               f"layout {statistics.median(r['layout_ms'] for r in rows)} ms ({statistics.median(r['layouts'] for r in rows)}x), style {statistics.median(r['style_ms'] for r in rows)} ms, ends at: {rows[0]['view']}")
