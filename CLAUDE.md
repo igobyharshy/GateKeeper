@@ -1,8 +1,19 @@
-# Gatekeeper: rules for every Claude session and agent
+# Gatekeeper: rules for every Claude session
 
 Gatekeeper is a personal screen-time and blocking platform for **Android, Windows and browsers** (Chrome/Chromium, Firefox): one account, one dashboard, profiles synced everywhere. Never iOS or Mac.
 
-This file is the shared ground truth for the main session and every agent in `.claude/agents/`. Keep it short and current.
+Keep this file short and current. For the feel and the design system, read `PRODUCT.md` and `DESIGN.md`.
+
+## How to work (read this first)
+
+- **Follow the process in the owner's message.** If he gives steps, do those steps in that order and nothing more. If he gives none, do the smallest sensible thing and say what you did.
+- **No subagents and no parallel agents** unless he asks for them. Do the work in this session.
+- **No automatic test/review/fix loops.** Do at most one self-check (typecheck plus the relevant test or a screenshot), then report. If something still fails after two attempts, stop and tell him what and why.
+- **Never push or merge to `main` unless he asks for that in the current message.** Default: work on a branch (and a draft PR if he wants one). Never force-push.
+- **Stop when the requested scope is done.** Don't start the next thing, don't build extras, don't "ship".
+- **Use only the skills he names** (for example `/impeccable critique`). The old agent team and its `/feature` and `/audit` pipelines are archived in `docs/archive/agent-team/`: don't use them unless he asks.
+- **Evidence before "done":** the commands you ran and their output; screenshots for UI.
+- Notes in `docs/work/` are old history: ignore them unless he points to one.
 
 ## Repo map
 
@@ -48,7 +59,7 @@ If a check can't run here (Android on a real phone, the extension in a real brow
 
 ## Design system basics
 
-- Plain **Material Design 3** look (the "OnTrack" style): Roboto, Material icons (`react-icons/md`), 12 accent colours, light/dark/system themes. **Not M3 Expressive** colours or huge titles.
+- Plain **Material Design 3** look: Roboto, Material icons (`react-icons/md`), 12 accent colours, light/dark/system themes. **Not M3 Expressive** colours or huge titles.
 - Use tokens from `web/src/styles/tokens.css` / `themes.css` and components from `web/src/ui/kit.tsx`. No raw colours, sizes or one-off spacing in components.
 - Dislikes: duplicated navigation or settings, hidden gestures, too much padding, small tap targets, things opening far from where you tapped, Save buttons, needless pop-ups on desktop.
 - Accessibility: WCAG 2.2 AA minimum.
@@ -57,49 +68,6 @@ If a check can't run here (Android on a real phone, the extension in a real brow
 
 - Supabase migrations are **additive only**, and applied **only when the owner approves in that turn**. Never drop or delete data without his explicit OK.
 - The repo is **public**: no secrets, keys, the owner's email, his block lists, device ids or third-party binaries.
-- Work on a branch, open a draft PR (this also runs Android CI), fast-forward `main` when green. Never force-push `main`.
 - Version naming is "Build N" everywhere: Android `versionCode`/`versionName` in `app/build.gradle.kts`, extension version in `extension/package.json`.
 - Commit messages end with the trailer lines given in the session reminder.
-- Delivery to the owner: built, verified, screenshots, and exactly what to install (APK from the `latest` release, extension zip from `extension-latest`, Windows setup from `desktop-latest`).
-
-## The pipeline
-
-Agents (in `.claude/agents/`):
-
-| Agent | Role | Changes product code? |
-| --- | --- | --- |
-| `director` | Takes any task, decides the route, breaks it into work items, briefs and runs the other agents, enforces the gate, reports. Run it as the main session: `claude --agent director` | No |
-| `system-auditor` | Maps architecture and every user flow (happy, negative, edge) on one surface; finds bugs, dead code, duplication, perf/security issues, missing pieces | No |
-| `ux-designer` | Designs the flow, screens, states, copy and acceptance criteria before building | No (writes specs) |
-| `fullstack-engineer` | Builds and fixes | Yes |
-| `functionality-tester` | Adversarial functional QA: proves it works, tries to break it | Only adds tests |
-| `ui-qa-inspector` | Pixel-level visual QA: spacing, padding, alignment, tokens, every width, dark mode, states | No |
-| `ux-tester` | Experience QA: usability, flows, Material consistency, device conventions, copy, accessibility | No |
-
-Commands (in `.claude/skills/`): **`/feature <request>`** runs design → build → test → fix loop; **`/audit [surface]`** audits the whole system or one surface.
-
-**Every feature, change or fix request from the owner goes through `/feature`**, even when he doesn't type the command. Only trivial one-line fixes (a typo, a broken link) may skip design, and they still get the functional tester.
-
-Flow: request → `ux-designer` (design + acceptance criteria) → `fullstack-engineer` (build) → `functionality-tester` → `ui-qa-inspector` + `ux-tester` (parallel) → fixes back to `fullstack-engineer` (design problems back to `ux-designer` first) → re-test → ship when the gate passes.
-
-Work artifacts live in `docs/work/<slug>/` (feature pipeline) and `docs/audit/` (audits); the backlog is `docs/backlog.md`.
-
-### Findings format (all testers and the auditor)
-
-Each finding:
-
-```
-### <ID> <short title>
-- Severity: blocker | major | minor | polish
-- Surface: web-desktop | web-phone | android-embed | android-native | extension | desktop-app | backend | shared
-- Where: file:line, or screen + width + theme
-- Steps: numbered, reproducible
-- Expected / Actual
-- Evidence: test output, screenshot path, query result
-- Rule broken: acceptance criterion, owner rule, heuristic, token, WCAG criterion
-- Fix direction: what must change (not the code)
-```
-
-Severity: **blocker** = broken, data loss, security hole, or violates an owner rule on a main flow; **major** = wrong behaviour or clearly bad UX/visual on a main flow; **minor** = edge case or small inconsistency; **polish** = nit.
-
-**Gate:** a feature ships only with zero open blockers and majors. Minors are fixed if cheap, else go to `docs/backlog.md`. After 3 fix rounds with blockers still open, stop and ask the owner.
+- When he asks for something to be delivered: built, verified, screenshots, and exactly what to install (APK from the `latest` release, extension zip from `extension-latest`, Windows setup from `desktop-latest`).
