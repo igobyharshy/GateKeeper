@@ -245,7 +245,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
                   <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'}
                     selected={hover ?? (selected?.startsWith('cat:') ? null : selected)} locate={locate} onDay={(k) => go('day', k)} />
                 ) : (
-                  <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
+                  <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} short />
                 )}
             </section>
           ) : showLine && <section className="card pad">
@@ -513,7 +513,10 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, 
 }
 
 /** A month, or any longer range, as a calendar of days. */
-function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void }) {
+/** Phones: a cell is ~48 px wide, so its time is whole hours ("11h") or minutes; the exact time is in its name. */
+const shortTime = (s: number) => (s >= 3600 ? `${Math.round(s / 3600)}h` : `${Math.max(1, Math.round(s / 60))}m`)
+
+function MonthGrid({ days, start, n, today, hits, onDay, short }: { days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void; short?: boolean }) {
   const byKey = new Map(days.map((x) => [x.key, x]))
   const lead = (parseIso(start).getDay() + 6) % 7
   const max = Math.max(3600, ...days.map((x) => x.stats.totalS))
@@ -528,9 +531,10 @@ function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; sta
         const parts = x && anyRated(x.stats) ? split(x.stats) : null
         return (
           <button key={k} type="button" className={cx('mcell state', k === today && 'today', !s && 'none', hits?.has(k) && 'hit')} disabled={!s} onClick={() => onDay(k)}
+            aria-label={short && s ? `${parseIso(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmtDuration(s)}` : undefined}
             style={{ ['--a' as string]: `${Math.round(4 + (s / max) * 22)}%` }}>
             <span className="n">{n > 31 && (i === 0 || parseIso(k).getDate() === 1) ? parseIso(k).toLocaleDateString([], { month: 'short', day: 'numeric' }) : parseIso(k).getDate()}</span>
-            {s > 0 && <span className="t t-num">{fmtDuration(s)}</span>}
+            {s > 0 && <span className="t t-num">{short ? shortTime(s) : fmtDuration(s)}</span>}
             {parts && <span className="mini">{(['good', 'neutral', 'wasted'] as Worth[]).map((w) => parts[w] > 0 && <i key={w} style={{ flexGrow: parts[w], background: WORTH[w].color }} />)}</span>}
           </button>
         )
