@@ -1,7 +1,7 @@
 // /dev/blocking/<screen>: the phone's Blocking screens with fake data, for review and screenshots.
 // Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
 // page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
-//   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked
+//   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked   &inset=48 adds a gesture bar
 //   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects three
 //             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
@@ -49,6 +49,13 @@ function useSnack() {
 export default function DevBlocking() {
   const { screen = 'blocking' } = useParams()
   const [q] = useSearchParams()
+  // &inset=48: a gesture bar of that height, as inside the Android app (no web navigation bar there either).
+  const inset = q.get('inset')
+  useEffect(() => {
+    if (!inset) return
+    document.documentElement.style.setProperty('--sab', `${Number(inset) || 0}px`)
+    return () => { document.documentElement.style.removeProperty('--sab') }
+  }, [inset])
   const state = q.get('state') ?? SCREENS[screen]?.[0] ?? 'default'
   const page: Record<string, ReactNode> = {
     blocking: <BlockingDev state={state} />,

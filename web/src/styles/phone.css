@@ -18,8 +18,11 @@
   .main { padding: 0 var(--gutter) calc(var(--inset-bottom) + var(--space-6)); scroll-padding-top: calc(var(--top-h) + var(--inset-top)); }
   /* The navigation bar sits below the scrolling area and already clears the gesture bar. */
   .app:has(> .navbar) .main { padding-bottom: var(--space-6); }
-  /* The last row under an FAB stays reachable. */
-  body:has(.fab) .app .main { padding-bottom: calc(var(--fab-h) + 2 * var(--space-4)); }
+  /* The last row always scrolls clear of an FAB: the FAB's height, its 16 dp offset and a 24 dp gap.
+     Without the web navigation bar (inside the Android app) the FAB also sits above the gesture bar,
+     so the space below the last row counts that inset too. */
+  body:has(.fab) .app .main { padding-bottom: calc(var(--inset-bottom) + var(--fab-h) + var(--space-4) + var(--space-6)); }
+  body:has(.fab) .app:has(> .navbar) .main { padding-bottom: calc(var(--fab-h) + var(--space-4) + var(--space-6)); }
   .content { gap: var(--space-3); }
 
   /* Top app bar: one per page, sticky; title at x = 16 (top level) or 64 (after Back). */
