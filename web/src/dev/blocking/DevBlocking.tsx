@@ -188,7 +188,7 @@ function ProfileDev({ state, sheet, select }: { state: string; sheet: boolean; s
       </ListGroup>
       {open && (
         <Dialog title={channels ? 'YouTube channels' : 'Websites'} close onClose={() => setOpen(false)} width={640}>
-          {locked && <span className="prof-locked-line">Strict Mode is on: you can add, not remove.</span>}
+          {locked && <span className="prof-locked-line">Strict Mode is locked: you can add, not remove.</span>}
           {!locked && (
             <form className="add-line" onSubmit={(e) => e.preventDefault()}>
               <TextField value="" onChange={() => {}} placeholder={channels ? 'Channel name or @handle' : 'Website, like example.com'} />

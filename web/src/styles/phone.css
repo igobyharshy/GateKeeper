@@ -236,7 +236,7 @@
   /* Heights of the Blocking page's own sections (until S4 moves them onto the kit's rows). */
   :root { --skel-strict: calc(var(--row-2) - var(--space-1)); --skel-profile: calc(var(--row-1) + var(--space-2)); --skel-gap: 2px;
     --skel-adult-off: calc(var(--row-1) + var(--space-3)); --skel-adult-on: calc(var(--row-3) + var(--row-1) + var(--space-4)); --skel-tiles: calc(4 * var(--row-2) + 3 * var(--space-2));
-    --skel-device-row: calc(var(--row-1) + var(--space-2) + 1px); --skel-strict-row: calc(var(--row-2) - var(--space-1)); --skel-hide-option: calc(var(--row-1) - 1px);
+    --skel-device-row: calc(var(--row-1) + var(--space-2) + 1px); --skel-hide-option: calc(var(--row-1) - 1px);
     --skel-hide-group: calc(var(--row-1) + var(--space-4)); --skel-editor: calc(12 * var(--row-3) + 3 * var(--space-4)); --skel-profile-page: calc(6 * var(--row-3) + 2 * var(--space-1)); --skel-cat-row: calc(var(--row-1) + 1px); }
   .set-card > .skel.box { flex: 1 0 auto; }
   /* A narrow phone wraps the device rows to a third line. */

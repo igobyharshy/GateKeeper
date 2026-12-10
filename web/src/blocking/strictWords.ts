@@ -92,3 +92,6 @@ export function confirmLine(d: StrictSettings): string {
   const how = d.method === 'partner' ? 'ask a partner' : d.method === 'pin' ? 'enter the PIN' : d.method === 'typing' ? `type ${d.typingWords ?? 30} random words` : `wait ${d.cooldownMinutes ?? 15} minutes`
   return `To unlock, you'll ${how}.`
 }
+
+/** The device list's one line on what Strict Mode is. */
+export const STRICT_INTRO = 'Strict Mode keeps your blocks in place. Turning one off takes a step you choose, like a short wait. Each phone has its own; computers and browsers share one.'

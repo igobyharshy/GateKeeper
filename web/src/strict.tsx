@@ -10,7 +10,7 @@ import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { AskStep } from './asks'
-import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords } from './blocking/strictWords'
+import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, STRICT_INTRO } from './blocking/strictWords'
 import { StrictComputers } from './blocking/StrictComputers'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
 import { StrictDeviceList } from './blocking/StrictDeviceList'
@@ -483,7 +483,9 @@ export function StrictPage() {
     return (
       <>
         <TopBar title="Strict Mode" back={toBlocking} />
-        <div className="col gap-16"><Skeleton variant="box" height={`calc(${n} * var(--skel-strict-row) + ${n - 1} * var(--skel-gap) + var(--space-2))`} /></div>
+        {/* The list's own shape (its intro line, then its rows), so nothing moves when it loads. */}
+        <p className="sx-intro">{STRICT_INTRO}</p>
+        <Skeleton variant="list" rows={n} />
       </>
     )
   }

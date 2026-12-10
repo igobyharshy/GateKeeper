@@ -25,7 +25,7 @@ import { MoreMenu } from '../ui/Menu'
 
 /** Plain words for a failed write. */
 export function saveError(message: string): string {
-  return /strict/i.test(message) ? "Strict Mode is on, so that can't change until you unlock it." : "Couldn't save. Check your connection."
+  return /strict/i.test(message) ? "Strict Mode is locked, so that can't change until you unlock it." : "Couldn't save. Check your connection."
 }
 
 const nameOf = (list: BlockSet[]) => (list.length === 1 ? list[0].name : `${list.length} profiles`)

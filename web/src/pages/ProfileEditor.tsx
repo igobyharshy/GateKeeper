@@ -216,7 +216,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
         const row: Record<string, unknown> = { config: mine }
         if (rename != null) row.name = rename.trim() || 'Profile'
         const r = await supabase.from('block_sets').update(row).eq('id', id)
-        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is on: you can add, not remove.' : phoneUi ? saveError(r.error.message) : r.error.message)
+        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is locked: you can add, not remove.' : phoneUi ? saveError(r.error.message) : r.error.message)
         base.current = mine
         setCfg(mine)
       } catch (e) {
@@ -453,7 +453,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       )}
       {pane && pane !== 'add' && (
         <Dialog title={paneTitle(pane)} close onClose={() => setPane(null)} width={640}>
-          {locked && <span className="prof-locked-line">Strict Mode is on: you can add, not remove.</span>}
+          {locked && <span className="prof-locked-line">Strict Mode is locked: you can add, not remove.</span>}
           {body(pane)}
         </Dialog>
       )}

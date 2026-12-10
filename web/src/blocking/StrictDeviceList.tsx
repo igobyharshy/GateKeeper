@@ -2,14 +2,14 @@
 // stands and what happens next ("Locked · Wait 15 min to unlock"). Each row opens its page.
 import { Icon, type IconName } from '../ui/Icon'
 import { ListGroup, ListRow, cx } from '../ui/kit'
-import type { StrictWords } from './strictWords'
+import { STRICT_INTRO, type StrictWords } from './strictWords'
 
 export interface StrictListRow { id: string; name: string; icon: IconName; words: StrictWords }
 
 export function StrictDeviceList({ rows, onOpen }: { rows: StrictListRow[]; onOpen: (id: string) => void }) {
   return (
     <>
-      <p className="sx-intro">Strict Mode keeps your blocks in place. Turning one off takes a step you choose, like a short wait. Each phone has its own; computers and browsers share one.</p>
+      <p className="sx-intro">{STRICT_INTRO}</p>
       <ListGroup>
         {rows.map((r) => (
           <ListRow key={r.id} box lead={<Icon name={r.icon} />} title={r.name} trail="chev" onClick={() => onOpen(r.id)}
