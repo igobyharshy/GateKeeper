@@ -47,6 +47,7 @@ interface Block {
   title: string
   cat: string
   color: string
+  rate: string
 }
 
 const HOUR = 3600_000
@@ -61,7 +62,7 @@ function clock(ms: number) {
   return HM.format(ms)
 }
 
-export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorBy, selected, onSelect, locate = null, hover = null }: {
+export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorBy, rateLine, selected, onSelect, locate = null, hover = null }: {
   act: Activity
   items: Item[]
   idx: CategoryIndex
@@ -69,6 +70,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   dayStartMs: number
   isToday: boolean
   colorBy: ColorBy
+  /** Phones: each block also gets a thin line in its rating colour. */
+  rateLine?: boolean
   selected: string | null
   onSelect: (key: string | null) => void
   locate?: Locate | null
@@ -92,11 +95,12 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       const e = act.events[p.i]
       const c = cat(evRow(e))
       const { key, label } = blockOf(e, c, idx, scope)
-      const color = colorBy === 'worth' || !scope.apps ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
+      const rate = WORTH[worthOf(ratingOf(c, idx))].color
+      const color = colorBy === 'worth' || !scope.apps ? rate : appColor(rank.get(key) ?? -1)
       // Apps counted in the background get a lane of their own under their computer.
       const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
-      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color })
+      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color, rate })
       byLane.set(lane, list)
       lo = Math.min(lo, p.s)
       hi = Math.max(hi, p.e)
@@ -265,7 +269,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   const grid = ticks.map((t) => [t, pct(t)] as [number, number])
 
   return (
-    <div className="tl2" onPointerLeave={() => setTip(null)}>
+    <div className={cx('tl2', rateLine && 'rated')} onPointerLeave={() => setTip(null)}>
       <div className="tl2-axis">
         <span />
         <div className="ticks" ref={axisRef}>
@@ -340,7 +344,7 @@ const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate
               <GridLines />
               {blocks.map((b, i) => (
                 <button type="button" key={i} className={cx('blk', focus && b.key !== focus && 'dim', selected === b.key && 'sel')}
-                  {...span(b.start, b.end, day)} style={{ background: b.color }}
+                  {...span(b.start, b.end, day)} style={{ background: b.color, ['--rate' as string]: b.rate }}
                   onPointerMove={(e) => { if (e.pointerType !== 'touch') onTip(b, e.clientX, e.clientY) }}
                   onClick={() => onBlock(b)}
                   aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`} />

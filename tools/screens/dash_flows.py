@@ -84,6 +84,13 @@ STATES = [
     ("f18-partner", "partner-week", "/partners/s2/week", {}),
     ("f-empty", "nothing-today", "/", {"fx": {"usage_events": []}}),
     # Fake-data dev pages (dev server on :5173): every state of the new parts.
+    # The list variations (round 1 follow-up): the whole page per span; tab states only exist in variation 1.
+    ("lv", "lv-day", "/", {}),
+    ("lv", "lv-day-past", "/day/2026-11-29", {"sheet": True}),
+    ("lv", "lv-week", "/week", {}),
+    ("lv", "lv-month", "/month", {}),
+    ("lv", "lv-week-days", "/week", {"acts": [label("Days"), wait(1500)]}),
+    ("lv", "lv-month-days", "/month", {"acts": [label("Days"), wait(1500)]}),
     ("dev", "dev-lists", "/dev/dashboard/lists", {}),
     ("dev", "dev-timeline", "/dev/dashboard/timeline", {"sheet": True}),
     ("dev", "dev-timeline-zoomed-in", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300)]}),

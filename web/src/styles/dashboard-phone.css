@@ -73,3 +73,13 @@
   /* A block is the rule working, not an error: the icon stays quiet. */
   .blocked-card .blk-row > .icon.c-error { color: var(--on-surface-variant); }
 }
+
+/* Phones: no Apps / Rating switch. Each block keeps its app colour and gets a thin line under it in
+   its rating colour (the hero's rating bar is the key), so both read at once. */
+@media (max-width: 860px) {
+  .tl2.rated .tl2-lane .blk { top: 5px; bottom: 11px; }
+  .tl2.rated .tl2-lane .blk::after, .wk.rated .blk::after { content: ''; position: absolute; left: 0; right: 0; height: 3px; border-radius: 1px; background: var(--rate); }
+  .tl2.rated .tl2-lane .blk::after { bottom: -7px; }
+  .wk.rated .blk { top: 4px; bottom: 10px; }
+  .wk.rated .blk::after { bottom: -6px; }
+}
