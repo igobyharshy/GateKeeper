@@ -391,7 +391,9 @@ function Hero({ d, prevTotal, soFar, device, per = 1, periodWord, extra, worth, 
           </span>
         </div>
         <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
-          <Stars n={d.score ? d.score.stars : null} size={22} />
+          <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+            <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
+          </span>
           {extra}
         </div>
       </div>
