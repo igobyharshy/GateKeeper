@@ -228,6 +228,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} short={phone} />
             )}
           </section>}
+          {phone && span !== 'day' && (
+            <Breakdown days={days} start={start} last={last} today={today} weeks={!strips} onDay={(k) => go('day', k)} onWeek={(k) => go('week', k)} />
+          )}
           {!phone && (span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
@@ -568,6 +571,70 @@ function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'm
           ))}
         </div>
       )}
+    </section>
+  )
+}
+
+interface BRow { key: string; label: string; stars: number | null; totalS: number; showS: number; parts: Record<Worth, number> | null; open: () => void; now?: boolean }
+const WEEK_RANGE = new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' })
+
+/**
+ * Phones, a week or longer: one level down from the period, in its own card under the timeline. A
+ * week (or a short range) lists its days; a month (or a long range) lists its weeks. One line a row:
+ * when, stars, how the time went, how much. Tap a row to open that day or week.
+ */
+function Breakdown({ days, start, last, today, weeks, onDay, onWeek }: {
+  days: ActDay[]; start: string; last: string; today: string; weeks: boolean; onDay: (k: string) => void; onWeek: (k: string) => void
+}) {
+  const { catIndex, deviceMap } = useLens()
+  const rows = useMemo((): BRow[] => {
+    const by = new Map(days.map((x) => [x.key, x]))
+    const end = last > today ? today : last
+    const parts = (st: ActDay['stats'] | undefined) => (st && st.totalS > 0 && anyRated(st) ? split(st) : null)
+    if (!weeks) {
+      const out: BRow[] = []
+      for (let k = start; k <= end; k = addKey(k, 1)) {
+        const x = by.get(k)
+        const s = x?.stats.totalS ?? 0
+        out.push({ key: k, label: k === today ? 'Today' : parseIso(k).toLocaleDateString([], { weekday: 'short', day: 'numeric' }), stars: s && x?.score ? x.score.stars : null, totalS: s, showS: s, parts: parts(x?.stats), open: () => onDay(k), now: k === today })
+      }
+      return out
+    }
+    // Calendar weeks, Monday to Sunday, cut to the period.
+    const out: BRow[] = []
+    for (let a = start; a <= end;) {
+      let b = a
+      while (b < end && parseIso(b).getDay() !== 0) b = addKey(b, 1)
+      const tracked: ActDay[] = []
+      for (let k = a; k <= b; k = addKey(k, 1)) { const x = by.get(k); if (x && x.stats.totalS > 0) tracked.push(x) }
+      const whole = tracked.length ? periodOf(tracked, a, catIndex, deviceMap) : undefined
+      const s = whole?.stats.totalS ?? 0
+      const k = b
+      out.push({ key: a, label: WEEK_RANGE.formatRange(parseIso(a), parseIso(b)), stars: whole?.score ? whole.score.stars : null, totalS: s, showS: tracked.length ? s / tracked.length : 0, parts: parts(whole?.stats), open: () => onWeek(k), now: a <= today && today <= b })
+      a = addKey(b, 1)
+    }
+    return out
+  }, [days, start, last, today, weeks, catIndex, deviceMap, onDay, onWeek])
+  return (
+    <section className={cx('card pad brk', weeks && 'weeks')}>
+      <div className="card-head"><span className="t-tm">{weeks ? 'Weeks' : 'Days'}</span>{weeks && <span className="t-bs c-muted">Average a day</span>}</div>
+      <div className="brk-list" role="list">
+        {rows.map((r) => (
+          <div key={r.key} role="listitem">
+            <button type="button" className={cx('brow state', r.now && 'now', !r.totalS && 'empty')} disabled={!r.totalS} onClick={r.open}>
+              <span className="brow-label">{r.label}</span>
+              {r.totalS ? (
+                <>
+                  <span className="brow-stars">{r.stars != null && <Stars n={r.stars} size={14} />}</span>
+                  <span className="brow-bar" aria-hidden>{r.parts && (['good', 'neutral', 'wasted'] as Worth[]).map((w) => r.parts![w] > 0 && <i key={w} style={{ flexGrow: r.parts![w], background: WORTH[w].color }} />)}</span>
+                  <span className="brow-val t-num">{fmtDuration(r.showS)}</span>
+                  <Icon name="chevRight" size={18} className="brow-go" />
+                </>
+              ) : <span className="brow-none">Nothing tracked</span>}
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   )
 }

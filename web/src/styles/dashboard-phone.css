@@ -83,3 +83,24 @@
   .wk.rated .blk { top: 4px; bottom: 10px; }
   .wk.rated .blk::after { bottom: -6px; }
 }
+
+/* Variation 2, below: the period one level down, in its own card under the timeline. One line a row:
+   when, stars, how the time went, how much. Rows reach the card's edges. */
+@media (max-width: 860px) {
+  .brk > .card-head { flex-wrap: nowrap; }
+  .brk > .card-head > .t-bs { order: 0; flex-basis: auto; }
+  .brk-list { margin: 0 calc(-1 * var(--card-pad)) calc(-1 * var(--space-2)); }
+  .brow { display: grid; grid-template-columns: 56px auto minmax(0, 1fr) 60px 18px; align-items: center; gap: var(--space-3); width: 100%; min-height: 48px; padding: 0 var(--space-2) 0 var(--card-pad); text-align: left; color: var(--on-surface); }
+  .brk.weeks .brow { grid-template-columns: 92px auto minmax(0, 1fr) 60px 18px; }
+  .brow:disabled { cursor: default; }
+  .brow:disabled::after { display: none; }
+  .brow-label { font: var(--t-body-m); white-space: nowrap; }
+  .brow.now .brow-label { color: var(--primary); font-weight: 500; }
+  .brow.empty .brow-label { color: var(--on-surface-variant); }
+  .brow-stars { display: flex; min-width: 74px; }
+  .brow-bar { display: flex; gap: 2px; height: 6px; }
+  .brow-bar i { display: block; border-radius: 3px; }
+  .brow-val { font: var(--t-label-l); text-align: right; white-space: nowrap; }
+  .brow-go { color: var(--on-surface-variant); }
+  .brow-none { grid-column: 2 / -1; font: var(--t-body-s); color: var(--on-surface-variant); text-align: right; padding-right: var(--space-2); }
+}
