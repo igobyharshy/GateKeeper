@@ -71,7 +71,12 @@
   .prof-locked-line { font: var(--t-body-m); color: var(--on-surface-variant); }
 
   /* ---------- Rules in a sheet: no checkboxes at rest; long-press selects ---------- */
-  .rule-list.touch .rule-line { padding-left: var(--space-4); }
+  /* 16 dp of text gutter on the left, and the ✕ as a full 44 px target whose glyph sits 16 dp from the
+     right edge, so both sides balance with the sheet's own 16 dp gutter. Rows are at least 48 dp. */
+  .rule-list.touch .rule-line { grid-template-columns: minmax(0, 1fr) 44px; gap: 0 var(--space-2); min-height: var(--target);
+    padding: var(--space-1) calc(var(--space-4) - 13px) var(--space-1) var(--space-4); }
+  .rule-list.touch .rule-line .ibtn { width: 44px; height: 44px; }
+  .rule-list.touch .rule-line .ibtn::before { content: none; }
   .rule-line.touch.picked { background: var(--secondary-container); }
   .rule-line.touch.picking .ibtn { visibility: hidden; }
 

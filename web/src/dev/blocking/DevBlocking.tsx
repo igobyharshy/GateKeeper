@@ -2,7 +2,8 @@
 // Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
 // page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
 //   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked
-//   profile   ?state=default|long|draft|archived|locked|error   &sheet=1 opens the rules, &select=1 selects one
+//   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects one
+//             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
 //   strict    every Strict Mode card
 //   adult     ?state=off|on|locked
@@ -21,12 +22,12 @@ import { ProfileHeader } from '../../blocking/ProfileHeader'
 import { MoveView } from '../../blocking/MoveView'
 import { RuleList } from '../../components/RuleEditor'
 import { Icon } from '../../ui/Icon'
-import { Dialog, Fab, IBtn, ListGroup, ListRow, SnackbarHost, Switch, TopBar, type Snack } from '../../ui/kit'
-import { LONG_NAME, MANY_SITES, profiles } from './fake'
+import { Btn, Dialog, Fab, Field as TextField, IBtn, ListGroup, ListRow, SnackbarHost, Switch, TopBar, type Snack } from '../../ui/kit'
+import { LONG_NAME, MANY_CHANNELS, MANY_SITES, profiles } from './fake'
 
 const SCREENS: Record<string, string[]> = {
   blocking: ['default', 'empty', 'one', 'many', 'long', 'archived', 'error', 'selection', 'locked'],
-  profile: ['default', 'long', 'draft', 'archived', 'locked', 'error'],
+  profile: ['default', 'long', 'draft', 'archived', 'locked', 'error', 'channels'],
   pause: ['default', 'long'],
   strict: ['default'],
   adult: ['off', 'on', 'locked'],
@@ -126,7 +127,8 @@ function ProfileDev({ state, sheet, select }: { state: string; sheet: boolean; s
   const p = state === 'archived' ? base[base.length - 1] : base[state === 'long' ? 0 : 1]
   const [name, setName] = useState(draft ? 'New profile' : p.name)
   const [on, setOn] = useState(p.enabled)
-  const [rules, setRules] = useState<Rule[]>(draft ? [] : state === 'long' ? MANY_SITES : p.config.block)
+  const channels = state === 'channels'
+  const [rules, setRules] = useState<Rule[]>(draft ? [] : channels ? MANY_CHANNELS : state === 'long' ? MANY_SITES : p.config.block)
   const [open, setOpen] = useState(sheet)
   const [scrolled, setScrolled] = useState(false)
   const snack = useSnack()
@@ -152,14 +154,20 @@ function ProfileDev({ state, sheet, select }: { state: string; sheet: boolean; s
       <ProfileHeader name={name} editable={!locked} select={draft} onRename={setName} onHidden={setScrolled}
         summary={draft && !rules.length ? 'Add something to block' : archived ? 'Archived' : on ? whenLine(p.config) : 'Off'} />
       <ListGroup>
-        <ListRow box lead={<Icon name="globe" />} title={`Websites${rules.length ? ` · ${rules.length}` : ''}`} sub={rules.slice(0, 2).map((r) => r.value).join(', ')} trail="chev" onClick={() => setOpen(true)} />
+        <ListRow box lead={<Icon name={channels ? 'video' : 'globe'} />} title={`${channels ? 'YouTube channels' : 'Websites'}${rules.length ? ` · ${rules.length}` : ''}`} sub={rules.slice(0, 2).map((r) => r.label || r.value).join(', ')} trail="chev" onClick={() => setOpen(true)} />
         <ListRow box lead={<Icon name="schedule" />} title="Schedule and limits" sub={whenLine(p.config)} trail="chev" />
         <ListRow box lead={<Icon name="checkCircle" />} title="Never block" sub="Nothing" trail="chev" />
       </ListGroup>
       {open && (
-        <Dialog title="Websites" close onClose={() => setOpen(false)} width={640}>
+        <Dialog title={channels ? 'YouTube channels' : 'Websites'} close onClose={() => setOpen(false)} width={640}>
           {locked && <span className="prof-locked-line">Strict Mode is on: you can add, not remove.</span>}
-          <RuleList rules={rules} plain hideAdd touch disabled={locked} fields={['domain']} emptyText="No websites yet." onChange={setList}
+          {!locked && (
+            <form className="add-line" onSubmit={(e) => e.preventDefault()}>
+              <TextField value="" onChange={() => {}} placeholder={channels ? 'Channel name or @handle' : 'Website, like example.com'} />
+              <Btn type="submit" icon="add" disabled>Add</Btn>
+            </form>
+          )}
+          <RuleList rules={rules} plain hideAdd touch disabled={locked} fields={[channels ? 'ytChannel' : 'domain']} emptyText="No websites yet." onChange={setList}
             onMove={(picked, done) => { done(); snack.show(`Moved ${picked.length} to Short videos`) }} />
         </Dialog>
       )}
