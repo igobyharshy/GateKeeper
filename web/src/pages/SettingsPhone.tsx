@@ -17,6 +17,9 @@ import { DevicesPage, type DeviceView, type Download } from '../settings/Devices
 import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tracking'
 import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { NotificationsPage } from '../settings/Notifications'
+import { BlockingSettingsPage } from '../settings/Blocking'
+import { useDistractionsOnPhones, usePauseLocked, usePauseSetting } from '../blocking/prefs'
+import { pauseOn } from '../../../shared/profiles'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
@@ -32,13 +35,16 @@ function HomePhone() {
   const left = info?.permissionsLeft ?? 0
   const off = !!info?.blockingOff || left > 0
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+  const protection = settings?.protection
+  const blockingSub = [protection && !pauseOn(protection) ? 'No pause' : '10-second pause', protection?.distractionsOnPhones ? 'Hide distractions on phones' : null].filter(Boolean).join(' · ')
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
       sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
-    { title: 'Your time', rows: [
+    { title: 'Tracking and blocking', rows: [
       { id: 'general', label: 'Your day', icon: 'today', sub: `Starts at ${clock12(settings?.day_start_minute ?? 0)}` },
       { id: 'categories', label: 'Categories', icon: 'category', sub: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}` },
       { id: 'tracking', label: 'Tracking', icon: 'apps', sub: [counted.length ? cap(counted.join(', ')) : 'Only the app in front', bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') },
+      { id: 'blocking', label: 'Blocking', icon: 'block', sub: blockingSub },
     ] },
     { title: 'Devices and partners', rows: [
       { id: 'devices', label: 'Devices', icon: 'devices', sub: `${devices.length} device${devices.length === 1 ? '' : 's'}` },
@@ -203,6 +209,21 @@ function NotificationsPhone() {
   )
 }
 
+function BlockingPhone() {
+  const back = useBack('/settings')
+  const { save, state } = useSettingsSaver()
+  const { settings } = useStore()
+  const pause = usePauseSetting()
+  const show = useDistractionsOnPhones()
+  const locked = usePauseLocked()
+  const protection = settings?.protection ?? { method: 'none' as const }
+  return (
+    <BlockingSettingsPage pause={pause.on} pauseLocked={locked} showHide={show.on} onBack={back} save={state}
+      onPause={(on) => void save({ protection: { ...protection, pause: on } })}
+      onShowHide={(on) => void save({ protection: { ...protection, distractionsOnPhones: on } })} />
+  )
+}
+
 /** Phone pages by section id ('' is the list of sections). */
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
@@ -212,5 +233,6 @@ export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   account: AccountPhone,
   devices: DevicesPhone,
   tracking: TrackingPhone,
+  blocking: BlockingPhone,
   notifications: NotificationsPhone,
 }

@@ -2,7 +2,7 @@
 // Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
 // page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
 //   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked   &inset=48 adds a gesture bar
-//             &pause=off starts with the 10-second pause turned off (the switch is at the bottom)
+//             &pause=off: the 10-second pause is off (Settings → Blocking), so turning a profile off doesn't wait
 //   profile   ?state=default|long|draft|archived|locked|error|channels   &sheet=1 opens the rules, &select=1 selects three
 //             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
@@ -12,6 +12,7 @@
 //   strict-phone  ?state=off|locked|unlocked|unknown|long   another phone, seen in a browser
 //   adult     ?state=off|on|locked
 //   move      ?state=default|empty|many
+//   settings  ?state=default|off|shown|locked   Settings → Blocking (the pause, Hide distractions on phones)
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { isArchived, pauseNeeded, profileLine, whenLine } from '../../../../shared/profiles'
@@ -25,7 +26,7 @@ import { StrictComputers } from '../../blocking/StrictComputers'
 import { StrictPhonePage } from '../../blocking/StrictPhonePage'
 import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
 import { PauseScreen } from '../../blocking/PauseScreen'
-import { PauseSetting } from '../../blocking/PauseSetting'
+import { BlockingSettingsPage } from '../../settings/Blocking'
 import { SelAction, SelectionBar } from '../../blocking/SelectionBar'
 import { ProfileHeader } from '../../blocking/ProfileHeader'
 import { MoveView } from '../../blocking/MoveView'
@@ -44,6 +45,7 @@ const SCREENS: Record<string, string[]> = {
   'strict-phone': ['off', 'locked', 'unlocked', 'unknown', 'long'],
   adult: ['off', 'on', 'locked'],
   move: ['default', 'empty', 'many'],
+  settings: ['default', 'off', 'shown', 'locked'],
 }
 const ERROR = "Couldn't save. Check your connection."
 
@@ -79,6 +81,7 @@ export default function DevBlocking() {
     'strict-phone': <StrictPhoneDev state={state} />,
     adult: <AdultDev state={state} />,
     move: <MoveDev state={state} />,
+    settings: <SettingsDev key={state} state={state} />,
   }
   return (
     <>
@@ -102,7 +105,7 @@ function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string 
   const [open, setOpen] = useState(state === 'archived')
   const [pause, setPause] = useState<{ title: string; line: string; run: () => void } | null>(null)
   const [adult, setAdult] = useState({ on: true, safeSearch: true, redditNsfw: false })
-  const [pauseOn, setPauseOn] = useState(pauseParam !== 'off')
+  const pauseOn = pauseParam !== 'off'
   const snack = useSnack()
   useEffect(() => { if (state === 'error') snack.show(ERROR) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const flip = (id: string, on: boolean) => {
@@ -135,9 +138,21 @@ function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string 
         onSelect={(id) => setSel((s) => { if (!s) return s; const ids = new Set(s.ids); if (ids.has(id)) ids.delete(id); else ids.add(id); return ids.size ? { ...s, ids } : null })}
         onNew={() => snack.show('New profile')} />
       <AdultGroup {...adult} locked={locked} onChange={(k: AdultKey, v) => setAdult((a) => ({ ...a, [k]: v }))} />
-      <PauseSetting on={pauseOn} locked={locked}
-        onChange={(on) => (on ? setPauseOn(true) : setPause({ title: '10-second pause', line: 'A short pause before you turn the pause off.', run: () => setPauseOn(false) }))} />
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
+      {snack.host}
+    </>
+  )
+}
+
+/** Settings → Blocking: the pause (off waits for the pause; locked stays as it is) and Hide distractions on phones. */
+function SettingsDev({ state }: { state: string }) {
+  const [pause, setPause] = useState(state !== 'off')
+  const [show, setShow] = useState(state === 'shown')
+  const snack = useSnack()
+  return (
+    <>
+      <BlockingSettingsPage pause={pause} pauseLocked={state === 'locked'} showHide={show}
+        onPause={setPause} onShowHide={setShow} onBack={() => snack.show('Back to Settings')} />
       {snack.host}
     </>
   )

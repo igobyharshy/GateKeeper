@@ -13,12 +13,17 @@ import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Seg, Select, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { PHONE_PAGES } from './SettingsPhone'
+import { saveError } from './BlockingPhone'
+import { PauseScreen } from '../blocking/PauseScreen'
+import { DISTRACTIONS_TITLE, PAUSE_OFF_LINE, PAUSE_TITLE, distractionsLine, pauseLine, useDistractionsOnPhones, usePauseLocked, usePauseSetting } from '../blocking/prefs'
+import { pauseOn } from '../../../shared/profiles'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   ...(inPhoneApp() ? [{ id: 'phone', label: 'This phone', icon: 'phone' as IconName }] : []),
   { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'tracking', label: 'Tracking', icon: 'apps' },
+  { id: 'blocking', label: 'Blocking', icon: 'block' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'categories', label: 'Categories', icon: 'category' },
   { id: 'appearance', label: 'Appearance', icon: 'palette' },
@@ -41,6 +46,7 @@ export default function Settings() {
       {section === 'appearance' && <AppearanceSection />}
       {section === 'devices' && <Devices />}
       {section === 'tracking' && <Tracking />}
+      {section === 'blocking' && <BlockingSection />}
       {section === 'notifications' && <Notifications />}
       {section === 'account' && <Account />}
     </>
@@ -83,6 +89,7 @@ function SettingsIndex() {
     general: [`Day starts ${clock12(dsm)}`, settings?.display_name].filter(Boolean).join(' · '),
     devices: `${devices.length} device${devices.length === 1 ? '' : 's'}`,
     tracking: [settings?.tracking?.calls === false ? 'Calls off' : 'Calls', settings?.tracking?.privateTabs ? 'private tabs' : null, bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · '),
+    blocking: [settings?.protection && !pauseOn(settings.protection) ? 'No pause' : '10-second pause', settings?.protection?.distractionsOnPhones ? 'Hide distractions on phones' : null].filter(Boolean).join(' · '),
     notifications: `Partners' blocks: ${MODE_LABEL[settings?.notify?.partnerBlocked ?? 'phone']}`,
     categories: `${categories.filter((c) => !c.parent_id).length} categories`,
     appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
@@ -282,6 +289,35 @@ function Notifications() {
         <span className="text"><span className="t-bl">A partner asks to unlock Strict Mode</span><span className="t-bs c-muted">Always shown in Partners, since they're waiting for your answer</span></span>
         <Seg items={all.slice(1)} value={n.partnerAsks === 'app' ? 'app' : 'phone'} onChange={(v) => void set({ partnerAsks: v })} />
       </div>
+    </div>
+  )
+}
+
+/** How blocking behaves on phones (what's blocked stays on Blocking). Same settings as the phone's page. */
+function BlockingSection() {
+  const { settings, saveSettings, toast } = useStore()
+  const pause = usePauseSetting()
+  const show = useDistractionsOnPhones()
+  const locked = usePauseLocked()
+  const [waiting, setWaiting] = useState(false)
+  const protection = settings?.protection ?? { method: 'none' as const }
+  const save = async (patch: Partial<typeof protection>) => { const err = await saveSettings({ protection: { ...protection, ...patch } }); if (err) toast(saveError(err)) }
+  return (
+    <div className="set-card">
+      <h3 className="t-tm">Phones</h3>
+      <div className="rows flat">
+        <label className={cx('r scope-r', locked && 'off')}>
+          <Icon name="hourglass" className="c-muted" />
+          <span className="text"><span className="t-bl">{PAUSE_TITLE}</span><span className="t-bs c-muted">{pauseLine(pause.on, locked)}</span></span>
+          <Switch on={pause.on} label={PAUSE_TITLE} disabled={locked} onChange={(on) => (on ? void save({ pause: true }) : setWaiting(true))} />
+        </label>
+        <label className="r scope-r">
+          <Icon name="visibilityOff" className="c-muted" />
+          <span className="text"><span className="t-bl">{DISTRACTIONS_TITLE}</span><span className="t-bs c-muted">{distractionsLine(show.on)}</span></span>
+          <Switch on={show.on} label={DISTRACTIONS_TITLE} onChange={(on) => void save({ distractionsOnPhones: on })} />
+        </label>
+      </div>
+      {waiting && <PauseScreen title={PAUSE_TITLE} line={PAUSE_OFF_LINE} onCancel={() => setWaiting(false)} onContinue={() => { setWaiting(false); void save({ pause: false }) }} />}
     </div>
   )
 }
