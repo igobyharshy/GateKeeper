@@ -16,6 +16,7 @@ import { AccountPage, AppearancePage, DayPage, type SaveState } from '../setting
 import { DevicesPage, type DeviceView, type Download } from '../settings/Devices'
 import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tracking'
 import { useBackgroundApps, useComputerApps } from '../activity/apps'
+import { NotificationsPage } from '../settings/Notifications'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
@@ -191,6 +192,17 @@ function TrackingPhone() {
   )
 }
 
+function NotificationsPhone() {
+  const { settings } = useStore()
+  const back = useBack('/settings')
+  const { save, state } = useSettingsSaver()
+  const n = settings?.notify ?? {}
+  return (
+    <NotificationsPage blocked={n.partnerBlocked ?? 'phone'} asks={n.partnerAsks === 'app' ? 'app' : 'phone'} onBack={back} save={state}
+      onBlocked={(partnerBlocked) => void save({ notify: { ...n, partnerBlocked } })} onAsks={(partnerAsks) => void save({ notify: { ...n, partnerAsks } })} />
+  )
+}
+
 /** Phone pages by section id ('' is the list of sections). */
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
@@ -200,4 +212,5 @@ export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   account: AccountPhone,
   devices: DevicesPhone,
   tracking: TrackingPhone,
+  notifications: NotificationsPhone,
 }
