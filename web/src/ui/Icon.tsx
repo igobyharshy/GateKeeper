@@ -13,15 +13,20 @@ import {
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
   MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
-  MdArrowUpward, MdArrowDownward, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
+  MdArrowUpward, MdArrowDownward, MdOutlineArchive, MdOutlineUnarchive, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
 
-/** Material's "block", filled: a disc with the slash cut out (react-icons only has the outline). */
+/**
+ * "Block" for the page you're on. Material has no filled form of this glyph (a filled disc reads as a
+ * solid ball and loses the slash), so the selected form is the same ring and slash at a heavier
+ * weight, as Material Symbols does for glyphs without a fill.
+ */
 const BlockFilled: IconType = (p) => (
-  <svg viewBox="0 0 24 24" fill="currentColor" width="1em" height="1em" {...p}>
-    <path fillRule="evenodd" d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20ZM4.93 6.34l1.41-1.41 12.73 12.73-1.41 1.41Z" />
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" width="1em" height="1em" {...p}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M6.4 6.4l11.2 11.2" />
   </svg>
 )
 
@@ -45,6 +50,7 @@ const MAP = {
   checkBox: MdCheckBox, checkBoxOff: MdCheckBoxOutlineBlank, move: MdDriveFileMove, group: MdOutlineGroups, link: MdOutlineLink, visibility: MdOutlineVisibility,
   call: MdOutlineCall, share: MdOutlineShare, key: MdOutlineKey, visibilityOff: MdOutlineVisibilityOff, bell: MdOutlineNotifications, sort: MdOutlineSort, cloudOff: MdOutlineCloudOff,
   arrowUp: MdArrowUpward, arrowDown: MdArrowDownward, reorder: MdOutlineSwapVert, error: MdOutlineErrorOutline, radioOn: MdRadioButtonChecked, radioOff: MdRadioButtonUnchecked,
+  archive: MdOutlineArchive, unarchive: MdOutlineUnarchive, selectAll: MdSelectAll,
   // Filled, for the page you're on in the navigation.
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,
 } satisfies Record<string, IconType>
