@@ -16,12 +16,21 @@ import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activ
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
+import { PeriodList, useDayRows } from '../activity/PeriodList'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
 /** The longest custom range: each day is its own request the first time it's opened. */
 const MAX_RANGE = 92
+
+/** Phones: the period card as a timeline (a calendar for a month) or as a list. Kept between visits. */
+type View = 'line' | 'list'
+const VIEW_KEY = 'gk-dash-view'
+function useView(): [View, (v: View) => void] {
+  const [v, setV] = useState<View>(() => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'line' } catch { return 'line' } })
+  return [v, (n) => { setV(n); try { localStorage.setItem(VIEW_KEY, n) } catch { /* storage blocked */ } }]
+}
 
 const validKey = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseIso(k).getTime())
 const daysBetween = (a: string, b: string) => {
@@ -77,6 +86,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const whereRef = useRef<HTMLDivElement>(null)
   const phone = useNarrow()
   const toPartners = useBack('/partners')
+  const [view, setView] = useView()
 
   const n = daysBetween(start, last) + 1
   const end = addKey(last, 1)
@@ -95,6 +105,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   // A partner's dashboard shows only what they share (Build 29).
   const { scope } = lens
   const showLine = scope.timeline || (span !== 'day' && !strips0(span, n))
+  const list = phone && (view === 'list' || !showLine)
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
@@ -212,7 +223,26 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
-          {showLine && <section className="card pad">
+          {phone ? (
+            <section className="card pad period-card">
+              <div className="card-head period-head">
+                {(scope.timeline || !(span === 'day' || strips)) ? (
+                  <Seg<View> value={list ? 'list' : 'line'} onChange={setView} items={[{ value: 'line', label: span === 'day' || strips ? 'Timeline' : 'Calendar' }, { value: 'list', label: 'List' }]} />
+                ) : <span className="t-tm">Day by day</span>}
+                {!list && rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
+              </div>
+              {list ? <DayRows first={span === 'day' ? addKey(start, -6) : start} last={last} today={today} device={device} current={span === 'day' ? start : undefined} onDay={(k) => go('day', k)} />
+                : span === 'day' ? (
+                  <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
+                    colorBy={rated ? colorBy : 'apps'} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
+                ) : strips ? (
+                  <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'}
+                    selected={hover ?? (selected?.startsWith('cat:') ? null : selected)} locate={locate} onDay={(k) => go('day', k)} />
+                ) : (
+                  <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
+                )}
+            </section>
+          ) : showLine && <section className="card pad">
             <div className="card-head">
               <span className="t-tm">{span === 'day' ? 'Timeline' : strips ? 'Day by day' : 'Calendar'}</span>
               {rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
@@ -227,7 +257,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
             )}
           </section>}
-          {(span === 'week' || span === 'month') && <PeriodList kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
+          {(span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
               period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
@@ -507,7 +537,7 @@ function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; sta
  * Every week (or month) in a list: stars, time a day, how it split, so you can compare them without
  * stepping through one by one. Tap one to open it.
  */
-function PeriodList({ kind, last, today, current, onPick }: { kind: 'week' | 'month'; last: string; today: string; current: string; onPick: (k: string) => void }) {
+function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'month'; last: string; today: string; current: string; onPick: (k: string) => void }) {
   const { catIndex, deviceMap } = useLens()
   const n = kind === 'week' ? 8 : 6
   // Weeks are the 7 days ending on a date; the list ends with the newest one you can open.
@@ -562,4 +592,10 @@ function PeriodList({ kind, last, today, current, onPick }: { kind: 'week' | 'mo
       )}
     </section>
   )
+}
+
+/** The days [first, last], newest first, one row each; the one on screen is marked. */
+function DayRows({ first, last, today, device, current, onDay }: { first: string; last: string; today: string; device: string; current?: string; onDay: (k: string) => void }) {
+  const { rows, loading } = useDayRows(first, last, today, device)
+  return <PeriodList rows={rows} current={current} onOpen={onDay} loading={loading} count={Math.min(7, daysBetween(first, last) + 1)} />
 }

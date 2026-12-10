@@ -14,4 +14,32 @@
   .where-sort .icon { color: var(--on-surface-variant); }
   .where-bar > .ibtn { width: var(--target); height: var(--target); }
   .where-bar > .where-search { flex: 1; height: var(--target); margin: 0; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--r-full); }
+
+  /* ---------- The period card: Timeline (or Calendar) / List on the left, colours on the right ---------- */
+  .period-head { flex-wrap: nowrap; justify-content: space-between; min-height: var(--target); margin-bottom: var(--space-2); }
+  /* Two segmented controls share the line: the filled segment shows the choice, no check mark. */
+  .period-head .seg > button .icon { display: none; }
+
+  /* ---------- Days, weeks and months as rows ---------- */
+  .plist2 { display: flex; flex-direction: column; gap: var(--space-1); }
+  .prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); row-gap: var(--space-1);
+    width: calc(100% + 2 * var(--space-2)); margin: 0 calc(-1 * var(--space-2)); padding: var(--space-3) var(--space-2); border-radius: var(--r-md);
+    text-align: left; color: var(--on-surface); }
+  .prow.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .prow:disabled { cursor: default; }
+  .prow:disabled::after { display: none; }
+  .prow-label { font: var(--t-body-l); letter-spacing: 0.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow-value { font: var(--t-title-m); letter-spacing: 0.15px; white-space: nowrap; }
+  .prow.empty { min-height: var(--target); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .prow.empty .prow-value { font: var(--t-body-m); color: var(--on-surface-variant); }
+  .prow-stars { display: flex; align-items: center; min-height: 20px; font: var(--t-body-s); }
+  .prow .stars { color: var(--outline); }
+  .prow-note { font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+  .prow.on .prow-note, .prow.on .prow-names { color: inherit; opacity: 0.8; }
+  .prow-strip { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; margin-top: var(--space-1); }
+  .prow-strip > i { display: block; min-width: 3px; border-radius: 3px; }
+  .prow-names { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-s); color: var(--on-surface-variant); }
+  .prow.skeleton { height: 108px; width: 100%; margin: 0; }
+  .plist2-back { display: inline-flex; align-items: center; gap: var(--space-2); align-self: flex-start; height: var(--target); padding: 0 var(--space-3) 0 var(--space-2);
+    margin-left: calc(-1 * var(--space-2)); border-radius: var(--r-full); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--primary); }
 }
