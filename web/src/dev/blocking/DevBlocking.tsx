@@ -12,10 +12,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { isArchived, pauseNeeded, profileLine, whenLine } from '../../../../shared/profiles'
-import type { BlockSet } from '../../../../shared/model'
+import { DEFAULT_STRICT, type BlockSet } from '../../../../shared/model'
 import type { Rule } from '../../../../shared/rules'
 import { ProfileList, type Scope } from '../../blocking/ProfileList'
-import { StrictCard, strictView, type StrictDevice } from '../../blocking/StrictCard'
+import { StrictCard, type StrictDevice } from '../../blocking/StrictCard'
+import { pcWords, phoneWords, type StrictWords } from '../../blocking/strictWords'
 import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
 import { PauseScreen } from '../../blocking/PauseScreen'
 import { PauseSetting } from '../../blocking/PauseSetting'
@@ -97,9 +98,7 @@ function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string 
     setSets((l) => l.map((b) => (b.id === id ? { ...b, enabled: on } : b)))
     if (!on) snack.show(`${sets.find((b) => b.id === id)?.name} is off`, { label: 'Undo', run: () => flip(id, true) })
   }
-  const devices: StrictDevice[] = locked
-    ? [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'locked' }]
-    : [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'off' }]
+  const devices: StrictDevice[] = locked ? [here(W.locked), pcs(W.pcLocked)] : [here(W.off), pcs(W.pcOff)]
   return (
     <>
       {sel ? (
@@ -111,7 +110,7 @@ function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string 
         </>} />
       ) : <TopBar title="Blocking" />}
       {!sel && sets.some((b) => !isArchived(b)) && <Fab icon="add" label="New profile" onClick={() => snack.show('New profile')} />}
-      <StrictCard view={strictView(devices)} onOpen={() => snack.show('Opens Strict Mode')} onStart={() => snack.show('Opens Strict Mode on this phone')} />
+      <StrictCard devices={devices} onOpen={() => snack.show('Opens Strict Mode')} />
       <ProfileList items={sets.map((b) => ({ id: b.id, name: b.name, enabled: b.enabled, archived: isArchived(b), line: profileLine(b) }))}
         locked={locked} selected={sel?.ids ?? null} scope={sel?.scope ?? null} archivedOpen={open || sel?.scope === 'archived'} onArchivedOpen={setOpen}
         onOpen={(id) => snack.show(`Opens ${sets.find((b) => b.id === id)?.name}`)}
@@ -206,22 +205,37 @@ function PauseDev({ state, reduced }: { state: string; reduced: boolean }) {
   )
 }
 
+/** Made-up devices in every Strict Mode state, for the card (and the list and pages below). */
+const W = {
+  off: phoneWords({ on: false, locked: false }),
+  locked: phoneWords({ on: true, locked: true, method: 'cooldown' }),
+  unlocked: phoneWords({ on: true, locked: false, unlockedUntil: Date.now() + 12 * 60_000 }),
+  unknown: phoneWords(undefined),
+  pcOff: pcWords({ ...DEFAULT_STRICT, enabled: false }),
+  pcLocked: pcWords({ ...DEFAULT_STRICT, enabled: true, method: 'cooldown', cooldownMinutes: 15 }),
+  pcUnlocked: pcWords({ ...DEFAULT_STRICT, enabled: true, unlockedUntil: Date.now() + 12 * 60_000 }),
+}
+const here = (words: StrictWords): StrictDevice => ({ name: 'This phone', kind: 'phone', words })
+const pcs = (words: StrictWords): StrictDevice => ({ name: 'Computers and browsers', kind: 'pc', words })
+const STRICT_CASES: [string, StrictDevice[]][] = [
+  ['Off everywhere', [here(W.off), pcs(W.pcOff)]],
+  ['Computers locked, this phone off', [here(W.off), pcs(W.pcLocked)]],
+  ['This phone unlocked for 12 min', [here(W.unlocked), pcs(W.pcOff)]],
+  ['Locked everywhere', [here(W.locked), pcs(W.pcLocked)]],
+  ['Several phones (one never set up, a long name)', [here(W.locked), pcs(W.pcUnlocked), { name: 'Work phone', kind: 'phone', words: W.off },
+    { name: LONG_NAME, kind: 'phone', words: W.unknown }, { name: 'Old tablet', kind: 'phone', words: W.off }]],
+  ['In a browser: computers first, then phones', [pcs(W.pcOff), { name: 'Pixel', kind: 'phone', words: W.locked }]],
+  ['In a browser, no phones', [pcs(W.pcOff)]],
+]
+
 function StrictDev() {
-  const cases: [string, StrictDevice[]][] = [
-    ['Off everywhere', [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'off' }]],
-    ['Off here, on for computers', [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'locked' }]],
-    ['On, unlocked for now', [{ name: 'this phone', here: true, state: 'on', note: 'Locks again in 12 min' }, { name: 'your computers', state: 'off' }]],
-    ['Locked here only', [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'off' }]],
-    ['Locked everywhere', [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'locked' }]],
-    ['A browser, no phones', [{ name: 'your computers', here: true, state: 'off' }]],
-  ]
   return (
     <>
       <TopBar title="Strict Mode card" />
-      {cases.map(([t, d]) => (
+      {STRICT_CASES.map(([t, d]) => (
         <section key={t} className="col gap-8">
           <h2 className="sec-label">{t}</h2>
-          <StrictCard view={strictView(d)} onOpen={() => {}} onStart={() => {}} />
+          <StrictCard devices={d} onOpen={() => {}} />
         </section>
       ))}
     </>

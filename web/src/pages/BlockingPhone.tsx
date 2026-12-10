@@ -7,13 +7,14 @@ import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { STRICT_PATH, useStrict } from '../strict'
-import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
+import { inPhoneApp, usePhoneInfo } from '../phone'
 import { archivePatch, copyName, isArchived, pauseNeeded, profileLine, restorePatch } from '../../../shared/profiles'
-import { strictLine, type BlockSet } from '../../../shared/model'
+import type { BlockSet } from '../../../shared/model'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { DistractionCards, useDistractions } from './Distractions'
 import { ProfileList, type Scope } from '../blocking/ProfileList'
-import { StrictCard, strictView, type StrictDevice } from '../blocking/StrictCard'
+import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
+import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { PauseSetting, usePauseSetting } from '../blocking/PauseSetting'
@@ -147,19 +148,15 @@ export default function BlockingPhone() {
     </>
   ))
 
-  // Strict Mode, per device: this phone (in the app), your computers, your other phones.
-  const phones = devices.filter((d) => d.kind === 'android')
+  // Strict Mode, per device: this phone (in the app), then your computers and browsers, then your other phones.
+  const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
   const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
-  const strictDevices: StrictDevice[] = []
-  const pcState = !st.enabled ? 'off' : locked ? 'locked' : 'on'
-  for (const ph of phones) {
-    const here = inPhoneApp() && info?.deviceId === ph.id
-    const s = here && info?.strict ? info.strict : ph.meta?.strict
-    strictDevices.push({ name: here ? 'this phone' : ph.name, here, state: !s?.on ? 'off' : s.locked ? 'locked' : 'on', note: s?.on && !s.locked ? 'Unlocked for now' : undefined })
-  }
-  if (hasPc) strictDevices.push({ name: 'your computers', here: !inPhoneApp(), state: pcState, note: pcState === 'on' ? strictLine(st).replace(/^On · l/, 'L').replace(/^Unlocked · l/, 'L') : undefined })
-  strictDevices.sort((a, b) => Number(!!b.here) - Number(!!a.here))
-  const startStrict = () => (inPhoneApp() && openPhone('/phone/strict') ? undefined : nav(`${STRICT_PATH}?d=pc`))
+  const herePhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
+  const strictDevices: StrictDevice[] = [
+    ...(herePhone ? [{ name: 'This phone', kind: 'phone' as const, words: phoneWords(info?.strict ?? herePhone.meta?.strict) }] : []),
+    ...(hasPc ? [{ name: 'Computers and browsers', kind: 'pc' as const, words: pcWords(st) }] : []),
+    ...phones.filter((p) => p !== herePhone).map((p) => ({ name: p.name, kind: 'phone' as const, words: phoneWords(p.meta?.strict) })),
+  ]
 
   const transfer = canTransfer() && (
     <MoreMenu>
@@ -187,7 +184,7 @@ export default function BlockingPhone() {
       {sel && <BackExits onExit={exit} />}
       {!sel && active.length > 0 && <Fab icon="add" label="New profile" onClick={() => nav('/blocking/browser/new')} />}
 
-      <div ref={strictRef}><StrictCard view={strictView(strictDevices)} onOpen={() => nav(STRICT_PATH)} onStart={startStrict} /></div>
+      <div ref={strictRef}><StrictCard devices={strictDevices} onOpen={() => nav(STRICT_PATH)} /></div>
 
       <ProfileList
         items={blockSets.map((b) => ({ id: b.id, name: b.name, enabled: b.enabled, archived: isArchived(b), line: profileLine(b) }))}
