@@ -79,11 +79,14 @@ with sync_playwright() as p:
     check('R16 failed link: message once, no level picker', t.count('Check your connection') == 1 and 'What they' not in t and 'Categories' not in t, t.replace('\n', ' | '))
     ctx.close()
     # R17 skeleton shapes: slow lists
-    w = World(shares=[share('s1','owner','Sam',scope=SC_CAT)]); w.delay['share_list'] = 1.5; ctx = make_ctx(b, w); page = open_page(ctx, '/partners', wait=500)
+    # Hold share_list unanswered (a sleeping route handler blocks the runner, so the list would load before we look).
+    w = World(shares=[share('s1','owner','Sam',scope=SC_CAT)]); ctx = make_ctx(b, w); held = []
+    ctx.route(re.compile(r".*/rest/v1/rpc/share_list.*"), lambda r: held.append(r)); page = open_page(ctx, '/partners', wait=1200)
     sk = page.evaluate("()=>[...document.querySelectorAll('.main .skeleton')].map(e=>Math.round(e.getBoundingClientRect().height)+'x'+Math.round(e.getBoundingClientRect().width))")
     rowh = page.evaluate("()=>[...document.querySelectorAll('.pp-list .pp-row')].map(e=>Math.round(e.getBoundingClientRect().height))")
     check('R17 list skeleton: 3 rows of 72 px with avatar+bars; no FAB yet', rowh == [72, 72, 72] and page.locator('.fab').count() == 0, (rowh, sk))
-    page.wait_for_timeout(2500)
+    for r in held: r.fulfill(status=200, content_type='application/json', headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(w.rpc('share_list', {})))
+    page.wait_for_timeout(1500)
     check('R17 list loaded: rows 72 px (nothing jumped), FAB present', page.locator('.fab').count() == 1)
     ctx.close()
     # R10 own link on /join with a slow list: buttons at once, don't move
