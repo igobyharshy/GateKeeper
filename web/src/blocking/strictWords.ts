@@ -57,3 +57,38 @@ export function phoneWords(s: { on: boolean; locked: boolean; method?: string; u
     : ''
   return { state, word: WORD[state], line, icon: ICON[state] }
 }
+
+// The words for choosing how you unlock (shared with the computer's Strict Mode pane).
+export const METHODS: { m: StrictMethod; title: string; line: string; icon: IconName }[] = [
+  { m: 'cooldown', title: 'Wait', line: 'Wait a few minutes, then unlock', icon: 'hourglass' },
+  { m: 'pin', title: 'PIN', line: 'Someone you trust keeps the PIN', icon: 'dialpad' },
+  { m: 'typing', title: 'Typing test', line: 'Type out a few lines of random words', icon: 'keyboard' },
+  { m: 'timer', title: 'Timer', line: 'Stays locked until a time you pick', icon: 'timer' },
+  { m: 'partner', title: 'A partner', line: 'A partner says yes', icon: 'group' },
+]
+export const WAIT_CHOICES = [1, 5, 10, 15, 30, 60]
+export const TYPING_CHOICES = [15, 30, 50, 100]
+export const AFTER_UNLOCK = 'After that, you can unlock for 15 or 30 minutes, or turn Strict Mode off.'
+export const PARTNER_LINE = 'You ask to unlock for 15 or 30 minutes, or to turn it off. Any partner can say yes in Gatekeeper or from their phone.'
+
+/** What stays put while your computers' Strict Mode is locked (said as what stays, not as "you can't"). */
+export const PC_KEEPS = [
+  'Profiles stay on. You can still add new ones.',
+  'Categories stay as they are.',
+  'Devices stay on your account, and you stay signed in.',
+  'These Strict Mode settings stay as they are.',
+]
+/** The same for a phone's own Strict Mode. */
+export const PHONE_KEEPS = [
+  'Profiles and rules stay on.',
+  "Blocking can't be switched off in Android settings.",
+  "Gatekeeper can't be uninstalled or stopped.",
+  'These Strict Mode settings stay as they are.',
+]
+
+/** What turning it on means, in one sentence ("To unlock, you'll wait 15 minutes."). */
+export function confirmLine(d: StrictSettings): string {
+  if (d.method === 'timer') return `It stays locked until ${d.lockedUntil ? new Date(d.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, and it can't end early.`
+  const how = d.method === 'partner' ? 'ask a partner' : d.method === 'pin' ? 'enter the PIN' : d.method === 'typing' ? `type ${d.typingWords ?? 30} random words` : `wait ${d.cooldownMinutes ?? 15} minutes`
+  return `To unlock, you'll ${how}.`
+}

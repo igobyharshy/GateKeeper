@@ -2,7 +2,7 @@
 // The database enforces it (strict_* functions and guards), so this UI only explains and asks.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
+import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
@@ -10,6 +10,10 @@ import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { AskStep } from './asks'
+import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords } from './blocking/strictWords'
+import { StrictComputers } from './blocking/StrictComputers'
+import { StrictPhonePage } from './blocking/StrictPhonePage'
+import { StrictDeviceList } from './blocking/StrictDeviceList'
 import { useShares } from './share'
 
 export function clock12(minutes: number): string {
@@ -159,11 +163,11 @@ function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minu
   return (
     <Dialog title={title} onClose={onClose} actions={<Btn kind="outlined" onClick={onClose}>Cancel</Btn>}>
       <div className="col gap-16" style={{ alignItems: 'center' }}>
-        <svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="Cooldown">
+        <svg width="220" height="220" viewBox="0 0 220 220" role="img" aria-label="Wait">
           <circle cx="110" cy="110" r={R} fill="none" stroke="var(--secondary-container)" strokeWidth="16" />
           <circle style={{ transform: 'rotate(-90deg)', transformOrigin: 'center' }} cx="110" cy="110" r={R} fill="none" stroke="var(--primary)" strokeWidth="16" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
           <text x="110" y="114" textAnchor="middle" fill="var(--on-surface)" style={{ font: '400 44px var(--font)' }}>{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</text>
-          <text x="110" y="142" textAnchor="middle" fill="var(--on-surface-variant)" style={{ font: '500 14px var(--font)' }}>cooldown</text>
+          <text x="110" y="142" textAnchor="middle" fill="var(--on-surface-variant)" style={{ font: '500 14px var(--font)' }}>left</text>
         </svg>
         <span className="t-tm" style={{ textAlign: 'center' }}>Then choose how long to unlock, or turn it off</span>
         <span className="t-bm c-muted">Stay on this page. Leaving it cancels.</span>
@@ -224,13 +228,6 @@ function TypingStep({ title, count, onPass, onClose }: { title: string; count: n
 
 // Settings › Strict Mode ---------------------------------------------------------------------
 
-const METHODS: { m: StrictMethod; title: string; line: string; icon: IconName }[] = [
-  { m: 'cooldown', title: 'Cooldown', line: 'Wait a few minutes on the page to unlock', icon: 'hourglass' },
-  { m: 'pin', title: 'PIN', line: 'Someone else keeps the PIN', icon: 'dialpad' },
-  { m: 'typing', title: 'Typing test', line: 'Type random words to unlock', icon: 'keyboard' },
-  { m: 'timer', title: 'Timer', line: 'Locked until a set time, no way out', icon: 'timer' },
-  { m: 'partner', title: 'A partner', line: 'You ask, a partner allows it', icon: 'group' },
-]
 
 export const STRICT_LOCKS = [
   'Turn off, change or delete profiles (adding new ones is fine)',
@@ -240,27 +237,21 @@ export const STRICT_LOCKS = [
   'Change Strict Mode itself',
 ]
 
-export function StrictSection() {
+/**
+ * Strict Mode for computers and browsers, as an editable draft: every choice saves by itself
+ * (there is no Save button to forget, and nothing to unlock with the wrong value). Shared by the
+ * desktop's settings pane and the phone's page.
+ */
+export function useStrictDraft() {
   const { st, locked, line, apply } = useStrict()
   const { toast } = useStore()
   const [draft, setDraft] = useState<StrictSettings>(st)
   const [pin, setPin] = useState('')
-  const [unlock, setUnlock] = useState(false)
-  const [confirmOn, setConfirmOn] = useState(false)
-  // Every choice saves by itself: there is no Save button to forget, and nothing to unlock with the wrong value.
   const draftRef = useRef(draft)
   const timer = useRef<number | undefined>(undefined)
   const pending = useRef(false)
   useEffect(() => { if (!pending.current) { draftRef.current = st; setDraft(st) } }, [settingsKey(st)]) // eslint-disable-line react-hooks/exhaustive-deps
   const editable = !locked
-  const set = (p: Partial<StrictSettings>, delay = 0) => {
-    const next = { ...draftRef.current, ...p }
-    draftRef.current = next
-    setDraft(next)
-    pending.current = true
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
-  }
   const { shares } = useShares()
   const partners = (shares ?? []).some((x) => x.status === 'active')
   const sch = draft.schedule ?? { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
@@ -274,13 +265,29 @@ export function StrictSection() {
     try {
       apply(await rpc<StrictSettings>('strict_set', { p: body }))
       setPin('')
-      toast(next.enabled && !st.enabled ? 'Strict Mode is on' : 'Saved')
+      toast(next.enabled && !st.enabled ? 'Strict Mode is on' : !next.enabled && st.enabled ? 'Strict Mode is off' : 'Saved')
     } catch (e: any) {
       toast(String(e.message ?? e))
       draftRef.current = st
       setDraft(st)
     }
   }
+  const set = (p: Partial<StrictSettings>, delay = 0) => {
+    const next = { ...draftRef.current, ...p }
+    draftRef.current = next
+    setDraft(next)
+    pending.current = true
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
+  }
+  const lockNow = async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }
+  return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, sch, save, set, lockNow }
+}
+
+export function StrictSection() {
+  const { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, sch, save, set } = useStrictDraft()
+  const [unlock, setUnlock] = useState(false)
+  const [confirmOn, setConfirmOn] = useState(false)
   return (
     <>
       <div className={cx('set-card strict-hero', st.enabled && 'on', locked && 'locked')}>
@@ -288,7 +295,7 @@ export function StrictSection() {
           <span className="hero-icon"><Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} size={28} /></span>
           <div className="col grow">
             <span className="t-tl">{st.enabled ? (locked ? 'Strict Mode is on' : line) : 'Strict Mode is off'}</span>
-            <span className="t-bm c-muted">For your computers and browsers. Each phone has its own.</span>
+            <span className="t-bm c-muted">Covers every computer and browser on your account. Each phone has its own.</span>
           </div>
           {!st.enabled && <Btn icon="lock" onClick={() => setConfirmOn(true)}>Turn on</Btn>}
           {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
@@ -313,7 +320,7 @@ export function StrictSection() {
         </div>
         {draft.method === 'cooldown' && (
           <div className="col gap-8"><span className="t-ls c-muted">Wait</span>
-            <div className="row gap-8 wrap">{[1, 5, 10, 15, 30, 60].map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => editable && set({ cooldownMinutes: n })}>{n} min</Chip>)}</div>
+            <div className="row gap-8 wrap">{WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => editable && set({ cooldownMinutes: n })}>{n} min</Chip>)}</div>
           </div>
         )}
         {draft.method === 'pin' && (
@@ -323,15 +330,15 @@ export function StrictSection() {
           </div>
         )}
         {draft.method === 'typing' && (
-          <div className="row gap-8 wrap">{[15, 30, 50, 100].map((n) => <Chip key={n} sel={(draft.typingWords ?? 30) === n} onClick={() => editable && set({ typingWords: n })}>{n} words</Chip>)}</div>
+          <div className="row gap-8 wrap">{TYPING_CHOICES.map((n) => <Chip key={n} sel={(draft.typingWords ?? 30) === n} onClick={() => editable && set({ typingWords: n })}>{n} words</Chip>)}</div>
         )}
         {draft.method === 'timer' && (
           <label className="col gap-4 t-bs c-muted">Locked until (it can't end early)
             <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} />
           </label>
         )}
-        {draft.method === 'partner' && <span className="t-bs c-muted">You ask to unlock for 15 or 30 minutes or to turn it off. Any partner can allow it in Gatekeeper or from their phone's notification.</span>}
-        {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">Once you're through, you choose: unlock for 15 or 30 minutes (then it locks again by itself), or turn Strict Mode off.</span>}
+        {draft.method === 'partner' && <span className="t-bs c-muted">{PARTNER_LINE}</span>}
+        {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">{AFTER_UNLOCK}</span>}
       </div>
 
       {draft.method !== 'timer' && (
@@ -355,8 +362,29 @@ export function StrictSection() {
 
       {confirmOn && (
         <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
-          <span className="t-bm">{draft.method === 'timer' ? `It stays locked until ${draft.lockedUntil ? new Date(draft.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, with no way to end it early.` : `Unlocking will take ${draft.method === 'partner' ? "a partner's OK" : draft.method === 'pin' ? 'the PIN' : draft.method === 'typing' ? `a ${draft.typingWords ?? 30}-word typing test` : `a ${draft.cooldownMinutes ?? 15}-minute cooldown`}.`}</span>
+          <span className="t-bm">{confirmLine(draft)}</span>
           {draft.method === 'pin' && !st.hasPin && !pin && <span className="t-bs c-error">Choose a PIN first.</span>}
+        </Dialog>
+      )}
+      {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
+    </>
+  )
+}
+
+/** The computers' Strict Mode as a phone page, wired to the account (the confirm sheet and unlock flow included). */
+function StrictComputersPhone() {
+  const { st, apply, draft, draftRef, pin, setPin, editable, partners, save, set, lockNow } = useStrictDraft()
+  const [unlock, setUnlock] = useState(false)
+  const [confirmOn, setConfirmOn] = useState(false)
+  return (
+    <>
+      <StrictComputers st={st} draft={draft} words={pcWords(st)} editable={editable} partners={partners} pin={pin} onPin={setPin}
+        onSavePin={() => void save()} onSet={set} onTurnOn={() => setConfirmOn(true)} onTurnOff={() => void save({ ...draftRef.current, enabled: false })}
+        onUnlock={() => setUnlock(true)} onLockNow={() => void lockNow()} />
+      {confirmOn && (
+        <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)}
+          actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
+          <span className="t-bm">{confirmLine(draft)}</span>
         </Dialog>
       )}
       {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
@@ -425,6 +453,15 @@ export function StrictPage() {
     setParams({ d: r.id }, { replace: !narrow })
   }
   const pane = (r: StrictDev) => (r.phone ? <PhoneStrictPane phone={r.phone} here={!!r.here} /> : <StrictSection />)
+  // Phones get their own pages: the computers' page in decision order, and another phone's page with a next step.
+  const phonePane = (r: StrictDev) => (r.phone
+    ? <StrictPhonePage name={r.phone.name} words={phoneWords(r.phone.meta?.strict)} method={r.phone.meta?.strict?.method}
+        seen={seen(r.phone.last_seen_at)} onComputers={hasPc ? () => setParams({ d: 'pc' }, { replace: true }) : undefined} />
+    : <StrictComputersPhone />)
+  const phoneList = (
+    <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }}
+      rows={rows.map((r) => ({ id: r.id, name: r.name, icon: r.icon, words: r.phone ? phoneWords(r.here && info?.strict ? info.strict : r.phone.meta?.strict) : pcWords(st) }))} />
+  )
   const list = (
     <div className="strict-devs" role="list">
       {rows.map((r) => (
@@ -454,7 +491,7 @@ export function StrictPage() {
     <>
       <TopBar title={pick.phone ? pick.name : 'Computers and browsers'}
         back={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
-      <div className="col gap-16">{pane(pick)}</div>
+      {phonePane(pick)}
     </>
   )
   return (
@@ -465,7 +502,9 @@ export function StrictPage() {
           <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
         </div>
       )}
-      {narrow || rows.length < 2 ? (
+      {narrow ? (
+        rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList
+      ) : rows.length < 2 ? (
         <div className="col gap-16" style={{ maxWidth: 820 }}>{rows.length === 1 && !rows[0].here ? pane(rows[0]) : list}</div>
       ) : (
         <div className="strict-split">

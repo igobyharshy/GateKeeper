@@ -56,6 +56,66 @@
   .sc3-dev.locked .sc3-state, .sc3-dev.unlocked .sc3-state, .sc3-dev.on .sc3-state { color: var(--primary); }
   .sc3-more { padding-left: calc(20px + var(--space-3)); font: var(--t-body-m); color: var(--on-surface-variant); }
 
+  /* ---------- Strict Mode pages (device list, computers, another phone) ---------- */
+  .sx-intro { margin: var(--space-1) var(--space-1) var(--space-4); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
+  .sx-row-state { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .sx-row-state.locked, .sx-row-state.unlocked, .sx-row-state.on { color: var(--primary); }
+  .sx { display: flex; flex-direction: column; padding-bottom: var(--space-4); }
+  .sx-status { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-high); }
+  .sx-status-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: var(--r-full); background: var(--surface-lowest); color: var(--on-surface-variant); }
+  .sx-status.locked .sx-status-icon, .sx-status.unlocked .sx-status-icon, .sx-status.on .sx-status-icon { background: var(--primary-container); color: var(--on-primary-container); }
+  .sx-status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }
+  .sx-status-title { font: var(--t-title-l); }
+  .sx-status-line { font: var(--t-body-l); letter-spacing: 0.5px; }
+  .sx-status-scope { margin-top: var(--space-1); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
+  /* How you unlock: five rows built the same way (icon tile, title and line, radio), the chosen one's choices under it. */
+  .sx-opt-wrap { display: flex; flex-direction: column; border-radius: var(--r-xs); background: var(--surface-low); }
+  .lgroup > .sx-opt-wrap:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+  .lgroup > .sx-opt-wrap:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+  .sx-opt-wrap.sel { background: var(--surface-container); }
+  .sx-opt { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+    border: 0; border-radius: inherit; background: none; color: var(--on-surface); font: inherit; text-align: left; cursor: pointer; }
+  .sx-opt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--motion-short) var(--ease); }
+  .sx-opt:active:not(:disabled)::before { opacity: 0.12; }
+  .sx-opt:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .sx-opt:disabled { cursor: default; }
+  .sx-opt:disabled > * { opacity: 0.5; }
+  .sx-opt-wrap.sel .lrow-lead.box { background: var(--primary-container); color: var(--on-primary-container); }
+  .sx-opt-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .sx-opt-title { font: var(--t-body-l); letter-spacing: 0.5px; }
+  .sx-opt-line { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
+  .sx-radio { flex: none; width: 24px; height: 24px; margin: 0 var(--space-1); color: var(--on-surface-variant); }
+  .sx-opt[aria-checked='true'] .sx-radio { color: var(--primary); }
+  /* The chosen method's own choices line up with its text, inside the same surface. */
+  .sx-more { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 40px + var(--space-4)); }
+  .sx-more-label { font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface-variant); }
+  .sx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+  .sx-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sx-grid .chip { justify-content: center; width: 100%; padding: 0 var(--space-2); }
+  .sx-more-note { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
+  .sx-pin { display: flex; flex-direction: column; gap: var(--space-2); }
+  .sx-pin > .btn { align-self: flex-start; }
+  .sx-time { display: flex; flex-direction: column; gap: var(--space-1); font: var(--t-label-l); color: var(--on-surface-variant); }
+  .sx-time .time-input { width: 100%; }
+  /* A fixed row (how it unlocks while locked; how a phone unlocks; where to change it). */
+  .sx-fixed, .sx-where { display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); padding: var(--space-2) var(--space-4); border-radius: var(--r-md); background: var(--surface-low); }
+  .sx-where { align-items: flex-start; margin-top: var(--space-6); padding: var(--space-4); }
+  .sx-when { display: flex; flex-direction: column; border-radius: var(--r-md); background: var(--surface-low); }
+  .sx-when-row { display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-2); padding: var(--space-2) var(--space-4); }
+  .sx-when-more { display: flex; flex-direction: column; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 40px + var(--space-4)); }
+  .sx-days { justify-content: space-between; }
+  .sx-days button { flex: 1 1 0; max-width: var(--target); }
+  .sx-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  /* What it keeps in place: a calm summary with quiet dots, not a list of errors. */
+  .sx-keeps { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-low); list-style: none; }
+  .sx-keeps li { position: relative; padding-left: var(--space-5); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface); text-wrap: pretty; }
+  .sx-keeps li::before { content: ''; position: absolute; left: var(--space-1); top: 8px; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--primary); opacity: 0.6; }
+  /* The one action, last and full width. */
+  .sx-act { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); }
+  .sx-act > .btn, .sx-act-two > .btn { width: 100%; height: var(--target); }
+  .sx-act-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+  .sx-act-note { font: var(--t-body-m); color: var(--on-surface-variant); text-align: center; }
+
   /* ---------- Profile list ---------- */
   /* Long-press selects, so these rows (and everything in them) never start a text selection or the
      system's Copy/Share callout. app.css turns selection back on for a rule's text; this wins. Inputs keep theirs. */

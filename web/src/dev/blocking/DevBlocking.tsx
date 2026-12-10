@@ -7,16 +7,22 @@
 //             (channels: a YouTube channels sheet with many rules and long names)
 //   pause     ?reduced=1  ?state=long
 //   strict    every Strict Mode card
+//   strict-list   ?state=default|several|browser   the device list
+//   strict-pc     ?state=off|locked|unlocked|on|timer|pin|typing|no-partner   Computers and browsers
+//   strict-phone  ?state=off|locked|unlocked|unknown|long   another phone, seen in a browser
 //   adult     ?state=off|on|locked
 //   move      ?state=default|empty|many
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { isArchived, pauseNeeded, profileLine, whenLine } from '../../../../shared/profiles'
-import { DEFAULT_STRICT, type BlockSet } from '../../../../shared/model'
+import { DEFAULT_STRICT, type BlockSet, type StrictSettings } from '../../../../shared/model'
 import type { Rule } from '../../../../shared/rules'
 import { ProfileList, type Scope } from '../../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../../blocking/StrictCard'
-import { pcWords, phoneWords, type StrictWords } from '../../blocking/strictWords'
+import { confirmLine, pcWords, phoneWords, type StrictWords } from '../../blocking/strictWords'
+import { StrictDeviceList, type StrictListRow } from '../../blocking/StrictDeviceList'
+import { StrictComputers } from '../../blocking/StrictComputers'
+import { StrictPhonePage } from '../../blocking/StrictPhonePage'
 import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
 import { PauseScreen } from '../../blocking/PauseScreen'
 import { PauseSetting } from '../../blocking/PauseSetting'
@@ -33,6 +39,9 @@ const SCREENS: Record<string, string[]> = {
   profile: ['default', 'long', 'draft', 'archived', 'locked', 'error', 'channels'],
   pause: ['default', 'long'],
   strict: ['default'],
+  'strict-list': ['default', 'several', 'browser'],
+  'strict-pc': ['off', 'locked', 'unlocked', 'on', 'timer', 'pin', 'typing', 'no-partner'],
+  'strict-phone': ['off', 'locked', 'unlocked', 'unknown', 'long'],
   adult: ['off', 'on', 'locked'],
   move: ['default', 'empty', 'many'],
 }
@@ -65,6 +74,9 @@ export default function DevBlocking() {
     profile: <ProfileDev state={state} sheet={q.get('sheet') === '1'} select={q.get('select') === '1'} />,
     pause: <PauseDev state={state} reduced={q.get('reduced') === '1'} />,
     strict: <StrictDev />,
+    'strict-list': <StrictListDev state={state} />,
+    'strict-pc': <StrictPcDev key={state} state={state} />,
+    'strict-phone': <StrictPhoneDev state={state} />,
     adult: <AdultDev state={state} />,
     move: <MoveDev state={state} />,
   }
@@ -238,6 +250,72 @@ function StrictDev() {
           <StrictCard devices={d} onOpen={() => {}} />
         </section>
       ))}
+    </>
+  )
+}
+
+function StrictListDev({ state }: { state: string }) {
+  const snack = useSnack()
+  const rows: StrictListRow[] = state === 'browser'
+    ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcOff }, { id: 'p1', name: 'Pixel', icon: 'phone', words: W.locked }]
+    : state === 'several'
+      ? [{ id: 'here', name: 'This phone', icon: 'phone', words: W.locked }, { id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcUnlocked },
+        { id: 'p1', name: 'Work phone', icon: 'phone', words: W.off }, { id: 'p2', name: LONG_NAME, icon: 'phone', words: W.unknown }, { id: 'p3', name: 'Old tablet', icon: 'phone', words: W.unlocked }]
+      : [{ id: 'here', name: 'This phone', icon: 'phone', words: W.off }, { id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcLocked }]
+  return (
+    <>
+      <TopBar title="Strict Mode" back={() => history.back()} />
+      <StrictDeviceList rows={rows} onOpen={(id) => snack.show(`Opens ${rows.find((r) => r.id === id)?.name}`)} />
+      {snack.host}
+    </>
+  )
+}
+
+/** Computers and browsers with fake settings: choices change the page; nothing is saved anywhere. */
+function StrictPcDev({ state }: { state: string }) {
+  const start: StrictSettings = {
+    ...DEFAULT_STRICT, method: state === 'timer' ? 'timer' : state === 'pin' ? 'pin' : state === 'typing' ? 'typing' : 'cooldown', cooldownMinutes: 15,
+    enabled: state === 'locked' || state === 'unlocked' || state === 'on' || state === 'timer',
+    unlockedUntil: state === 'unlocked' ? Date.now() + 12 * 60_000 : undefined,
+    lockedUntil: state === 'timer' ? Date.now() + 3 * 86_400_000 : undefined,
+    schedule: state === 'on' ? { on: true, days: [true, true, true, true, true, false, false], from: 0, to: 1 } : undefined,
+  }
+  const [st, setSt] = useState<StrictSettings>(start)
+  const [draft, setDraft] = useState<StrictSettings>(start)
+  const [pin, setPin] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const snack = useSnack()
+  const words = pcWords(st)
+  const apply = (next: StrictSettings) => { setSt(next); setDraft(next) }
+  return (
+    <>
+      <TopBar title="Computers and browsers" back={() => history.back()} />
+      <StrictComputers st={st} draft={draft} words={words} editable={words.state !== 'locked'} partners={state !== 'no-partner'} pin={pin} onPin={setPin}
+        onSavePin={() => { setPin(''); snack.show('PIN changed') }} onSet={(p) => setDraft((d) => ({ ...d, ...p }))}
+        onTurnOn={() => setConfirm(true)} onTurnOff={() => { apply({ ...draft, enabled: false, unlockedUntil: undefined }); snack.show('Strict Mode is off') }}
+        onUnlock={() => { apply({ ...st, unlockedUntil: Date.now() + 15 * 60_000 }); snack.show('Unlocked for 15 min') }}
+        onLockNow={() => apply({ ...st, unlockedUntil: undefined })} />
+      {confirm && (
+        <Dialog title="Turn on Strict Mode?" onClose={() => setConfirm(false)}
+          actions={<><Btn kind="text" onClick={() => setConfirm(false)}>Not yet</Btn><Btn icon="lock" onClick={() => { setConfirm(false); apply({ ...draft, enabled: true, hasPin: draft.method === 'pin' || draft.hasPin }); snack.show('Strict Mode is on') }}>Turn on</Btn></>}>
+          <span className="t-bm">{confirmLine(draft)}</span>
+        </Dialog>
+      )}
+      {snack.host}
+    </>
+  )
+}
+
+function StrictPhoneDev({ state }: { state: string }) {
+  const snack = useSnack()
+  const words = state === 'locked' || state === 'long' ? W.locked : state === 'unlocked' ? W.unlocked : state === 'unknown' ? W.unknown : W.off
+  const name = state === 'long' ? LONG_NAME : 'Pixel'
+  return (
+    <>
+      <TopBar title={name} back={() => history.back()} />
+      <StrictPhonePage name={name} words={words} method={state === 'unknown' || state === 'off' ? undefined : 'cooldown'} seen={state === 'unknown' ? 'Never seen' : 'Seen 5 min ago'}
+        onComputers={() => snack.show('Opens Computers and browsers')} />
+      {snack.host}
     </>
   )
 }
