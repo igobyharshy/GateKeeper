@@ -56,3 +56,8 @@
   /* Rows that leave a list (sorted, removed): a short fade, nothing under reduced motion. */
   .leaving { opacity: 0; transition: opacity var(--motion-short) var(--ease); }
 }
+
+@media (max-width: 860px) {
+  /* The first group under the top bar, with no header above it. */
+  .set-page .lgroup.set-first { margin-top: var(--space-2); }
+}
