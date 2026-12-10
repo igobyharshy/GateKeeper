@@ -41,7 +41,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   /** Phones: the list only; what you tap opens in a sheet. */
   sheet?: boolean
 }) {
-  const { catIndex: idx, deviceMap, readOnly, scope } = useLens()
+  const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
@@ -88,7 +88,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
     <div className="where">
       <div className="where-list">
         <div className="card-head">
-          <span className="t-tm">Where your time went</span>
+          <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
           {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
           {scope.apps && scope.categories && q === null && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}

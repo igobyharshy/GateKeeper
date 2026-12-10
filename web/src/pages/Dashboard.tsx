@@ -159,7 +159,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     <>
       {lens.readOnly ? (
         <>
-          <TopBar title={`${lens.name ?? 'Someone'}’s day`} back={toPartners} />
+          <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} />
           <div className="partner-line"><span className="t-tm c-muted">{title}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
         </>
       ) : <TopBar title={title} />}
