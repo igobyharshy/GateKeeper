@@ -1,0 +1,229 @@
+// /dev/blocking/<screen>: the phone's Blocking screens with fake data, for review and screenshots.
+// Not linked anywhere, needs no sign-in, and makes no network calls: every change stays on the
+// page. States come from the address (?state=…, ?strict=…) or the links at the bottom.
+//   blocking  ?state=default|empty|one|many|long|archived|error|selection|locked
+//   profile   ?state=default|long|draft|archived|locked|error   &sheet=1 opens the rules, &select=1 selects one
+//   pause     ?reduced=1  ?state=long
+//   strict    every Strict Mode card
+//   adult     ?state=off|on|locked
+//   move      ?state=default|empty|many
+import { useEffect, useState, type ReactNode } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { isArchived, pauseNeeded, profileLine, whenLine } from '../../../../shared/profiles'
+import type { BlockSet } from '../../../../shared/model'
+import type { Rule } from '../../../../shared/rules'
+import { ProfileList, type Scope } from '../../blocking/ProfileList'
+import { StrictCard, strictView, type StrictDevice } from '../../blocking/StrictCard'
+import { AdultGroup, type AdultKey } from '../../blocking/AdultGroup'
+import { PauseScreen } from '../../blocking/PauseScreen'
+import { SelectionBar } from '../../blocking/SelectionBar'
+import { ProfileHeader } from '../../blocking/ProfileHeader'
+import { MoveView } from '../../blocking/MoveView'
+import { RuleList } from '../../components/RuleEditor'
+import { Icon } from '../../ui/Icon'
+import { Dialog, Fab, IBtn, ListGroup, ListRow, SnackbarHost, Switch, TopBar, type Snack } from '../../ui/kit'
+import { LONG_NAME, MANY_SITES, profiles } from './fake'
+
+const SCREENS: Record<string, string[]> = {
+  blocking: ['default', 'empty', 'one', 'many', 'long', 'archived', 'error', 'selection', 'locked'],
+  profile: ['default', 'long', 'draft', 'archived', 'locked', 'error'],
+  pause: ['default', 'long'],
+  strict: ['default'],
+  adult: ['off', 'on', 'locked'],
+  move: ['default', 'empty', 'many'],
+}
+const ERROR = "Couldn't save. Check your connection."
+
+/** A snackbar of the page's own (the app's lives in the store). */
+function useSnack() {
+  const [snack, setSnack] = useState<Snack | null>(null)
+  const show = (msg: string, action?: Snack['action']) => {
+    const id = Date.now()
+    setSnack({ id, msg, action })
+    window.setTimeout(() => setSnack((s) => (s?.id === id ? null : s)), action ? 8000 : 4000)
+  }
+  return { show, host: <SnackbarHost snack={snack} onDismiss={() => setSnack(null)} /> }
+}
+
+export default function DevBlocking() {
+  const { screen = 'blocking' } = useParams()
+  const [q] = useSearchParams()
+  const state = q.get('state') ?? SCREENS[screen]?.[0] ?? 'default'
+  const page: Record<string, ReactNode> = {
+    blocking: <BlockingDev state={state} />,
+    profile: <ProfileDev state={state} sheet={q.get('sheet') === '1'} select={q.get('select') === '1'} />,
+    pause: <PauseDev state={state} reduced={q.get('reduced') === '1'} />,
+    strict: <StrictDev />,
+    adult: <AdultDev state={state} />,
+    move: <MoveDev state={state} />,
+  }
+  return (
+    <>
+      {page[screen] ?? <TopBar title="No such screen" />}
+      <nav className="dev-states" aria-label="Dev states">
+        {Object.entries(SCREENS).map(([s, states]) => (
+          <div key={s} className="row gap-8 wrap">
+            <b className="t-ls">{s}</b>
+            {states.map((x) => <a key={x} className="t-bs" href={`/dev/blocking/${s}?state=${x}`}>{x}</a>)}
+          </div>
+        ))}
+      </nav>
+    </>
+  )
+}
+
+function BlockingDev({ state }: { state: string }) {
+  const locked = state === 'locked'
+  const [sets, setSets] = useState<BlockSet[]>(() => profiles(state))
+  const [sel, setSel] = useState<{ scope: Scope; ids: Set<string> } | null>(state === 'selection' ? { scope: 'active', ids: new Set([profiles(state)[0]?.id ?? '']) } : null)
+  const [open, setOpen] = useState(state === 'archived')
+  const [pause, setPause] = useState<{ title: string; run: () => void } | null>(null)
+  const [adult, setAdult] = useState({ on: true, safeSearch: true, redditNsfw: false })
+  const snack = useSnack()
+  useEffect(() => { if (state === 'error') snack.show(ERROR) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const flip = (id: string, on: boolean) => {
+    if (state === 'error') { snack.show(ERROR); return }
+    setSets((l) => l.map((b) => (b.id === id ? { ...b, enabled: on } : b)))
+    if (!on) snack.show(`${sets.find((b) => b.id === id)?.name} is off`, { label: 'Undo', run: () => flip(id, true) })
+  }
+  const devices: StrictDevice[] = locked
+    ? [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'locked' }]
+    : [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'off' }]
+  return (
+    <>
+      {sel ? (
+        <SelectionBar count={sel.ids.size} onExit={() => setSel(null)} actions={<>
+          <IBtn icon="copy" label="Duplicate" onClick={() => setSel(null)} />
+          {!locked && <IBtn icon="archive" label="Archive" onClick={() => setSel(null)} />}
+          {!locked && <IBtn icon="trash" label="Delete" onClick={() => setSel(null)} />}
+          <IBtn icon="moreV" label="More actions" />
+        </>} />
+      ) : <TopBar title="Blocking" />}
+      {!sel && sets.some((b) => !isArchived(b)) && <Fab icon="add" label="New profile" onClick={() => snack.show('New profile')} />}
+      <StrictCard view={strictView(devices)} onOpen={() => snack.show('Opens Strict Mode')} onStart={() => snack.show('Opens Strict Mode on this phone')} />
+      <ProfileList items={sets.map((b) => ({ id: b.id, name: b.name, enabled: b.enabled, archived: isArchived(b), line: profileLine(b) }))}
+        locked={locked} selected={sel?.ids ?? null} scope={sel?.scope ?? null} archivedOpen={open || sel?.scope === 'archived'} onArchivedOpen={setOpen}
+        onOpen={(id) => snack.show(`Opens ${sets.find((b) => b.id === id)?.name}`)}
+        onToggle={(id, on) => {
+          const b = sets.find((x) => x.id === id)!
+          if (!on && pauseNeeded(b, { locked })) setPause({ title: b.name, run: () => flip(id, false) })
+          else flip(id, on)
+        }}
+        onLongPress={(id, scope) => setSel({ scope, ids: new Set([id]) })}
+        onSelect={(id) => setSel((s) => { if (!s) return s; const ids = new Set(s.ids); if (ids.has(id)) ids.delete(id); else ids.add(id); return ids.size ? { ...s, ids } : null })}
+        onNew={() => snack.show('New profile')} />
+      <AdultGroup {...adult} locked={locked} onChange={(k: AdultKey, v) => setAdult((a) => ({ ...a, [k]: v }))} />
+      {pause && <PauseScreen title={pause.title} line="A short pause before turning this off." onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
+      {snack.host}
+    </>
+  )
+}
+
+function ProfileDev({ state, sheet, select }: { state: string; sheet: boolean; select: boolean }) {
+  const locked = state === 'locked'
+  const draft = state === 'draft'
+  const base = profiles(state === 'long' ? 'long' : state === 'archived' ? 'archived' : 'default')
+  const p = state === 'archived' ? base[base.length - 1] : base[state === 'long' ? 0 : 1]
+  const [name, setName] = useState(draft ? 'New profile' : p.name)
+  const [on, setOn] = useState(p.enabled)
+  const [rules, setRules] = useState<Rule[]>(draft ? [] : state === 'long' ? MANY_SITES : p.config.block)
+  const [open, setOpen] = useState(sheet)
+  const [scrolled, setScrolled] = useState(false)
+  const snack = useSnack()
+  const archived = state === 'archived'
+  useEffect(() => { if (state === 'error') snack.show(ERROR) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // ?select=1: the first rule, as if long-pressed.
+  useEffect(() => {
+    if (!select || !open) return
+    const t = window.setTimeout(() => document.querySelector('.rule-line.touch')?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })), 300)
+    return () => window.clearTimeout(t)
+  }, [select, open])
+  const setList = (next: Rule[]) => {
+    if (state === 'error') { snack.show(ERROR); return }
+    const before = rules
+    setRules(next)
+    const gone = before.filter((r) => !next.includes(r))
+    if (gone.length && next.length < before.length) snack.show(gone.length === 1 ? `Removed ${gone[0].value}` : `Removed ${gone.length} rules`, { label: 'Undo', run: () => setRules(before) })
+  }
+  return (
+    <>
+      <TopBar back={() => history.back()} title={<span className={scrolled ? 'tb-name on' : 'tb-name'}>{name}</span>} docTitle={name}
+        actions={draft ? undefined : archived ? <IBtn icon="unarchive" label="Restore" /> : <><Switch on={on} label="On" disabled={locked && on} onChange={setOn} /><IBtn icon="moreV" label="More" /></>} />
+      <ProfileHeader name={name} editable={!locked} select={draft} onRename={setName} onHidden={setScrolled}
+        summary={draft && !rules.length ? 'Add something to block' : archived ? 'Archived' : on ? whenLine(p.config) : 'Off'} />
+      <ListGroup>
+        <ListRow box lead={<Icon name="globe" />} title={`Websites${rules.length ? ` · ${rules.length}` : ''}`} sub={rules.slice(0, 2).map((r) => r.value).join(', ')} trail="chev" onClick={() => setOpen(true)} />
+        <ListRow box lead={<Icon name="schedule" />} title="Schedule and limits" sub={whenLine(p.config)} trail="chev" />
+        <ListRow box lead={<Icon name="checkCircle" />} title="Never block" sub="Nothing" trail="chev" />
+      </ListGroup>
+      {open && (
+        <Dialog title="Websites" close onClose={() => setOpen(false)} width={640}>
+          {locked && <span className="prof-locked-line">Strict Mode is on: you can add, not remove.</span>}
+          <RuleList rules={rules} plain hideAdd touch disabled={locked} fields={['domain']} emptyText="No websites yet." onChange={setList}
+            onMove={(picked, done) => { done(); snack.show(`Moved ${picked.length} to Short videos`) }} />
+        </Dialog>
+      )}
+      {snack.host}
+    </>
+  )
+}
+
+function PauseDev({ state, reduced }: { state: string; reduced: boolean }) {
+  const [shown, setShown] = useState(true)
+  const [key, setKey] = useState(0)
+  return (
+    <>
+      <TopBar title="Pause" />
+      <span className="t-bm c-muted">{shown ? '' : 'Left the pause.'} <a href="#again" onClick={(e) => { e.preventDefault(); setKey(key + 1); setShown(true) }}>Show it again</a></span>
+      {shown && <PauseScreen key={key} title={state === 'long' ? LONG_NAME : 'Work hours'} line="A short pause before you change this. Take a breath." reducedMotion={reduced}
+        onCancel={() => setShown(false)} onContinue={() => setShown(false)} />}
+    </>
+  )
+}
+
+function StrictDev() {
+  const cases: [string, StrictDevice[]][] = [
+    ['Off everywhere', [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'off' }]],
+    ['Off here, on for computers', [{ name: 'this phone', here: true, state: 'off' }, { name: 'your computers', state: 'locked' }]],
+    ['On, unlocked for now', [{ name: 'this phone', here: true, state: 'on', note: 'Locks again in 12 min' }, { name: 'your computers', state: 'off' }]],
+    ['Locked here only', [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'off' }]],
+    ['Locked everywhere', [{ name: 'this phone', here: true, state: 'locked' }, { name: 'your computers', state: 'locked' }]],
+    ['A browser, no phones', [{ name: 'your computers', here: true, state: 'off' }]],
+  ]
+  return (
+    <>
+      <TopBar title="Strict Mode card" />
+      {cases.map(([t, d]) => (
+        <section key={t} className="col gap-8">
+          <h2 className="sec-label">{t}</h2>
+          <StrictCard view={strictView(d)} onOpen={() => {}} onStart={() => {}} />
+        </section>
+      ))}
+    </>
+  )
+}
+
+function AdultDev({ state }: { state: string }) {
+  const [a, setA] = useState({ on: state !== 'off', safeSearch: true, redditNsfw: true })
+  return (
+    <>
+      <TopBar title="Adult content" />
+      <AdultGroup {...a} locked={state === 'locked'} onChange={(k, v) => setA((x) => ({ ...x, [k]: v }))} />
+    </>
+  )
+}
+
+function MoveDev({ state }: { state: string }) {
+  const sets = state === 'empty' ? [] : profiles(state === 'many' ? 'many' : 'default')
+  const snack = useSnack()
+  return (
+    <>
+      <TopBar title="Move" />
+      <Dialog title="Websites" close onClose={() => {}} width={640}>
+        <MoveView count={2} mode="move" targets={sets.map((b) => ({ id: b.id, name: b.name, line: profileLine(b) }))}
+          onPick={(id) => snack.show(`Moved 2 to ${sets.find((b) => b.id === id)?.name}`)} onNew={(n) => snack.show(`Moved 2 to ${n}`)} onBack={() => {}} />
+      </Dialog>
+      {snack.host}
+    </>
+  )
+}

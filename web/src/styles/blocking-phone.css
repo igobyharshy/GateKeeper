@@ -84,3 +84,7 @@
   .lrow-lead.adult-indent { width: 40px; }
   .lrow.disabled .lrow-title, .lrow.disabled .lrow-sub { opacity: 0.5; }
 }
+
+/* ---------- /dev/blocking pages: the state links under the page ---------- */
+.dev-states { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); padding: var(--space-3); border-radius: var(--r-md); background: var(--surface-low); }
+.dev-states a { color: var(--primary); }
