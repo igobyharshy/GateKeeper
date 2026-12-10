@@ -4,3 +4,4 @@ interface ImportMeta {
 }
 
 // Mobile revamp S1 is live (Build 37 + S1).
+// Partners on the phone (Variation A) is live.
