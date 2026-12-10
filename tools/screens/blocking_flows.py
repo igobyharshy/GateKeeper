@@ -43,7 +43,7 @@ def archived_sets():
     out = many_sets()[:5]
     for b in out[3:]:
         b["enabled"] = False
-        b["config"] = dict(b["config"], archived=True)
+        b["config"] = dict(b["config"], archived={"at": NOW_MS - 86400000, "wasOn": True})
     return out
 
 
@@ -153,8 +153,92 @@ BEFORE = NAV + [
     ("g6-strict", "banner-free-hours", f"/blocking/browser/{P1}", {"fx": {"settings": settings(strict=STRICT_ON_FREE)}}),
 ]
 
-# The redesigned screens (filled in when they exist; selectors differ).
-AFTER_STATES = []
+def fill(sel, value):
+    return lambda p: p.locator(sel).first.fill(value)
+
+
+def scroll_bottom(p):
+    p.evaluate("() => { const m = document.querySelector('.main'); if (m) m.scrollTop = m.scrollHeight }")
+    p.wait_for_timeout(400)
+
+
+PROF = ".prof-row .lrow-main"
+RULE = ".rule-line"
+ARCH = "00000000-0000-4000-a000-000000000001"
+OPEN = [skip_pause]  # opening an on profile waits for the pause
+
+# The redesigned screens.
+AFTER_STATES = NAV + [
+    # G1 Blocking page
+    ("g1-blocking", "default", "/blocking", {}),
+    ("g1-blocking", "loading", "/blocking", {"early": 150}),
+    ("g1-blocking", "empty", "/blocking", {"fx": {"block_sets": []}}),
+    ("g1-blocking", "many-long", "/blocking", {"fx": {"block_sets": many_sets()}}),
+    ("g1-blocking", "archived-open", "/blocking", {"fx": {"block_sets": archived_sets()}, "acts": [text("Archived"), wait(300)]}),
+    ("g1-blocking", "locked", "/blocking", {"fx": {"settings": settings(strict=LOCKED)}}),
+    ("g1-blocking", "select-long-press", "/blocking", {"sheet": True, "acts": [longpress(PROF)]}),
+    ("g1-blocking", "select-two", "/blocking", {"sheet": True, "acts": [longpress(PROF), tap(PROF, 1), wait(200)]}),
+    ("g1-blocking", "select-more", "/blocking", {"sheet": True, "acts": [longpress(PROF), role("button", "More actions"), wait(250)]}),
+    ("g1-blocking", "select-locked", "/blocking", {"sheet": True, "fx": {"settings": settings(strict=LOCKED)}, "acts": [longpress(PROF)]}),
+    ("g1-blocking", "switch-off-pause", "/blocking", {"sheet": True, "acts": [tap(".prof-row .switch"), wait(1500)]}),
+    ("g1-blocking", "switch-off-pause-ready", "/blocking", {"sheet": True, "acts": [tap(".prof-row .switch"), wait(10400)]}),
+    ("g1-blocking", "switch-off-undo", "/blocking", {"sheet": True, "acts": [tap(".prof-row .switch"), skip_pause, wait(300)]}),
+    ("g1-blocking", "delete-confirm", "/blocking", {"sheet": True, "acts": [longpress(PROF), role("button", "Delete"), skip_pause, wait(300)]}),
+    ("g1-blocking", "dark", "/blocking", {"dark": True}),
+    # G2 A profile
+    ("g2-profile", "open-pause", f"/blocking/browser/{P1}", {"sheet": True, "acts": [wait(1500)]}),
+    ("g2-profile", "open-pause-reduced", f"/blocking/browser/{P1}", {"sheet": True, "reduced": True, "acts": [wait(3200)]}),
+    ("g2-profile", "profile", f"/blocking/browser/{P1}", {"acts": OPEN}),
+    ("g2-profile", "long-name", f"/blocking/browser/{P1}", {"fx": {"block_sets": sets_with(name=LONG)}, "acts": OPEN}),
+    ("g2-profile", "long-name-scrolled", f"/blocking/browser/{P1}", {"sheet": True, "fx": {"block_sets": sets_with(name=LONG)}, "acts": OPEN + [scroll_bottom]}),
+    ("g2-profile", "off-few-rules", f"/blocking/browser/{P2}", {}),
+    ("g2-profile", "sheet-sites", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("Websites"), wait(500)]}),
+    ("g2-profile", "sheet-channels-many", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("YouTube channels"), wait(500)]}),
+    ("g2-profile", "rule-tap-edit", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("YouTube channels"), wait(500), tap(".rule-line .v"), wait(300)]}),
+    ("g2-profile", "rule-select", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("YouTube channels"), wait(500), longpress(RULE), tap(RULE, 1), wait(200)]}),
+    ("g2-profile", "rule-move", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("YouTube channels"), wait(500), longpress(RULE), role("button", "Move to another profile"), wait(400)]}),
+    ("g2-profile", "rule-remove-undo", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("YouTube channels"), wait(500), tap(".rule-line .ibtn"), wait(400)]}),
+    ("g2-profile", "add-several", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("Websites"), wait(500), fill(".add-line input", "example-a.com, example-b.com example-c.com"), tap(".add-line button[type=submit]"), wait(600)]}),
+    ("g2-profile", "add-other", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [text("Block something else"), wait(500)]}),
+    ("g2-profile", "sheet-advanced", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("Advanced rules"), wait(500)]}),
+    ("g2-profile", "sheet-never", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [row("Never block"), wait(500)]}),
+    ("g2-profile", "locked", f"/blocking/browser/{P1}", {"fx": {"settings": settings(strict=LOCKED)}}),
+    ("g2-profile", "locked-sheet", f"/blocking/browser/{P1}", {"sheet": True, "fx": {"settings": settings(strict=LOCKED)}, "acts": [row("YouTube channels"), wait(500)]}),
+    ("g2-profile", "locked-select", f"/blocking/browser/{P1}", {"sheet": True, "fx": {"settings": settings(strict=LOCKED)}, "acts": [row("YouTube channels"), wait(500), longpress(RULE)]}),
+    ("g2-profile", "gone", "/blocking/browser/00000000-0000-4000-a000-00000000dead", {}),
+    # G3 New profile, archive, delete
+    ("g3-new", "draft", "/blocking", {"sheet": True, "acts": [tap(".fab"), wait(800)]}),
+    ("g3-new", "draft-first-add", "/blocking", {"sheet": True, "acts": [tap(".fab"), wait(800), row("Websites"), wait(500), fill(".add-line input", "example.com"), tap(".add-line button[type=submit]"), wait(900)]}),
+    ("g3-new", "more-menu", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [role("button", "More"), wait(250)]}),
+    ("g3-new", "delete-confirm", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [role("button", "More"), wait(250), text("Delete"), wait(400)]}),
+    ("g3-new", "archive-undo", f"/blocking/browser/{P1}", {"sheet": True, "acts": OPEN + [role("button", "More"), wait(250), text("Archive"), wait(600)]}),
+    ("g3-new", "archived-profile", f"/blocking/browser/{ARCH}", {"fx": {"block_sets": archived_sets()}}),
+    ("g3-new", "fresh-profile", "/blocking/browser/00000000-0000-4000-a000-0000000000ff", {"fx": {"block_sets": fresh_set()}}),
+    # G4 Adult content
+    ("g4-adult", "off", "/blocking", {"clip": "section[aria-labelledby=adult-h]"}),
+    ("g4-adult", "on", "/blocking", {"clip": "section[aria-labelledby=adult-h]", "fx": {"settings": settings(distractions={"adult": {"on": True, "safeSearch": True, "redditNsfw": True}})}}),
+    ("g4-adult", "on-one-off", "/blocking", {"clip": "section[aria-labelledby=adult-h]", "fx": {"settings": settings(distractions={"adult": {"on": True, "safeSearch": True, "redditNsfw": False}})}}),
+    ("g4-adult", "locked", "/blocking", {"clip": "section[aria-labelledby=adult-h]", "fx": {"settings": settings(strict=LOCKED, distractions={"adult": {"on": True, "safeSearch": True, "redditNsfw": True}})}}),
+    ("g4-adult", "on-360", "/blocking", {"w": 360, "clip": "section[aria-labelledby=adult-h]", "fx": {"settings": settings(distractions={"adult": {"on": True, "safeSearch": True, "redditNsfw": True}})}}),
+    # G5 Hide distractions
+    ("g5-hide", "tiles", "/blocking", {"clip": ".hide-tiles"}),
+    ("g5-hide", "youtube", "/blocking/hide/youtube", {}),
+    ("g5-hide", "youtube-locked", "/blocking/hide/youtube", {"fx": {"settings": settings(strict=LOCKED, distractions={"youtube": {"on": True, "shorts": True, "feed": True}})}}),
+    # G6 Strict Mode
+    ("g6-strict", "card-off", "/blocking", {"clip": ".strict-card2"}),
+    ("g6-strict", "card-locked", "/blocking", {"clip": ".strict-card2", "fx": {"settings": settings(strict=LOCKED)}}),
+    ("g6-strict", "card-on-free", "/blocking", {"clip": ".strict-card2", "fx": {"settings": settings(strict=STRICT_ON_FREE)}}),
+    ("g6-strict", "card-browser", "/blocking", {"clip": ".strict-card2", "embed": False}),
+    ("g6-strict", "list", "/blocking/strict", {}),
+    ("g6-strict", "computers-off", "/blocking/strict?d=pc", {}),
+    ("g6-strict", "computers-locked", "/blocking/strict?d=pc", {"fx": {"settings": settings(strict=LOCKED)}}),
+    ("g6-strict", "turn-on-confirm", "/blocking/strict?d=pc", {"sheet": True, "fx": {"settings": settings(strict={"enabled": False})}, "acts": [text("Turn on"), wait(400)]}),
+    # Dev pages (fake data, no sign-in)
+    ("g7-dev", "blocking-selection", "/dev/blocking/blocking?state=selection", {"embed": False}),
+    ("g7-dev", "profile-select", "/dev/blocking/profile?state=default&sheet=1&select=1", {"embed": False, "sheet": True, "acts": [wait(600)]}),
+    ("g7-dev", "pause-reduced", "/dev/blocking/pause?reduced=1", {"embed": False, "sheet": True}),
+    ("g7-dev", "strict", "/dev/blocking/strict", {"embed": False}),
+]
 
 STATES = AFTER_STATES if AFTER else BEFORE
 
