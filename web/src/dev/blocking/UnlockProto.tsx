@@ -1,12 +1,14 @@
 // Prototypes for the phone's own Strict Mode (native on Android): the five unlock-method sheets,
 // the unlock-length sheet, the "unlock for a while or turn off" choice and the cooldown screen.
+// Every length (cooldown, timer, unlock length) is set freely, in hours and minutes, like a timer
+// app: − and + on either end of each, hold to run, tap the number to type it.
 // Two directions to choose from, everything else equal:
-//   A · Stops: a value is a stop on a track, said big, with one live sentence of what will happen.
-//       The PIN has its own keypad in the sheet. The cooldown is a big countdown over a thin line.
-//   B · Steps: a value is a tile; a three-step strip shows what happens with it. The PIN is digit
-//       boxes on the phone's keyboard. The cooldown screen walks through the same three steps.
+//   A · Sentence: one live sentence says what will happen. The PIN has its own keypad in the sheet.
+//       The cooldown is a big countdown over a thin line.
+//   B · Steps: a three-step strip shows what happens. The PIN is digit boxes on the phone's
+//       keyboard. The cooldown screen walks through the same three steps.
 // Fake data only; nothing is saved.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { Icon, type IconName } from '../../ui/Icon'
 import { Btn, Dialog, ListGroup, ListRow, SectionHeader, TopBar, cx } from '../../ui/kit'
 import { PartnerPick } from '../../blocking/PartnerPick'
@@ -17,9 +19,8 @@ type Method = 'cooldown' | 'timer' | 'pin' | 'charger' | 'partner'
 type Sheet = Method | 'length' | 'unlock' | 'enter-pin' | null
 
 const PARTNERS = [{ id: 'p1', name: 'Sam' }, { id: 'p2', name: 'Jordan' }, { id: 'p3', name: 'Riley' }]
-const COOLDOWNS = [1, 2, 3, 5, 10, 15, 30]
-const TIMERS = [60, 120, 240, 480, 1440, 10080]
-const LENGTHS = [5, 15, 30, 60]
+const DAY = 24 * 60
+const MAX = { cooldown: DAY, timer: 7 * DAY, length: DAY }
 const ROWS: { m: Method; title: string; line: string; icon: IconName }[] = [
   { m: 'cooldown', title: 'Cooldown', line: 'Wait before it unlocks', icon: 'hourglass' },
   { m: 'timer', title: 'Timer', line: 'Locked until a set time', icon: 'timer' },
@@ -28,42 +29,94 @@ const ROWS: { m: Method; title: string; line: string; icon: IconName }[] = [
   { m: 'partner', title: 'A partner', line: 'You ask, a partner allows it', icon: 'group' },
 ]
 
-const dur = (m: number) => (m >= 10080 ? '1 week' : m >= 1440 ? `${m / 1440} day${m === 1440 ? '' : 's'}` : m >= 60 ? `${m / 60} h` : `${m} min`)
-const durLong = (m: number) => (m >= 10080 ? '1 week' : m >= 1440 ? `${m / 1440} day${m === 1440 ? '' : 's'}` : m >= 60 ? `${m / 60} hour${m === 60 ? '' : 's'}` : `${m} minute${m === 1 ? '' : 's'}`)
+const parts = (m: number) => [Math.floor(m / 60), m % 60] as const
+/** "2 h 35 min", "2 h", "35 min" */
+const dur = (m: number) => { const [h, mm] = parts(m); return [h && `${h} h`, mm && `${mm} min`].filter(Boolean).join(' ') }
+/** "2 hours 35 minutes", "1 hour", "35 minutes" */
+const durLong = (m: number) => { const [h, mm] = parts(m); return [h && `${h} hour${h === 1 ? '' : 's'}`, mm && `${mm} minute${mm === 1 ? '' : 's'}`].filter(Boolean).join(' ') }
 const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const when = (t: number) => {
   const d = new Date(t), now = new Date()
   const day = d.toDateString() === now.toDateString() ? '' : `${d.toLocaleDateString([], { weekday: 'short' })} `
   return `${day}${clock(t)}`
 }
-const adj = (m: number) => (m >= 10080 ? '1-week' : m >= 1440 ? `${m / 1440}-day` : m >= 60 ? `${m / 60}-hour` : `${m}-minute`)
-const mmss = (ms: number) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` }
+const pad = (n: number) => String(n).padStart(2, '0')
+const mmss = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000)), h = Math.floor(s / 3600)
+  return h ? `${h}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`
+}
 
-// ---- A · Stops ---------------------------------------------------------------------------------
+// ---- Hours and minutes (both) -------------------------------------------------------------------
 
-/** Values as stops on one line: tap a stop (or its label). Arrow keys move along it. */
-function Stops({ values, value, fmt, onChange, label }: { values: number[]; value: number; fmt: (v: number) => string; onChange: (v: number) => void; label: string }) {
-  const i = Math.max(0, values.indexOf(value))
+/** Press to step once; hold to keep stepping, faster after a moment. Stops at a limit or on release. */
+function useHold(step: (d: number) => boolean) {
+  const timer = useRef(0)
+  const stop = useRef(() => {})
+  useEffect(() => () => stop.current(), [])
+  return (d: number) => (e: RPointerEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    stop.current()
+    if (!step(d)) return
+    let n = 0
+    const tick = () => { if (!step(d)) return stop.current(); n++; timer.current = window.setTimeout(tick, n > 8 ? 50 : 110) }
+    const end = () => { window.clearTimeout(timer.current); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end) }
+    stop.current = end
+    timer.current = window.setTimeout(tick, 400)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+}
+
+function HmRow({ unit, n, maxN, canDown, canUp, step, onType }: {
+  unit: 'hour' | 'minute'; n: number; maxN: number; canDown: boolean; canUp: boolean; step: (d: number) => boolean; onType: (n: number) => void
+}) {
+  const hold = useHold(step)
+  const [text, setText] = useState<string | null>(null)
+  const name = unit === 'hour' ? 'Hours' : 'Minutes'
   return (
-    <div className="up-stops" role="radiogroup" aria-label={label} style={{ ['--n' as string]: values.length, ['--i' as string]: i }}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); onChange(values[Math.min(values.length - 1, i + 1)]) }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); onChange(values[Math.max(0, i - 1)]) }
-      }}>
-      <span className="up-track" aria-hidden><i /></span>
-      {values.map((v, j) => (
-        <button key={v} type="button" role="radio" aria-checked={j === i} tabIndex={j === i ? 0 : -1} className={cx('up-stop', j <= i && 'past', j === i && 'on')} onClick={() => onChange(v)}>
-          <span className="up-dot" aria-hidden />
-          <span className="up-stop-label">{fmt(v)}</span>
-        </button>
-      ))}
+    <div className="up-hm-row">
+      <button type="button" className="up-hm-btn" aria-label={`One ${unit} less`} disabled={!canDown} onPointerDown={hold(-1)} onClick={(e) => { if (e.detail === 0) step(-1) }}><Icon name="remove" /></button>
+      <label className="up-hm-val">
+        <input className="up-hm-n" inputMode="numeric" role="spinbutton" aria-label={name} aria-valuenow={n} aria-valuemin={0} aria-valuemax={maxN}
+          value={text ?? (unit === 'minute' ? pad(n) : String(n))}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 3); setText(t); if (t) onType(Number(t)) }}
+          onBlur={() => setText(null)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setText(null); step(e.key === 'ArrowUp' ? 1 : -1) }
+            if (e.key === 'Enter') e.currentTarget.blur()
+          }} />
+        <span className="up-hm-unit">{n === 1 ? unit : `${unit}s`}</span>
+      </label>
+      <button type="button" className="up-hm-btn" aria-label={`One ${unit} more`} disabled={!canUp} onPointerDown={hold(1)} onClick={(e) => { if (e.detail === 0) step(1) }}><Icon name="add" /></button>
     </div>
   )
 }
 
-function BigValue({ value, after }: { value: string; after?: string }) {
-  return <p className="up-big"><span className="up-big-n">{value}</span>{after && <span className="up-big-after">{after}</span>}</p>
+/** Any length, in hours and minutes. Minutes carry into hours (59 → 1 h 0 min). At least a minute. */
+function HoursMinutes({ value, max, label, onChange }: { value: number; max: number; label: string; onChange: (v: number) => void }) {
+  const latest = useRef(value)
+  latest.current = value
+  const set = (v: number) => {
+    const next = Math.min(max, Math.max(1, v))
+    if (next === latest.current) return false
+    latest.current = next
+    onChange(next)
+    return true
+  }
+  const [h, m] = parts(value)
+  return (
+    <div className="up-hm" role="group" aria-label={label}>
+      <HmRow unit="hour" n={h} maxN={Math.floor(max / 60)} canDown={value - 60 >= 1} canUp={value + 60 <= max}
+        step={(d) => set(latest.current + d * 60)} onType={(n) => set(n * 60 + (latest.current % 60))} />
+      <HmRow unit="minute" n={m} maxN={59} canDown={value > 1} canUp={value < max}
+        step={(d) => set(latest.current + d)} onType={(n) => set(Math.floor(latest.current / 60) * 60 + Math.min(59, n))} />
+    </div>
+  )
 }
+
+// ---- A · Sentence ------------------------------------------------------------------------------
 
 /** Its own keypad: no system keyboard, no pop-up. */
 function Keypad({ pin, onPin, error }: { pin: string; onPin: (p: string) => void; error?: boolean }) {
@@ -100,18 +153,6 @@ function StepStrip({ steps }: { steps: [IconName, string][] }) {
         </li>
       ))}
     </ol>
-  )
-}
-
-function Tiles({ values, value, fmt, unit, onChange, label, cols = 4 }: { values: number[]; value: number; fmt: (v: number) => string; unit?: (v: number) => string; onChange: (v: number) => void; label: string; cols?: number }) {
-  return (
-    <div className="ub-tiles" role="radiogroup" aria-label={label} style={{ ['--cols' as string]: cols }}>
-      {values.map((v) => (
-        <button key={v} type="button" role="radio" aria-checked={v === value} className={cx('ub-tile', v === value && 'on')} onClick={() => onChange(v)}>
-          <span className="ub-tile-n">{fmt(v)}</span>{unit && <span className="ub-tile-u">{unit(v)}</span>}
-        </button>
-      ))}
-    </div>
   )
 }
 
@@ -155,14 +196,14 @@ export function UnlockProto({ variant }: { variant: Variant }) {
   }
   const done = (action: 'unlock' | 'off') => { setWait(null); setLocked(false); setNote(action === 'off' ? 'Strict Mode is off' : `Unlocked for ${durLong(length)}`) }
   const cur = ROWS.find((r) => r.m === method)!
-  const methodLine = method === 'cooldown' ? `Wait ${cooldown} min` : method === 'timer' ? `Timer, ${dur(timer)}` : method === 'pin' ? (hasPin ? 'PIN is set' : 'Choose a PIN') : method === 'charger' ? 'While charging' : partners.length ? `Asks ${partners.length} partner${partners.length === 1 ? '' : 's'}` : 'Asks every partner'
+  const methodLine = method === 'cooldown' ? `Wait ${dur(cooldown)}` : method === 'timer' ? `Timer, ${dur(timer)}` : method === 'pin' ? (hasPin ? 'PIN is set' : 'Choose a PIN') : method === 'charger' ? 'While charging' : partners.length ? `Asks ${partners.length} partner${partners.length === 1 ? '' : 's'}` : 'Asks every partner'
 
   if (wait) return <CooldownScreen variant={variant} wait={wait} length={length} onCancel={() => { setWait(null); setNote('Cancelled. Still locked.') }} onDone={() => done(wait.action)} />
 
   return (
     <div className={cx('up', `up-${variant}`)}>
       <TopBar title="This phone" back={() => history.back()} />
-      <p className="up-variant">Prototype {variant.toUpperCase()} · {variant === 'a' ? 'Stops' : 'Steps'} · <a href={`/dev/blocking/unlock-${variant === 'a' ? 'b' : 'a'}`}>see {variant === 'a' ? 'B' : 'A'}</a></p>
+      <p className="up-variant">Prototype {variant.toUpperCase()} · {variant === 'a' ? 'Sentence' : 'Steps'} · <a href={`/dev/blocking/unlock-${variant === 'a' ? 'b' : 'a'}`}>see {variant === 'a' ? 'B' : 'A'}</a></p>
       <section className={cx('up-status', locked && 'locked')}>
         <span className="up-status-ic"><Icon name={locked ? 'lock' : 'lockOpen'} size={28} /></span>
         <span className="col grow">
@@ -190,30 +231,28 @@ export function UnlockProto({ variant }: { variant: Variant }) {
 
       {sheet === 'cooldown' && (variant === 'a' ? (
         <Dialog title="Cooldown" onClose={close}>
-          <BigValue value={`${cooldown}`} after={cooldown === 1 ? 'minute' : 'minutes'} />
-          <Stops label="How long you wait" values={COOLDOWNS} value={cooldown} fmt={String} onChange={setCooldown} />
+          <HoursMinutes label="How long you wait" value={cooldown} max={MAX.cooldown} onChange={setCooldown} />
           <p className="up-say">To unlock, you wait {durLong(cooldown)} on a countdown. Leave it and you start over.</p>
-          <Btn big onClick={() => { setMethod('cooldown'); use('cooldown') }}>Use a {cooldown}-minute cooldown</Btn>
+          <Btn big onClick={() => use('cooldown')}>Use cooldown</Btn>
         </Dialog>
       ) : (
         <Dialog title="Cooldown" onClose={close}>
-          <StepStrip steps={[['lockOpen', 'Tap Unlock'], ['hourglass', `Wait ${cooldown} min`], ['check', `Open for ${dur(length)}`]]} />
-          <Tiles label="How long you wait" values={COOLDOWNS} value={cooldown} fmt={String} unit={() => 'min'} onChange={setCooldown} />
+          <StepStrip steps={[['lockOpen', 'Tap Unlock'], ['hourglass', `Wait ${dur(cooldown)}`], ['check', `Open for ${dur(length)}`]]} />
+          <HoursMinutes label="How long you wait" value={cooldown} max={MAX.cooldown} onChange={setCooldown} />
           <Btn big onClick={() => use('cooldown')}>Use cooldown</Btn>
         </Dialog>
       ))}
 
       {sheet === 'timer' && (variant === 'a' ? (
         <Dialog title="Timer" onClose={close}>
-          <BigValue value={dur(timer)} after={timer < 1440 ? `until ${clock(Date.now() + timer * 60_000)}` : `until ${when(Date.now() + timer * 60_000)}`} />
-          <Stops label="How long it stays locked" values={TIMERS} value={timer} fmt={(v) => (v >= 10080 ? '1 wk' : v >= 1440 ? '1 d' : `${v / 60} h`)} onChange={setTimer} />
-          <p className="up-say">Once on, Strict Mode stays locked for {durLong(timer)}. Nothing ends it early, this included.</p>
-          <Btn big onClick={() => use('timer')}>Use a {adj(timer)} timer</Btn>
+          <HoursMinutes label="How long it stays locked" value={timer} max={MAX.timer} onChange={setTimer} />
+          <p className="up-say">Turn it on now and it stays locked until {when(Date.now() + timer * 60_000)}. Nothing ends it early, this included.</p>
+          <Btn big onClick={() => use('timer')}>Use timer</Btn>
         </Dialog>
       ) : (
         <Dialog title="Timer" onClose={close}>
           <StepStrip steps={[['lock', 'Turn it on'], ['timer', `Locked ${dur(timer)}`], ['check', `Off at ${when(Date.now() + timer * 60_000)}`]]} />
-          <Tiles label="How long it stays locked" values={TIMERS} value={timer} cols={3} fmt={(v) => (v >= 10080 ? '1' : v >= 1440 ? '1' : `${v / 60}`)} unit={(v) => (v >= 10080 ? 'week' : v >= 1440 ? 'day' : v === 60 ? 'hour' : 'hours')} onChange={setTimer} />
+          <HoursMinutes label="How long it stays locked" value={timer} max={MAX.timer} onChange={setTimer} />
           <p className="up-say">Nothing ends a timer early.</p>
           <Btn big onClick={() => use('timer')}>Use timer</Btn>
         </Dialog>
@@ -240,7 +279,7 @@ export function UnlockProto({ variant }: { variant: Variant }) {
           {variant === 'b' && <StepStrip steps={[['share', 'You ask'], ['group', 'They allow it'], ['check', `Open for ${dur(length)}`]]} />}
           <span className="up-label" id="up-who">Who gets the ask</span>
           <PartnerPick list={PARTNERS} chosen={partners} labelledBy="up-who" onChange={setPartners} />
-          {variant === 'a' && <p className="up-say">You ask to unlock for 15 or 30 minutes, or to turn it off. They answer from Gatekeeper or a notification.</p>}
+          {variant === 'a' && <p className="up-say">You ask to unlock for {durLong(length)}, or to turn it off. They answer from Gatekeeper or a notification.</p>}
           <Btn big onClick={() => use('partner')}>Use a partner</Btn>
         </Dialog>
       )}
@@ -249,14 +288,13 @@ export function UnlockProto({ variant }: { variant: Variant }) {
         <Dialog title="Unlock length" onClose={close}>
           {variant === 'a' ? (
             <>
-              <BigValue value={`${length}`} after="minutes" />
-              <Stops label="How long it stays unlocked" values={LENGTHS} value={length} fmt={String} onChange={setLength} />
-              <p className="up-say">Unlock now and it locks again by itself at {clock(Date.now() + length * 60_000)}.</p>
+              <HoursMinutes label="How long it stays unlocked" value={length} max={MAX.length} onChange={setLength} />
+              <p className="up-say">Unlock now and it locks again by itself at {when(Date.now() + length * 60_000)}.</p>
             </>
           ) : (
             <>
-              <Tiles label="How long it stays unlocked" values={LENGTHS} value={length} fmt={String} unit={() => 'min'} onChange={setLength} />
-              <p className="up-say">Then it locks again by itself. Unlock now: locked again at {clock(Date.now() + length * 60_000)}.</p>
+              <HoursMinutes label="How long it stays unlocked" value={length} max={MAX.length} onChange={setLength} />
+              <p className="up-say">Then it locks again by itself. Unlock now: locked again at {when(Date.now() + length * 60_000)}.</p>
             </>
           )}
           <Btn big kind="tonal" onClick={close}>Done</Btn>
@@ -273,14 +311,14 @@ function UnlockChoice({ variant, method, cooldown, length, onClose, onPick }: {
   variant: Variant; method: Method; cooldown: number; length: number; onClose: () => void; onPick: (a: 'unlock' | 'off') => void
 }) {
   const [pick, setPick] = useState<'unlock' | 'off'>('unlock')
-  const needs = method === 'cooldown' ? `a ${cooldown}-minute wait` : method === 'pin' ? 'the PIN' : method === 'charger' ? 'your charger plugged in' : "a partner's OK"
+  const needs = method === 'cooldown' ? `a wait of ${durLong(cooldown)}` : method === 'pin' ? 'the PIN' : method === 'charger' ? 'your charger plugged in' : "a partner's OK"
   if (variant === 'a') return (
     <Dialog title="Unlock Strict Mode" onClose={onClose}>
       <p className="up-say up-say-top">Either way, it takes {needs}.</p>
       <div className="up-choices">
         <button type="button" className="up-choice" onClick={() => onPick('unlock')}>
           <span className="up-choice-ic"><Icon name="lockOpen" /></span>
-          <span className="col grow"><span className="up-choice-t">Unlock for {durLong(length)}</span><span className="up-choice-l">Locks again by itself at {clock(Date.now() + (method === 'cooldown' ? cooldown : 0) * 60_000 + length * 60_000)}</span></span>
+          <span className="col grow"><span className="up-choice-t">Unlock for {durLong(length)}</span><span className="up-choice-l">Locks again by itself at {when(Date.now() + (method === 'cooldown' ? cooldown : 0) * 60_000 + length * 60_000)}</span></span>
           <Icon name="chevRight" className="c-faint" />
         </button>
         <button type="button" className="up-choice" onClick={() => onPick('off')}>
@@ -291,7 +329,7 @@ function UnlockChoice({ variant, method, cooldown, length, onClose, onPick }: {
       </div>
     </Dialog>
   )
-  const first: [IconName, string] = method === 'cooldown' ? ['hourglass', `Wait ${cooldown} min`] : method === 'pin' ? ['dialpad', 'Enter the PIN'] : method === 'charger' ? ['charging', 'Plug in'] : ['group', 'A partner allows it']
+  const first: [IconName, string] = method === 'cooldown' ? ['hourglass', `Wait ${dur(cooldown)}`] : method === 'pin' ? ['dialpad', 'Enter the PIN'] : method === 'charger' ? ['charging', 'Plug in'] : ['group', 'A partner allows it']
   return (
     <Dialog title="Unlock Strict Mode" onClose={onClose}>
       <div className="ub-seg" role="radiogroup" aria-label="Unlock how">
@@ -300,7 +338,7 @@ function UnlockChoice({ variant, method, cooldown, length, onClose, onPick }: {
       </div>
       <StepStrip steps={[first, pick === 'unlock' ? ['lockOpen', `Open for ${dur(length)}`] : ['power', 'Off'], pick === 'unlock' ? ['lock', 'Locks again'] : ['shield', 'Until you turn it on']]} />
       <Btn big icon={pick === 'unlock' ? 'lockOpen' : 'power'} onClick={() => onPick(pick)}>
-        {method === 'cooldown' ? `Start the ${cooldown}-min wait` : method === 'pin' ? 'Enter the PIN' : method === 'charger' ? (pick === 'unlock' ? 'Unlock' : 'Turn off') : 'Ask'}
+        {method === 'cooldown' ? `Start the ${dur(cooldown)} wait` : method === 'pin' ? 'Enter the PIN' : method === 'charger' ? (pick === 'unlock' ? 'Unlock' : 'Turn off') : 'Ask'}
       </Btn>
     </Dialog>
   )
@@ -355,9 +393,9 @@ function CooldownScreen({ variant, wait, length, onCancel, onDone }: {
     <div className={cx('up-wait', ready && 'ready')} role="timer" aria-live="off">
       <div className="up-wait-body">
         <span className="up-wait-what">{ready ? 'Ready' : what}</span>
-        <span className="up-wait-n" aria-label={ready ? 'Ready' : `${mmss(left)} left`}>{ready ? <Icon name="lockOpen" size={56} /> : mmss(left)}</span>
+        <span className={cx('up-wait-n', left >= 3_600_000 && 'long')} aria-label={ready ? 'Ready' : `${mmss(left)} left`}>{ready ? <Icon name="lockOpen" size={56} /> : mmss(left)}</span>
         <span className="up-wait-line" aria-hidden><i style={{ transform: `scaleX(${1 - left / total})` }} /></span>
-        <span className="up-wait-at">{ready ? (wait.action === 'off' ? 'Tap to turn it off.' : `Open until ${clock(Date.now() + length * 60_000)}.`) : `Ready at ${clock(wait.end - skip)}. Stay on this screen: leaving it starts the wait over.`}</span>
+        <span className="up-wait-at">{ready ? (wait.action === 'off' ? 'Tap to turn it off.' : `Open until ${when(Date.now() + length * 60_000)}.`) : `Ready at ${when(wait.end - skip)}. Stay on this screen: leaving it starts the wait over.`}</span>
       </div>
       <div className="up-wait-act">
         {ready ? <Btn big icon={wait.action === 'off' ? 'power' : 'lockOpen'} onClick={onDone}>{wait.action === 'off' ? 'Turn off' : 'Unlock'}</Btn>
@@ -378,7 +416,7 @@ function CooldownScreen({ variant, wait, length, onCancel, onDone }: {
             <span className="ub-ws-t">{ready ? 'Waited' : 'Waiting'}</span>
             {!ready && <span className="ub-ws-n">{mmss(left)}</span>}
             {!ready && <span className="ub-ws-bar" aria-hidden><i style={{ transform: `scaleX(${1 - left / total})` }} /></span>}
-            <span className="ub-ws-l">{ready ? 'Done' : `Ready at ${clock(wait.end - skip)}`}</span>
+            <span className="ub-ws-l">{ready ? 'Done' : `Ready at ${when(wait.end - skip)}`}</span>
           </span>
         </li>
         <li className={ready ? 'now' : ''}>
