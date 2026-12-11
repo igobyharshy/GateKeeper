@@ -17,6 +17,7 @@ import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
 import { PeriodList, useDayRows, useWeekRows } from '../activity/PeriodList'
+import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
@@ -234,7 +235,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <div className="card pad"><Empty icon="today" title={span === 'day' && isNow ? 'Nothing yet today' : 'Nothing tracked'} /></div>
       ) : (
         <>
-          <Hero d={d} per={span === 'day' ? 1 : tracked.length} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
+          <Hero d={d} per={span === 'day' ? 1 : tracked.length}
+            seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
@@ -361,13 +363,16 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, periodWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
   /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
   totals?: boolean; onTotals?: (t: boolean) => void
+  /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
+  seal?: { owner: string; key: string; when: string }
   worth: Worth | null; onWorth: (w: Worth | null) => void
 }) {
   const { devices } = useLens()
+  const [sealPlays] = useState(() => !!seal && firstSeal(seal.owner, seal.key))
   const all = !!totals && per > 1
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
@@ -400,9 +405,11 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, periodWo
           )}
         </div>
         <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
-          <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
-            <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
-          </span>
+          {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
+            <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+              <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
+            </span>
+          )}
           {extra}
         </div>
       </div>

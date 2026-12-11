@@ -1,4 +1,4 @@
-// A day sealed (prototype, round 1): the first time you see a finished good day, its stars fill one by
+// A day sealed: the first time you see a finished good day, its stars fill one by
 // one while the well-spent time counts up, then one soft haptic pulse. Rare and earned (DESIGN.md,
 // Motion & Haptics): only a day that is over, only 3 stars or more, only once per day. Bad days get
 // their stars and nothing else. Transform and opacity only; with reduced motion, the end state at once
@@ -14,16 +14,24 @@ export function sealEarned(key: string, today: string, stars: number | null): bo
 }
 
 const SEEN = 'gk-sealed:'
-/** True the first time a day is seen sealed on this device (then never again). */
+/**
+ * True the first time a day is seen sealed on this device (then never again, even after a reload).
+ */
 export function firstSeal(owner: string, key: string): boolean {
+  const k = SEEN + owner + ':' + key
+  const known = decided.get(k)
+  if (known !== undefined) return known // the same page asking twice (React dev renders twice) gets the same answer
+  let first = false
   try {
-    if (localStorage.getItem(SEEN + owner + key)) return false
-    localStorage.setItem(SEEN + owner + key, '1')
-    return true
+    first = !localStorage.getItem(k)
+    if (first) localStorage.setItem(k, '1')
   } catch {
-    return false // storage blocked: no moment rather than one every time
+    // storage blocked: no moment rather than one every time
   }
+  decided.set(k, first)
+  return first
 }
+const decided = new Map<string, boolean>()
 
 /** Timing (ms): each star lands in STAR, the next starts STAGGER later, then the row settles. */
 const STAR = 280
