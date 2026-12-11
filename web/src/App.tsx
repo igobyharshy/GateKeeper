@@ -22,8 +22,9 @@ import { usePhoneInfo } from './phone'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
-/** /dev/blocking/<screen>: the phone's Blocking screens with fake data. Unlinked, no sign-in, no network; in every build so previews have it. */
-const DevBlocking = lazy(() => import('./dev/blocking/DevBlocking'))
+/** /dev/blocking/<screen>: the phone's Blocking screens with fake data. Unlinked, no sign-in, no network.
+ *  Dev server and Vercel preview builds only (never production), like the dashboard's were. */
+const DevBlocking = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/blocking/DevBlocking')) : null
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -162,7 +163,7 @@ function Shell() {
   // web app's own mobile layout, the same as in a phone's browser.
   const android = host() === 'android'
   const embed = android && !window.GatekeeperAndroid?.syncNow
-  if (pathname.startsWith('/dev/blocking')) return (
+  if (DevBlocking && pathname.startsWith('/dev/blocking')) return (
     <div className="app dev-blocking">
       <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/blocking/:screen?" element={<DevBlocking />} /></Routes></Suspense></div></main>
       <TooltipLayer />

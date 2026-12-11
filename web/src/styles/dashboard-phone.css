@@ -1,0 +1,99 @@
+/* The Dashboard on phones (web/src/pages/Dashboard.tsx, web/src/activity/*). Phones only: computers keep
+   their own layout. Values come from tokens.css. One inner grid: content starts at the card padding,
+   list rows bleed their state layer to --space-2 and keep their content on the same line. */
+
+@media (max-width: 860px) {
+  /* ---------- Where your time went: header, then one bar that never moves ---------- */
+  .where-list > .where-head { flex-wrap: nowrap; min-height: var(--target); }
+  .where-list > .where-head .t-tm { flex: 1 1 auto; min-width: 0; }
+  .where-filter { align-self: flex-start; }
+  .where-bar { display: flex; align-items: center; justify-content: space-between; height: var(--target); margin: 0 calc(-1 * var(--space-2)); }
+  /* The order: icon on the app icons' centre line, its name beside it. */
+  .where-sort { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); height: var(--target); padding: 0 var(--space-3); border-radius: var(--r-full);
+    font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface-variant); }
+  .where-sort .icon { color: var(--on-surface-variant); }
+  .where-bar > .ibtn { width: var(--target); height: var(--target); }
+  .where-bar > .where-search { flex: 1; height: var(--target); margin: 0; padding: 0 var(--space-1) 0 var(--space-3); border-radius: var(--r-full); }
+
+  /* ---------- The period card: Timeline (or Calendar) / List on the left, colours on the right ---------- */
+  .period-head { flex-wrap: nowrap; justify-content: space-between; min-height: var(--target); margin-bottom: var(--space-2); }
+  /* Two segmented controls share the line: the filled segment shows the choice, no check mark. */
+  .period-head .seg > button .icon { display: none; }
+
+  /* ---------- Days, weeks and months as rows ---------- */
+  .plist2 { display: flex; flex-direction: column; gap: var(--space-1); }
+  .prow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); row-gap: var(--space-1);
+    width: calc(100% + 2 * var(--space-2)); margin: 0 calc(-1 * var(--space-2)); padding: var(--space-3) var(--space-2); border-radius: var(--r-md);
+    text-align: left; color: var(--on-surface); }
+  .prow.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .prow:disabled { cursor: default; }
+  .prow:disabled::after { display: none; }
+  .prow-label { font: var(--t-body-l); letter-spacing: 0.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow-value { font: var(--t-title-m); letter-spacing: 0.15px; white-space: nowrap; }
+  .prow.empty { min-height: var(--target); padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .prow.empty .prow-value { font: var(--t-body-m); color: var(--on-surface-variant); }
+  .prow-stars { display: flex; align-items: center; min-height: 20px; font: var(--t-body-s); }
+  .prow .stars { color: var(--outline); }
+  .prow-note { font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+  .prow.on .prow-note, .prow.on .prow-names { color: inherit; opacity: 0.8; }
+  .prow-strip { grid-column: 1 / -1; display: flex; gap: 2px; height: 6px; margin-top: var(--space-1); }
+  .prow-strip > i { display: block; min-width: 3px; border-radius: 3px; }
+  .prow-names { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-s); color: var(--on-surface-variant); }
+  .prow.skeleton { height: 108px; width: 100%; margin: 0; }
+  .plist2-back { display: inline-flex; align-items: center; gap: var(--space-2); align-self: flex-start; height: var(--target); padding: 0 var(--space-3) 0 var(--space-2);
+    margin-left: calc(-1 * var(--space-2)); border-radius: var(--r-full); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--primary); }
+
+  /* ---------- One left line: every card's content starts at the card padding ---------- */
+  /* List rows bleed their state layer into the padding and keep their content on the line. */
+  .where-list .wl > .wl-row, .where-list .wl > .ct-row { width: calc(100% + 2 * var(--space-2)); margin: 0 calc(-1 * var(--space-2)); padding-left: var(--space-2); padding-right: var(--space-2); }
+  .where-list .wl-more { margin-left: calc(30px + var(--space-3) - var(--space-3)); padding: 0 var(--space-3); height: var(--target); }
+  /* Week strips: day names on the line, totals on the right edge, 44 px rows. */
+  .wk { gap: var(--space-1); }
+  .wk-row { min-height: 44px; padding: var(--space-1) 0; }
+  .wk-row .track { height: 36px; }
+  .wk-row .when { padding-left: 0; }
+  .wk-row .tot { padding-right: 0; }
+  /* Blocked: rows on the same 48 px rhythm as the other lists. */
+  .blocked-card .blk-row { min-height: var(--target); }
+
+  /* The "Today" chip keeps its place on today, so the line under the title never reflows. */
+  .now-chip.held { visibility: hidden; }
+
+  /* ---------- Zoom bar: back to the whole day, and handles you can hit ---------- */
+  .tl2-zoom { margin-top: var(--space-2); }
+  .tl2-zoom .zbtns { visibility: visible; }
+  .tl2-zoom .zbtns > .ibtn:not(.zfit) { display: none; }
+  .tl2-zoom .zfit { display: grid; position: relative; width: 28px; height: 28px; color: var(--on-surface-variant); }
+  .tl2-zoom .zfit::before { content: ''; position: absolute; inset: calc((28px - var(--target)) / 2); }
+  .tl2-zoom .zfit.held { visibility: hidden; }
+  /* 44 px to touch under the 18 px bar and 16 px handles (the lanes stay clear above). */
+  .zbar::before { content: ''; position: absolute; inset: -13px 0; }
+  .zh::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
+
+  /* A block is the rule working, not an error: the icon stays quiet. */
+  .blocked-card .blk-row > .icon.c-error { color: var(--on-surface-variant); }
+}
+
+/* Phones, a week or longer: flat tabs across the top of the period card (Timeline · Days, or Calendar
+   · Weeks · Days for a month). Not pills: a label and a line under the open one. */
+@media (max-width: 860px) {
+  .card.tabbed { overflow: clip; }
+  .ctabs { display: flex; align-items: center; margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) var(--space-3); padding: 0 var(--card-pad) 0 var(--space-1); border-bottom: 1px solid var(--outline-variant); }
+  /* Tabs as wide as their labels, from the left: they stay put whether or not the chip is there. */
+  .ctabs-list { display: flex; flex: 1; min-width: 0; }
+  .ctab { flex: none; display: flex; justify-content: center; min-height: 48px; padding: 0 var(--space-3); font: var(--t-title-s); color: var(--on-surface-variant); }
+  .ctab > span { position: relative; display: flex; align-items: center; }
+  .ctab.on { color: var(--primary); }
+  .ctab.on > span::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px 3px 0 0; background: var(--primary); }
+  .card.tabbed .plist2 { margin-top: calc(-1 * var(--space-3)); }
+}
+
+/* The Rating chip (phones): one tap colours the timeline, or the lists' strips, by rating. Its 48 px
+   touch area comes from phone.css (.chip::before). Not .rating-chip: that's the report's rating badge. */
+.colour-by { display: flex; align-items: center; flex: none; margin-left: auto; }
+
+/* The hero's number swaps between time a day and the total (weeks, months); the other one is on show
+   under it, as a button that does the same. */
+.hero-swap { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
+.hero-other::before { content: ''; position: absolute; inset: -6px 0; }

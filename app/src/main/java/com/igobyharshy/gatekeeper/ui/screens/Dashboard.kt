@@ -7,6 +7,8 @@ import android.graphics.Color as AColor
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.Build
+import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.JsResult
@@ -242,6 +244,21 @@ class DashboardWeb(context: Context) {
             val mode = o.optString("theme").ifBlank { null }
             val accent = o.optString("accent").ifBlank { null }
             view.post { ThemePrefs.set(app, mode = mode, accent = accent) }
+        }
+
+        /**
+         * A haptic the page asks for (web/src/ui/haptic.ts): "tick" for a toggle, "confirm" for a
+         * firmer yes, "milestone" for the rare day-sealed moment. Uses the view's own haptics, so it
+         * follows the phone's touch-feedback setting and needs no permission.
+         */
+        @JavascriptInterface
+        fun haptic(kind: String) {
+            val constant = when (kind) {
+                "milestone", "confirm" ->
+                    if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.LONG_PRESS
+                else -> HapticFeedbackConstants.CLOCK_TICK
+            }
+            view.post { view.performHapticFeedback(constant) }
         }
 
         /**

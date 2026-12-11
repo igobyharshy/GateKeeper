@@ -79,6 +79,7 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 .tl2-lane .who .icon { flex: none; }
 .tl2-lane .track { position: relative; height: 40px; border-radius: 10px; background: var(--tl-track); overflow: hidden; }
 .tl2-lane .track > .grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--outline-variant); opacity: 0.45; }
+.tl2-lane .loc { min-width: 4px; }
 .tl2-lane .blk { position: absolute; top: 5px; bottom: 5px; min-width: 2px; padding: 0; border: 0; border-radius: 3px; cursor: pointer; transition: opacity 120ms var(--ease), transform 120ms var(--ease); }
 @media (hover: hover) { .tl2-lane .blk:hover { transform: scaleY(1.14); z-index: 1; } }
 .tl2-lane .blk.dim { opacity: 0.18; }
@@ -305,6 +306,8 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 .tl2-zoom { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 2px; }
 .tl2-zoom .zbtns { display: flex; gap: 2px; }
+.tl2-zoom .zfit { display: none; }
+.tl2 { touch-action: pan-y; }
 .zbar { position: relative; height: 18px; border-radius: 9px; background: var(--tl-track); touch-action: none; }
 .zbar .u { position: absolute; top: 6px; bottom: 6px; border-radius: 1px; background: var(--outline); opacity: 0.35; pointer-events: none; }
 .zbar .m { position: absolute; top: 2px; bottom: 2px; border-radius: 1px; background: var(--on-surface); opacity: 0.9; pointer-events: none; z-index: 2; }
@@ -575,3 +578,19 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 .blocked-card .blk-row { display: flex; align-items: center; gap: 12px; min-height: 40px; }
 .blocked-card .blk-row .ellipsis { flex: 1; min-width: 0; }
 .blocked-card .link, .asks .link { margin-top: 8px; }
+
+/* A day sealed (activity/Reward.tsx): stars fill one by one, the row settles, the line fades in. Transform and opacity only. */
+.seal { display: inline-flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+.seal-stars { display: inline-flex; gap: 1px; }
+.seal-star { position: relative; display: inline-grid; }
+.seal-star > .icon { grid-area: 1 / 1; }
+.seal-o { color: var(--outline); }
+.seal-on { color: var(--star); }
+.seal.play .seal-on { animation: seal-star var(--seal-star) var(--ease) both; animation-delay: calc(var(--i) * var(--seal-stagger)); }
+.seal.play .seal-stars { animation: seal-settle var(--seal-settle) var(--ease) both; animation-delay: calc((var(--seal-n) - 1) * var(--seal-stagger) + var(--seal-star)); }
+.seal.play .seal-line { animation: seal-fade 200ms var(--ease) both; }
+.seal-line { display: flex; flex-direction: column; align-items: flex-end; font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+@keyframes seal-star { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.15); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes seal-settle { 50% { transform: scale(1.04); } }
+@keyframes seal-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .seal.play .seal-on, .seal.play .seal-stars, .seal.play .seal-line { animation: none; } }

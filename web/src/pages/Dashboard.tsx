@@ -16,12 +16,26 @@ import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activ
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
+import { PeriodList, useDayRows, useWeekRows } from '../activity/PeriodList'
+import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
 /** The longest custom range: each day is its own request the first time it's opened. */
 const MAX_RANGE = 92
+
+/** A small choice kept between visits (in this browser). */
+function useStored<T extends string>(key: string, values: readonly T[], fallback: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => { try { const x = localStorage.getItem(key) as T | null; return x && values.includes(x) ? x : fallback } catch { return fallback } })
+  return [v, (n) => { setV(n); try { localStorage.setItem(key, n) } catch { /* storage blocked */ } }]
+}
+/** Phones: which tab of the period card is open: the timeline (a calendar for a month), its weeks or its days. */
+type Tab = 'line' | 'weeks' | 'days'
+const TABS = ['line', 'weeks', 'days'] as const
+/** Weeks and months: whether the hero's big number is the time a day or the total. */
+type Measure = 'day' | 'total'
+const MEASURES = ['day', 'total'] as const
 
 const validKey = (k: string) => /^\d{4}-\d{2}-\d{2}$/.test(k) && !isNaN(parseIso(k).getTime())
 const daysBetween = (a: string, b: string) => {
@@ -95,16 +109,28 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   // A partner's dashboard shows only what they share (Build 29).
   const { scope } = lens
   const showLine = scope.timeline || (span !== 'day' && !strips0(span, n))
+  // Phones, a week or longer: the card has two tabs, the timeline (or calendar) and its days as a list.
+  const [tab, setTab] = useStored<Tab>('gk-dash-tab', TABS, 'line')
+  const [measure, setMeasure] = useStored<Measure>('gk-dash-measure', MEASURES, 'day')
+  const totals = span !== 'day' && measure === 'total'
+  const tabbed = phone && span !== 'day'
+  const tabs: { value: Tab; label: string }[] = strips0(span, n) ? [{ value: 'line', label: 'Timeline' }, { value: 'days', label: 'Days' }]
+    : [{ value: 'line', label: 'Calendar' }, { value: 'weeks', label: 'Weeks' }, { value: 'days', label: 'Days' }]
+  const open: Tab = !tabbed ? 'line' : !showLine ? 'days' : tabs.some((t) => t.value === tab) ? tab : 'line'
+  // Phones: one chip colours the timeline (and the lists' strips) by rating instead of by app. A
+  // calendar is always by rating.
+  const byRating = rated && colorBy === 'worth'
+  const ratingChip = phone && rated && scope.apps && !(open === 'line' && span !== 'day' && !strips0(span, n)) && (
+    <span className="colour-by"><Chip kind="filter" icon="palette" sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
+  )
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
-  const go = (s: Span, k: string) => {
-    reset()
-    if (s === 'custom') nav(`/range/${addKey(k, -13)}/${k}`)
-    else if (s === 'day') nav(k >= today ? '/' : `/day/${k}`)
-    else if (s === 'week') nav(k >= today ? '/week' : `/week/${k}`)
-    else nav(k.slice(0, 7) >= today.slice(0, 7) ? '/month' : `/month/${k.slice(0, 7)}`)
-  }
+  const pathOf = (s: Span, k: string) => s === 'custom' ? `/range/${addKey(k, -13)}/${k}`
+    : s === 'day' ? (k >= today ? '/' : `/day/${k}`)
+      : s === 'week' ? (k >= today ? '/week' : `/week/${k}`)
+        : k.slice(0, 7) >= today.slice(0, 7) ? '/month' : `/month/${k.slice(0, 7)}`
+  const go = (s: Span, k: string) => { reset(); nav(pathOf(s, k)) }
   const anchor = last > today ? today : last
   const pickSpan = (s: Span) => {
     if (s === 'custom') setRangeOpen(!rangeOpen)
@@ -137,7 +163,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     return out
   }, [locate, keys, dsm])
 
-  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  // Phones keep the chip's place on the current period too (hidden), so the line never reflows.
+  const nowChip = (!isNow || phone) && <button type="button" className={cx('now-chip state', isNow && 'held')} aria-hidden={isNow || undefined} tabIndex={isNow ? -1 : undefined} onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
@@ -208,26 +235,34 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <div className="card pad"><Empty icon="today" title={span === 'day' && isNow ? 'Nothing yet today' : 'Nothing tracked'} /></div>
       ) : (
         <>
-          <Hero d={d} per={span === 'day' ? 1 : tracked.length} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
+          <Hero d={d} per={span === 'day' ? 1 : tracked.length}
+            seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
-          {showLine && <section className="card pad">
-            <div className="card-head">
+          {(showLine || tabbed) && <section className={cx('card pad', tabbed && 'tabbed')}>
+            {tabbed ? (
+              showLine ? <CardTabs<Tab> value={open} onChange={setTab} items={tabs} trail={ratingChip} />
+                : <div className="card-head"><span className="t-tm">Days</span>{ratingChip}</div>
+            ) : <div className="card-head">
               <span className="t-tm">{span === 'day' ? 'Timeline' : strips ? 'Day by day' : 'Calendar'}</span>
-              {rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
-            </div>
-            {span === 'day' ? (
+              {phone ? ratingChip : rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
+            </div>}
+            {open === 'days' ? (
+              <DayRows first={start} last={last} today={today} device={device} byWorth={byRating} onDay={(k) => go('day', k)} />
+            ) : open === 'weeks' ? (
+              <WeekRows first={start} last={last} today={today} device={device} byWorth={byRating} total={totals} onWeek={(k) => go('week', k)} />
+            ) : span === 'day' ? (
               <Timeline act={d.act} items={d.stats.items} idx={catIndex} devices={deviceMap} dayStartMs={parseIso(start).getTime() + dsm * 60_000} isToday={isNow}
                 colorBy={rated ? colorBy : 'apps'} selected={selected?.startsWith('cat:') && scope.apps ? null : selected} onSelect={pick} locate={locate} hover={hover} />
             ) : strips ? (
               <WeekStrips days={days} keys={keys} today={today} dsm={dsm} items={d.stats.items} colorBy={rated ? colorBy : 'apps'}
                 selected={hover ?? (selected?.startsWith('cat:') ? null : selected)} locate={locate} onDay={(k) => go('day', k)} />
             ) : (
-              <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} />
+              <MonthGrid days={days} start={start} n={n} today={today} dsm={dsm} hits={hits} onDay={(k) => go('day', k)} short={phone} />
             )}
           </section>}
-          {(span === 'week' || span === 'month') && <PeriodList kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
+          {!phone && (span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
               period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
@@ -328,13 +363,21 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, periodWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+  /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
+  totals?: boolean; onTotals?: (t: boolean) => void
+  /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
+  seal?: { owner: string; key: string; when: string }
   worth: Worth | null; onWorth: (w: Worth | null) => void
 }) {
   const { devices } = useLens()
-  const k = 1 / Math.max(1, per)
+  const [sealPlays] = useState(() => !!seal && firstSeal(seal.owner, seal.key))
+  const all = !!totals && per > 1
+  const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
+  // The other measure, always on show under the number: tap either to swap them.
+  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} in all`) : null
   const rated = anyRated(d.stats)
   const parts = split(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
@@ -347,15 +390,26 @@ function Hero({ d, prevTotal, soFar, device, per = 1, periodWord, extra, worth, 
     <section className="hero card">
       <div className="hero-top">
         <div className="col">
-          <span className="hero-num t-num">{fmtDuration(total)}</span>
+          {other ? (
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? 'in all' : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
+          ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>a day</span>}
-            {!!prevTotal && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
+            {per > 1 && <span>{all ? 'in all' : 'a day'}</span>}
+            {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
+          {other && (
+            <button type="button" className="hero-other state" onClick={() => onTotals!(!all)}>
+              <span className="t-num">{other}</span><Icon name="reorder" size={16} />
+            </button>
+          )}
         </div>
         <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
-          <Stars n={d.score ? d.score.stars : null} size={22} />
+          {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
+            <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+              <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
+            </span>
+          )}
           {extra}
         </div>
       </div>
@@ -477,7 +531,10 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, 
 }
 
 /** A month, or any longer range, as a calendar of days. */
-function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void }) {
+/** Phones: a cell is ~48 px wide, so its time is whole hours ("11h") or minutes; the exact time is in its name. */
+const shortTime = (s: number) => (s >= 3600 ? `${Math.round(s / 3600)}h` : `${Math.max(1, Math.round(s / 60))}m`)
+
+function MonthGrid({ days, start, n, today, hits, onDay, short }: { days: ActDay[]; start: string; n: number; today: string; dsm: number; hits?: Set<string>; onDay: (k: string) => void; short?: boolean }) {
   const byKey = new Map(days.map((x) => [x.key, x]))
   const lead = (parseIso(start).getDay() + 6) % 7
   const max = Math.max(3600, ...days.map((x) => x.stats.totalS))
@@ -492,9 +549,10 @@ function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; sta
         const parts = x && anyRated(x.stats) ? split(x.stats) : null
         return (
           <button key={k} type="button" className={cx('mcell state', k === today && 'today', !s && 'none', hits?.has(k) && 'hit')} disabled={!s} onClick={() => onDay(k)}
+            aria-label={short && s ? `${parseIso(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmtDuration(s)}` : undefined}
             style={{ ['--a' as string]: `${Math.round(4 + (s / max) * 22)}%` }}>
             <span className="n">{n > 31 && (i === 0 || parseIso(k).getDate() === 1) ? parseIso(k).toLocaleDateString([], { month: 'short', day: 'numeric' }) : parseIso(k).getDate()}</span>
-            {s > 0 && <span className="t t-num">{fmtDuration(s)}</span>}
+            {s > 0 && <span className="t t-num">{short ? shortTime(s) : fmtDuration(s)}</span>}
             {parts && <span className="mini">{(['good', 'neutral', 'wasted'] as Worth[]).map((w) => parts[w] > 0 && <i key={w} style={{ flexGrow: parts[w], background: WORTH[w].color }} />)}</span>}
           </button>
         )
@@ -507,7 +565,7 @@ function MonthGrid({ days, start, n, today, hits, onDay }: { days: ActDay[]; sta
  * Every week (or month) in a list: stars, time a day, how it split, so you can compare them without
  * stepping through one by one. Tap one to open it.
  */
-function PeriodList({ kind, last, today, current, onPick }: { kind: 'week' | 'month'; last: string; today: string; current: string; onPick: (k: string) => void }) {
+function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'month'; last: string; today: string; current: string; onPick: (k: string) => void }) {
   const { catIndex, deviceMap } = useLens()
   const n = kind === 'week' ? 8 : 6
   // Weeks are the 7 days ending on a date; the list ends with the newest one you can open.
@@ -562,4 +620,32 @@ function PeriodList({ kind, last, today, current, onPick }: { kind: 'week' | 'mo
       )}
     </section>
   )
+}
+
+/** Flat tabs across the top of a card: the label, and a line under the open one. */
+function CardTabs<T extends string>({ value, onChange, items, trail }: { value: T; onChange: (v: T) => void; items: { value: T; label: string }[]; trail?: ReactNode }) {
+  return (
+    <div className="ctabs">
+      <div className="ctabs-list" role="tablist">
+        {items.map((it) => (
+          <button key={it.value} type="button" role="tab" aria-selected={it.value === value} className={cx('ctab state', it.value === value && 'on')} onClick={() => onChange(it.value)}>
+            <span>{it.label}</span>
+          </button>
+        ))}
+      </div>
+      {trail}
+    </div>
+  )
+}
+
+/** The days [first, last], newest first, one row each. */
+function DayRows({ first, last, today, device, byWorth, onDay }: { first: string; last: string; today: string; device: string; byWorth: boolean; onDay: (k: string) => void }) {
+  const { rows, loading } = useDayRows(first, last, today, device, byWorth)
+  return <PeriodList rows={rows} onOpen={onDay} loading={loading} count={Math.min(7, daysBetween(first, last) + 1)} />
+}
+
+/** The calendar weeks of [first, last], newest first, one row each; a row opens that week. */
+function WeekRows({ first, last, today, device, byWorth, total, onWeek }: { first: string; last: string; today: string; device: string; byWorth: boolean; total: boolean; onWeek: (k: string) => void }) {
+  const { rows, loading } = useWeekRows(first, last, today, device, byWorth, total)
+  return <PeriodList rows={rows} onOpen={onWeek} loading={loading} count={5} />
 }
