@@ -24,6 +24,8 @@ const ICON: Record<StrictState, IconName> = { off: 'shield', locked: 'lock', unl
 const WORD: Record<StrictState, string> = { off: 'Off', locked: 'Locked', unlocked: 'Unlocked', on: 'On', unknown: 'Not set up' }
 
 const mins = (ms: number) => Math.max(1, Math.ceil(ms / 60_000))
+/** "35 min", "1 h 35 min" */
+const span = (ms: number) => { const m = mins(ms); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` }
 const at = (ms: number) => new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
 /** How you unlock with these settings: "Wait 15 min to unlock". */
@@ -52,8 +54,10 @@ export function pcWords(st: StrictSettings, now = Date.now()): StrictWords {
 export function phoneWords(s: { on: boolean; locked: boolean; method?: string; unlockedUntil?: number | null } | undefined, now = Date.now()): StrictWords {
   const state: StrictState = !s ? 'unknown' : !s.on ? 'off' : s.locked ? 'locked' : 'unlocked'
   const left = s?.unlockedUntil && s.unlockedUntil > now ? s.unlockedUntil - now : 0
-  const line = state === 'locked' ? (s?.method && METHOD_WITH[s.method] ? `Unlocks with ${METHOD_WITH[s.method]}` : '')
-    : state === 'unlocked' ? (left ? `Locks again in ${mins(left)} min` : 'Unlocked for now')
+  // A phone's wait can be up to a day (Build 39), so it isn't called short there.
+  const how = s?.method === 'cooldown' ? 'a wait' : s?.method ? METHOD_WITH[s.method] : undefined
+  const line = state === 'locked' ? (how ? `Unlocks with ${how}` : '')
+    : state === 'unlocked' ? (left ? `Locks again in ${span(left)}` : 'Unlocked for now')
     : ''
   return { state, word: WORD[state], line, icon: ICON[state] }
 }
