@@ -103,7 +103,9 @@ const tabOf = (path: string) => TABS.find((t) => t.match.test(path))
  * tab fades in. Only the content moves, never the bars.
  */
 function usePageMotion(content: React.RefObject<HTMLDivElement | null>, phone: boolean) {
-  const { pathname } = useLocation()
+  const loc = useLocation()
+  // A device picked in a list (?d=…, Strict Mode) is a page one level under the list.
+  const pathname = loc.pathname + (new URLSearchParams(loc.search).has('d') ? '/d' : '')
   const prev = useRef(pathname)
   useLayoutEffect(() => {
     const from = prev.current

@@ -1,5 +1,12 @@
 package com.igobyharshy.gatekeeper.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -86,7 +93,18 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     }
 
     CompositionLocalProvider(LocalSnackbar provides snackbar) {
-        NavHost(navController = nav, startDestination = start) {
+        // The same motion as the web pages it sits among (phone.css page-push / page-pop): the new
+        // screen slides 32 dp in from the side it comes from and fades in, 250 ms, standard easing.
+        val slide = with(LocalDensity.current) { 32.dp.roundToPx() }
+        val ease = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+        NavHost(
+            navController = nav,
+            startDestination = start,
+            enterTransition = { fadeIn(tween(250, easing = ease)) + slideInHorizontally(tween(250, easing = ease)) { slide } },
+            exitTransition = { fadeOut(tween(100)) },
+            popEnterTransition = { fadeIn(tween(250, easing = ease)) + slideInHorizontally(tween(250, easing = ease)) { -slide } },
+            popExitTransition = { fadeOut(tween(100)) },
+        ) {
             composable(Routes.ONBOARDING) {
                 OnboardingFlow(onDone = {
                     vm.store.updateSettings { it.copy(onboardingDone = true) }

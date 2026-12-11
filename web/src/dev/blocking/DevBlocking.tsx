@@ -274,8 +274,12 @@ function StrictListDev({ state }: { state: string }) {
   const rows: StrictListRow[] = state === 'browser'
     ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcOff }, { id: 'p1', name: 'Pixel', icon: 'phone', words: W.locked }]
     : state === 'several'
-      ? [{ id: 'here', name: 'This phone', icon: 'phone', words: W.locked }, { id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcUnlocked },
-        { id: 'p1', name: 'Work phone', icon: 'phone', words: W.off }, { id: 'p2', name: LONG_NAME, icon: 'phone', words: W.unknown }, { id: 'p3', name: 'Old tablet', icon: 'phone', words: W.unlocked }]
+      ? [{ id: 'here', name: 'This phone', icon: 'phone', words: W.locked, group: 'here' },
+        { id: 'c1', opens: 'pc', name: 'Home PC', icon: 'pc', words: W.pcUnlocked, group: 'pc', sub: 'With Chrome, Firefox' },
+        { id: 'c2', opens: 'pc', name: 'Work laptop', icon: 'pc', words: W.pcUnlocked, group: 'pc', sub: 'With Edge' },
+        { id: 'c3', opens: 'pc', name: 'Chrome', icon: 'web', words: W.pcUnlocked, group: 'pc', sub: 'Browser' },
+        { id: 'p1', name: 'Work phone', icon: 'phone', words: W.off, group: 'phones' }, { id: 'p2', name: LONG_NAME, icon: 'phone', words: W.unknown, group: 'phones' },
+        { id: 'p3', name: 'Old tablet', icon: 'phone', words: W.unlocked, group: 'phones' }]
       : [{ id: 'here', name: 'This phone', icon: 'phone', words: W.off }, { id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcLocked }]
   return (
     <>

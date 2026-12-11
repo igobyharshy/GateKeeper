@@ -14,7 +14,9 @@ import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, conf
 import { StrictComputers } from './blocking/StrictComputers'
 import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
-import { StrictDeviceList } from './blocking/StrictDeviceList'
+import { StrictDeviceList, type StrictListRow } from './blocking/StrictDeviceList'
+import { choosable } from './blocking/ProfileDevices'
+import { deviceIcon, shortDevice } from './report/parts'
 import { useShares } from './share'
 
 export function clock12(minutes: number): string {
@@ -429,7 +431,7 @@ export function StrictPage() {
   const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
   const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
   const thisPhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
-  const pcCount = devices.filter((d) => d.kind !== 'android' && !d.parent_id).length
+  const pcNames = choosable(devices).filter((m) => m.machine.kind !== 'android').map((m) => shortDevice(m.machine))
   const phoneRow = (p: Device): StrictDev => {
     const here = p === thisPhone
     const s = here && info?.strict ? info.strict : p.meta?.strict
@@ -446,7 +448,7 @@ export function StrictPage() {
   const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
   const rows: StrictDev[] = [
     ...(thisPhone ? [phoneRow(thisPhone)] : []),
-    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: !st.enabled ? 'Off' : locked ? 'Locked' : temp ? 'Unlocked for now' : 'On', sub: pcCount ? `${pcCount} computer${pcCount === 1 ? '' : 's'}, one Strict Mode` : 'One Strict Mode for all' }] : []),
+    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: !st.enabled ? 'Off' : locked ? 'Locked' : temp ? 'Unlocked for now' : 'On', sub: pcNames.length ? `${pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')} · one Strict Mode` : 'One Strict Mode for all' }] : []),
     ...phones.filter((p) => p !== thisPhone).map(phoneRow),
   ]
   useEffect(() => { if (loaded) rememberCount('strict', rows.length) }, [loaded, rows.length])
@@ -463,10 +465,17 @@ export function StrictPage() {
     ? <StrictPhonePage name={r.phone.name} words={phoneWords(r.phone.meta?.strict)} method={r.phone.meta?.strict?.method}
         seen={seen(r.phone.last_seen_at)} onComputers={hasPc ? () => setParams({ d: 'pc' }, { replace: true }) : undefined} />
     : <StrictComputersPhone />)
-  const phoneList = (
-    <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }}
-      rows={rows.map((r) => ({ id: r.id, name: r.name, icon: r.icon, words: r.phone ? phoneWords(r.here && info?.strict ? info.strict : r.phone.meta?.strict) : pcWords(st) }))} />
-  )
+  // Every device by name: this phone, each computer and browser (one Strict Mode for them all), the other phones.
+  const machines = choosable(devices).filter((m) => m.machine.kind !== 'android')
+  const listRows: StrictListRow[] = rows.flatMap((r): StrictListRow[] => {
+    if (r.phone) return [{ id: r.id, name: r.name, icon: r.icon, group: r.here ? 'here' : 'phones', words: phoneWords(r.here && info?.strict ? info.strict : r.phone.meta?.strict) }]
+    if (!machines.length) return [{ id: 'pc', name: r.name, icon: r.icon, group: 'pc', words: pcWords(st), sub: 'Every computer and browser you add' }]
+    return machines.map(({ machine, browsers }) => ({
+      id: machine.id, opens: 'pc', name: shortDevice(machine), icon: deviceIcon(machine.kind), group: 'pc' as const, words: pcWords(st),
+      sub: browsers.length ? `With ${browsers.map(shortDevice).join(', ')}` : deviceIcon(machine.kind) === 'web' ? 'Browser' : 'Computer',
+    }))
+  })
+  const phoneList = <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }} rows={listRows} />
   const list = (
     <div className="strict-devs" role="list">
       {rows.map((r) => (

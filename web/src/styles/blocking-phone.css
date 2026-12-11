@@ -60,6 +60,9 @@
   .sx-intro { margin: var(--space-1) var(--space-1) var(--space-4); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
   .sx-row-state { display: inline-flex; align-items: center; gap: var(--space-1); }
   .sx-row-state.locked, .sx-row-state.unlocked, .sx-row-state.on { color: var(--primary); }
+  .sx-group { display: flex; flex-direction: column; }
+  .sx-group-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); margin: calc(-1 * var(--space-1)) var(--space-1) var(--space-3); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .sx-group-shared::before { content: '·'; margin-right: var(--space-2); }
   .sx { display: flex; flex-direction: column; padding-bottom: var(--space-4); }
   .sx-status { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-high); }
   .sx-status-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: var(--r-full); background: var(--surface-lowest); color: var(--on-surface-variant); }
