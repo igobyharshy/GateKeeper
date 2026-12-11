@@ -15,6 +15,7 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, TrackingSettings } from '../../shared/model'
+import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
 import { Blocker, appSets, type InUse } from './blocker'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
@@ -157,7 +158,7 @@ async function refreshRules(token: string) {
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
     sb.select<{ tracking: TrackingSettings | null }>(token, 'settings', 'select=tracking'),
   ])
-  rules = { sets, background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
+  rules = { sets: forDevice(sets, [config.deviceId]), background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
   writeJson('rules.json', rules)
 }
 

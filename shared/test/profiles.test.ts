@@ -1,7 +1,7 @@
 // Run: npx esbuild shared/test/profiles.test.ts --bundle --platform=node --outfile=/tmp/pr.cjs && node /tmp/pr.cjs
 import assert from 'node:assert/strict'
 import { DEFAULT_BLOCK_CONFIG } from '../model'
-import { archivePatch, clockShort, contentsLine, copyName, isArchived, pauseNeeded, pauseOn, profileLine, restorePatch, whenLine } from '../profiles'
+import { archivePatch, clockShort, contentsLine, copyName, forDevice, isArchived, onDevice, pauseNeeded, pauseOn, profileLine, restorePatch, whenLine } from '../profiles'
 
 const cfg = (p: Partial<typeof DEFAULT_BLOCK_CONFIG> = {}) => ({ ...DEFAULT_BLOCK_CONFIG, ...p })
 const NOW = Date.parse('2026-11-30T16:00:00Z')
@@ -46,5 +46,14 @@ assert.equal(contentsLine(cfg({ phone: { sections: ['ig_reels'], allSites: true 
 assert.equal(profileLine({ enabled: false, config: on.config }), '1 rule · Off')
 assert.equal(profileLine({ ...on, ...archivePatch(on) }), '1 rule · Archived')
 assert.equal(copyName('Work', ['Work', 'Copy of Work']), 'Copy of Work 2')
+
+// Per-device profiles: none chosen = everywhere; a computer covers its browsers (the browser passes its parent's id).
+assert.equal(onDevice(cfg(), ['phone1']), true)
+assert.equal(onDevice(cfg({ devices: [] }), ['phone1']), true)
+assert.equal(onDevice(cfg({ devices: ['pc1'] }), ['phone1']), false)
+assert.equal(onDevice(cfg({ devices: ['pc1'] }), ['browser1', 'pc1']), true)
+assert.equal(onDevice(cfg({ devices: ['pc1'] }), ['browser1', null]), false)
+const here = forDevice([{ id: 'a', enabled: true, config: cfg({ devices: ['pc1'] }) }, { id: 'b', enabled: true, config: cfg() }], ['phone1'])
+assert.deepEqual(here.map((s) => [s.enabled, !!s.elsewhere]), [[false, true], [true, false]])
 
 console.log('profiles: all passed')

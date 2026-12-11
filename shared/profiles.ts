@@ -100,3 +100,15 @@ export function copyName(name: string, names: Iterable<string>): string {
   for (let i = 2; taken.has(n); i++) n = `${base} ${i}`
   return n
 }
+
+/**
+ * A profile limited to some devices (config.devices) applies only there. [ids]: this device's id,
+ * and for a browser also its computer's (a computer chosen covers the browsers on it).
+ */
+export const onDevice = (c: { devices?: string[] } | null | undefined, ids: (string | null | undefined)[]) =>
+  !c?.devices?.length || ids.some((id) => !!id && c.devices!.includes(id))
+
+/** The profiles as this device runs them: one meant for other devices only counts as off here. */
+export function forDevice<T extends { enabled: boolean; config: BlockSetConfig }>(sets: T[], ids: (string | null | undefined)[]): (T & { elsewhere?: boolean })[] {
+  return sets.map((s) => (onDevice(s.config, ids) ? s : { ...s, enabled: false, elsewhere: true }))
+}

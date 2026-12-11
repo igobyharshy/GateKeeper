@@ -27,9 +27,10 @@ import { ProfileHeader } from '../blocking/ProfileHeader'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { MoveView } from '../blocking/MoveView'
 import { saveError } from './BlockingPhone'
+import { ProfileDevices, choosable, devicesLine } from '../blocking/ProfileDevices'
 
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'
-type Pane = GroupId | 'when' | 'allow'
+type Pane = GroupId | 'when' | 'allow' | 'devices'
 
 interface GroupDef { id: GroupId; title: string; icon: IconName; noun: string; add?: string; phoneOnly?: boolean }
 const GROUPS: GroupDef[] = [
@@ -320,13 +321,17 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   }
   const visibleGroups = GROUPS.filter((g) => !g.phoneOnly || hasPhone || count(g.id) > 0)
   const setPhone = (p: PhoneExtras) => save({ ...cfg, phone: p })
-  const body = (p: Pane): ReactNode => p === 'when'
+  // Where it runs: only worth asking with more than one device.
+  const manyDevices = choosable(devices).length > 1
+  const body = (p: Pane): ReactNode => p === 'devices'
+    ? <ProfileDevices devices={devices} cfg={cfg} locked={locked} onChange={(ids) => save({ ...cfg, devices: ids.length ? ids : undefined })} />
+    : p === 'when'
     ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
     : p === 'allow'
       ? <RuleList rules={cfg.allow} disabled={locked} touch={phoneUi} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS}
           emptyText={phoneUi ? 'Nothing yet. What you add here is never blocked, even when a rule matches it.' : 'Nothing is excepted.'} />
       : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} touch={phoneUi} />
-  const paneTitle = (p: Pane) => (p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
+  const paneTitle = (p: Pane) => (p === 'devices' ? 'Devices' : p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
   const nameInput = existing && (
     <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked}
@@ -389,6 +394,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
             {navRow('when', 'schedule', 'Schedule and limits', `${daysLine(cfg)} · ${allowanceLine(cfg)}`)}
             <span className="pnav-label">Exceptions</span>
             {navRow('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : '', cfg.allow.length)}
+            {manyDevices && <><span className="pnav-label">Where</span>{navRow('devices', 'devices', 'Devices', devicesLine(devices, cfg))}</>}
           </nav>
           <section className="card pad ppane">
             <div className="card-head"><span className="t-tl">{paneTitle(cur)}</span></div>
@@ -428,6 +434,12 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
         <div className="rows">{row('when', 'schedule', 'Schedule and limits', whenLine(cfg), false)}</div>
         <h2 className="sec-label">Exceptions</h2>
         <div className="rows">{row('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : 'Nothing', false)}</div>
+        {manyDevices && (
+          <>
+            <h2 className="sec-label">Where</h2>
+            <div className="rows">{row('devices', 'devices', 'Devices', devicesLine(devices, cfg), false)}</div>
+          </>
+        )}
       </section>
       {pane === 'add' && (
         <Dialog title={phoneUi ? 'Block something else' : 'Block…'} close onClose={() => setPane(null)}>

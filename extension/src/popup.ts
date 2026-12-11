@@ -47,6 +47,7 @@ function signedOut(web: string, error = '') {
 }
 
 function statusTag(s: any): string {
+  if (s.elsewhere) return '<span class="tag off">Other devices</span>'
   if (!s.enabled) return '<span class="tag off">Off</span>'
   if (!s.on) return '<span class="tag off">Not now</span>'
   if (s.allowS === 0) return '<span class="tag err">Blocking</span>'

@@ -11,6 +11,7 @@ import { describeRule, domainOf, ruleMatches, sameRule, type Rule, type Subject 
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
+import { forDevice } from '../../shared/profiles'
 
 declare const chrome: any
 
@@ -61,6 +62,8 @@ interface PageInfo {
 interface State {
   session?: sb.Session | null
   deviceId?: string
+  /** The computer this browser is on (devices.parent_id): a profile for that computer covers it. */
+  parentId?: string | null
   registered?: boolean
   sets?: BlockSet[]
   setsAt?: number
@@ -330,7 +333,8 @@ async function register(st: State, s: sb.Session) {
   } else {
     // A newer install of this browser on this computer took over (merge_browser_devices): use its id,
     // so one browser stays one device on the dashboard.
-    const [row] = await sb.select<{ meta: { merged_into?: string } | null }>(s.access_token, 'devices', `select=meta&id=eq.${id}`)
+    const [row] = await sb.select<{ meta: { merged_into?: string } | null; parent_id: string | null }>(s.access_token, 'devices', `select=meta,parent_id&id=eq.${id}`)
+    if ((row?.parent_id ?? null) !== (st.parentId ?? null)) { st.parentId = row?.parent_id ?? null; await save({ parentId: st.parentId }) }
     const to = row?.meta?.merged_into
     if (to && to !== id) {
       st.deviceId = to
@@ -348,7 +352,8 @@ async function sync(force = false) {
   try {
     await register(st, s)
     if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
-      const sets = await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position')
+      // A profile meant for other devices only counts as off in this browser.
+      const sets = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
       st.sets = sets
       const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions').catch(() => [])
       const st2: Partial<State> = { sets, setsAt: Date.now() }
@@ -583,7 +588,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           today: st.today?.day === localDay() ? st.today.sites : {},
           sets: (st.sets ?? []).map((s) => {
             const c = normalizeBlockConfig(s.config)
-            return { id: s.id, name: s.name, enabled: s.enabled, block: c.block, allow: c.allow, ...setStatus(s, usage, now) }
+            return { id: s.id, name: s.name, enabled: s.enabled, elsewhere: (s as { elsewhere?: boolean }).elsewhere, block: c.block, allow: c.allow, ...setStatus(s, usage, now) }
           }),
           pending: Object.keys(st.queue ?? {}).length,
           syncedAt: st.syncedAt ?? null,

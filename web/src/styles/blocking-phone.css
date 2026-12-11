@@ -203,3 +203,7 @@
 .spk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .spk-box { flex: none; width: 24px; height: 24px; color: var(--on-surface-variant); }
 .spk-row.on .spk-box { color: var(--primary); }
+.spk-row.two { min-height: 56px; }
+.spk-face.icon-face > .icon { width: 18px; height: 18px; }
+.spk-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spk-sub { display: block; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

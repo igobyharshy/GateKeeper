@@ -177,6 +177,8 @@ export interface BlockSetConfig {
   phone?: PhoneExtras
   /** Put away (shared/profiles.ts): the profile is off and listed under Archived; [wasOn] is restored. */
   archived?: { at: number; wasOn: boolean }
+  /** Only on these devices (device ids; a computer covers its browsers). Missing or empty = every device. */
+  devices?: string[]
 }
 
 /**

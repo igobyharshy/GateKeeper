@@ -67,6 +67,14 @@ class ProfileSyncTest {
         assertTrue(p.conditions.isEmpty())
     }
 
+    @Test fun aProfileForOtherDevicesIsOffOnThisPhone() {
+        val b = obj("""{"id":"x","name":"Work","enabled":true,"config":{"block":[],"devices":["pc1","phone2"]}}""")
+        assertEquals(Long.MAX_VALUE, ProfileSync.toProfile(b, "phone1")!!.pausedUntil)
+        assertNull(ProfileSync.toProfile(b, "phone2")!!.pausedUntil)
+        val everywhere = obj("""{"id":"y","name":"All","enabled":true,"config":{"block":[],"devices":[]}}""")
+        assertNull(ProfileSync.toProfile(everywhere, "phone1")!!.pausedUntil)
+    }
+
     @Test fun hideDistractionsBecomeQuietBacksAndFeedSwitches() {
         val d = obj("""{"youtube":{"on":true,"feed":true,"shorts":true},"instagram":{"on":false,"reels":true},"twitter":{"following":true}}""")
         val rules = ProfileSync.hideProfile(d)!!.items.filterIsInstance<Item.Sections>().single().sections.associate { it.sectionId to it.redirect }

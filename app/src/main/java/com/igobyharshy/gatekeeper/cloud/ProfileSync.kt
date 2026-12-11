@@ -89,7 +89,7 @@ object ProfileSync {
         }
         // Unlocks a partner allowed (Build 35), each handed out once.
         PartnerUnlock.apply(context, pulled["strict_grants"] as? JsonArray)
-        val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let(::toProfile) }
+        val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let { b -> toProfile(b, cloud.deviceId) } }
         val distractions = pulled["distractions"] as? JsonObject
         val adult = (distractions?.get("adult") as? JsonObject)?.bool("on") == true
         val hide = hideProfile(distractions)
@@ -151,9 +151,12 @@ object ProfileSync {
 
     // An account profile, as the phone enforces it -------------------------------------------------
 
-    fun toProfile(b: JsonObject): Profile? {
+    /** [deviceId]: this phone; a profile meant only for other devices (config.devices) is off here. */
+    fun toProfile(b: JsonObject, deviceId: String? = null): Profile? {
         val id = b.str("id") ?: return null
         val cfg = b["config"] as? JsonObject ?: JsonObject(emptyMap())
+        val only = (cfg["devices"] as? JsonArray).arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+        val elsewhere = only.isNotEmpty() && deviceId !in only
         val rules = (cfg["block"] as? JsonArray).arr().mapNotNull { it as? JsonObject }
             // "Site is pinterest.com AND page has anime": two things at once, only a browser extension can tell.
             .filter { (it["and"] as? JsonArray).isNullOrEmpty() }
@@ -223,7 +226,7 @@ object ProfileSync {
             mode = if (phone?.bool("allowOnly") == true) Mode.ALLOW_ONLY else Mode.BLOCK,
             items = items,
             conditions = conditions,
-            pausedUntil = if (b.bool("enabled") == false) Long.MAX_VALUE else null,
+            pausedUntil = if (b.bool("enabled") == false || elsewhere) Long.MAX_VALUE else null,
             createdAt = 0,
             updatedAt = 0,
         )
