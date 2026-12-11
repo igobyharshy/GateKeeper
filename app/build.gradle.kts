@@ -13,8 +13,8 @@ android {
         applicationId = "com.igobyharshy.gatekeeper"
         minSdk = 26
         targetSdk = 36
-        versionCode = 38
-        versionName = "Build 38"
+        versionCode = 39
+        versionName = "Build 39"
     }
 
     // One key for every build (Build 37): CI writes app/gatekeeper.jks from the GK_KEYSTORE secret,

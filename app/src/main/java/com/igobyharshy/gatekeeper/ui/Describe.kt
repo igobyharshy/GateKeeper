@@ -154,7 +154,7 @@ object Describe {
     // Strict Mode ----------------------------------------------------------------------------
 
     fun method(m: UnlockMethod): String = when (m) {
-        is UnlockMethod.Cooldown -> "Cooldown · ${m.minutes} min"
+        is UnlockMethod.Cooldown -> "Cooldown · ${duration(m.minutes)}"
         is UnlockMethod.Timer -> "Timer · ${duration(m.minutes)}"
         is UnlockMethod.Pin -> "PIN"
         UnlockMethod.Charger -> "Charger"
@@ -185,6 +185,14 @@ object Describe {
     fun clockAt(millis: Long): String {
         val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis), java.time.ZoneId.systemDefault())
         return clock(t.hour * 60 + t.minute)
+    }
+
+    /** "4:35 PM" today, "Sat 4:35 PM" on another day. */
+    fun whenAt(millis: Long): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val t = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(millis), zone)
+        val today = java.time.LocalDate.now(zone)
+        return if (t.toLocalDate() == today) clockAt(millis) else "${dayName(t.dayOfWeek.value)} ${clockAt(millis)}"
     }
 
     fun duration(minutes: Int): String = when {

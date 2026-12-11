@@ -1,14 +1,11 @@
 package com.igobyharshy.gatekeeper.ui.screens
 
 import com.igobyharshy.gatekeeper.ui.components.GkTopBar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Scaffold
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
@@ -27,10 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Cable
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -48,10 +43,8 @@ import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import com.igobyharshy.gatekeeper.ui.components.GkSwitch
@@ -60,23 +53,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -93,10 +78,8 @@ import com.igobyharshy.gatekeeper.ui.AppViewModel
 import com.igobyharshy.gatekeeper.ui.Describe
 import com.igobyharshy.gatekeeper.ui.Routes
 import com.igobyharshy.gatekeeper.ui.components.BigButton
-import com.igobyharshy.gatekeeper.ui.components.BigOutlinedButton
 import com.igobyharshy.gatekeeper.ui.components.BigTonalButton
 import com.igobyharshy.gatekeeper.ui.components.BottomActions
-import com.igobyharshy.gatekeeper.ui.components.ChoiceChips
 import com.igobyharshy.gatekeeper.ui.components.Chevron
 import com.igobyharshy.gatekeeper.ui.components.GkListItem
 import com.igobyharshy.gatekeeper.ui.components.GkScreen
@@ -117,6 +100,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.model.PendingUnlock
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.igobyharshy.gatekeeper.ui.components.HoursMinutesPicker
 
 @Composable
 internal fun rememberNow(): Long {
@@ -168,7 +163,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         scope.launch {
             val err = withContext(Dispatchers.IO) { PartnerUnlock.ask(context, action, minutes) }
             when {
-                err == null -> notice = (if (action == UnlockAction.TURN_OFF) "Asked to turn it off" else "Asked to unlock for $minutes minutes") to
+                err == null -> notice = (if (action == UnlockAction.TURN_OFF) "Asked to turn it off" else "Asked to unlock for ${Describe.durationLong(minutes)}") to
                     (if (action == UnlockAction.TURN_OFF) "Strict Mode turns off as soon as a partner allows it." else "It unlocks as soon as a partner allows it.")
                 err == "Add a partner first" -> {
                     // No partner left: an hour's wait instead of never.
@@ -190,7 +185,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
             is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}" to "You can't end a timer early."
             StrictModeManager.Result.NeedsPin -> pinFor = action
             StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger" to "Then try again. It unlocks only while charging."
-            StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes)
+            StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK))
         }
     }
 
@@ -241,12 +236,12 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     }
 
     if (unlockLength) {
-        GkSheet({ unlockLength = false }, "Unlock length", "How long Strict Mode stays unlocked before it locks again.") {
-            ChoiceChips(listOf(5, 15, 30, 60), state.settings.unlockAgainMinutes, { Describe.duration(it) }) { m ->
-                vm.store.updateSettings { it.copy(unlockAgainMinutes = m) }
-            }
+        val minutes = state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK)
+        GkSheet({ unlockLength = false }, "Unlock length") {
+            HoursMinutesPicker(minutes, MAX_UNLOCK, { m -> vm.store.updateSettings { it.copy(unlockAgainMinutes = m) } })
+            Say("Unlock now and it locks again by itself at ${Describe.whenAt(now + minutes * 60_000L)}.")
             Spacer(Modifier.height(8.dp))
-            BigButton("Done", { unlockLength = false })
+            BigTonalButton("Done", { unlockLength = false })
         }
     }
     if (confirmOn) {
@@ -264,24 +259,28 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
 
     // 6a · Choose first, then the method runs.
     if (unlockSheet) {
-        val minutes = state.settings.unlockAgainMinutes
-        GkSheet(
-            onDismiss = { unlockSheet = false },
-            title = "Unlock Strict Mode",
-            subtitle = when (strict.method) {
-                is UnlockMethod.Cooldown -> "Choose before the cooldown starts."
-                is UnlockMethod.Pin -> "Choose, then enter the PIN."
-                UnlockMethod.Partner -> "A partner allows it in Gatekeeper or from their phone."
-                else -> "Plug in your charger, then choose."
-            },
-        ) {
-            if (strict.method == UnlockMethod.Partner) {
-                BigButton("Ask for 15 minutes", { askPartner(UnlockAction.UNLOCK_FOR_A_WHILE, 15) })
-                BigTonalButton("Ask for 30 minutes", { askPartner(UnlockAction.UNLOCK_FOR_A_WHILE, 30) })
-                TextButton(onClick = { askPartner(UnlockAction.TURN_OFF, 0) }, modifier = Modifier.fillMaxWidth()) { Text("Ask to turn it off") }
-            } else {
-                BigButton("Unlock for ${Describe.durationLong(minutes)}", { request(UnlockAction.UNLOCK_FOR_A_WHILE) })
-                TextButton(onClick = { request(UnlockAction.TURN_OFF) }, modifier = Modifier.fillMaxWidth()) { Text("Turn off Strict Mode") }
+        val minutes = state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK)
+        val m = strict.method
+        val wait = (m as? UnlockMethod.Cooldown)?.minutes ?: 0
+        val partner = m == UnlockMethod.Partner
+        GkSheet(onDismiss = { unlockSheet = false }, title = "Unlock Strict Mode") {
+            Say(
+                "Either way, it takes " + when (m) {
+                    is UnlockMethod.Cooldown -> "a wait of ${Describe.durationLong(m.minutes)}."
+                    is UnlockMethod.Pin -> "the PIN."
+                    UnlockMethod.Charger -> "your charger plugged in."
+                    else -> "a partner's OK."
+                },
+                Modifier.padding(bottom = 8.dp),
+            )
+            ChoiceCard(
+                Icons.Rounded.LockOpen,
+                "Unlock for ${Describe.durationLong(minutes)}",
+                if (partner) "Once a partner allows it, then it locks again by itself" else "Locks again by itself at ${Describe.whenAt(now + (wait + minutes) * 60_000L)}",
+                primary = true,
+            ) { if (partner) askPartner(UnlockAction.UNLOCK_FOR_A_WHILE, minutes) else request(UnlockAction.UNLOCK_FOR_A_WHILE) }
+            ChoiceCard(Icons.Rounded.PowerSettingsNew, "Turn Strict Mode off", "Stays off until you turn it on", primary = false) {
+                if (partner) askPartner(UnlockAction.TURN_OFF, 0) else request(UnlockAction.TURN_OFF)
             }
         }
     }
@@ -304,7 +303,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
 }
 
 private fun turnOnLine(m: UnlockMethod) = when (m) {
-    is UnlockMethod.Cooldown -> "Unlocking will take a ${m.minutes}-minute cooldown."
+    is UnlockMethod.Cooldown -> "Unlocking will take a wait of ${Describe.durationLong(m.minutes)}."
     is UnlockMethod.Timer -> "It stays on for ${Describe.duration(m.minutes)}. You can't end a timer early."
     is UnlockMethod.Pin -> "Unlocking will need the PIN."
     UnlockMethod.Charger -> "Unlocking will need your charger."
@@ -397,39 +396,52 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     when (sheet) {
         MethodKind.COOLDOWN -> {
-            var minutes by remember { mutableStateOf((strict.method as? UnlockMethod.Cooldown)?.minutes ?: 15) }
-            GkSheet({ sheet = null }, "Cooldown", "How long you wait before unlocking.") {
-                ChoiceChips(listOf(1, 2, 3, 5, 10, 15, 30), minutes, { "$it min" }) { minutes = it }
+            var minutes by remember { mutableStateOf(((strict.method as? UnlockMethod.Cooldown)?.minutes ?: 15).coerceIn(1, MAX_COOLDOWN)) }
+            GkSheet({ sheet = null }, "Cooldown") {
+                HoursMinutesPicker(minutes, MAX_COOLDOWN, { minutes = it })
+                Say("To unlock, you wait ${Describe.durationLong(minutes)} on a countdown. Leave it and you start over.")
                 Spacer(Modifier.height(8.dp))
                 BigButton("Use cooldown", { StrictModeManager.setMethod(vm.store, UnlockMethod.Cooldown(minutes)); sheet = null })
             }
         }
         MethodKind.TIMER -> {
-            var minutes by remember { mutableStateOf((strict.method as? UnlockMethod.Timer)?.minutes ?: 120) }
-            val until = Describe.clockAt(System.currentTimeMillis() + minutes * 60_000L)
-            GkSheet({ sheet = null }, "Timer", "Strict Mode stays on for this long once you turn it on.") {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(Describe.duration(minutes), style = MaterialTheme.typography.displaySmall)
-                    if (minutes < 24 * 60) Text("until $until", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 6.dp))
-                }
-                ChoiceChips(listOf(60, 120, 240, 480, 24 * 60, 7 * 24 * 60), minutes, {
-                    when (it) { 24 * 60 -> "1 day"; 7 * 24 * 60 -> "1 week"; else -> Describe.duration(it) }
-                }) { minutes = it }
-                Hint("You can't end a timer early.", Modifier.padding(top = 4.dp))
+            var minutes by remember { mutableStateOf(((strict.method as? UnlockMethod.Timer)?.minutes ?: 120).coerceIn(1, MAX_TIMER)) }
+            GkSheet({ sheet = null }, "Timer") {
+                HoursMinutesPicker(minutes, MAX_TIMER, { minutes = it })
+                Say("Turn it on now and it stays locked until ${Describe.whenAt(System.currentTimeMillis() + minutes * 60_000L)}. Nothing ends it early, this included.")
                 Spacer(Modifier.height(8.dp))
                 BigButton("Use timer", { StrictModeManager.setMethod(vm.store, UnlockMethod.Timer(minutes = minutes)); sheet = null })
             }
         }
         MethodKind.PIN -> Unit // its own sheet: PinSheet below
-        MethodKind.CHARGER -> GkSheet({ sheet = null }, "Charger", "Strict Mode unlocks only while your phone is charging.") {
-            BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
+        MethodKind.CHARGER -> {
+            val context = LocalContext.current
+            val charging = remember { StrictModeManager.isCharging(context) }
+            val c = MaterialTheme.colorScheme
+            GkSheet({ sheet = null }, "Charger") {
+                Surface(shape = RoundedCornerShape(16.dp), color = if (charging) c.secondaryContainer else c.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Box(Modifier.size(48.dp).background(c.surface, CircleShape), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Cable, null, tint = if (charging) c.primary else c.onSurfaceVariant)
+                        }
+                        Column {
+                            Text(if (charging) "Charging now" else "Not charging now", style = MaterialTheme.typography.titleMedium)
+                            Text(if (charging) "Unlocking would work right now." else "Unlocking waits until it's plugged in.", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Say("Unlocking works only while your phone is charging. Keep the charger somewhere you'd have to walk to.")
+                Spacer(Modifier.height(8.dp))
+                BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
+            }
         }
         MethodKind.PARTNER -> {
             val context = LocalContext.current
             var list by remember { mutableStateOf<List<PartnerUnlock.Choice>?>(null) }
             var chosen by remember { mutableStateOf(strict.partners.toSet()) }
             LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { PartnerUnlock.partners(context) } ?: emptyList() }
-            GkSheet({ sheet = null }, "A partner", "You ask to unlock for 15 or 30 minutes or to turn it off. They allow it in Gatekeeper or from their phone's notification.") {
+            val length = Describe.durationLong(state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK))
+            GkSheet({ sheet = null }, "A partner") {
                 val all = list.orEmpty()
                 // Ticked: the saved choice, or everyone when nothing (or no one still a partner) is chosen.
                 val ticked = chosen.filter { id -> all.any { it.id == id } }.toSet().ifEmpty { all.map { it.id }.toSet() }
@@ -455,6 +467,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
                 } else if (list != null) {
                     Hint("Add a partner in Partners first.")
                 }
+                Say("You ask to unlock for $length, or to turn it off. They answer from Gatekeeper or a notification.")
                 Spacer(Modifier.height(8.dp))
                 BigButton("Use a partner", {
                     StrictModeManager.setMethod(vm.store, UnlockMethod.Partner)
@@ -468,44 +481,120 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     if (settingPin) {
         var first by remember { mutableStateOf<String?>(null) }
+        var mismatch by remember { mutableStateOf(false) }
         PinSheet(
             if (first == null) "Choose a PIN" else "Enter it again",
-            if (first == null) "Hand your phone to someone you trust. They choose 4 to 8 digits and keep them." else "The same digits, to be sure.",
+            when {
+                first != null -> "The same digits again, to be sure."
+                mismatch -> "They didn't match. Choose it again."
+                else -> "Hand your phone to someone you trust. They choose 4 to 8 digits and keep them."
+            },
             if (first == null) "Next" else "Use this PIN",
             onDismiss = { settingPin = false },
         ) { pin ->
             val f = first
             when {
-                f == null -> if (pin.length >= 4) { first = pin; true } else false
+                f == null -> if (pin.length >= 4) { first = pin; mismatch = false; true } else false
                 f == pin -> { StrictModeManager.setMethod(vm.store, UnlockMethod.Pin(StrictModeManager.hash(pin))); settingPin = false; true }
-                else -> { first = null; false }
+                else -> { first = null; mismatch = true; true }
             }
         }
     }
 }
 
-/** A PIN, typed in a sheet: [onSubmit] returns false to clear it and say so. */
+/** A PIN, typed on its own keypad in the sheet (no system keyboard): [onSubmit] returns false to clear it and say so. */
 @Composable
 fun PinSheet(title: String, subtitle: String?, action: String, onDismiss: () -> Unit, onSubmit: (String) -> Boolean) {
-    var pin by remember(title) { mutableStateOf("") }
-    var error by remember(title) { mutableStateOf(false) }
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(title) { runCatching { focus.requestFocus() } }
-    GkSheet(onDismiss, title, subtitle) {
-        OutlinedTextField(
-            value = pin,
-            onValueChange = { v -> if (v.length <= 8 && v.all { it.isDigit() }) { pin = v; error = false } },
-            isError = error,
-            supportingText = { Text(if (error) "That's not it. Try again." else "4 to 8 digits") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { if (pin.length >= 4 && !onSubmit(pin)) { error = true; pin = "" } }),
-            modifier = Modifier.fillMaxWidth().focusRequester(focus),
-        )
+    var pin by remember(title, subtitle) { mutableStateOf("") }
+    var error by remember(title, subtitle) { mutableStateOf(false) }
+    GkSheet(onDismiss, title, if (error) "That's not it. Try again." else subtitle) {
+        PinKeypad(pin, error) { pin = it; error = false }
         BigButton(action, { if (!onSubmit(pin)) { error = true; pin = "" } }, enabled = pin.length >= 4)
     }
 }
+
+/** Dots for the digits so far, then a 3 × 4 keypad. */
+@Composable
+private fun PinKeypad(pin: String, error: Boolean, onPin: (String) -> Unit) {
+    val c = MaterialTheme.colorScheme
+    fun press(k: String) { if (k == "del") onPin(pin.dropLast(1)) else if (pin.length < 8) onPin(pin + k) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Row(
+            Modifier.height(16.dp).semantics { contentDescription = "${pin.length} digits entered" },
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            repeat(maxOf(4, minOf(8, pin.length + 1))) { i ->
+                val on = i < pin.length
+                Box(
+                    Modifier.size(14.dp).clip(CircleShape)
+                        .background(if (on) c.primary else Color.Transparent)
+                        .border(if (on) 0.dp else 2.dp, if (error) c.error else c.outline, CircleShape),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("", "0", "del")).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    row.forEach { k ->
+                        if (k.isEmpty()) Spacer(Modifier.size(72.dp, 56.dp))
+                        else {
+                            val off = k == "del" && pin.isEmpty()
+                            Surface(
+                                onClick = { press(k) },
+                                enabled = !off,
+                                shape = CircleShape,
+                                color = if (k == "del") Color.Transparent else c.surfaceContainerHigh,
+                                contentColor = c.onSurface,
+                                modifier = Modifier.size(72.dp, 56.dp).semantics { if (k == "del") contentDescription = "Delete" },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (k == "del") Icon(Icons.AutoMirrored.Rounded.Backspace, null, tint = c.onSurfaceVariant.copy(alpha = if (off) 0.38f else 1f))
+                                    else Text(k, fontSize = 28.sp, lineHeight = 36.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** One plain sentence under a control: what will happen. */
+@Composable
+private fun Say(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+}
+
+/** A whole-row choice in a sheet: icon, title, one line, chevron. */
+@Composable
+private fun ChoiceCard(icon: ImageVector, title: String, line: String, primary: Boolean, onClick: () -> Unit) {
+    val c = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (primary) c.primaryContainer else c.surfaceContainerHigh,
+        contentColor = if (primary) c.onPrimaryContainer else c.onSurface,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+    ) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(40.dp).background(c.surface, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = if (primary) c.primary else c.onSurfaceVariant)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(line, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(0.85f))
+            }
+            Chevron()
+        }
+    }
+}
+
+private const val MAX_COOLDOWN = 24 * 60
+private const val MAX_TIMER = 7 * 24 * 60
+/** A partner's ask can be at most 2 hours, so every method uses the same limit. */
+private const val MAX_UNLOCK = 120
 
 // 5c · Advanced options ------------------------------------------------------------------------------------
 
@@ -625,31 +714,34 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
 
     val c = MaterialTheme.colorScheme
     val progress = (1f - left.toFloat() / total).coerceIn(0f, 1f)
+    val length = Describe.durationLong(state.settings.unlockAgainMinutes)
     Column(Modifier.fillMaxSize().background(c.surface).statusBarsPadding()) {
-        IconButton(onClick = ::cancel, modifier = Modifier.padding(4.dp)) { Icon(Icons.Rounded.Close, "Cancel") }
-        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.padding(top = 32.dp).size(260.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val stroke = 16.dp.toPx()
-                    val inset = stroke / 2
-                    val arcSize = Size(size.width - stroke, size.height - stroke)
-                    drawArc(c.secondaryContainer, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
-                    drawArc(c.primary, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(Describe.countdown(left), style = MaterialTheme.typography.displayLarge)
-                    Text("cooldown", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
-                }
-            }
-            Spacer(Modifier.height(40.dp))
+        Column(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        ) {
+            Text(if (pending.action == UnlockAction.TURN_OFF) "Turning Strict Mode off" else "Unlocking for $length", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
+            val long = left >= 3_600_000L
             Text(
-                if (pending.action == UnlockAction.TURN_OFF) "Then Strict Mode turns off" else "Then you get ${Describe.durationLong(state.settings.unlockAgainMinutes)} to make changes",
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
+                Describe.countdown(left),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontSize = if (long) 64.sp else 88.sp, lineHeight = if (long) 72.sp else 96.sp,
+                    letterSpacing = if (long) (-0.5).sp else (-1).sp, fontFeatureSettings = "tnum",
+                ),
+                modifier = Modifier.semantics { contentDescription = "${Describe.countdown(left)} left" },
             )
-            Spacer(Modifier.height(8.dp))
-            Text("Stay on this screen. Leaving cancels it.", style = MaterialTheme.typography.bodyMedium, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
+            Box(Modifier.widthIn(max = 320.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(c.surfaceContainerHighest)) {
+                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(c.primary))
+            }
+            Text(
+                "Ready at ${Describe.whenAt(pending.readyAt)}. Stay on this screen: leaving it starts the wait over.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = c.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.widthIn(max = 300.dp),
+            )
         }
-        BottomActions(divider = false) { BigOutlinedButton("Cancel", ::cancel) }
+        BottomActions(divider = false) { BigTonalButton("Stay locked", ::cancel) }
     }
 }
