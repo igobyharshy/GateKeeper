@@ -34,6 +34,7 @@ import { RuleList } from '../../components/RuleEditor'
 import { Icon } from '../../ui/Icon'
 import { Btn, Dialog, Fab, Field as TextField, IBtn, ListGroup, ListRow, SnackbarHost, Switch, TopBar, type Snack } from '../../ui/kit'
 import { LONG_NAME, MANY_CHANNELS, MANY_SITES, profiles } from './fake'
+import { UnlockProto } from './UnlockProto'
 
 const SCREENS: Record<string, string[]> = {
   blocking: ['default', 'empty', 'one', 'many', 'long', 'archived', 'error', 'selection', 'locked'],
@@ -46,6 +47,8 @@ const SCREENS: Record<string, string[]> = {
   adult: ['off', 'on', 'locked'],
   move: ['default', 'empty', 'many'],
   settings: ['default', 'off', 'shown', 'locked'],
+  'unlock-a': ['default'],
+  'unlock-b': ['default'],
 }
 const ERROR = "Couldn't save. Check your connection."
 
@@ -82,18 +85,20 @@ export default function DevBlocking() {
     adult: <AdultDev state={state} />,
     move: <MoveDev state={state} />,
     settings: <SettingsDev key={state} state={state} />,
+    'unlock-a': <UnlockProto key="a" variant="a" />,
+    'unlock-b': <UnlockProto key="b" variant="b" />,
   }
   return (
     <>
       {page[screen] ?? <TopBar title="No such screen" />}
-      <nav className="dev-states" aria-label="Dev states">
+      {!screen.startsWith('unlock-') && <nav className="dev-states" aria-label="Dev states">
         {Object.entries(SCREENS).map(([s, states]) => (
           <div key={s} className="row gap-8 wrap">
             <b className="t-ls">{s}</b>
             {states.map((x) => <a key={x} className="t-bs" href={`/dev/blocking/${s}?state=${x}`}>{x}</a>)}
           </div>
         ))}
-      </nav>
+      </nav>}
     </>
   )
 }

@@ -1,5 +1,6 @@
 // Material icons (outlined), the same set Ontrack uses.
 import {
+  MdOutlineBatteryChargingFull, MdPowerSettingsNew, MdBackspace,
   MdAdd, MdArrowBack, MdBarChart, MdBlock, MdCheck, MdCheckCircle, MdChevronLeft, MdChevronRight, MdClose,
   MdContentCopy, MdDeleteOutline, MdDevices, MdDragIndicator, MdExpandLess, MdExpandMore, MdFilterList, MdInfoOutline,
   MdLaptopWindows, MdLockOpen, MdLockOutline, MdLogout, MdMoreVert, MdOpenInNew, MdOutlineAccessTime, MdOutlineCalendarMonth,
@@ -52,6 +53,7 @@ const MAP = {
   arrowUp: MdArrowUpward, arrowDown: MdArrowDownward, reorder: MdOutlineSwapVert, error: MdOutlineErrorOutline, radioOn: MdRadioButtonChecked, radioOff: MdRadioButtonUnchecked,
   archive: MdOutlineArchive, unarchive: MdOutlineUnarchive, selectAll: MdSelectAll,
   // Filled, for the page you're on in the navigation.
+  charging: MdOutlineBatteryChargingFull, power: MdPowerSettingsNew, backspace: MdBackspace,
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,
 } satisfies Record<string, IconType>
 
