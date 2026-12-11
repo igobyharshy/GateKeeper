@@ -22,9 +22,6 @@ import { usePhoneInfo } from './phone'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
-/** /dev/dashboard/<screen>: the Dashboard's phone parts with fake data (dev server only; delete before merge). */
-// Also on Vercel preview builds (never production), so the dashboard dev pages can be judged on a phone.
-const DashboardDev = import.meta.env.DEV || import.meta.env.VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/DashboardDev')) : null
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -209,7 +206,6 @@ function Shell() {
             <Route path="/activity" element={<Navigate to="/week" replace />} />
             <Route path="/devices" element={<Navigate to="/settings/devices" replace />} />
             {KitGallery && <Route path="/dev/kit" element={<Suspense><KitGallery /></Suspense>} />}
-            {DashboardDev && <Route path="/dev/dashboard/:screen" element={<Suspense><DashboardDev /></Suspense>} />}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>

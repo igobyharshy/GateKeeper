@@ -3,14 +3,12 @@
 Usage: python3 dash_flows.py OUTDIR [state-regex] [--light-only]
 Same harness as settings_flows.py (shoot.py's fake Supabase, embed=True, the fixed clock), plus taps,
 touch pinches (CDP) and data overrides. Files: <group>__<state>[_dark].png. Needs the preview server on :4173.
-States whose name starts with "dev-" open the fake-data pages at /dev/dashboard/<screen> (dev server, :5173).
 """
 import json, os, re, sys
 from playwright.sync_api import sync_playwright
 from shoot import FX, handle, INIT, SESSION, NOW_MS, BASE
 
 W, H = 412, 915
-DEV = "http://localhost:5173"
 BLOCKS = [{"at": "2026-11-30T%02d:%02d:00Z" % (h, m), "kind": k, "what": w, "app_name": None, "device_id": FX["devices"][0]["id"]}
           for h, m, k, w in [(14, 5, "site", "youtube.com"), (12, 40, "site", "reddit.com"), (9, 10, "app", "Instagram"), (7, 2, "site", "youtube.com")]]
 
@@ -100,13 +98,6 @@ STATES = [
     ("lv", "lv-week-rating", "/week", {"sheet": True, "acts": [role("tab", "Timeline"), role("button", "Rating")]}),
     ("lv", "lv-week-days-rating", "/week", {"acts": [role("tab", "Days"), wait(1500), role("button", "Rating")]}),
     ("lv", "lv-month-total", "/month", {"acts": [tap(".hero-other"), role("tab", "Weeks"), wait(1500)]}),
-    ("dev", "dev-lists", "/dev/dashboard/lists", {}),
-    ("dev", "dev-timeline", "/dev/dashboard/timeline", {"sheet": True}),
-    ("dev", "dev-timeline-zoomed-in", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300)]}),
-    ("dev", "dev-timeline-zoomed-out", "/dev/dashboard/timeline", {"sheet": True, "acts": [pinch(40, 300), pinch(300, 30)]}),
-    ("dev", "dev-reward-3", "/dev/dashboard/reward", {"sheet": True}),
-    ("dev", "dev-reward-5", "/dev/dashboard/reward", {"sheet": True, "acts": [text("5 stars"), wait(1500)]}),
-    ("dev", "dev-reward-1", "/dev/dashboard/reward", {"sheet": True, "acts": [text("1 star")]}),
 ]
 
 
@@ -121,8 +112,7 @@ def run(b, out, group, state, path, o, dark):
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
-    base = DEV if state.startswith("dev-") else BASE
-    page.goto(base + path + ("&" if "?" in path else "?") + "embed=android")
+    page.goto(BASE + path + ("&" if "?" in path else "?") + "embed=android")
     page.wait_for_timeout(1800)
     for a in o.get("acts", []):
         a(page)
