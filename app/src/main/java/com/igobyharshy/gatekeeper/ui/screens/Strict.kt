@@ -5,6 +5,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Scaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -424,8 +428,44 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
         MethodKind.CHARGER -> GkSheet({ sheet = null }, "Charger", "Strict Mode unlocks only while your phone is charging.") {
             BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
         }
-        MethodKind.PARTNER -> GkSheet({ sheet = null }, "A partner", "You ask to unlock for 15 or 30 minutes or to turn it off. Any partner can allow it in Gatekeeper or from their phone's notification.") {
-            BigButton("Use a partner", { StrictModeManager.setMethod(vm.store, UnlockMethod.Partner); sheet = null })
+        MethodKind.PARTNER -> {
+            val context = LocalContext.current
+            var list by remember { mutableStateOf<List<PartnerUnlock.Choice>?>(null) }
+            var chosen by remember { mutableStateOf(strict.partners.toSet()) }
+            LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { PartnerUnlock.partners(context) } ?: emptyList() }
+            GkSheet({ sheet = null }, "A partner", "You ask to unlock for 15 or 30 minutes or to turn it off. They allow it in Gatekeeper or from their phone's notification.") {
+                val all = list.orEmpty()
+                // Ticked: the saved choice, or everyone when nothing (or no one still a partner) is chosen.
+                val ticked = chosen.filter { id -> all.any { it.id == id } }.toSet().ifEmpty { all.map { it.id }.toSet() }
+                if (all.isNotEmpty()) {
+                    Text("Who gets the ask", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column {
+                        all.forEach { p ->
+                            val on = p.id in ticked
+                            val last = on && ticked.size == 1
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .toggleable(on, enabled = !last, role = Role.Checkbox) {
+                                        chosen = (if (on) ticked - p.id else ticked + p.id).let { n -> if (n.size == all.size) emptySet() else n }
+                                    },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(p.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                Checkbox(checked = on, onCheckedChange = null)
+                            }
+                        }
+                    }
+                } else if (list != null) {
+                    Hint("Add a partner in Partners first.")
+                }
+                Spacer(Modifier.height(8.dp))
+                BigButton("Use a partner", {
+                    StrictModeManager.setMethod(vm.store, UnlockMethod.Partner)
+                    vm.store.updateStrict { it.copy(partners = chosen.toList()) }
+                    sheet = null
+                }, enabled = all.isNotEmpty())
+            }
         }
         null -> Unit
     }

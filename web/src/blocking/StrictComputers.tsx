@@ -6,6 +6,7 @@
 import type { StrictSettings } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
 import { Btn, Chip, Field, Switch, cx } from '../ui/kit'
+import { PartnerPick, type PartnerChoice } from './PartnerPick'
 import { AFTER_UNLOCK, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, unlockLine, type StrictWords } from './strictWords'
 
 type Schedule = NonNullable<StrictSettings['schedule']>
@@ -34,6 +35,8 @@ export interface StrictComputersProps {
   words: StrictWords
   editable: boolean
   partners: boolean
+  /** Who can be asked (partner unlock); null while loading. */
+  partnerList?: PartnerChoice[] | null
   pin: string
   onPin: (v: string) => void
   onSavePin: () => void
@@ -196,7 +199,17 @@ function MethodMore(p: StrictComputersProps) {
         </div>
       )
     case 'partner':
-      return <div className="sx-more"><span className="sx-more-note">{PARTNER_LINE}</span></div>
+      return (
+        <div className="sx-more">
+          {!!p.partnerList?.length && (
+            <>
+              <span className="sx-more-label" id="sx-who">Who gets the ask</span>
+              <PartnerPick list={p.partnerList} chosen={draft.partners} labelledBy="sx-who" onChange={(ids) => p.onSet({ partners: ids })} />
+            </>
+          )}
+          <span className="sx-more-note">{PARTNER_LINE}</span>
+        </div>
+      )
     default:
       return null
   }

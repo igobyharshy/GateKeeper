@@ -15,6 +15,7 @@ import com.igobyharshy.gatekeeper.model.UnlockAction
 import com.igobyharshy.gatekeeper.util.Permission
 import com.igobyharshy.gatekeeper.util.Permissions
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -35,16 +36,35 @@ object PartnerUnlock {
     private const val CHANNEL = "partner_asks"
     private const val WAIT_MS = 2 * 60 * 60_000L
 
-    /** Asks the partners. Null when asked, else what went wrong (in words). */
+    /** A partner to choose from: the id of one share with them, and their name. */
+    data class Choice(val id: String, val name: String)
+
+    /** This account's partners, one per person; null when it couldn't check. */
+    fun partners(context: Context): List<Choice>? {
+        val cloud = CloudStore(context)
+        val key = cloud.deviceKey ?: return null
+        return runCatching {
+            (Cloud.json.parseToJsonElement(Rest.anon("/rest/v1/rpc/device_partners", buildJsonObject { put("p_device", cloud.deviceId); put("p_key", key) }.toString())) as JsonArray)
+                .mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val id = (o["id"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                    Choice(id, (o["name"] as? JsonPrimitive)?.contentOrNull ?: "Partner")
+                }
+        }.getOrNull()
+    }
+
+    /** Asks the partners chosen in Strict Mode (all of them when none are). Null when asked, else what went wrong (in words). */
     fun ask(context: Context, action: UnlockAction, minutes: Int): String? {
         val cloud = CloudStore(context)
         val key = cloud.deviceKey ?: return "Sign in to Gatekeeper on this phone first."
+        val chosen = Store.get(context).current.strict.partners
         return try {
-            Rest.anon("/rest/v1/rpc/device_strict_ask", buildJsonObject {
+            Rest.anon("/rest/v1/rpc/device_strict_ask_to", buildJsonObject {
                 put("p_device", cloud.deviceId)
                 put("p_key", key)
                 put("p_action", if (action == UnlockAction.TURN_OFF) "off" else "unlock")
-                if (action != UnlockAction.TURN_OFF) put("p_minutes", minutes)
+                put("p_minutes", if (action != UnlockAction.TURN_OFF) JsonPrimitive(minutes) else JsonNull)
+                put("p_partners", if (chosen.isEmpty()) JsonNull else JsonArray(chosen.map { JsonPrimitive(it) }))
             }.toString())
             waitingSince(context, System.currentTimeMillis())
             null

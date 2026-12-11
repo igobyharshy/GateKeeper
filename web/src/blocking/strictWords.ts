@@ -69,7 +69,7 @@ export const METHODS: { m: StrictMethod; title: string; line: string; icon: Icon
 export const WAIT_CHOICES = [1, 5, 10, 15, 30, 60]
 export const TYPING_CHOICES = [15, 30, 50, 100]
 export const AFTER_UNLOCK = 'After that, you can unlock for 15 or 30 minutes, or turn Strict Mode off.'
-export const PARTNER_LINE = 'You ask to unlock for 15 or 30 minutes, or to turn it off. Any partner can say yes in Gatekeeper or from their phone.'
+export const PARTNER_LINE = 'You ask to unlock for 15 or 30 minutes, or to turn it off. They say yes in Gatekeeper or from their phone.'
 
 /** What stays put while your computers' Strict Mode is locked (said as what stays, not as "you can't"). */
 export const PC_KEEPS = [

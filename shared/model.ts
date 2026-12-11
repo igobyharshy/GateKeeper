@@ -270,6 +270,8 @@ export interface StrictSettings {
   hasPin?: boolean
   /** Only locked during these hours. Off = always locked while on. */
   schedule?: StrictSchedule
+  /** Partner unlock: who gets the ask (ids from strict_partners). Empty or missing = every partner. */
+  partners?: string[]
   pending?: { action: 'unlock' | 'off'; at: number; readyAt: number }
 }
 

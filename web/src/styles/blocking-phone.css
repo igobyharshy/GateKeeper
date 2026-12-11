@@ -192,3 +192,14 @@
 /* ---------- /dev/blocking pages: the state links under the page ---------- */
 .dev-states { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-6); padding: var(--space-3); border-radius: var(--r-md); background: var(--surface-low); }
 .dev-states a { color: var(--primary); }
+
+/* ---------- Who gets a Strict Mode unlock ask (phone and desktop) ---------- */
+.pp { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-2)); }
+.pp-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target); padding: 0 var(--space-2); border: 0; border-radius: var(--r-md); background: none; color: var(--on-surface); font: var(--t-body-l); letter-spacing: 0.5px; text-align: left; cursor: pointer; }
+.pp-row:hover:not(:disabled) { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
+.pp-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pp-row:disabled { cursor: default; }
+.pp-face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--t-label-l); }
+.pp-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pp-box { flex: none; width: 24px; height: 24px; color: var(--on-surface-variant); }
+.pp-row.on .pp-box { color: var(--primary); }

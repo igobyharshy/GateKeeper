@@ -12,6 +12,7 @@ import { openPath } from './nav'
 import { AskStep } from './asks'
 import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, STRICT_INTRO } from './blocking/strictWords'
 import { StrictComputers } from './blocking/StrictComputers'
+import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
 import { StrictDeviceList } from './blocking/StrictDeviceList'
 import { useShares } from './share'
@@ -254,12 +255,13 @@ export function useStrictDraft() {
   const editable = !locked
   const { shares } = useShares()
   const partners = (shares ?? []).some((x) => x.status === 'active')
+  const partnerList = useStrictPartners()
   const sch = draft.schedule ?? { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
 
   const save = async (next: StrictSettings = draftRef.current) => {
     const body: Record<string, unknown> = {
       enabled: next.enabled, method: next.method, cooldownMinutes: next.cooldownMinutes, typingWords: next.typingWords,
-      unlockMinutes: next.unlockMinutes, schedule: next.schedule ?? null, lockedUntil: next.lockedUntil ?? null,
+      unlockMinutes: next.unlockMinutes, schedule: next.schedule ?? null, lockedUntil: next.lockedUntil ?? null, partners: next.partners ?? [],
     }
     if (pin) body.pin = pin
     try {
@@ -281,11 +283,11 @@ export function useStrictDraft() {
     timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
   }
   const lockNow = async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }
-  return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, sch, save, set, lockNow }
+  return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow }
 }
 
 export function StrictSection() {
-  const { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, sch, save, set } = useStrictDraft()
+  const { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set } = useStrictDraft()
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   return (
@@ -337,6 +339,9 @@ export function StrictSection() {
             <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} />
           </label>
         )}
+        {draft.method === 'partner' && !!partnerList?.length && (editable
+          ? <div className="col gap-4"><span className="t-bs c-muted" id="strict-who">Who gets the ask</span><PartnerPick list={partnerList} chosen={draft.partners} labelledBy="strict-who" onChange={(ids) => set({ partners: ids })} /></div>
+          : <span className="t-bm">{askedLine(partnerList, draft.partners)}</span>)}
         {draft.method === 'partner' && <span className="t-bs c-muted">{PARTNER_LINE}</span>}
         {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">{AFTER_UNLOCK}</span>}
       </div>
@@ -373,12 +378,12 @@ export function StrictSection() {
 
 /** The computers' Strict Mode as a phone page, wired to the account (the confirm sheet and unlock flow included). */
 function StrictComputersPhone() {
-  const { st, apply, draft, draftRef, pin, setPin, editable, partners, save, set, lockNow } = useStrictDraft()
+  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, save, set, lockNow } = useStrictDraft()
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   return (
     <>
-      <StrictComputers st={st} draft={draft} words={pcWords(st)} editable={editable} partners={partners} pin={pin} onPin={setPin}
+      <StrictComputers st={st} draft={draft} words={pcWords(st)} editable={editable} partners={partners} partnerList={partnerList} pin={pin} onPin={setPin}
         onSavePin={() => void save()} onSet={set} onTurnOn={() => setConfirmOn(true)} onTurnOff={() => void save({ ...draftRef.current, enabled: false })}
         onUnlock={() => setUnlock(true)} onLockNow={() => void lockNow()} />
       {confirmOn && (
@@ -392,7 +397,7 @@ function StrictComputersPhone() {
   )
 }
 
-const cleanDraft = (s: StrictSettings) => ({ m: s.method, c: s.cooldownMinutes, t: s.typingWords, u: s.unlockMinutes, l: s.lockedUntil, s: s.schedule })
+const cleanDraft = (s: StrictSettings) => ({ m: s.method, c: s.cooldownMinutes, t: s.typingWords, u: s.unlockMinutes, l: s.lockedUntil, s: s.schedule, p: s.partners })
 const settingsKey = (s: StrictSettings) => JSON.stringify([s.enabled, cleanDraft(s), s.hasPin])
 function toLocalInput(ms: number) {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)

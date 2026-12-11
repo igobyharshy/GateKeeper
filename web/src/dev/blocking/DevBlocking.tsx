@@ -41,7 +41,7 @@ const SCREENS: Record<string, string[]> = {
   pause: ['default', 'long'],
   strict: ['default'],
   'strict-list': ['default', 'several', 'browser'],
-  'strict-pc': ['off', 'locked', 'unlocked', 'on', 'timer', 'pin', 'typing', 'no-partner'],
+  'strict-pc': ['off', 'locked', 'unlocked', 'on', 'timer', 'pin', 'typing', 'partner', 'no-partner'],
   'strict-phone': ['off', 'locked', 'unlocked', 'unknown', 'long'],
   adult: ['off', 'on', 'locked'],
   move: ['default', 'empty', 'many'],
@@ -286,10 +286,12 @@ function StrictListDev({ state }: { state: string }) {
   )
 }
 
+const FAKE_PARTNERS = [{ id: 'p1', name: 'Sam' }, { id: 'p2', name: 'Jordan' }, { id: 'p3', name: 'Riley' }]
+
 /** Computers and browsers with fake settings: choices change the page; nothing is saved anywhere. */
 function StrictPcDev({ state }: { state: string }) {
   const start: StrictSettings = {
-    ...DEFAULT_STRICT, method: state === 'timer' ? 'timer' : state === 'pin' ? 'pin' : state === 'typing' ? 'typing' : 'cooldown', cooldownMinutes: 15,
+    ...DEFAULT_STRICT, method: state === 'timer' ? 'timer' : state === 'pin' ? 'pin' : state === 'typing' ? 'typing' : state === 'partner' ? 'partner' : 'cooldown', cooldownMinutes: 15,
     enabled: state === 'locked' || state === 'unlocked' || state === 'on' || state === 'timer',
     unlockedUntil: state === 'unlocked' ? Date.now() + 12 * 60_000 : undefined,
     lockedUntil: state === 'timer' ? Date.now() + 3 * 86_400_000 : undefined,
@@ -305,7 +307,7 @@ function StrictPcDev({ state }: { state: string }) {
   return (
     <>
       <TopBar title="Computers and browsers" back={() => history.back()} />
-      <StrictComputers st={st} draft={draft} words={words} editable={words.state !== 'locked'} partners={state !== 'no-partner'} pin={pin} onPin={setPin}
+      <StrictComputers st={st} draft={draft} words={words} editable={words.state !== 'locked'} partners={state !== 'no-partner'} partnerList={state === 'no-partner' ? [] : FAKE_PARTNERS} pin={pin} onPin={setPin}
         onSavePin={() => { setPin(''); snack.show('PIN changed') }} onSet={(p) => setDraft((d) => ({ ...d, ...p }))}
         onTurnOn={() => setConfirm(true)} onTurnOff={() => { apply({ ...draft, enabled: false, unlockedUntil: undefined }); snack.show('Strict Mode is off') }}
         onUnlock={() => { apply({ ...st, unlockedUntil: Date.now() + 15 * 60_000 }); snack.show('Unlocked for 15 min') }}

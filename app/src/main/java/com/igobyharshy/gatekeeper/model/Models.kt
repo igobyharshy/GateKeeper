@@ -164,6 +164,8 @@ data class StrictMode(
     val unlockedUntil: Long? = null,
     /** An unlock the user asked for that is waiting on its method (cooldown running, etc.). */
     val pending: PendingUnlock? = null,
+    /** Partner unlock: who gets the ask (ids from device_partners). Empty = every partner. */
+    val partners: List<String> = emptyList(),
 ) {
     fun isLocked(now: Long = System.currentTimeMillis()): Boolean {
         if (!enabled) return false
