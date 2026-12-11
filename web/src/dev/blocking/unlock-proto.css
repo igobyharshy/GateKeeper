@@ -16,18 +16,17 @@
 .up-say-top { margin-top: calc(-1 * var(--space-1)); }
 .dialog .btn.big { width: 100%; margin-top: var(--space-2); }
 
-/* ---------- Hours and minutes (both): − value + per row, like a timer app ---------- */
-.up-hm { display: flex; flex-direction: column; border-radius: var(--r-lg); background: var(--surface-container); overflow: hidden; }
-.up-hm-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-.up-hm-row + .up-hm-row { border-top: 1px solid var(--outline-variant); }
-.up-hm-btn { display: grid; place-items: center; width: 56px; height: 56px; border: 0; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background var(--motion-short) var(--ease), opacity var(--motion-short) var(--ease); }
-.up-hm-btn:active:not(:disabled) { background: color-mix(in srgb, var(--on-secondary-container) 14%, var(--secondary-container)); }
-.up-hm-btn:disabled { background: none; color: var(--on-surface); opacity: 0.38; cursor: default; }
+/* ---------- Hours and minutes (both): − [hours] : [minutes] + ---------- */
+.up-hm { display: grid; grid-template-columns: 48px minmax(0, 1fr) 12px minmax(0, 1fr) 48px; align-items: start; gap: var(--space-2); padding: var(--space-2) 0; }
+.up-hm-btn { display: grid; place-items: center; width: 48px; height: 48px; margin-top: 20px; border: 1px solid var(--outline); border-radius: var(--r-full); background: none; color: var(--on-surface-variant); cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background var(--motion-short) var(--ease), opacity var(--motion-short) var(--ease); }
+.up-hm-btn:active:not(:disabled) { background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
+.up-hm-btn:disabled { opacity: 0.38; cursor: default; }
 .up-hm-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.up-hm-val { display: flex; flex-direction: column; align-items: center; cursor: text; }
-.up-hm-n { width: 4ch; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--on-surface); font: 400 45px/52px var(--font); font-variant-numeric: tabular-nums; text-align: center; caret-color: var(--primary); }
-.up-hm-n:focus { outline: none; background: var(--surface); box-shadow: inset 0 -2px 0 var(--primary); }
-.up-hm-unit { font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface-variant); }
+.up-hm-box { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); cursor: text; }
+.up-hm-n { width: 100%; height: 88px; padding: 0; border: 1px solid var(--outline); border-radius: var(--r-lg); background: var(--surface-lowest); color: var(--on-surface); font: 400 45px/52px var(--font); font-variant-numeric: tabular-nums; text-align: center; caret-color: var(--primary); }
+.up-hm-n:focus { outline: none; border: 2px solid var(--primary); }
+.up-hm-colon { align-self: start; height: 88px; display: grid; place-items: center; font: 400 36px/44px var(--font); color: var(--on-surface-variant); }
+.up-hm-unit { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
 
 .up-pin { display: flex; flex-direction: column; align-items: center; gap: var(--space-5); padding: var(--space-2) 0; }
 .up-dots { display: flex; gap: var(--space-3); min-height: 16px; }

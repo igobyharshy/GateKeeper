@@ -1,7 +1,7 @@
 // Prototypes for the phone's own Strict Mode (native on Android): the five unlock-method sheets,
 // the unlock-length sheet, the "unlock for a while or turn off" choice and the cooldown screen.
-// Every length (cooldown, timer, unlock length) is set freely, in hours and minutes, like a timer
-// app: − and + on either end of each, hold to run, tap the number to type it.
+// Every length (cooldown, timer, unlock length) is set freely, in hours and minutes:
+// − [hours] : [minutes] +. Hold a button to run; tap a box to type it.
 // Two directions to choose from, everything else equal:
 //   A · Sentence: one live sentence says what will happen. The PIN has its own keypad in the sheet.
 //       The cooldown is a big countdown over a thin line.
@@ -68,33 +68,28 @@ function useHold(step: (d: number) => boolean) {
   }
 }
 
-function HmRow({ unit, n, maxN, canDown, canUp, step, onType }: {
-  unit: 'hour' | 'minute'; n: number; maxN: number; canDown: boolean; canUp: boolean; step: (d: number) => boolean; onType: (n: number) => void
-}) {
-  const hold = useHold(step)
+/** One box of the pair: tap it to type. Arrow keys step it. */
+function HmBox({ unit, n, maxN, onType, onArrow }: { unit: 'hour' | 'minute'; n: number; maxN: number; onType: (n: number) => void; onArrow: (d: number) => void }) {
   const [text, setText] = useState<string | null>(null)
-  const name = unit === 'hour' ? 'Hours' : 'Minutes'
   return (
-    <div className="up-hm-row">
-      <button type="button" className="up-hm-btn" aria-label={`One ${unit} less`} disabled={!canDown} onPointerDown={hold(-1)} onClick={(e) => { if (e.detail === 0) step(-1) }}><Icon name="remove" /></button>
-      <label className="up-hm-val">
-        <input className="up-hm-n" inputMode="numeric" role="spinbutton" aria-label={name} aria-valuenow={n} aria-valuemin={0} aria-valuemax={maxN}
-          value={text ?? (unit === 'minute' ? pad(n) : String(n))}
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, 3); setText(t); if (t) onType(Number(t)) }}
-          onBlur={() => setText(null)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setText(null); step(e.key === 'ArrowUp' ? 1 : -1) }
-            if (e.key === 'Enter') e.currentTarget.blur()
-          }} />
-        <span className="up-hm-unit">{n === 1 ? unit : `${unit}s`}</span>
-      </label>
-      <button type="button" className="up-hm-btn" aria-label={`One ${unit} more`} disabled={!canUp} onPointerDown={hold(1)} onClick={(e) => { if (e.detail === 0) step(1) }}><Icon name="add" /></button>
-    </div>
+    <label className="up-hm-box">
+      <input className="up-hm-n" inputMode="numeric" role="spinbutton" aria-label={unit === 'hour' ? 'Hours' : 'Minutes'} aria-valuenow={n} aria-valuemin={0} aria-valuemax={maxN}
+        value={text ?? (unit === 'minute' ? pad(n) : String(n))}
+        onFocus={(e) => e.currentTarget.select()}
+        onChange={(e) => { const t = e.target.value.replace(/\D/g, '').slice(0, unit === 'hour' ? 3 : 2); setText(t); if (t) onType(Number(t)) }}
+        onBlur={() => setText(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setText(null); onArrow(e.key === 'ArrowUp' ? 1 : -1) }
+          if (e.key === 'Enter') e.currentTarget.blur()
+        }} />
+      <span className="up-hm-unit">{unit}s</span>
+    </label>
   )
 }
 
-/** Any length, in hours and minutes. Minutes carry into hours (59 → 1 h 0 min). At least a minute. */
+const STEP = 5
+/** Any length: − [hours] : [minutes] +. The buttons move 5 minutes at a time (hold to run); tap a box
+ *  to type an exact number. At least a minute. */
 function HoursMinutes({ value, max, label, onChange }: { value: number; max: number; label: string; onChange: (v: number) => void }) {
   const latest = useRef(value)
   latest.current = value
@@ -105,13 +100,17 @@ function HoursMinutes({ value, max, label, onChange }: { value: number; max: num
     onChange(next)
     return true
   }
+  // − and + land on whole 5-minute marks: 18 → 20 → 25, and 18 → 15 → 10.
+  const step = (d: number) => { const v = latest.current; return set(d > 0 ? Math.floor(v / STEP) * STEP + STEP : Math.ceil(v / STEP) * STEP - STEP) }
+  const hold = useHold(step)
   const [h, m] = parts(value)
   return (
     <div className="up-hm" role="group" aria-label={label}>
-      <HmRow unit="hour" n={h} maxN={Math.floor(max / 60)} canDown={value - 60 >= 1} canUp={value + 60 <= max}
-        step={(d) => set(latest.current + d * 60)} onType={(n) => set(n * 60 + (latest.current % 60))} />
-      <HmRow unit="minute" n={m} maxN={59} canDown={value > 1} canUp={value < max}
-        step={(d) => set(latest.current + d)} onType={(n) => set(Math.floor(latest.current / 60) * 60 + Math.min(59, n))} />
+      <button type="button" className="up-hm-btn" aria-label={`${STEP} minutes less`} disabled={value <= 1} onPointerDown={hold(-1)} onClick={(e) => { if (e.detail === 0) step(-1) }}><Icon name="remove" /></button>
+      <HmBox unit="hour" n={h} maxN={Math.floor(max / 60)} onType={(n) => set(n * 60 + (latest.current % 60))} onArrow={(d) => set(latest.current + d * 60)} />
+      <span className="up-hm-colon" aria-hidden>:</span>
+      <HmBox unit="minute" n={m} maxN={59} onType={(n) => set(Math.floor(latest.current / 60) * 60 + Math.min(59, n))} onArrow={(d) => set(latest.current + d)} />
+      <button type="button" className="up-hm-btn" aria-label={`${STEP} minutes more`} disabled={value >= max} onPointerDown={hold(1)} onClick={(e) => { if (e.detail === 0) step(1) }}><Icon name="add" /></button>
     </div>
   )
 }
