@@ -30,7 +30,6 @@ import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.ui.screens.SetupScreen
 import com.igobyharshy.gatekeeper.ui.screens.StrictScreen
 import com.igobyharshy.gatekeeper.ui.screens.SupportedBrowsersScreen
-import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -41,7 +40,6 @@ object Routes {
     const val ONBOARDING = "onboarding"
     const val MAIN = "main"
     const val SETUP = "setup"
-    const val UNLOCK_METHOD = "strict/method"
     const val ADVANCED = "strict/advanced"
     const val COOLDOWN = "strict/cooldown"
     const val BLOCK_SCREEN = "settings/block-screen"
@@ -114,7 +112,6 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
             composable(Routes.MAIN) { AppWeb(web) }
             composable(Routes.STRICT) { StrictScreen(vm, nav) }
             composable(Routes.SETUP) { SetupScreen(onBack = { nav.popBackStack() }) }
-            composable(Routes.UNLOCK_METHOD) { UnlockMethodScreen(vm, onBack = { nav.popBackStack() }) }
             composable(Routes.ADVANCED) { AdvancedOptionsScreen(vm, onBack = { nav.popBackStack() }) }
             composable(Routes.COOLDOWN) { CooldownScreen(vm, onDone = { nav.popBackStack() }) }
             composable(Routes.BLOCK_SCREEN) { BlockScreenSettings(vm, onBack = { nav.popBackStack() }) }

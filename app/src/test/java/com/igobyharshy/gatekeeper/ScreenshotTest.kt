@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -38,7 +39,6 @@ import com.igobyharshy.gatekeeper.ui.screens.OnboardingFlow
 import com.igobyharshy.gatekeeper.cloud.CloudStore
 import com.igobyharshy.gatekeeper.ui.screens.StrictTab
 import com.igobyharshy.gatekeeper.ui.screens.SupportedBrowsersScreen
-import com.igobyharshy.gatekeeper.ui.screens.UnlockMethodScreen
 import com.igobyharshy.gatekeeper.ui.screens.WelcomeScreen
 import com.igobyharshy.gatekeeper.ui.theme.FontConfig
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
@@ -108,7 +108,7 @@ class ScreenshotTest {
 
     @Test fun e1_strict_off() = shot("5a_strict_off", strict())
     @Test fun e2_turn_on_dialog() = shot("5e_turn_on", strict(), before = { compose.onNodeWithText("Turn on").performClick() })
-    @Test fun e3_unlock_method() = shot("5b_unlock_method", { UnlockMethodScreen(vm) {} })
+    @Test fun e3_cooldown_sheet() = shot("5b_cooldown_sheet", strict(), before = { compose.onNodeWithText("Cooldown").performScrollTo().performClick() })
     @Test fun e4_advanced() = shot("5c_advanced", { AdvancedOptionsScreen(vm) {} })
     @Test fun e5_strict_on() { strictOn(); shot("5f_strict_on", strict()) }
     @Test fun e6_unlock_sheet() { strictOn(); shot("6a_unlock_sheet", strict(), before = { compose.onNodeWithText("Unlock").performClick() }) }
