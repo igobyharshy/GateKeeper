@@ -78,7 +78,7 @@
    · Weeks · Days for a month). Not pills: a label and a line under the open one. */
 @media (max-width: 860px) {
   .card.tabbed { overflow: clip; }
-  .ctabs { display: flex; align-items: center; margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) var(--space-3); padding: 0 var(--space-3) 0 var(--space-1); border-bottom: 1px solid var(--outline-variant); }
+  .ctabs { display: flex; align-items: center; margin: calc(-1 * var(--card-pad)) calc(-1 * var(--card-pad)) var(--space-3); padding: 0 var(--card-pad) 0 var(--space-1); border-bottom: 1px solid var(--outline-variant); }
   /* Tabs as wide as their labels, from the left: they stay put whether or not the chip is there. */
   .ctabs-list { display: flex; flex: 1; min-width: 0; }
   .ctab { flex: none; display: flex; justify-content: center; min-height: 48px; padding: 0 var(--space-3); font: var(--t-title-s); color: var(--on-surface-variant); }
@@ -88,9 +88,9 @@
   .card.tabbed .plist2 { margin-top: calc(-1 * var(--space-3)); }
 }
 
-/* The Rating chip (phones): one tap colours the timeline, or the lists' strips, by rating. 48 px to tap. */
-.rating-chip { display: flex; align-items: center; flex: none; margin-left: auto; }
-.rating-chip .chip::before { content: ''; position: absolute; inset: -10px -4px; }
+/* The Rating chip (phones): one tap colours the timeline, or the lists' strips, by rating. Its 48 px
+   touch area comes from phone.css (.chip::before). Not .rating-chip: that's the report's rating badge. */
+.colour-by { display: flex; align-items: center; flex: none; margin-left: auto; }
 
 /* The hero's number swaps between time a day and the total (weeks, months); the other one is on show
    under it, as a button that does the same. */
