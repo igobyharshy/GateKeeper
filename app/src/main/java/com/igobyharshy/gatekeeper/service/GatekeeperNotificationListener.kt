@@ -8,6 +8,7 @@ import com.igobyharshy.gatekeeper.engine.RuleEngine
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
 import com.igobyharshy.gatekeeper.engine.UsageTracker
 import com.igobyharshy.gatekeeper.util.Apps
+import com.igobyharshy.gatekeeper.util.Permissions
 
 /** Mutes notifications from apps that are blocked right now (setup › Notification access). */
 class GatekeeperNotificationListener : NotificationListenerService() {
@@ -15,7 +16,7 @@ class GatekeeperNotificationListener : NotificationListenerService() {
     private val engine by lazy {
         RuleEngine(
             conditions = ConditionEvaluator(this, UsageTracker(this)),
-            guard = SettingsGuard(Apps.label(this, packageName)),
+            guard = SettingsGuard(Apps.label(this, packageName)) { Permissions.granted(this, it) },
             essentials = { Apps.essentials(this) },
             appLabel = { Apps.label(this, it) },
         )

@@ -33,6 +33,7 @@ import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.StrictMode
 import com.igobyharshy.gatekeeper.strict.StrictModeManager
 import com.igobyharshy.gatekeeper.util.Apps
+import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -86,7 +87,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         conditions = ConditionEvaluator(this, UsageTracker(this))
         engine = RuleEngine(
             conditions = conditions,
-            guard = SettingsGuard(ownAppName = Apps.label(this, packageName)),
+            guard = SettingsGuard(ownAppName = Apps.label(this, packageName)) { Permissions.granted(this, it) },
             essentials = ::currentEssentials,
             appLabel = { Apps.label(this, it) },
             adult = { AdultSites.get(this) },

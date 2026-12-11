@@ -173,6 +173,22 @@ class RuleEngineTest {
         assertNull(engine.decide(FakeScreen("com.android.settings", title = "Display"), state(strict = strict)))
     }
 
+    @Test fun strict_mode_lets_gatekeeper_be_made_device_admin_but_not_unmade() {
+        val strict = StrictMode(enabled = true)
+        val adminScreen = FakeScreen("com.android.settings", title = "Device admin app", className = "com.android.settings.DeviceAdminAdd", visible = listOf("Gatekeeper"))
+        fun engineWith(adminGranted: Boolean) = RuleEngine(
+            conditions = ConditionEvaluator(context, UsageTracker(context)),
+            guard = SettingsGuard("Gatekeeper") { p -> p != com.igobyharshy.gatekeeper.util.Permission.DEVICE_ADMIN || adminGranted },
+            essentials = { setOf("com.igobyharshy.gatekeeper") },
+            appLabel = { it },
+        )
+        // Not an admin yet: the screen that makes Gatekeeper one stays open, even with all of Settings blocked.
+        assertNull(engineWith(adminGranted = false).decide(adminScreen, state(strict = strict)))
+        assertNull(engineWith(adminGranted = false).decide(adminScreen, state(strict = strict.copy(settingsProtection = com.igobyharshy.gatekeeper.model.SettingsProtection.ALL_SETTINGS))))
+        // Already an admin: the same screen could only remove it, so it's closed.
+        assertTrue(engineWith(adminGranted = true).decide(adminScreen, state(strict = strict)) is Decision.Block)
+    }
+
     // Synced profiles (Build 26) -----------------------------------------------------------------
 
     @Test fun synced_site_rules_match_the_address_bar() {

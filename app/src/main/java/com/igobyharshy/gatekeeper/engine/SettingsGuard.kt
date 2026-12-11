@@ -3,12 +3,18 @@ package com.igobyharshy.gatekeeper.engine
 import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.model.SettingsProtection
 import com.igobyharshy.gatekeeper.model.StrictMode
+import com.igobyharshy.gatekeeper.util.Permission
 
 /**
  * While Strict Mode is locked, closes only the Settings screens that could turn Gatekeeper off
  * ("sniper" mode), or all of Settings if the user chose that.
+ *
+ * A screen that grants Gatekeeper something it doesn't have yet (device admin, display over apps,
+ * usage access, no battery limits) stays open: granting only adds protection, and Strict Mode asks
+ * for device admin right after it turns on. Once granted, the same screen is closed again, since
+ * from then on it could only take the permission away. [granted] answers for this phone.
  */
-class SettingsGuard(private val ownAppName: String) {
+class SettingsGuard(private val ownAppName: String, private val granted: (Permission) -> Boolean = { true }) {
 
     fun check(s: Screen, strict: StrictMode): Decision? {
         if (!strict.isLocked()) return null
@@ -18,9 +24,10 @@ class SettingsGuard(private val ownAppName: String) {
         }
         if (s.pkg !in SETTINGS) return null
 
-        if (strict.settingsProtection == SettingsProtection.ALL_SETTINGS) return block("Settings", "Settings")
-
         val title = s.title().orEmpty()
+        grantScreen(s, title)?.let { if (!granted(it)) return null }
+
+        if (strict.settingsProtection == SettingsProtection.ALL_SETTINGS) return block("Settings", "Settings")
 
         // Gatekeeper's own App info page (Force stop, Uninstall, Permissions).
         if (strict.blockOwnAppInfo && s.entityHeader()?.equals(ownAppName, ignoreCase = true) == true) {
@@ -36,6 +43,15 @@ class SettingsGuard(private val ownAppName: String) {
             else -> false
         }
         return if (bypass) block(s.title()?.replaceFirstChar { it.uppercase() } ?: "Protected screen", "Settings") else null
+    }
+
+    /** The permission this screen grants or takes away, when it's one of Gatekeeper's. */
+    private fun grantScreen(s: Screen, title: String): Permission? = when {
+        "device admin" in title || s.className?.let { c -> BYPASS_CLASSES.any { it in c } } == true -> Permission.DEVICE_ADMIN
+        ("display over other apps" in title || "appear on top" in title) -> Permission.OVERLAY
+        "usage access" in title -> Permission.USAGE_ACCESS
+        "battery optimization" in title -> Permission.BATTERY
+        else -> null
     }
 
     private fun block(matched: String, where: String) = Decision.Block(
