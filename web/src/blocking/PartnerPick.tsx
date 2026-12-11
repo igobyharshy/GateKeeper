@@ -44,15 +44,15 @@ export function PartnerPick({ list, chosen, onChange, disabled, labelledBy }: {
     onChange(next.size === list.length ? [] : list.filter((p) => next.has(p.id)).map((p) => p.id))
   }
   return (
-    <div className="pp" role="group" aria-labelledby={labelledBy}>
+    <div className="spk" role="group" aria-labelledby={labelledBy}>
       {list.map((p) => {
         const on = set.has(p.id)
         const last = on && set.size === 1
         return (
-          <button key={p.id} type="button" role="checkbox" aria-checked={on} disabled={disabled || last} className={cx('pp-row', on && 'on')} onClick={() => toggle(p.id)}>
-            <span className="pp-face" aria-hidden>{p.name.trim().charAt(0).toUpperCase() || '?'}</span>
-            <span className="pp-name">{p.name}</span>
-            <Icon name={on ? 'checkBox' : 'checkBoxOff'} className="pp-box" />
+          <button key={p.id} type="button" role="checkbox" aria-checked={on} disabled={disabled || last} className={cx('spk-row', on && 'on')} onClick={() => toggle(p.id)}>
+            <span className="spk-face" aria-hidden>{p.name.trim().charAt(0).toUpperCase() || '?'}</span>
+            <span className="spk-name">{p.name}</span>
+            <Icon name={on ? 'checkBox' : 'checkBoxOff'} className="spk-box" />
           </button>
         )
       })}

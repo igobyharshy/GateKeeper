@@ -7,13 +7,12 @@ import type { StrictSettings } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
 import { Btn, Chip, Field, Switch, cx } from '../ui/kit'
 import { PartnerPick, type PartnerChoice } from './PartnerPick'
+import { DateTimeField, TimeField } from '../ui/TimeField'
 import { AFTER_UNLOCK, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, unlockLine, type StrictWords } from './strictWords'
 
 type Schedule = NonNullable<StrictSettings['schedule']>
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const minsOf = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 const clock = (m: number) => new Date(2000, 0, 1, Math.floor(m / 60) % 24, m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 /** "weekdays", "every day", "Mon, Wed, Fri". */
 function dayList(days: boolean[]): string {
@@ -21,10 +20,6 @@ function dayList(days: boolean[]): string {
   if (days.slice(0, 5).every(Boolean) && !days[5] && !days[6]) return 'weekdays'
   if (!days.slice(0, 5).some(Boolean) && days[5] && days[6]) return 'weekends'
   return DAY_NAMES.filter((_, i) => days[i]).map((d) => d.slice(0, 3)).join(', ') || 'no days'
-}
-function toLocalInput(ms: number) {
-  const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)
-  return d.toISOString().slice(0, 16)
 }
 
 export interface StrictComputersProps {
@@ -118,8 +113,8 @@ export function StrictComputers(p: StrictComputersProps) {
                     ))}
                   </div>
                   <div className="sx-times">
-                    <label className="sx-time">From<input className="time-input" type="time" value={hhmm(sch.from)} onChange={(e) => e.target.value && p.onSet({ schedule: { ...sch, from: minsOf(e.target.value) } }, 800)} /></label>
-                    <label className="sx-time">To<input className="time-input" type="time" value={hhmm(sch.to)} onChange={(e) => e.target.value && p.onSet({ schedule: { ...sch, to: minsOf(e.target.value) } }, 800)} /></label>
+                    <span className="sx-time">From<TimeField label="From" value={sch.from} onChange={(from) => p.onSet({ schedule: { ...sch, from } }, 800)} /></span>
+                    <span className="sx-time">To<TimeField label="To" value={sch.to} onChange={(to) => p.onSet({ schedule: { ...sch, to } }, 800)} /></span>
                   </div>
                 </div>
               )}
@@ -191,10 +186,9 @@ function MethodMore(p: StrictComputersProps) {
     case 'timer':
       return (
         <div className="sx-more">
-          <label className="sx-time">Locked until
-            <input className="time-input" type="datetime-local" value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''}
-              onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) p.onSet({ lockedUntil: t }, 800) }} />
-          </label>
+          <span className="sx-time">Locked until
+            <DateTimeField label="Locked until" value={draft.lockedUntil} onChange={(t) => p.onSet({ lockedUntil: t }, 800)} />
+          </span>
           <span className="sx-more-note">It can’t end early.</span>
         </div>
       )

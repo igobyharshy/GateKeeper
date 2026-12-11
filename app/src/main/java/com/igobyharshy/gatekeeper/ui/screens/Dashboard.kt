@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
@@ -59,6 +58,9 @@ import com.igobyharshy.gatekeeper.cloud.CloudStore
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
 import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.ui.components.BigButton
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import com.igobyharshy.gatekeeper.ui.components.GkSheet
 import com.igobyharshy.gatekeeper.ui.components.GkTopBar
 import com.igobyharshy.gatekeeper.ui.components.IconTile
 import com.igobyharshy.gatekeeper.ui.theme.Gk
@@ -302,7 +304,7 @@ class DashboardWeb(context: Context) {
 
 class JsDialog(val message: String, val confirm: Boolean, val result: JsResult)
 
-/** The page's confirm()/alert(), in the app's dialog style. */
+/** The page's confirm()/alert(), as a bottom sheet like the rest of the app (never a pop-up in the middle). */
 @Composable
 private fun JsDialogHost(web: DashboardWeb) {
     val d = web.dialog ?: return
@@ -310,12 +312,10 @@ private fun JsDialogHost(web: DashboardWeb) {
         web.dialog = null
         if (ok) d.result.confirm() else d.result.cancel()
     }
-    AlertDialog(
-        onDismissRequest = { close(false) },
-        text = { Text(d.message, style = MaterialTheme.typography.bodyLarge) },
-        confirmButton = { TextButton(onClick = { close(true) }) { Text(if (d.confirm) (if (d.message.startsWith("Delete")) "Delete" else "OK") else "OK") } },
-        dismissButton = if (d.confirm) ({ TextButton(onClick = { close(false) }) { Text("Cancel") } }) else null,
-    )
+    GkSheet({ close(false) }, d.message) {
+        BigButton(if (d.confirm) (if (d.message.startsWith("Delete")) "Delete" else "OK") else "OK", { close(true) })
+        if (d.confirm) TextButton(onClick = { close(false) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Cancel") }
+    }
 }
 
 /**

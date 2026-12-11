@@ -79,15 +79,86 @@ export function Field({ label, value, onChange, placeholder, type = 'text', sm, 
   )
 }
 
-export function Select<T extends string>({ value, onChange, options, disabled, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; disabled?: boolean; label?: string }) {
+/**
+ * A dropdown: the list opens right under the field (above it when there's no room), never as the
+ * system's pop-up in the middle of the screen. Arrow keys, Home/End, Enter, Esc; Back closes it on a phone.
+ */
+export function Select<T extends string>({ value, onChange, options, disabled, label, ariaLabel }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; disabled?: boolean; label?: string; ariaLabel?: string }) {
+  const [open, setOpen] = useState(false)
+  const btn = useRef<HTMLButtonElement>(null)
+  const id = useId()
+  const cur = options.find((o) => o.value === value)
   return (
-    <label className="select-btn outlined sel-native">
-      {label && <span className="c-muted">{label}</span>}
-      <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
-      <Icon name="chevDown" />
-    </label>
+    <>
+      <button ref={btn} type="button" className="select-btn outlined sel-native" disabled={disabled} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={ariaLabel ? `${ariaLabel}, ${cur?.label ?? ''}` : undefined}
+        onClick={() => setOpen(!open)}
+        onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true) } }}>
+        {label && <span className="c-muted">{label}</span>}
+        <span className="sel-value">{cur?.label ?? ''}</span>
+        <Icon name="chevDown" />
+      </button>
+      {open && <SelectList id={id} anchor={btn} options={options} value={value} label={ariaLabel ?? label}
+        onPick={(v) => { setOpen(false); btn.current?.focus({ preventScroll: true }); if (v !== value) onChange(v) }}
+        onClose={() => setOpen(false)} />}
+    </>
+  )
+}
+
+function SelectList<T extends string>({ id, anchor, options, value, label, onPick, onClose }: {
+  id: string; anchor: RefObject<HTMLButtonElement | null>; options: { value: T; label: string }[]; value: T; label?: string; onPick: (v: T) => void; onClose: () => void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' })
+  const [active, setActive] = useState(Math.max(0, options.findIndex((o) => o.value === value)))
+  useBackCloses(onClose)
+  useLayoutEffect(() => {
+    const place = () => {
+      const a = anchor.current?.getBoundingClientRect()
+      const el = box.current
+      if (!a || !el) return
+      const gap = 4, edge = 8
+      const h = Math.min(el.scrollHeight, 360)
+      const below = window.innerHeight - a.bottom - gap - edge
+      const up = below < h && a.top - gap - edge > below
+      const width = Math.max(a.width, 160)
+      const left = Math.min(Math.max(edge, a.left), window.innerWidth - width - edge)
+      setPos(up ? { left, minWidth: width, bottom: window.innerHeight - a.top + gap, maxHeight: Math.min(360, a.top - gap - edge) }
+        : { left, minWidth: width, top: a.bottom + gap, maxHeight: Math.min(360, below) })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true) }
+  }, [anchor])
+  useEffect(() => {
+    const outside = (e: PointerEvent) => { const t = e.target as Node; if (!box.current?.contains(t) && !anchor.current?.contains(t)) onClose() }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+  }, [anchor, onClose])
+  useEffect(() => { box.current?.querySelector<HTMLElement>(`[data-i="${active}"]`)?.focus({ preventScroll: false }) }, [active])
+  const keys = (e: React.KeyboardEvent) => {
+    const n = options.length
+    if (e.key === 'ArrowDown') setActive((i) => (i + 1) % n)
+    else if (e.key === 'ArrowUp') setActive((i) => (i - 1 + n) % n)
+    else if (e.key === 'Home') setActive(0)
+    else if (e.key === 'End') setActive(n - 1)
+    else if (e.key === 'Escape') { onClose(); anchor.current?.focus() }
+    else if (e.key === 'Tab') { onClose(); return }
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  return createPortal(
+    <div ref={box} id={id} className="menu sel-list" role="listbox" aria-label={label} style={pos} onKeyDown={keys}>
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-i={i} tabIndex={i === active ? 0 : -1}
+          className={cx('menu-item', o.value === value && 'on')} onClick={() => onPick(o.value)}>
+          <span className="grow">{o.label}</span>
+          {o.value === value && <Icon name="check" />}
+        </button>
+      ))}
+    </div>,
+    document.body,
   )
 }
 
@@ -433,6 +504,8 @@ let sheetsOpen = 0
  * the same height, so nothing under it moves. Empty (and hidden) otherwise.
  */
 export const SheetHeadSlot = createContext<HTMLElement | null>(null)
+/** True inside a dialog or sheet: pickers there open as dropdowns, never as a second sheet. */
+export const InSheet = createContext(false)
 
 export function Dialog({ title, onClose, children, actions, width = 520, close, className, onBack, view, initialFocus, full }: {
   title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; width?: number; close?: boolean; className?: string
@@ -491,7 +564,7 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
         <div key={view} ref={body} className={cx('col gap-12 dialog-body', step)} style={firstHeight && view !== undefined ? { minHeight: firstHeight } : undefined}
           onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 0)}
           onClickCapture={(e) => { if (!onBack) opener.current = (e.target as HTMLElement).closest<HTMLElement>(FOCUSABLE)?.innerText.trim() ?? null }}>
-          <SheetHeadSlot.Provider value={slot}>{children}</SheetHeadSlot.Provider>
+          <InSheet.Provider value={true}><SheetHeadSlot.Provider value={slot}>{children}</SheetHeadSlot.Provider></InSheet.Provider>
         </div>
         {actions && <div className="dialog-actions"><span className="spacer" />{actions}</div>}
       </div>

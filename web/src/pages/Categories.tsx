@@ -11,7 +11,7 @@ import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathO
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
@@ -234,6 +234,7 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   const previewBox = useRef<HTMLDivElement>(null)
   useEffect(() => { if (!usagePending && previewBox.current) rememberHeight('category-preview', previewBox.current.offsetHeight) }, [usagePending, preview])
   useEffect(() => { if (existing && !usagePending && card.current) rememberHeight('category-editor', card.current.offsetHeight) }, [existing, usagePending, preview])
+  const [asking, setAsking] = useState(false)
   if (!existing && !isNew) return null // the gate (Editor) shows the skeleton or the message
 
   const save = async () => {
@@ -253,7 +254,6 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   }
   const remove = async () => {
     if (!existing) return
-    if (!confirm(`Delete “${existing.name}”${descendants.size ? ' and everything inside it' : ''}?`)) return
     const res = await supabase.from('categories').delete().eq('id', existing.id)
     if (res.error) { toast(res.error.message); return }
     await reload()
@@ -262,10 +262,11 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   }
 
   return (
+    <>
     <div className="card pad" style={{ gap: 18 }} ref={card}>
       <div className="card-head">
         <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
-        {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={remove} />}
+        {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={() => setAsking(true)} />}
         <Btn onClick={save} icon={locked ? 'lock' : 'check'} disabled={locked}>Save</Btn>
       </div>
       <div className="grid two" style={{ gap: 12 }}>
@@ -312,6 +313,11 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
         )}
       </div>
     </div>
+    {asking && existing && (
+      <Confirm danger title={`Delete ${existing.name}?`} confirm="Delete" body={descendants.size ? 'Everything inside it goes too.' : 'Its rules go with it.'}
+        onConfirm={() => void remove()} onClose={() => setAsking(false)} />
+    )}
+    </>
   )
 }
 

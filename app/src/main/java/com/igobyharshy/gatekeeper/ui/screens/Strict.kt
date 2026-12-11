@@ -5,6 +5,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Scaffold
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
@@ -43,7 +47,6 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialShapes
@@ -156,7 +159,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     var confirmOn by remember { mutableStateOf(false) }
     var unlockSheet by remember { mutableStateOf(false) }
     var pinFor by remember { mutableStateOf<UnlockAction?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var unlockLength by remember { mutableStateOf(false) }
 
     // A partner decides (Build 35): ask, and it unlocks when one allows it (the service checks every 15 s).
@@ -165,14 +168,14 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         scope.launch {
             val err = withContext(Dispatchers.IO) { PartnerUnlock.ask(context, action, minutes) }
             when {
-                err == null -> notice = if (action == UnlockAction.TURN_OFF) "Asked to turn Strict Mode off. It turns off as soon as a partner allows it. You can also call them."
-                    else "Asked to unlock for $minutes minutes. It unlocks as soon as a partner allows it. You can also call them."
+                err == null -> notice = (if (action == UnlockAction.TURN_OFF) "Asked to turn it off" else "Asked to unlock for $minutes minutes") to
+                    (if (action == UnlockAction.TURN_OFF) "Strict Mode turns off as soon as a partner allows it." else "It unlocks as soon as a partner allows it.")
                 err == "Add a partner first" -> {
                     // No partner left: an hour's wait instead of never.
                     vm.store.updateStrict { it.copy(pending = PendingUnlock(action, System.currentTimeMillis() + 60 * 60_000L)) }
                     nav.navigate(Routes.COOLDOWN)
                 }
-                else -> notice = err
+                else -> notice = err to null
             }
         }
     }
@@ -184,9 +187,9 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                 snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.durationLong(state.settings.unlockAgainMinutes)}")
             }
             is StrictModeManager.Result.Waiting -> nav.navigate(Routes.COOLDOWN)
-            is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}. You can't end a timer early."
+            is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}" to "You can't end a timer early."
             StrictModeManager.Result.NeedsPin -> pinFor = action
-            StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger, then try again."
+            StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger" to "Then try again. It unlocks only while charging."
             StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes)
         }
     }
@@ -247,23 +250,16 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         }
     }
     if (confirmOn) {
-        AlertDialog(
-            onDismissRequest = { confirmOn = false },
-            icon = { Icon(Icons.Rounded.Lock, null) },
-            title = { Text("Turn on Strict Mode?") },
-            text = { Text(turnOnLine(strict.method)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmOn = false
-                    StrictModeManager.turnOn(vm.store)
-                    if (strict.preventUninstall && !Permissions.granted(context, Permission.DEVICE_ADMIN)) {
-                        Permissions.settingsIntent(context, Permission.DEVICE_ADMIN)?.let { runCatching { context.startActivity(it) } }
-                    }
-                    scope.launch { snackbar.showSnackbar("Strict Mode is on") }
-                }) { Text("Turn on") }
-            },
-            dismissButton = { TextButton(onClick = { confirmOn = false }) { Text("Not yet") } },
-        )
+        val askAdmin = strict.preventUninstall && !Permissions.granted(context, Permission.DEVICE_ADMIN)
+        GkSheet({ confirmOn = false }, "Turn on Strict Mode?", turnOnLine(strict.method) + if (askAdmin) " Next, Android asks to let Gatekeeper prevent its own uninstall." else "") {
+            BigButton("Turn on", {
+                confirmOn = false
+                StrictModeManager.turnOn(vm.store)
+                if (askAdmin) Permissions.settingsIntent(context, Permission.DEVICE_ADMIN)?.let { runCatching { context.startActivity(it) } }
+                scope.launch { snackbar.showSnackbar("Strict Mode is on") }
+            }, icon = Icons.Rounded.Lock)
+            TextButton(onClick = { confirmOn = false }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Not yet") }
+        }
     }
 
     // 6a · Choose first, then the method runs.
@@ -291,7 +287,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     }
 
     pinFor?.let { action ->
-        PinDialog("Enter PIN", onDismiss = { pinFor = null }) { pin ->
+        PinSheet("Enter the PIN", null, "Unlock", onDismiss = { pinFor = null }) { pin ->
             val ok = StrictModeManager.verifyPin(vm.store, pin, action)
             if (ok) {
                 pinFor = null
@@ -301,7 +297,9 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         }
     }
     notice?.let { msg ->
-        AlertDialog(onDismissRequest = { notice = null }, text = { Text(msg) }, confirmButton = { TextButton(onClick = { notice = null }) { Text("OK") } })
+        GkSheet({ notice = null }, msg.first, msg.second) {
+            BigTonalButton("OK", { notice = null })
+        }
     }
 }
 
@@ -390,7 +388,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
                         trailing = { if (selected) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) else Chevron() },
                         headlineColor = if (selected) Gk.colors.onSelected else MaterialTheme.colorScheme.onSurface,
                         enabled = editable || selected,
-                        onClick = if (editable) ({ sheet = r.kind }) else null,
+                        onClick = if (editable) ({ if (r.kind == MethodKind.PIN) settingPin = true else sheet = r.kind }) else null,
                     )
                 }
             }
@@ -422,9 +420,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
                 BigButton("Use timer", { StrictModeManager.setMethod(vm.store, UnlockMethod.Timer(minutes = minutes)); sheet = null })
             }
         }
-        MethodKind.PIN -> GkSheet({ sheet = null }, "PIN", "Hand your phone to someone you trust to set it.") {
-            BigButton("Next", { sheet = null; settingPin = true })
-        }
+        MethodKind.PIN -> Unit // its own sheet: PinSheet below
         MethodKind.CHARGER -> GkSheet({ sheet = null }, "Charger", "Strict Mode unlocks only while your phone is charging.") {
             BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
         }
@@ -472,7 +468,12 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
 
     if (settingPin) {
         var first by remember { mutableStateOf<String?>(null) }
-        PinDialog(if (first == null) "Set a PIN" else "Enter it again", onDismiss = { settingPin = false }) { pin ->
+        PinSheet(
+            if (first == null) "Choose a PIN" else "Enter it again",
+            if (first == null) "Hand your phone to someone you trust. They choose 4 to 8 digits and keep them." else "The same digits, to be sure.",
+            if (first == null) "Next" else "Use this PIN",
+            onDismiss = { settingPin = false },
+        ) { pin ->
             val f = first
             when {
                 f == null -> if (pin.length >= 4) { first = pin; true } else false
@@ -483,27 +484,27 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
     }
 }
 
+/** A PIN, typed in a sheet: [onSubmit] returns false to clear it and say so. */
 @Composable
-fun PinDialog(title: String, onDismiss: () -> Unit, onSubmit: (String) -> Boolean) {
+fun PinSheet(title: String, subtitle: String?, action: String, onDismiss: () -> Unit, onSubmit: (String) -> Boolean) {
     var pin by remember(title) { mutableStateOf("") }
     var error by remember(title) { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = pin,
-                onValueChange = { v -> if (v.length <= 8 && v.all { it.isDigit() }) { pin = v; error = false } },
-                isError = error,
-                supportingText = { Text(if (error) "Try again" else "4 to 8 digits") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-            )
-        },
-        confirmButton = { TextButton(onClick = { if (!onSubmit(pin)) { error = true; pin = "" } }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(title) { runCatching { focus.requestFocus() } }
+    GkSheet(onDismiss, title, subtitle) {
+        OutlinedTextField(
+            value = pin,
+            onValueChange = { v -> if (v.length <= 8 && v.all { it.isDigit() }) { pin = v; error = false } },
+            isError = error,
+            supportingText = { Text(if (error) "That's not it. Try again." else "4 to 8 digits") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (pin.length >= 4 && !onSubmit(pin)) { error = true; pin = "" } }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        )
+        BigButton(action, { if (!onSubmit(pin)) { error = true; pin = "" } }, enabled = pin.length >= 4)
+    }
 }
 
 // 5c · Advanced options ------------------------------------------------------------------------------------

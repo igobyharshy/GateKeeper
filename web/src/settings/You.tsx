@@ -1,30 +1,29 @@
 // Your day, Appearance and Account on a phone. Every change saves as it's made.
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ThemeMode } from '../../../shared/model'
 import { Icon, type IconName } from '../ui/Icon'
 import { Confirm, ListGroup, ListRow, SectionHeader, TopBar, cx } from '../ui/kit'
 import { haptic } from '../ui/haptic'
 import { AutoField, SaveError } from './parts'
+import { TimeSheet, clockOf } from '../ui/TimeField'
 
 export interface SaveState { error?: string | null; onRetry?: () => void }
 
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
 /** When your day starts: late nights count toward the day before. */
 export function DayPage({ dayStart, onChange, onBack, save }: { dayStart: number; onChange: (minutes: number) => void; onBack: () => void; save?: SaveState }) {
-  const input = useRef<HTMLInputElement>(null)
-  const open = () => { const el = input.current; if (!el) return; try { el.showPicker() } catch { el.focus() } }
+  const [open, setOpen] = useState(false)
   return (
     <>
       <TopBar title="Your day" back={onBack} />
       <div className="set-page">
         <SaveError {...save} />
         <ListGroup className="set-first">
-          <ListRow title="Day starts at" sub="Late nights count toward the day before" onClick={open}
-            trail={<input ref={input} className="time-chip" type="time" aria-label="Day starts at" value={hhmm(dayStart)}
-              onChange={(e) => { if (!e.target.value) return; const [h, m] = e.target.value.split(':').map(Number); onChange((h || 0) * 60 + (m || 0)) }} />} />
+          <ListRow title="Day starts at" sub="Late nights count toward the day before" onClick={() => setOpen(true)}
+            trail={<span className="time-chip" aria-hidden>{clockOf(dayStart)}</span>} />
         </ListGroup>
       </div>
+      {open && <TimeSheet label="Day starts at" value={dayStart} onChange={onChange} onClose={() => setOpen(false)} />}
     </>
   )
 }

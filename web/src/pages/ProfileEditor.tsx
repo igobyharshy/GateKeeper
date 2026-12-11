@@ -20,6 +20,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { Btn, Confirm, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
 import { usePauseSetting } from '../blocking/prefs'
 import { ProfileHeader } from '../blocking/ProfileHeader'
@@ -71,8 +72,6 @@ function ruleFor(g: GroupId, raw: string): Rule | null {
 
 const label = (r: Rule) => r.label || r.value
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const mins = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
 const preview = (rules: Rule[]) => {
   const n = rules.map(label)
   return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} +${n.length - 2}`
@@ -287,14 +286,6 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       await blockSetsChanged()
     } } })
   }
-  const remove = async () => {
-    if (!confirm(`Delete “${title || 'this profile'}”?`)) return
-    const r = await supabase.from('block_sets').delete().eq('id', id)
-    if (r.error) { toast(locked ? 'Strict Mode is on. Unlock it to delete a profile.' : r.error.message); return }
-    await blockSetsChanged()
-    toast('Profile deleted')
-    openPath(nav, '/blocking')
-  }
 
   if (gate !== 'open' || ((!existing || !cfg) && !(draft && cfg))) return (
     <>
@@ -346,7 +337,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     <MoreMenu label="More">
       {phoneUi && !locked && !archived && <button type="button" className="menu-item" onClick={() => void archive(true)}><Icon name="archive" />Archive</button>}
       {canTransfer() && <button type="button" className="menu-item" onClick={() => downloadProfiles([existing], existing.name)}><Icon name="download" />Export</button>}
-      {!locked && <button type="button" className="menu-item" onClick={phoneUi ? () => setAskDelete(true) : remove}><Icon name="trash" />Delete</button>}
+      {!locked && <button type="button" className="menu-item" onClick={() => setAskDelete(true)}><Icon name="trash" />Delete</button>}
     </MoreMenu>
   )
   const onSwitch = existing && <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
@@ -772,8 +763,8 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
         </div>
         {!allDay && (
           <div className="row gap-12 wrap">
-            <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={locked} value={hhmm(cfg.from)} onChange={(e) => onChange({ ...cfg, from: mins(e.target.value) })} /></label>
-            <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={locked} value={hhmm(cfg.to)} onChange={(e) => onChange({ ...cfg, to: mins(e.target.value) })} /></label>
+            <span className="col gap-4 t-bs c-muted">From<TimeField label="From" disabled={locked} value={cfg.from} onChange={(from) => onChange({ ...cfg, from })} /></span>
+            <span className="col gap-4 t-bs c-muted">To<TimeField label="To" disabled={locked} value={cfg.to} onChange={(to) => onChange({ ...cfg, to })} /></span>
             {cfg.from > cfg.to && <span className="t-bs c-muted" style={{ alignSelf: 'flex-end', paddingBottom: 8 }}>Overnight</span>}
           </div>
         )}
@@ -790,7 +781,7 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
         </div>
         {cfg.allowanceMinutes > 0 && (
           <div className="row gap-16 wrap">
-            <label className="row gap-8 t-bl">Resets at<input className="time-input" type="time" disabled={locked} value={hhmm(cfg.resetMinute)} onChange={(e) => onChange({ ...cfg, resetMinute: mins(e.target.value) })} /></label>
+            <span className="row gap-8 t-bl">Resets at<TimeField label="Resets at" disabled={locked} value={cfg.resetMinute} onChange={(resetMinute) => onChange({ ...cfg, resetMinute })} /></span>
             <span className="row gap-8 grow">
               <span className="t-bl grow" data-tip="Only while the tab is in front and you're using the computer">Count only active time</span>
               <Switch on={cfg.activeOnly} disabled={locked} label="Count only active time" onChange={(activeOnly) => onChange({ ...cfg, activeOnly })} />

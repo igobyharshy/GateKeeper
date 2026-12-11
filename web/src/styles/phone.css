@@ -272,13 +272,15 @@
   .dialog-body.view-pop { animation: page-pop var(--motion-medium) var(--ease); }
   .dialog-actions { padding: var(--space-3) var(--gutter) calc(var(--space-4) + var(--inset-bottom)); }
 
-  /* Confirm: a centred M3 basic dialog, only for destructive or irreversible actions. */
-  .confirm-scrim { align-items: center; padding: var(--space-6); }
-  .confirm { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 560px; padding: var(--space-6); border-radius: var(--r-xl);
-    background: var(--surface-high); color: var(--on-surface); animation: pop var(--motion-medium) var(--ease-emph); }
-  .confirm > h2 { margin: 0; font: 400 24px/32px var(--font); }
+  /* Confirm: a bottom sheet like every other one on a phone (never a pop-up in the middle),
+     only for destructive or irreversible actions. */
+  .confirm-scrim { align-items: flex-end; padding: 0; }
+  .confirm { display: flex; flex-direction: column; gap: var(--space-3); width: 100%; padding: var(--space-6) var(--gutter) calc(var(--space-4) + var(--inset-bottom));
+    border-radius: var(--r-xl) var(--r-xl) 0 0; background: var(--surface-low); color: var(--on-surface); animation: sheet-up var(--motion-medium) var(--ease-emph); }
+  .confirm > h2 { margin: 0; font: var(--t-title-l); }
   .confirm > p { margin: 0; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
-  .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-2); }
+  .confirm-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); padding-top: var(--space-3); }
+  .confirm-actions .btn { height: var(--target); }
   .confirm-actions .btn.danger { color: var(--error); }
   /* Three choices don't fit one row on a small phone: stacked, full width, the destructive one last. */
   @media (max-width: 400px) { .confirm-actions.stacked { flex-direction: column; align-items: stretch; } .confirm-actions.stacked .btn { width: 100%; } }
@@ -339,3 +341,26 @@
 @keyframes page-push { from { opacity: 0; transform: translateX(var(--space-8)); } }
 @keyframes page-pop { from { opacity: 0; transform: translateX(calc(-1 * var(--space-8))); } }
 @keyframes snack-in { from { opacity: 0; transform: translateY(var(--space-3)); } }
+
+/* ---------- Time and day fields on a phone (ui/TimeField.tsx): a field that opens a sheet ---------- */
+@media (max-width: 860px) {
+  .tf-field { display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-2); height: var(--field-h); min-width: 120px; padding: 0 var(--space-3) 0 var(--space-4);
+    border: 1px solid var(--outline); border-radius: var(--r-xs); background: transparent; color: var(--on-surface); font: var(--t-body-l); letter-spacing: 0.5px; cursor: pointer; text-align: left; }
+  .tf-field > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
+  .tf-field:disabled { opacity: 0.38; cursor: default; }
+  .tf-field:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .tf-now { display: block; font: var(--t-display); font-variant-numeric: tabular-nums; color: var(--on-surface); padding-bottom: var(--space-2); }
+  .tf-grid { display: flex; flex-direction: column; gap: var(--space-2); }
+  .tf-label { font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface-variant); padding-top: var(--space-2); }
+  .tf-cells { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+  .tf-seg { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+  .tf-cell { height: var(--target); border: 1px solid var(--outline-variant); border-radius: var(--r-sm); background: none; color: var(--on-surface); font: var(--t-label-l); font-variant-numeric: tabular-nums; cursor: pointer; }
+  .tf-cell.on { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
+  .tf-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); }
+  .tf-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: var(--r-md); background: none; color: var(--on-surface); cursor: pointer; }
+  .tf-day-w { font: var(--t-label-s); color: var(--on-surface-variant); }
+  .tf-day-n { font: var(--t-title-m); font-variant-numeric: tabular-nums; }
+  .tf-day.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .tf-day.on .tf-day-w { color: inherit; }
+  .tf-cell:focus-visible, .tf-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+}

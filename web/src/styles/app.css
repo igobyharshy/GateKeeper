@@ -275,9 +275,15 @@ a.state, button.state { cursor: pointer; }
   .rule-list.plain .rule-line .v, .rule-list.plain .rule-line .ibtn { grid-row: 1; }
 }
 .sel-native { position: relative; cursor: pointer; padding-right: 30px; min-width: 0; }
-.sel-native select { appearance: none; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; min-width: 0; width: 100%; }
 .sel-native .icon { position: absolute; right: 8px; pointer-events: none; }
-.sel-native select option { color: var(--on-surface); background: var(--surface-container); }
+.sel-native { color: var(--on-surface); text-align: left; }
+.sel-native:disabled { opacity: 0.38; cursor: default; }
+.sel-native .sel-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The dropdown's list: fixed under (or over) its field, above sheets. */
+.sel-list { position: fixed; z-index: 75; }
+.sel-list .menu-item.on { color: var(--primary); }
+.sel-list .menu-item .icon { width: 18px; height: 18px; }
+@media (pointer: coarse) { .sel-list .menu-item { min-height: var(--target); } }
 
 .tester { display: flex; flex-direction: column; gap: 8px; }
 .tester .result { display: flex; align-items: center; gap: 8px; min-height: 32px; font: 400 13px/18px var(--font); }
