@@ -20,3 +20,12 @@
 - **Focus order**: the Add button comes after the navigation bar in the DOM (U14); wording "shares theirs" on the row (U14). Polish.
 - **Polish from visual QA**: orphan words (V4), name shown twice on the person page (V5, same as the prototype), the "Ask to see their days" icon is heavier than its neighbours (V7), content max-width around 480 px on 600 px wide screens (V8).
 - **Asks and blocks without a partner id**: with M1 the name-only card for an ask nobody matches would not be needed any more (the ask would carry the share id).
+
+## Strict Mode enforcement (branch strict-enforcement) leftovers
+
+- **Devices page shifts on load** (CLS 0.087 at 360–600 px): the same on `main` and with nothing locked, so not from this work. Reserve the list's height before devices load.
+- **Categories banner line repeats the title** ("Strict Mode is on" / "Categories can't change while Strict Mode is on."): could be "Categories stay as they are."
+- **Disabled controls drop out of the tab order**: screen readers still read them (with the reason), keyboard users skip them. If that matters, switch to aria-disabled and refuse the click instead.
+- **Allow-only switched on elsewhere waits for the unlock** on a locked phone (mode changes are held either way; see the decision list in docs/work/strict-enforcement/report.md).
+- **Two different hours and two different day sets** merged on a locked phone block the union of both (a little more than either), until the unlock.
+- **The phone's lock reaches the dashboard's device list** only on its next report (2 s after a Strict change with the app open, else at the next sync, about 10 min).
