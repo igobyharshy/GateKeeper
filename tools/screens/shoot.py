@@ -2,7 +2,8 @@
 import json, sys, re, os, datetime as dt, urllib.parse as up  # noqa
 from playwright.sync_api import sync_playwright
 
-FX = json.load(open(os.path.join(os.path.dirname(__file__), "fixture.json")))
+# GK_FIXTURE=fixture_worst.json picks the worst case (fixture_worst.py).
+FX = json.load(open(os.path.join(os.path.dirname(__file__), os.environ.get("GK_FIXTURE", "fixture.json"))))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 ONLY = sys.argv[2] if len(sys.argv) > 2 and __name__ == "__main__" else ""
 os.makedirs(OUT, exist_ok=True)
@@ -50,7 +51,7 @@ def handle(state):
         if path == "/functions/v1/share-events" and req.method == "POST":
             body = json.loads(req.post_data or "{}")
             a, b = ts(body["from"]), ts(body["to"])
-            events = [e for e in FX["events"] if a <= ts(e["started_at"]) < b]
+            events = [e for e in state.get("usage_events", FX["events"]) if a <= ts(e["started_at"]) < b]
             return route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps({"events": events}))
         m = re.match(r"/rest/v1/(rpc/)?(\w+)", path)
         if not m: return route.fulfill(status=404, body="")
@@ -59,7 +60,7 @@ def handle(state):
             if name in ("usage_rows", "usage_rows2"):
                 body = json.loads(req.post_data or "{}")
                 a, b = ts(body["p_from"]), ts(body["p_to"])
-                rows = [r for r in FX["usage_rows"] if a <= ts(r["first_at"]) < b]
+                rows = [r for r in state.get("usage_rows", FX["usage_rows"]) if a <= ts(r["first_at"]) < b]
             elif name == "strict_locked": rows = False
             elif name in RPC_DEFAULTS: rows = RPC_DEFAULTS[name]
             else: rows = None
