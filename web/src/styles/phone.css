@@ -32,8 +32,9 @@
   .tb-row { display: flex; align-items: center; height: var(--top-h); padding: 0 var(--space-1); }
   .tb-title { flex: 1; min-width: 0; margin: 0; padding: 0 var(--space-3); font: var(--t-title-l); letter-spacing: 0; color: var(--on-surface);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .tb-title:focus { outline: none; }
-  .tb-title:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-xs); }
+  /* The heading takes focus after a navigation so screen readers start there; it can't be operated, so no ring
+     (a ring showed in the Android app after ‹ › re-mounted the page). The title button keeps its own. */
+  .tb-title:focus, .tb-title:focus-visible { outline: none; }
   /* An editable title (the profile name) keeps the same metrics as a plain one. */
   .tb-title > input { width: 100%; min-width: 0; height: var(--target); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit;
     text-overflow: ellipsis; outline: none; box-shadow: none; }
@@ -314,8 +315,7 @@
   .cat-node { min-height: var(--row-1); gap: var(--space-3); }
   .cat-node .grip, .cat-node .grip-space { display: none; }
   .cat-tree { padding: var(--space-1); }
-  /* Dashboard controls under the top bar (S2 moves them into the bar). */
-  .dash-sub { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); color: var(--on-surface-variant); }
+  /* Dashboard controls under the top bar. */
   .dash-bar { display: flex; align-items: center; gap: var(--space-2); }
   .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
   .dash-bar .menu-btn { height: var(--target); padding: 0 var(--space-3) 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); }

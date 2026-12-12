@@ -56,8 +56,11 @@
   /* Blocked: rows on the same 48 px rhythm as the other lists. */
   .blocked-card .blk-row { min-height: var(--target); }
 
-  /* The "Today" chip keeps its place on today, so the line under the title never reflows. */
-  .now-chip.held { visibility: hidden; }
+  /* The top bar's right end (F-001, F-006): one slot, "Today" or the current period's dates in grey.
+     Right-aligned, so the title never moves when it swaps. */
+  .dash-slot { display: flex; align-items: center; justify-content: flex-end; min-height: var(--target); padding: 0 var(--space-3) 0 var(--space-2); }
+  .dash-date { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); white-space: nowrap; }
+  .dash-slot > .now-chip { flex: none; }
 
   /* ---------- Zoom bar: back to the whole day, and handles you can hit ---------- */
   .tl2-zoom { margin-top: var(--space-2); }

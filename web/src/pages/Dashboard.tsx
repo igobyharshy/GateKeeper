@@ -163,8 +163,16 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     return out
   }, [locate, keys, dsm])
 
-  // Phones keep the chip's place on the current period too (hidden), so the line never reflows.
-  const nowChip = (!isNow || phone) && <button type="button" className={cx('now-chip state', isNow && 'held')} aria-hidden={isNow || undefined} tabIndex={isNow ? -1 : undefined} onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  // Phones (F-001, F-006): the period is named once, in the top bar. The bar's right end is one fixed
+  // slot: "Today" (in every span) to come back, or on the current period its dates in grey.
+  const back = () => go(span === 'custom' ? 'day' : span, today)
+  const slot = (
+    <span className="dash-slot">
+      {isNow ? <span className="dash-date t-num">{phoneDates(span, start, last, today)}</span>
+        : <button type="button" className="now-chip state" onClick={back} aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined}>Today</button>}
+    </span>
+  )
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
@@ -186,11 +194,10 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     <>
       {lens.readOnly ? (
         <>
-          <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} />
-          <div className="partner-line"><span className="t-tm c-muted">{title}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
+          <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} actions={slot} />
+          <div className="partner-line"><span className="t-tm c-muted">{phoneTitle(span, start, last, today, isNow)}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
         </>
-      ) : <TopBar title={title} />}
-      <div className="dash-sub t-bm">{sub}{nowChip}</div>
+      ) : <TopBar title={phoneTitle(span, start, last, today, isNow)} actions={slot} />}
       {controls}
     </>
   ) : (
@@ -275,6 +282,36 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
 }
 
 const strips0 = (span: Span, n: number) => span === 'week' || (span === 'custom' && n <= 14)
+
+/** Day and month, with the year only when it isn't this one ("Nov 10 – 16", "Dec 28, 2025 – Jan 3, 2026"). */
+function shortRange(a: string, b: string, today: string) {
+  const other = a.slice(0, 4) !== today.slice(0, 4) || b.slice(0, 4) !== today.slice(0, 4)
+  return new Intl.DateTimeFormat([], { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) }).formatRange(parseIso(a), parseIso(b))
+}
+const otherYear = (k: string, today: string) => k.slice(0, 4) !== today.slice(0, 4)
+
+/**
+ * Phones: the period's one name, short enough to share the top bar with the "Today" chip at 130 % text
+ * on a 360 px phone ("Wed, Dec 30, 2025" is the longest day).
+ */
+function phoneTitle(span: Span, start: string, last: string, today: string, isNow: boolean): string {
+  if (span === 'day') {
+    if (start === today) return 'Today'
+    if (start === addKey(today, -1)) return 'Yesterday'
+    return parseIso(start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(otherYear(start, today) ? { year: 'numeric' } : {}) })
+  }
+  if (span === 'week') return isNow ? 'Last 7 days' : shortRange(start, last, today)
+  if (span === 'month') return isNow ? 'This month' : parseIso(start).toLocaleDateString([], { month: 'long', ...(otherYear(start, today) ? { year: 'numeric' } : {}) })
+  return shortRange(start, last, today)
+}
+
+/** Phones, the current period: its dates, in grey beside the title (never the title again). */
+function phoneDates(span: Span, start: string, last: string, today: string): string {
+  if (span === 'day') return parseIso(start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+  if (span === 'month') return parseIso(start).toLocaleDateString([], { month: 'long' })
+  if (span === 'custom') return `${daysBetween(start, last) + 1} days`
+  return shortRange(start, last > today ? today : last, today)
+}
 
 /** Two arrows, always in the same place: one period back, one forward. */
 function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
