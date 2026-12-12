@@ -174,7 +174,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   }, [locate, keys, dsm])
 
   // Phones keep the chip's place on the current period too (hidden), so the line never reflows.
-  const nowChip = (!isNow || phone) && <button type="button" className={cx('now-chip state', isNow && 'held')} aria-hidden={isNow || undefined} tabIndex={isNow ? -1 : undefined} onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  const nowChip = (!isNow || phone) && <button type="button" className={cx('now-chip state', isNow && 'held')} aria-hidden={isNow || undefined} tabIndex={isNow ? -1 : undefined} onClick={() => go(span === 'custom' ? 'day' : span, today)}>{phone || span === 'day' || span === 'custom' ? 'Today' : span === 'week' ? 'Last 7 days' : 'This month'}</button>
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">

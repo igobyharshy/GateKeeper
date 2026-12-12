@@ -20,3 +20,12 @@
 - **Focus order**: the Add button comes after the navigation bar in the DOM (U14); wording "shares theirs" on the row (U14). Polish.
 - **Polish from visual QA**: orphan words (V4), name shown twice on the person page (V5, same as the prototype), the "Ask to see their days" icon is heavier than its neighbours (V7), content max-width around 480 px on 600 px wide screens (V8).
 - **Asks and blocks without a partner id**: with M1 the name-only card for an ask nobody matches would not be needed any more (the ask would carry the share id).
+
+## Phone dashboard round 2
+
+- **Desktop jump-back chip** still says "Last 7 days" or "This month" (the phone says "Today" everywhere). Left so the desktop stays unchanged; align it when the desktop Dashboard is next touched.
+- **Hero 2 (switch in the card)** stays at 8.5: one half of the card is always hidden behind the switch. Only matters if it is the chosen variation.
+- **App detail 2 (switch)** stays at 8.5 for the same reason.
+- **App detail limits are fake on the dev pages** (`web/src/dev/dashboard/fake.ts`). The chosen variation needs the real profile limit and block count wired in when it is built.
+- **Floating timer row**: the app detail keeps a marked place for it; the feature itself is not built.
+- **Sessions** are pieces less than 90 s apart, joined (see `shape.md`). Revisit if the owner wants a different gap.

@@ -48,7 +48,9 @@
 .hv-devline { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
   padding: 0 var(--space-2); border-radius: var(--r-sm); text-align: left; color: var(--on-surface-variant); }
 .hv-devline-icons { display: inline-flex; gap: 2px; }
-.hv-devline-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-m); color: var(--on-surface); }
+.hv-devline-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hv-devline-names { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-m); color: var(--on-surface); }
+.hv-devline-same { font: var(--t-body-s); color: var(--on-surface-variant); }
 
 /* ---------- App detail, shared ---------- */
 .ad .dialog-body { gap: var(--space-5); }
@@ -108,7 +110,7 @@
 
 /* ---------- App detail 2: one chart area of one height ---------- */
 .ad-switch-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
-.ad-chart { height: 176px; overflow: hidden; }
+.ad-chart { height: 176px; overflow: hidden; margin-inline: calc(-1 * var(--space-3)); padding-inline: var(--space-3); } /* room for the 48 px touch areas at the edges */
 
 /* ---------- App detail 3: cards ---------- */
 .ad3 .dialog-body { gap: var(--space-3); }

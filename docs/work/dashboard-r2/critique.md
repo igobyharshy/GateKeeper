@@ -104,3 +104,22 @@ motion, so this is not "clean". The browser overlay was not run: the page needs 
 
 Run notes: target `web/src/pages/Dashboard.tsx` (+ `activity/*`); single context (owner's no-subagent rule); detector 0 findings over 5 files; browser overlay not run (needs the faked backend; the screenshots stand in); snapshot not persisted under `.impeccable/` (the owner asked for this file instead).
 Questions skipped: the owner's brief already sets the next steps; open questions go into the one question at the shape step.
+
+## Self-critique after building (step 6)
+
+Scores out of 10 for each touched screen, at 412 px, light and dark, normal and worst-case data.
+
+| Screen | Round 1 | Round 2 | What changed in round 2 |
+|---|---|---|---|
+| Header, today and past day | 8.5 | 9 | The jump-back chip says "Today" on Day, Week and Month (as in Google Calendar), so its slot is the same width everywhere. Nothing moves between pages (layout check: 0 moves). |
+| Device sheet | 9 | 9 | none |
+| Period sheet | 9 | 9 | none |
+| Zoom toggle | 8.5 | 9 | The zoom thumb's handle no longer takes taps from the button: more room between them, and the button sits on top. Hit area 46 × 48 or more everywhere. |
+| Hero 1, two sections | 9 | 9 | none |
+| Hero 2, switch in the card | 8 | 8.5 | none; the switch hides one half by design, which is its weakness |
+| Hero 3, number tiles | 8.5 | 9 | The devices line is two lines (names, then "at the same time"), so nothing is cut with 10 devices. |
+| App detail 1, calm | 8.5 | 9 | none |
+| App detail 2, switch | 8 | 8.5 | The chart area no longer clips the zoom button's touch area. |
+| App detail 3, cards | 8.5 | 9 | none |
+
+Round 2 stops here, as asked. What is left is in `docs/backlog.md` under "Phone dashboard round 2".
