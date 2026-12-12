@@ -37,7 +37,7 @@ export function DeviceMenu({ value, onChange, stats, compact }: { value: string;
     <>
       <button type="button" className={cx('menu-btn state dev-chip', value !== 'all' && 'set')} onClick={() => setOpen(true)} aria-haspopup="dialog"
         aria-label={`Devices: ${cur ? shortDevice(cur) : 'all devices'}`}>
-        <Icon name={cur ? deviceIcon(cur.kind) : 'devices'} size={18} /><span className="dev-chip-label">{cur ? shortDevice(cur) : 'All'}</span><Icon name="chevDown" size={18} />
+        <Icon name={cur ? deviceIcon(cur.kind) : 'devices'} size={18} /><span className="dev-chip-label">{cur ? shortDevice(cur) : <><span className="dev-all-long">All devices</span><span className="dev-all-short">All</span></>}</span><Icon name="chevDown" size={18} />
       </button>
       {open && <DeviceSheet value={value} onChange={onChange} stats={stats} onClose={() => setOpen(false)} />}
     </>

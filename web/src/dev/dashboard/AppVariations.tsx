@@ -25,7 +25,7 @@ export function AppCalm(p: DetailProps) {
       {!f ? <Loading /> : (
         <>
           <Numbers f={f} />
-          {scope.timeline && <Section title="This day"><AppTimeline it={p.it} dayKey={key} today={today} /></Section>}
+          {scope.timeline && <Section title={key === today ? 'Today' : 'This day'}><AppTimeline it={p.it} dayKey={key} today={today} /></Section>}
           <Section title={`Last ${n} days`} className="ad-sec-days">
             <div className="ad-sec-tools"><SmallSeg value={n} onChange={setN} items={[[7, '7 days'], [30, '30 days']]} label="Days shown" /></div>
             <DayBars f={f} n={n} onClose={p.onClose} />

@@ -154,7 +154,7 @@ export function HeroTiles(p: HeroProps) {
       {showDevices && (
         <button type="button" className="hv-devline state" onClick={p.onDevices} aria-haspopup="dialog">
           <span className="hv-devline-icons" aria-hidden>{machines.slice(0, TOP).map((m) => <Icon key={m.d.id} name={deviceIcon(m.d.kind)} size={18} />)}</span>
-          <span className="hv-devline-text">{machines.length} {machines.length === 1 ? 'device' : 'devices'}{same >= 60 ? ` · ${fmtDuration(same)} at the same time` : ''}</span>
+          <span className="hv-devline-text">{machines.slice(0, 2).map((m) => shortDevice(m.d)).join(', ')}{machines.length > 2 ? ` and ${machines.length - 2} more` : ''}{same >= 60 ? ` · ${fmtDuration(same)} at the same time` : ''}</span>
           <Icon name="chevRight" size={20} />
         </button>
       )}

@@ -108,7 +108,7 @@
 
 /* ---------- App detail 2: one chart area of one height ---------- */
 .ad-switch-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
-.ad-chart { height: 200px; overflow: hidden; }
+.ad-chart { height: 176px; overflow: hidden; }
 
 /* ---------- App detail 3: cards ---------- */
 .ad3 .dialog-body { gap: var(--space-3); }

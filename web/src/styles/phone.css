@@ -36,6 +36,8 @@
   /* The bar focuses its heading after a navigation, for screen readers. A heading isn't a control, so it
      draws no ring (the Android app showed one after every page change). */
   .tb-title:focus-visible { outline: none; }
+  /* The same for a sheet's title, which takes focus when the sheet opens. */
+  .dialog-title > h2:focus-visible { outline: none; }
   /* An editable title (the profile name) keeps the same metrics as a plain one. */
   .tb-title > input { width: 100%; min-width: 0; height: var(--target); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit;
     text-overflow: ellipsis; outline: none; box-shadow: none; }
@@ -320,7 +322,6 @@
      edge (on the gutter), kept while hidden. The controls are one row under the bar. */
   .topbar .tb-actions > .now-chip { margin-right: var(--space-3); }
   .dash-bar { display: flex; align-items: center; gap: var(--space-2); }
-  .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
   .dash-bar .menu-btn { height: var(--target); padding: 0 var(--space-3) 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); }
   .dash-bar .daynav { height: var(--target); gap: 0; padding: 0; border-radius: var(--r-full); }
   .dash-bar .daynav .ibtn { width: var(--target); height: var(--target); }
