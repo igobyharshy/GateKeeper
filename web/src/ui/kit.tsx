@@ -31,11 +31,13 @@ export function IBtn({ icon, label, kind, sm, className, ...rest }: {
 }
 
 /** [kind] is the M3 chip type: assist (an action), filter (on/off, shows a check) or input (something entered). */
-export function Chip({ children, icon, sel, onClick, title, kind }: {
+export function Chip({ children, icon, sel, onClick, title, kind, label }: {
   children: ReactNode; icon?: IconName; sel?: boolean; onClick?: () => void; title?: string; kind?: 'assist' | 'filter' | 'input'
+  /** An accessible name that says more than the visible text (it must contain it). */
+  label?: string
 }) {
   return (
-    <button type="button" title={title} className={cx('chip state', kind && `chip-${kind}`, sel && 'sel', icon && 'has-lead')} onClick={onClick} aria-pressed={sel}>
+    <button type="button" title={title} aria-label={label} className={cx('chip state', kind && `chip-${kind}`, sel && 'sel', icon && 'has-lead')} onClick={onClick} aria-pressed={sel}>
       {sel ? <Icon name="check" /> : icon && <Icon name={icon} />}
       {children}
     </button>

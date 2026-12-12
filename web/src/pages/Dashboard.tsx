@@ -117,11 +117,13 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const tabs: { value: Tab; label: string }[] = strips0(span, n) ? [{ value: 'line', label: 'Timeline' }, { value: 'days', label: 'Days' }]
     : [{ value: 'line', label: 'Calendar' }, { value: 'weeks', label: 'Weeks' }, { value: 'days', label: 'Days' }]
   const open: Tab = !tabbed ? 'line' : !showLine ? 'days' : tabs.some((t) => t.value === tab) ? tab : 'line'
-  // Phones: one chip colours the timeline (and the lists' strips) by rating instead of by app. A
-  // calendar is always by rating.
+  // Phones: one filter chip colours the timeline (and the lists' strips) by rating instead of by app;
+  // a calendar is always by rating. Thumbs up/down says "worth" (F-003): not stars (the day's sit above),
+  // not faces (no shaming), not the palette (that's Appearance). One chip, not "Apps | Rating": the
+  // two-option control doesn't fit beside a month's three tabs on a 360 px phone.
   const byRating = rated && colorBy === 'worth'
   const ratingChip = phone && rated && scope.apps && !(open === 'line' && span !== 'day' && !strips0(span, n)) && (
-    <span className="colour-by"><Chip kind="filter" icon="palette" sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
+    <span className="colour-by"><Chip kind="filter" icon="worth" label={`Colour by ${RATING.toLowerCase()}`} sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
   )
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
