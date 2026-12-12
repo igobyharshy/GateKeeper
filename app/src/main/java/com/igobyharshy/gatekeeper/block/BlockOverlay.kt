@@ -20,6 +20,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.igobyharshy.gatekeeper.model.BlockReason
+import com.igobyharshy.gatekeeper.strict.StrictModeManager
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
 
 /**
@@ -42,7 +43,7 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         val compose = ComposeView(service).apply {
             setContent {
                 GatekeeperTheme {
-                    BlockScreen(headline, reason, showWhy, seconds, onClose = this@BlockOverlay::hide)
+                    BlockScreen(headline, reason, showWhy, seconds, quick = quickFor(reason), onClose = this@BlockOverlay::hide)
                 }
             }
         }
@@ -73,6 +74,18 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         }.onFailure { o.stop() }
     }
 
+    /** Quick Strict, except on Strict Mode's own protected screens, where it's already locked. */
+    private fun quickFor(reason: BlockReason): QuickStrict? {
+        if (reason.kind == BlockReason.Kind.PROTECTED_SETTING) return null
+        val store = com.igobyharshy.gatekeeper.data.Store.get(service)
+        return QuickStrict(
+            minutes = QuickStrictPrefs.minutes(service),
+            lockedUntil = StrictModeManager.quickUntil(store.current.strict),
+            onLock = { m -> QuickStrictPrefs.setMinutes(service, m); StrictModeManager.quickLock(store, m) },
+            onPick = { m -> QuickStrictPrefs.setMinutes(service, m) },
+        )
+    }
+
     fun hide() {
         view?.let { runCatching { wm.removeView(it) } }
         owner?.stop()
@@ -83,7 +96,7 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 }
 
 /** Lifecycle, saved state and view models for Compose inside a window that has no activity. */
-private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
 

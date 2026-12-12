@@ -9,7 +9,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 declare global {
   interface Window {
     GatekeeperDesktop?: { setSession(json: string): void; info?(): string }
-    GatekeeperAndroid?: { setSession(json: string): void; info?(): string; open?(path: string): boolean; syncNow?(): void }
+    GatekeeperAndroid?: { setSession(json: string): void; info?(): string; open?(path: string): boolean; syncNow?(): void; quickLock?(minutes: number): number }
   }
 }
 

@@ -12,7 +12,7 @@ import { inPhoneApp, usePhoneInfo } from '../phone'
 import { archivePatch, copyName, isArchived, pauseNeeded, profileLine, restorePatch } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
-import { DistractionCards, useDistractions } from './Distractions'
+import { HideCardsPhone, useDistractions } from './Distractions'
 import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
 import { pcWords, phoneWords } from '../blocking/strictWords'
@@ -200,7 +200,7 @@ export default function BlockingPhone() {
 
       <AdultGroup on={a.on === true} safeSearch={a.safeSearch !== false} redditNsfw={a.redditNsfw !== false} locked={adult.locked}
         onChange={(key, v) => void adult.save('adult', { [key]: v })} />
-      <DistractionCards />
+      <HideCardsPhone />
 
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
       {confirmDel && (

@@ -26,12 +26,6 @@ const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) 
  *  Dev server and Vercel preview builds only (never production), like the dashboard's were. */
 const DevBlocking = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/blocking/DevBlocking')) : null
 
-/** /dev/quickstrict/<1|2> and /dev/hide/<1|2>: the two variations of Quick Strict and of Hide distractions on phones,
- *  with fake data. Dev server and Vercel preview builds only (never production). Deleted once one is chosen. */
-const devOk = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview'
-const DevQuickStrict = devOk ? lazy(() => import('./dev/quickstrict/QuickStrictDev')) : null
-const DevHide = devOk ? lazy(() => import('./dev/hide/HideDev')) : null
-
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
 const NAV: Dest[] = [
@@ -176,12 +170,6 @@ function Shell() {
       <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/blocking/:screen?" element={<DevBlocking />} /></Routes></Suspense></div></main>
       <TooltipLayer />
     </div>
-  )
-  if (DevQuickStrict && pathname.startsWith('/dev/quickstrict')) return (
-    <div className="app dev-blocking"><main className="main"><div className="content"><Suspense><Routes><Route path="/dev/quickstrict/:v?" element={<DevQuickStrict />} /></Routes></Suspense></div></main></div>
-  )
-  if (DevHide && pathname.startsWith('/dev/hide')) return (
-    <div className="app dev-blocking"><main className="main"><div className="content"><Suspense><Routes><Route path="/dev/hide/:v?" element={<DevHide />} /></Routes></Suspense></div></main><TooltipLayer /></div>
   )
   if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.igobyharshy.gatekeeper.model.BlockReason
@@ -58,18 +64,33 @@ import kotlinx.coroutines.delay
  * sheets: "Why was this blocked?" expands in place.
  */
 @Composable
-fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, seconds: Int, onClose: () -> Unit) {
+fun BlockScreen(
+    headline: String,
+    reason: BlockReason?,
+    showWhy: Boolean,
+    seconds: Int,
+    quick: QuickStrict? = null,
+    startOpen: Boolean = false,
+    onClose: () -> Unit,
+) {
     var left by remember { mutableIntStateOf(seconds.coerceAtLeast(0)) }
     var whyOpen by remember { mutableStateOf(false) }
+    var minutes by remember { mutableIntStateOf(quick?.minutes ?: 15) }
+    var open by remember { mutableStateOf(startOpen) }
+    var other by remember { mutableStateOf(minutes !in QUICK_LENGTHS) }
+    var lockedUntil by remember { mutableStateOf(quick?.lockedUntil) }
+    var screenHeight by remember { mutableIntStateOf(0) }
+    var slotTop by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
     val fill = remember { Animatable(if (seconds > 0) 0f else 1f) }
     LaunchedEffect(Unit) { if (seconds > 0) fill.animateTo(1f, tween(seconds * 1000, easing = LinearEasing)) }
     LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
     val c = MaterialTheme.colorScheme
 
+    Box(Modifier.fillMaxSize().background(c.surface).onSizeChanged { screenHeight = it.height }) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(top = 24.dp),
     ) {
@@ -109,13 +130,32 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
                     Text(if (whyOpen) "Hide details" else "Why was this blocked?")
                 }
             }
+            if (quick != null) {
+                // Fixed slot: the note takes the button's place, so Close never moves.
+                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).onGloballyPositioned { slotTop = it.positionInRoot().y }) {
+                    val until = lockedUntil
+                    if (until != null) {
+                        QuickStrictNote(until)
+                    } else {
+                        QuickStrictButton(minutes, open, onLock = {
+                            open = false
+                            lockedUntil = quick.onLock(minutes)
+                        }, onToggle = { open = !open })
+                    }
+                }
+            }
             // Close fills up during the countdown, like "Edit profile".
             Button(
                 onClick = onClose,
                 enabled = left == 0,
                 shapes = ButtonDefaults.shapes(),
                 contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(disabledContainerColor = c.primaryContainer),
+                // Quick Strict is the one primary action here, so Close turns tonal when ready.
+                colors = if (quick != null) {
+                    ButtonDefaults.buttonColors(containerColor = c.secondaryContainer, contentColor = c.onSecondaryContainer, disabledContainerColor = c.primaryContainer)
+                } else {
+                    ButtonDefaults.buttonColors(disabledContainerColor = c.primaryContainer)
+                },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -125,11 +165,29 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
                     Text(
                         if (left > 0) "Close in $left" else "Close",
                         style = MaterialTheme.typography.titleMedium,
-                        color = if (left > 0) c.onPrimaryContainer else c.onPrimary,
+                        color = when {
+                            left > 0 -> c.onPrimaryContainer
+                            quick != null -> c.onSecondaryContainer
+                            else -> c.onPrimary
+                        },
                     )
                 }
             }
         }
+    }
+    // The lengths open above the button, over the middle of the screen: nothing underneath moves.
+    if (quick != null && open && lockedUntil == null) {
+        val bottom = with(density) { (screenHeight - slotTop).toDp() } + 8.dp
+        QuickStrictPanel(
+            minutes = minutes,
+            other = other,
+            otherMinutes = minutes,
+            onPick = { minutes = it; other = false; open = false; quick.onPick(it) },
+            onOther = { other = true },
+            onOtherChange = { minutes = it; quick.onPick(it) },
+            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = bottom),
+        )
+    }
     }
 }
 

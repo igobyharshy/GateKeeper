@@ -204,7 +204,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val state = store.current
         StrictModeManager.tick(store, state)
         if (overlayUp) return
-        val blocking = state.profiles.isNotEmpty() || state.strict.enabled
+        val blocking = state.profiles.isNotEmpty() || state.strict.enabled || state.strict.quickActive()
         if (blocking && state.strict.isLocked() && handleSystemUi(p, state.strict)) return
 
         val root = rootInActiveWindow ?: return

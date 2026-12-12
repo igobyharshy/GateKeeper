@@ -10,17 +10,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.igobyharshy.gatekeeper.block.BlockScreen
+import com.igobyharshy.gatekeeper.block.QuickStrict
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.PendingUnlock
+import com.igobyharshy.gatekeeper.model.QuickLock
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.model.Redirect
 import com.igobyharshy.gatekeeper.model.SectionRule
@@ -125,6 +128,25 @@ class ScreenshotTest {
     @Test fun g1_block_screen() = shot("7a_block_screen", {
         BlockScreen("Gatekeeper kept this closed", BlockReason("Creators I avoid", "Daily Drama", "YouTube", BlockReason.Kind.KEYWORD), true, 10) {}
     })
+
+    private val blocked = BlockReason("Creators I avoid", "Daily Drama", "YouTube", BlockReason.Kind.KEYWORD)
+    private fun quick(minutes: Int = 15, until: Long? = null) = QuickStrict(minutes, until, onLock = { System.currentTimeMillis() + it * 60_000L })
+
+    @Test fun g2_block_quick() = shot("7b_block_quick", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick()) {} })
+    @Test fun g3_block_quick_ready() = shot("7c_block_quick_ready", { BlockScreen("Gatekeeper kept this closed", blocked, true, 0, quick(60)) {} })
+    @Test fun g4_block_quick_open() = shot("7d_block_quick_open", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick(), startOpen = true) {} })
+    @Test fun g5_block_quick_other() = shot("7e_block_quick_other", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick(90), startOpen = true) {} })
+    @Test fun g6_block_quick_locked() = shot("7f_block_quick_locked", {
+        BlockScreen("Gatekeeper kept this closed", blocked, true, 0, quick(until = System.currentTimeMillis() + 42 * 60_000L)) {}
+    })
+    @Test fun g7_block_quick_tap() = shot("7g_block_quick_tapped", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick()) {} },
+        before = { compose.onNodeWithContentDescription("Lock for 15 min. Turns on Strict Mode.").performClick() })
+
+    @Test fun e8_strict_quick() {
+        val now = System.currentTimeMillis()
+        vm.store.replace(vm.store.current.copy(strict = StrictMode(quick = QuickLock(now + 42 * 60_000L, 0L, -1))))
+        shot("5i_strict_quick", strict())
+    }
 
     // Sample data --------------------------------------------------------------------------------
 

@@ -290,9 +290,15 @@ class DashboardWeb(context: Context) {
                     put("locked", st.strict.isLocked())
                     put("method", ProfileSync.methodName(st.strict.method))
                     st.strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() }?.let { put("unlockedUntil", it) }
+                    com.igobyharshy.gatekeeper.strict.StrictModeManager.quickUntil(st.strict)?.let { put("quickUntil", it) }
                 })
             }.toString()
         }
+
+        /** Quick Strict from the web's wait screen: lock this phone for [minutes]. Returns the end time. */
+        @JavascriptInterface
+        fun quickLock(minutes: Int): Long =
+            com.igobyharshy.gatekeeper.strict.StrictModeManager.quickLock(com.igobyharshy.gatekeeper.data.Store.get(app), minutes)
 
         /** A profile or setting changed on the web: pick it up now. */
         @JavascriptInterface

@@ -2,19 +2,20 @@
 // everything: the profile's name, one kind line, and a Continue button that is its own progress bar
 // ("Continue in 7", a fill moving through it, like Close on the native block screen). "Never mind"
 // always leaves at once; "Continue" works only at zero, and needs a tap. With reduced motion the fill
-// stays still and the label is a plain countdown. Back and Esc mean "Never mind".
+// stays still and the label is a plain countdown. Back and Esc mean "Never mind". In the phone app,
+// Quick Strict sits above Continue (QuickStrict.tsx).
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PAUSE_SECONDS } from '../../../shared/profiles'
 import { Icon } from '../ui/Icon'
-import type { ReactNode } from 'react'
 import { Btn, cx, useBackCloses, useEsc } from '../ui/kit'
+import { canQuickLock, QuickStrictSlot } from './QuickStrict'
 
 const PHONE = '(max-width: 860px)'
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotion = reduced(), extra, onCancel, onContinue }: {
-  title: string; line: string; seconds?: number; reducedMotion?: boolean; extra?: ReactNode; onCancel: () => void; onContinue: () => void
+export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotion = reduced(), quick = canQuickLock(), onCancel, onContinue }: {
+  title: string; line: string; seconds?: number; reducedMotion?: boolean; quick?: boolean; onCancel: () => void; onContinue: () => void
 }) {
   const [left, setLeft] = useState(seconds)
   const started = useRef(Date.now())
@@ -46,7 +47,7 @@ export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotio
         <span className="sr-only" aria-live="polite">{ready ? 'Ready. You can continue.' : ''}</span>
       </div>
       <div className="pause-actions" ref={actions}>
-        {extra}
+        {quick && <QuickStrictSlot />}
         <button type="button" className={cx('pause-go state', ready && 'ready')} disabled={!ready} onClick={onContinue}
           aria-label={ready ? 'Continue' : `Continue, in ${left} seconds`}>
           {!ready && !reducedMotion && <i className="pause-fill" style={{ animationDuration: `${seconds}s` }} aria-hidden />}

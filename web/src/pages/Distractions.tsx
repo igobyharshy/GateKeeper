@@ -2,13 +2,13 @@
 // extension (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
 // Block adult content lives here too (settings.distractions.adult), with the same Strict Mode rules.
 // Strict Mode: while locked, a switch can be turned on but not off (the database enforces it too).
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { phoneSyncNow } from '../phone'
-import { HIDE_SITES, ON_PHONE, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
+import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
 import { IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
@@ -117,6 +117,79 @@ export function DistractionCards() {
         })}
       </div>
     </section>
+  )
+}
+
+/** Phones (F-011): one card per app. What works in the app comes first, with the phone's own words; the rest of
+ *  the site's switches (browsers with the extension) are folded into "More in browsers" in the same card. Every
+ *  row is its own switch, and saves at once. */
+export function HideCardsPhone() {
+  const { d, save, locked } = useDistractions()
+  const { loaded } = useStore()
+  // There is no main switch on phones: turning one on while the site is off turns on just that one.
+  const flip = (site: HideSite, key: string, v: boolean) => {
+    if (!v || siteOn(d, site.id)) return void save(site.id, { [key]: v })
+    const others = locked ? {} : Object.fromEntries(optionsOf(site).filter((o) => o.key !== key && d[site.id]?.[o.key]).map((o) => [o.key, false]))
+    void save(site.id, { ...others, [key]: true, on: true })
+  }
+  const value = (site: HideSite, key: string) => siteOn(d, site.id) && !!d[site.id]?.[key]
+  const row = (site: HideSite, key: string, label: string, disabled = false, line = '') => {
+    const v = value(site, key)
+    const lockedOn = locked && v
+    const off = lockedOn || disabled || !loaded
+    return (
+      <div key={key} className={cx('hd-row', !off && 'click state')} onClick={() => !off && flip(site, key, !v)}>
+        <span className="hd-text"><span className="t-bl">{label}</span>{line && <span className="t-bs c-muted">{line}</span>}</span>
+        {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
+        {/* Until the first load says what is on, no switch shows (or takes) a wrong state. */}
+        <span className={cx('hd-sw', !loaded && 'wait')}><Switch on={v} label={label} disabled={lockedOn || disabled} onChange={(x) => flip(site, key, x)} /></span>
+      </div>
+    )
+  }
+  const browserRow = (site: HideSite, o: HideOption) => {
+    const opt = (k?: string) => (k ? optionsOf(site).find((p) => p.key === k) : undefined)
+    const parent = opt(o.parent), needs = opt(o.needs)
+    const covered = !!parent && value(site, parent.key)
+    const waiting = !!needs && !value(site, needs.key)
+    const line = covered ? `Hidden with ${parent!.label.replace(/^(Hide|Block) (the )?/, 'the ')}` : waiting ? `Needs \u201c${needs!.label}\u201d` : ''
+    return row(site, o.key, o.label, waiting && !value(site, o.key), line)
+  }
+  return (
+    <section className="col gap-8">
+      <h2 className="sec-label">Hide distractions</h2>
+      {HIDE_SITES.map((s) => {
+        const phone = ON_PHONE[s.id] ?? []
+        const name = s.id === 'twitter' ? 'X' : s.name
+        const n = phone.filter((k) => value(s, k)).length
+        const sub = !phone.length ? 'Works in browsers only' : !loaded ? '\u00A0' : n ? `${n} on this phone` : 'Nothing hidden on this phone'
+        return (
+          <div key={s.id} className="hd-card">
+            <div className="hd-head">
+              <AppMark label={name} domain={SITE_DOMAIN[s.id]} size={36} />
+              <span className="hd-text"><span className="t-bl">{name}</span><span className="t-bs c-muted">{sub}</span></span>
+            </div>
+            {phone.map((k) => row(s, k, PHONE_LABEL[s.id]?.[k] ?? k))}
+            <Fold title="More in browsers" sub={phone.length ? undefined : 'With the extension on a computer'}>
+              {browserOnly(s).map((o) => browserRow(s, o))}
+            </Fold>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+/** A row that folds out more rows in place, inside its card. */
+function Fold({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className={cx('hd-fold', open && 'open')}>
+      <button type="button" className="hd-fold-h state" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="hd-text"><span className="t-bl">{title}</span>{sub && <span className="t-bs c-muted">{sub}</span>}</span>
+        <Icon name={open ? 'chevUp' : 'chevDown'} className="c-faint" />
+      </button>
+      {open && <div className="hd-fold-b">{children}</div>}
+    </div>
   )
 }
 
