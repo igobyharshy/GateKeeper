@@ -99,3 +99,25 @@
 .hero-swap { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
 .hero-other::before { content: ''; position: absolute; inset: -6px 0; }
+
+/* Phones (F-007): the device and period chips open sheets. The device chip keeps one width whatever
+   is picked (a long name ends in "…"; the sheet shows it whole), so the controls beside it never move.
+   The period chip is the row's first item: its width moves nothing. */
+@media (max-width: 860px) {
+  .dash-bar .dev-btn { flex: 0 1 auto; min-width: 0; width: 8.25em; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
+  .dev-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+  /* A sheet's choices: rows edge to edge, 56 px or taller, the time right-aligned, a check when chosen. */
+  .pick-list { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)); }
+  .pick-row { display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--gutter); border: 0; background: none; color: var(--on-surface); text-align: left; font: var(--t-body-l); }
+  .pick-row > .icon { flex: none; color: var(--on-surface-variant); }
+  .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .pick-row.sel > .icon { color: inherit; }
+  .pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .pick-bar { display: block; height: 4px; border-radius: var(--r-full); background: var(--surface-container-high); overflow: hidden; }
+  .pick-bar > b { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+  .pick-time { flex: none; white-space: nowrap; font: var(--t-label-l); color: var(--on-surface-variant); }
+  .pick-row.sel .pick-time { color: inherit; }
+  .pick-check { flex: none; display: flex; width: 24px; }
+}

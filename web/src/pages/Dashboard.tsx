@@ -9,13 +9,13 @@ import { levelOf, scopeLabel } from '../share'
 import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
 import { fmtDuration, levelFor, makeCategorizer, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
-import { Icon } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
-import { DeviceMenu } from '../activity/DeviceMenu'
+import { DeviceMenu, PickRow } from '../activity/DeviceMenu'
 import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
@@ -178,10 +178,11 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
-        {phone ? <SpanMenu span={span} onPick={pickSpan} /> : (
+        {phone ? <SpanMenu span={span} onPick={pickSpan} range={{ start: span === 'custom' ? start : addKey(today, -13), last: span === 'custom' ? last : today, today }}
+          onRange={(a, b) => { if (a === b) go('day', a); else goRange(a, b) }} /> : (
           <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
         )}
-        {rangeOpen && <RangePicker asSheet={phone} start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
+        {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
           onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
       </div>
       {phone && <span className="spacer" />}
@@ -337,53 +338,56 @@ function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
   )
 }
 
-/** Day / Week / Month / Custom as one dropdown (phones). */
-function SpanMenu({ span, onPick }: { span: Span; onPick: (s: Span) => void }) {
+/**
+ * Phones (F-007): the period's chip opens a sheet, Day / Week / Month / Custom range. Custom range is
+ * the sheet's second step (Back returns to the list), not a second sheet.
+ */
+function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Span) => void; range: { start: string; last: string; today: string }; onRange: (a: string, b: string) => void }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', h)
-    return () => document.removeEventListener('pointerdown', h)
-  }, [open])
-  const items: [Span, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom range']]
+  const [view, setView] = useState<'list' | 'range'>('list')
+  const close = () => { setOpen(false); setView('list') }
+  const items: [Span, string, IconName][] = [['day', 'Day', 'today'], ['week', 'Week', 'week'], ['month', 'Month', 'month'], ['custom', 'Custom range', 'tune']]
+  const label = span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]
   return (
-    <div className="pop-wrap" ref={ref}>
-      <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
-        {span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]}<Icon name="chevDown" size={18} />
+    <>
+      <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`Period: ${label}`}>
+        {label}<Icon name="chevDown" size={18} />
       </button>
       {open && (
-        <div className="menu" role="menu">
-          {items.map(([v, l]) => (
-            <button key={v} type="button" role="menuitemradio" aria-checked={span === v} className={cx('menu-item', span === v && 'sel')} onClick={() => { setOpen(false); onPick(v) }}>
-              <Icon name={v === 'day' ? 'today' : v === 'week' ? 'week' : v === 'month' ? 'month' : 'tune'} /><span className="grow">{l}</span>
-            </button>
-          ))}
-        </div>
+        <Dialog title={view === 'range' ? 'Custom range' : 'Period'} onClose={close} view={view} onBack={view === 'range' ? () => setView('list') : undefined}>
+          {view === 'list' ? (
+            <div className="pick-list" role="radiogroup" aria-label="Period">
+              {items.map(([v, l, icon]) => <PickRow key={v} icon={icon} label={l} sel={span === v} onClick={() => { if (v === 'custom') setView('range'); else { close(); onPick(v) } }} />)}
+            </div>
+          ) : <RangeBody {...range} onApply={(a, b) => { close(); onRange(a, b) }} />}
+        </Dialog>
       )}
-    </div>
+    </>
   )
 }
 
-/** Custom range: a few quick ones, or any two dates. A sheet on phones. */
-function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void; asSheet?: boolean }) {
-  const [a, setA] = useState(start)
-  const [b, setB] = useState(last)
+/** Custom range on desktop: a popover under the switcher. */
+function RangePicker({ start, last, today, onApply, onClose }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (asSheet) return
     const h = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose() }
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', h)
     document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
-  }, [onClose, asSheet])
+  }, [onClose])
+  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range"><RangeBody start={start} last={last} today={today} onApply={onApply} /></div>
+}
+
+/** Custom range: a few quick ones, or any two dates. */
+function RangeBody({ start, last, today, onApply }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void }) {
+  const [a, setA] = useState(start)
+  const [b, setB] = useState(last)
   const ok = validKey(a) && validKey(b)
   const [lo, hi] = a <= b ? [a, b] : [b, a]
   const days = ok ? daysBetween(lo, hi > today ? today : hi) + 1 : 0
   const preset = (n: number) => onApply(addKey(today, -(n - 1)), today)
-  const body = (
+  return (
     <>
       <div className="row gap-8 wrap">
         {[[14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} onClick={() => preset(n as number)}>{l}</Chip>)}
@@ -398,8 +402,6 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
       </div>
     </>
   )
-  if (asSheet) return <Dialog title="Custom range" onClose={onClose} close>{body}</Dialog>
-  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">{body}</div>
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
