@@ -40,7 +40,8 @@ function CatPill({ it }: { it: Item }) {
   if (readOnly || !sorted || !actions) return <span className={cx('cat-pill ad-pill', !sorted && 'unsorted')}>{inner}</span>
   return (
     <div className="col gap-12">
-      <button type="button" className="cat-pill ad-pill state" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="cat-pill ad-pill state" aria-expanded={open} onClick={() => setOpen(!open)}
+        aria-label={`${name ? `${name}, rated` : 'Rated'} ${band.name}. Change the rating`}>
         {inner}<Icon name={open ? 'chevUp' : 'chevDown'} size={18} />
       </button>
       {open && <WorthPicker value={it.rating} onChange={(v) => { actions.rate(it.categoryId, v); setOpen(false) }} />}
@@ -105,9 +106,9 @@ function DayBars({ a, n }: { a: AppData; n: 7 | 30 }) {
   const [sel, setSel] = useState(xs.length - 1)
   const bar = (x: (typeof xs)[number]) => <i className={cx(!x.tracked && 'none')} style={{ height: `${x.tracked ? Math.max(2, (x.s / max) * 100) : 0}%` }} />
   if (n === 7) return (
-    <div className="ad-bars seven" role="list">
+    <div className="ad-bars seven" role="group" aria-label="The last 7 days">
       {xs.map((x) => (
-        <button key={x.key} type="button" role="listitem" className={cx('ad-bar state', x.key === per.start && per.span === 'day' && 'on')} onClick={() => per.goDay(x.key)}
+        <button key={x.key} type="button" className={cx('ad-bar state', x.key === per.start && per.span === 'day' && 'on')} onClick={() => per.goDay(x.key)}
           aria-label={`${dateOf(x.key)}: ${x.tracked ? fmtDuration(x.s) : 'nothing tracked'}. Open that day`}>
           <span className="ad-bar-track">{bar(x)}</span>
           <span className="ad-bar-label">{parseIso(x.key).toLocaleDateString([], { weekday: 'narrow' })}</span>
