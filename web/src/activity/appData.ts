@@ -1,17 +1,18 @@
-// F-009: what an app's detail shows, worked out on the page from the same resolved events as the
-// dashboard (shared/overlap.ts). Nothing new is stored.
+// What the phone's app sheet shows (AppSheet.tsx), worked out on the page from the same resolved
+// events as the dashboard (shared/overlap.ts). Nothing new is stored.
 //
 // A session is a run of this app on one device whose pieces (after overlaps are resolved) are less
 // than 90 s apart: the rule the timeline uses to join blocks, so one session is one timeline block.
 import { useContext, useEffect, useMemo, useState } from 'react'
-import { useLens } from '../../lens'
-import { addKey, parseIso, useActivity, type ActDay } from '../../data'
-import { blockOf } from '../../activity/Timeline'
-import { AppActionsSlot, DashPeriod } from '../../activity/variants'
-import { evRow, type Activity, type Piece } from '../../../../shared/overlap'
-import { makeCategorizer, machineOf, type Item } from '../../../../shared/stats'
-import { anyRuleMatches } from '../../../../shared/rules'
-import type { BlockSet } from '../../../../shared/model'
+import { useLens } from '../lens'
+import { useStore } from '../store'
+import { addKey, parseIso, useActivity, type ActDay } from '../data'
+import { blockOf } from './Timeline'
+import { DashPeriod } from './period'
+import { evRow, type Activity, type Piece } from '../../../shared/overlap'
+import { makeCategorizer, machineOf, type Item } from '../../../shared/stats'
+import { anyRuleMatches } from '../../../shared/rules'
+import type { BlockSet } from '../../../shared/model'
 
 export const JOIN_MS = 90_000
 const HOUR = 3600_000
@@ -69,6 +70,8 @@ export interface AppData {
   busiest: number | null
   byMachine: [string, number][]
   limit: { set: BlockSet; usedS: number } | null
+  /** Without a limit: an on profile that blocks it, if any. */
+  profile: BlockSet | null
   blocks: number
   dsm: number
 }
@@ -77,7 +80,9 @@ export function useAppData(it: Item): AppData {
   const lens = useLens()
   const { catIndex, scope, dsm, deviceMap } = lens
   const per = useContext(DashPeriod)!
-  const actions = useContext(AppActionsSlot)
+  const { blockSets } = useStore()
+  // A partner's profiles aren't yours to show.
+  const sets = lens.readOnly ? [] : blockSets
   const end = per.last > per.today ? per.today : per.last
   const from = addKey(end, -35) < per.start ? addKey(end, -35) : per.start
   const { days, loading } = useActivity(from, addKey(end, 1))
@@ -129,16 +134,17 @@ export function useAppData(it: Item): AppData {
     // A limit: an on profile with minutes a day whose block list catches this app. Its minutes are
     // shared by everything it lists, so "used" is all of today's time in what it lists.
     let limit: AppData['limit'] = null
+    let profile: BlockSet | null = null
     const today = byKey.get(per.today)
-    for (const b of actions?.blockSets ?? []) {
-      if (!b.enabled || b.config.allowanceMinutes <= 0) continue
-      if (!anyRuleMatches(b.config.block, { app: it.app, appName: it.label, domain: it.domain })) continue
+    for (const b of sets) {
+      if (!b.enabled || !anyRuleMatches(b.config.block, { app: it.app, appName: it.label, domain: it.domain })) continue
+      if (b.config.allowanceMinutes <= 0) { profile ??= b; continue }
       const usedS = (today?.stats.items ?? []).filter((x) => anyRuleMatches(b.config.block, { app: x.app, appName: x.label, domain: x.domain })).reduce((a, x) => a + x.seconds, 0)
       limit = { set: b, usedS }
       break
     }
-    return { period, sessions, history, usual, pattern: avg, busiest, byMachine: [...machines].sort((a, b) => b[1] - a[1]), day, dayAct, limit }
-  }, [days, it, per.start, per.span, per.today, end, dsm, deviceMap, actions?.blockSets, keyOf]) // eslint-disable-line react-hooks/exhaustive-deps
+    return { period, sessions, history, usual, pattern: avg, busiest, byMachine: [...machines].sort((a, b) => b[1] - a[1]), day, dayAct, limit, profile: limit ? null : profile }
+  }, [days, it, per.start, per.span, per.today, end, dsm, deviceMap, sets, keyOf]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const [blocks, setBlocks] = useState(0)
   useEffect(() => {

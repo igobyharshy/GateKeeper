@@ -1,6 +1,6 @@
 // Where your time went: apps and sites (or categories) on the left, the one you pick on the right
 // with what happened inside it: channels, communities, accounts and feeds, or window titles.
-import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { useLens } from '../lens'
@@ -18,7 +18,7 @@ import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Seg, cx } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
-import { AppDetailSlot } from './variants'
+import { AppSheet } from './AppSheet'
 
 type Mode = 'items' | 'categories'
 
@@ -44,7 +44,6 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
   // Dev pages only (/dev/app/…): another app detail to try in the real page.
-  const AppV = useContext(AppDetailSlot)
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
@@ -172,7 +171,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
               : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
         </div>
       )}
-      {sheet && selItem && AppV ? <AppV key={selItem.key} it={selItem} onClose={() => onSelect(null)} /> : sheet && (selItem || selCat) && (
+      {sheet && selItem ? <AppSheet key={selItem.key} it={selItem} onClose={() => onSelect(null)} /> : sheet && selCat && (
         <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
           title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
             : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
@@ -211,6 +210,21 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
  * One app or site. With "Latest first" on (`latest` formats a time), what's inside it is listed the
  * same way: the last thing done in it first, with when (Build 35).
  */
+/**
+ * What can be done with an app or site: on a computer an app can be blocked by a profile and counted
+ * in the background ([exe]), a site can be blocked; on a phone its apps can be blocked too (Build 26).
+ */
+export function appRules(it: Item, devices: Map<string, Device>): { exe: string | null; block: Rule | null } {
+  const onPc = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'windows')
+  const exe = onPc && it.source !== 'web' && /\.exe$|^uwp:/.test(it.app) && !browserOfWindow(it.app) ? it.app.toLowerCase() : null
+  const onPhone = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'android')
+  const pkg = onPhone && it.source === 'app' && isPhoneApp(it.app) ? it.app : null
+  const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
+    : exe ? { field: 'app', op: 'equals', value: exe, label: it.label }
+      : pkg ? { field: 'app', op: 'equals', value: pkg, label: it.label } : null
+  return { exe, block }
+}
+
 function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, latest }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean; latest?: (ms?: number) => string }) {
   const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
@@ -218,15 +232,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const rated = it.categoryId !== UNCATEGORIZED
   const path = rated ? pathOf(it.categoryId, idx) : []
-  // On a computer: an app can be blocked by a profile and counted in the background; a site can be blocked.
-  const onPc = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'windows')
-  const exe = onPc && it.source !== 'web' && /\.exe$|^uwp:/.test(it.app) && !browserOfWindow(it.app) ? it.app.toLowerCase() : null
-  // On a phone: its apps can be blocked by a profile too (Build 26).
-  const onPhone = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'android')
-  const pkg = onPhone && it.source === 'app' && isPhoneApp(it.app) ? it.app : null
-  const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
-    : exe ? { field: 'app', op: 'equals', value: exe, label: it.label }
-      : pkg ? { field: 'app', op: 'equals', value: pkg, label: it.label } : null
+  const { exe, block } = appRules(it, devices)
   const band = bandOf(it.rating)
   // Leaving the item (or the whole detail) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps

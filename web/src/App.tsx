@@ -26,7 +26,6 @@ const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) 
  *  Dev server and Vercel preview builds only (never production), like the dashboard's were. */
 const DevBlocking = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/blocking/DevBlocking')) : null
 /** /dev/hero/<n> and /dev/app/<n>: the Dashboard's hero and app detail variations with made-up days (F-008, F-009). Same gate. */
-const DevDash = import.meta.env.DEV || import.meta.env.VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/dashboard/DevDash')) : null
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -170,16 +169,6 @@ function Shell() {
   if (DevBlocking && pathname.startsWith('/dev/blocking')) return (
     <div className="app dev-blocking">
       <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/blocking/:screen?" element={<DevBlocking />} /></Routes></Suspense></div></main>
-      <TooltipLayer />
-    </div>
-  )
-  // The variations with your own days (/dev/<group>/<n>/me) need you signed in; the made-up ones don't.
-  const devMine = /^\/dev\/(hero|app)\/\d\/me(\/|$)/.test(pathname)
-  if (DevDash && devMine && !ready) return <div className="loading">Loading…</div>
-  if (DevDash && devMine && !session) return <Login />
-  if (DevDash && /^\/dev\/(hero|app)\/\d/.test(pathname)) return (
-    <div className="app dev-dash">
-      <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/:group/:n/*" element={<DevDash />} /></Routes></Suspense></div></main>
       <TooltipLayer />
     </div>
   )

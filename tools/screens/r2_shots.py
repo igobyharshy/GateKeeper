@@ -2,7 +2,7 @@
 
 Usage: python3 r2_shots.py OUTDIR [state-regex] [--widths=412,360] [--themes=light,dark] [--fx=normal,worst] [--desktop]
 Files: <state>_<width>[_dark][_worst].png. Phones run in Android WebView mode (embed=True, insets), touch on.
---desktop shoots the day/week/month pages at 1280 px instead (for the unchanged-desktop diff).
+--sheet shoots the phone app sheet states. --desktop shoots the day/week/month pages at 1280 px instead (for the unchanged-desktop diff).
 Needs `vite preview --port 4173` (or BASE=http://localhost:5173 for the dev server, which also serves /dev/...).
 """
 import json, os, re, sys
@@ -46,35 +46,18 @@ STATES = [
     ("timeline-zoomed", "/", {"el": ".tl2", "acts": [scroll_to(".tl2"), pinch(60, 300), wait(300)]}),
     ("app-detail", "/", {"sheet": True, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(500)]}),
 ]
-# --dev: the variation pages (a preview build: VITE_VERCEL_ENV=preview, served with BASE=http://localhost:4174).
-DEV = [(f"hero{n}", f"/dev/hero/{n}", {"el": ".hero"}) for n in (1, 2, 3)] + \
-      [(f"hero{n}-week", f"/dev/hero/{n}/week", {"el": ".hero"}) for n in (1, 2, 3)] + \
-      [("hero2-devices", "/dev/hero/2", {"el": ".hero", "acts": [role("radio", "Devices"), wait(300)]})] + \
-      [("hero3-sheet", "/dev/hero/3", {"sheet": True, "acts": [tap(".vh-devline"), wait(500)]})] + \
-      [(f"app{n}", f"/dev/app/{n}", {"sheet": True, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)] + \
-      [(f"app{n}-insta", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900)]}) for n in (1, 2, 3)] + \
-      [(f"app{n}-tall", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]
-# Variation 2's other views (tap Instagram: it has a limit and blocks).
-DEV += [(f"app2-{k}", "/dev/app/2", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900), text(label), wait(500)]})
-        for k, label in (("7days", "7 days"), ("30days", "30 days"), ("pattern", "Pattern"))]
-# 4 · the owner's design, each state he described.
+# --sheet: the phone's app sheet (activity/AppSheet.tsx), each state.
 _I = [scroll_to(".where"), text("Instagram"), wait(900)]
-DEV += [
-    ("app4", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I}),
-    ("app4-code", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}),
-    ("app4-open", "/dev/app/4", {"sheet": True, "acts": _I}),
-    ("app4-7days", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("7 days"), wait(400), tap(".ad4-bars .ad-bar", 2), wait(300)]}),
-    ("app4-30days", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("30 days"), wait(400), tap(".ad4-bars .ad-bar", 24), wait(300)]}),
-    ("app4-pattern", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("Pattern"), wait(400)]}),
-    ("app4-category", "/dev/app/4", {"sheet": True, "acts": _I + [tap(".ad4 .ad-pill"), wait(500)]}),
-    ("app4-new", "/dev/app/4", {"sheet": True, "acts": _I + [tap(".ad4 .ad-pill"), wait(500), text("New category"), wait(500)]}),
-    ("app4-firefox", "/dev/app/4/day/2026-11-29", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Firefox"), wait(900)]}),
-    ("app4-firefox-category", "/dev/app/4/day/2026-11-29", {"sheet": True, "acts": [scroll_to(".where"), text("Firefox"), wait(900), tap(".ad4 .ad-pill"), wait(500)]}),
-    ("app4-day", "/dev/app/4/day/2026-11-29", {}),
+SHEET = [
+    ("sheet", "/", {"sheet": True, "tall": 2600, "acts": _I}),
+    ("sheet-first", "/", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}),
+    ("sheet-open", "/", {"sheet": True, "acts": _I}),
+    ("sheet-7days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("7 days"), wait(400), tap(".ad-bars-box .ad-bar", 2), wait(300)]}),
+    ("sheet-30days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("30 days"), wait(400), tap(".ad-bars-box .ad-bar", 24), wait(300)]}),
+    ("sheet-pattern", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("Pattern"), wait(400)]}),
+    ("sheet-category", "/", {"sheet": True, "acts": _I + [tap(".ad .ad-pill"), wait(500)]}),
+    ("sheet-new", "/", {"sheet": True, "acts": _I + [tap(".ad .ad-pill"), wait(500), text("New category"), wait(500)]}),
 ]
-# The variations on "your data" (/me): the fixture account stands in for the signed-in owner.
-DEV += [(f"hero{n}-me", f"/dev/hero/{n}/me", {"el": ".hero"}) for n in (1, 2, 3)] + \
-       [(f"app{n}-me", f"/dev/app/{n}/me", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]
 DESKTOP = [("d-day", "/"), ("d-day-past", "/day/2026-11-26"), ("d-week", "/week"), ("d-month", "/month"), ("d-app", "/")]
 
 
@@ -93,9 +76,6 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
-    if fx == "worst" and path.startswith("/dev/"):
-        parts = path.split("/")
-        path = "/".join(parts[:4] + ["w"] + parts[4:])
     page.goto(BASE + path + (("&" if "?" in path else "?") + "embed=android" if embed else ""))
     page.wait_for_timeout(1800)
     z = o.get("scale") or (130 if "--text130" in sys.argv else None)
@@ -140,7 +120,7 @@ if __name__ == "__main__":
                     o = {"acts": [scroll_to(".where"), tap(".wl-row", 1), wait(400)]} if name == "d-app" else {}
                     print(run(b, out, name, path, o, 1280, dark, "normal", desktop=True))
         else:
-            for name, path, o in (DEV if "--dev" in sys.argv else STATES):
+            for name, path, o in (SHEET if "--sheet" in sys.argv else STATES):
                 if only and not re.search(only, name): continue
                 for fx in fxs:
                     for w in widths:

@@ -1,7 +1,7 @@
 // The dashboard: one place for a day, a week or a month. How much, how it went, when, and where
 // the time went. Every number comes from events resolved by shared/overlap.ts, so no minute is
 // counted twice: not a site and its browser window, not a phone and a computer used at once.
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
@@ -19,7 +19,7 @@ import { DeviceMenu, PickRow } from '../activity/DeviceMenu'
 import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
-import { DashPeriod, HeroSlot } from '../activity/variants'
+import { DashPeriod } from '../activity/period'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
@@ -128,7 +128,6 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   )
 
   // Dev pages only (/dev/hero/…, /dev/app/…): another hero card to try in the real page.
-  const HeroV = useContext(HeroSlot)
   const period = useMemo(() => ({ span, start, last, today, device, goDay: (k: string) => go('day', k) }), [span, start, last, today, device]) // eslint-disable-line react-hooks/exhaustive-deps
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
@@ -248,19 +247,12 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <div className="card pad"><Empty icon="today" title={span === 'day' && isNow ? 'Nothing yet today' : 'Nothing tracked'} /></div>
       ) : (
         <>
-          {HeroV ? (
-            <HeroV d={d} per={span === 'day' ? 1 : tracked.length} all={totals && tracked.length > 1} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')}
-              prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} span={span} device={device} onDevice={setDevice}
-              totalWord={span === 'day' ? '' : totalWord(span, start, last, today)}
-              periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
-              soFar={isNow && span === 'day'} worth={worth} onWorth={setWorth}
-              level={level && <span className="level-chip"><Icon name="trophy" size={16} />{level.name}</span>} />
-          ) : <Hero d={d} per={span === 'day' ? 1 : tracked.length}
+          <Hero d={d} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
             totalWord={span === 'day' ? '' : totalWord(span, start, last, today)}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
-            extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />}
+            extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
           {(showLine || tabbed) && <section className={cx('card pad', tabbed && 'tabbed')}>
             {tabbed ? (
               showLine ? <CardTabs<Tab> value={open} onChange={setTab} items={tabs} trail={ratingChip} />
