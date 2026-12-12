@@ -35,7 +35,7 @@ function PhoneRow({ site, k, dev }: { site: HideSite; k: string; dev: ReturnType
   const m = WEEK[id]
   const label = PHONE_LABEL[site.id]?.[k] ?? k
   return (
-    <div className="hd-row">
+    <div className={cx('hd-row', !lockedOn && 'click state')} onClick={() => !lockedOn && dev.flip(id, !v)}>
       <span className="hd-text"><span className="t-bl">{label}</span>{dev.ev && m ? <span className="t-bs c-muted">{week(m)}</span> : null}</span>
       {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
       <Switch on={v} label={label} disabled={lockedOn} onChange={(x) => dev.flip(id, x)} />
@@ -65,7 +65,7 @@ function BrowserRows({ site, dev }: { site: HideSite; dev: ReturnType<typeof use
     const id = `${site.id}.${o.key}`
     const v = !!dev.on[id]; const lockedOn = dev.locked && v
     return (
-      <div className="hd-row" key={o.key}>
+      <div className={cx('hd-row', !lockedOn && 'click state')} key={o.key} onClick={() => !lockedOn && dev.flip(id, !v)}>
         <span className="hd-text"><span className="t-bl">{o.label}</span></span>
         {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
         <Switch on={v} label={o.label} disabled={lockedOn} onChange={(x) => dev.flip(id, x)} />

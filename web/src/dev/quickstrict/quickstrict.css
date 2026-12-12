@@ -60,3 +60,6 @@
 .qs-note-t b { font: var(--t-title-s); }
 .qs-retry { min-height: var(--target); padding: 0 var(--space-3); border: 0; border-radius: var(--r-full); background: none; color: var(--on-secondary-container); font: var(--t-label-l); text-decoration: underline; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .pause-fill { display: none; } }
+/* Variation 1: one primary action per screen. When Close (or Continue) is ready it stays tonal, so it never
+   competes with the lock. */
+.qs-var1 .pause-go.ready { background: var(--secondary-container); color: var(--on-secondary-container); }

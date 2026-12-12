@@ -123,12 +123,12 @@ function Control({ variant, sc, onStarted }: { variant: 1 | 2; sc: Scenario; onS
     return () => { document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', esc, true) }
   }, [panel])
 
-  const strictLine = sc.strict === 'on' ? 'Strict Mode is on' : sc.strict === 'partner' ? 'Strict Mode is on' : null
+  const strictLine = sc.strict !== 'off' ? 'Strict Mode is on' : null
   const until = sc.quickUntil
   if (until || strictLine) {
     return (
       <div className="qs-slot qs-v1-slot"><div className="qs-note" role="status"><Icon name="lock" /><span className="qs-note-t"><b>{until ? `Strict Mode is on until ${clock(until)}` : strictLine}</b>
-        <span>{until ? 'Locked on this phone' : sc.strict === 'partner' ? 'A partner can unlock it' : 'You can unlock it the way you chose'}</span></span></div></div>
+        <span>On this phone</span></span></div></div>
     )
   }
   const start = () => {
@@ -230,6 +230,8 @@ export default function QuickStrictDev() {
   const state = q.get('state') ?? 'default'
   const sc = useMemo(() => scenario(state), [state])
   const [key, setKey] = useState(0)
+  // The wait screen is portaled to <body>: the variation's class goes there too.
+  useEffect(() => { document.body.classList.add(`qs-var${variant}`); return () => document.body.classList.remove(`qs-var${variant}`) }, [variant])
   const set = (k: string, val: string) => { const n = new URLSearchParams(q); n.set(k, val); setQ(n, { replace: true }); setKey((x) => x + 1) }
   return (
     <div className="qs-root">
