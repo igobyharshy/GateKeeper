@@ -121,7 +121,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   // calendar is always by rating.
   const byRating = rated && colorBy === 'worth'
   const ratingChip = phone && rated && scope.apps && !(open === 'line' && span !== 'day' && !strips0(span, n)) && (
-    <span className="colour-by"><Chip kind="filter" icon="palette" sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
+    <span className="colour-by"><Chip kind="filter" icon="worth" sel={byRating} label={`Colour by ${RATING.toLowerCase()}`} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
   )
 
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }

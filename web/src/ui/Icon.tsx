@@ -15,6 +15,7 @@ import {
   MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
   MdArrowUpward, MdArrowDownward, MdOutlineArchive, MdOutlineUnarchive, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
+  MdOutlineThumbsUpDown, MdOutlineMyLocation,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -51,6 +52,8 @@ const MAP = {
   checkBox: MdCheckBox, checkBoxOff: MdCheckBoxOutlineBlank, move: MdDriveFileMove, group: MdOutlineGroups, link: MdOutlineLink, visibility: MdOutlineVisibility,
   call: MdOutlineCall, share: MdOutlineShare, key: MdOutlineKey, visibilityOff: MdOutlineVisibilityOff, bell: MdOutlineNotifications, sort: MdOutlineSort, cloudOff: MdOutlineCloudOff,
   arrowUp: MdArrowUpward, arrowDown: MdArrowDownward, reorder: MdOutlineSwapVert, error: MdOutlineErrorOutline, radioOn: MdRadioButtonChecked, radioOff: MdRadioButtonUnchecked,
+  // Worth (the Rating chip: F-003) and "zoom to now" (the timeline: F-004).
+  worth: MdOutlineThumbsUpDown, now: MdOutlineMyLocation,
   archive: MdOutlineArchive, unarchive: MdOutlineUnarchive, selectAll: MdSelectAll,
   // Filled, for the page you're on in the navigation.
   charging: MdOutlineBatteryChargingFull, power: MdPowerSettingsNew, backspace: MdBackspace,
