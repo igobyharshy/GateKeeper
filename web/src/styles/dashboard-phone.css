@@ -97,7 +97,7 @@
 /* The hero's number swaps between time a day and the total (weeks, months); the other one is on show
    under it, as a button that does the same. */
 .hero-swap { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
+.hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; white-space: nowrap; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
 .hero-other::before { content: ''; position: absolute; inset: -6px 0; }
 
 /* Phones (F-007): the device and period chips open sheets. The device chip keeps one width whatever

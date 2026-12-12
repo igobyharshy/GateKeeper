@@ -435,10 +435,10 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="hero-top">
         <div className="col">
           {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : 'a day on average'}. Show ${other}`}>{fmtDuration(total)}</button>
           ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? totalWord : 'a day'}</span>}
+            {per > 1 && <span>{all ? totalWord : 'a day on average'}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
