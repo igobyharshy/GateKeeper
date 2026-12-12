@@ -35,8 +35,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -85,6 +95,53 @@ fun quickLength(m: Int): String {
         min == 0 -> if (h == 1) "1 hour" else "$h hours"
         else -> "$h h $min min"
     }
+}
+
+/** What the Quick Strict control shows right now, on a block or pause screen. */
+@Stable
+class QuickStrictUi(val quick: QuickStrict, startOpen: Boolean) {
+    var minutes by mutableIntStateOf(quick.minutes)
+    var open by mutableStateOf(startOpen)
+    var other by mutableStateOf(quick.minutes !in QUICK_LENGTHS)
+    var lockedUntil by mutableStateOf(quick.lockedUntil)
+    /** Where the slot starts on screen, so the lengths can open right above it. */
+    var slotTop by mutableFloatStateOf(0f)
+}
+
+@Composable
+fun rememberQuickStrictUi(quick: QuickStrict?, startOpen: Boolean = false): QuickStrictUi? =
+    remember { quick?.let { QuickStrictUi(it, startOpen) } }
+
+/** Fixed slot: once locked, the note takes the button's place, so nothing below it moves. */
+@Composable
+fun QuickStrictSlot(ui: QuickStrictUi) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).onGloballyPositioned { ui.slotTop = it.positionInRoot().y }) {
+        val until = ui.lockedUntil
+        if (until != null) {
+            QuickStrictNote(until)
+        } else {
+            QuickStrictButton(ui.minutes, ui.open, onLock = {
+                ui.open = false
+                ui.lockedUntil = ui.quick.onLock(ui.minutes)
+            }, onToggle = { ui.open = !ui.open })
+        }
+    }
+}
+
+/** The lengths, drawn above the slot over the middle of the screen. Call last in the screen's root Box. */
+@Composable
+fun BoxScope.QuickStrictLayer(ui: QuickStrictUi, screenHeight: Int) {
+    if (!ui.open || ui.lockedUntil != null) return
+    val bottom = with(LocalDensity.current) { (screenHeight - ui.slotTop).toDp() } + 8.dp
+    QuickStrictPanel(
+        minutes = ui.minutes,
+        other = ui.other,
+        otherMinutes = ui.minutes,
+        onPick = { ui.minutes = it; ui.other = false; ui.open = false; ui.quick.onPick(it) },
+        onOther = { ui.other = true },
+        onOtherChange = { ui.minutes = it; ui.quick.onPick(it) },
+        modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = bottom),
+    )
 }
 
 /** The split button: lock icon and label centred on the whole button, chevron at the end. */

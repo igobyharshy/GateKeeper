@@ -19,6 +19,7 @@ import { PersonPage } from './pages/partners/PersonPage'
 import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
 import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
+import { useTellPhonePause } from './blocking/prefs'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
@@ -155,6 +156,7 @@ function NativeBridge() {
 function Shell() {
   const { session, ready, snack, dismissToast, appearance } = useStore()
   useApplyAppearance(appearance)
+  useTellPhonePause()
   const phone = useNarrow()
   const { pathname } = useLocation()
   const content = useRef<HTMLDivElement>(null)

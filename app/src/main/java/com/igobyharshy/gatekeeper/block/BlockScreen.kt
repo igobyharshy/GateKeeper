@@ -73,18 +73,9 @@ fun BlockScreen(
     startOpen: Boolean = false,
     onClose: () -> Unit,
 ) {
-    var left by remember { mutableIntStateOf(seconds.coerceAtLeast(0)) }
     var whyOpen by remember { mutableStateOf(false) }
-    var minutes by remember { mutableIntStateOf(quick?.minutes ?: 15) }
-    var open by remember { mutableStateOf(startOpen) }
-    var other by remember { mutableStateOf(minutes !in QUICK_LENGTHS) }
-    var lockedUntil by remember { mutableStateOf(quick?.lockedUntil) }
+    val ui = rememberQuickStrictUi(quick, startOpen)
     var screenHeight by remember { mutableIntStateOf(0) }
-    var slotTop by remember { mutableFloatStateOf(0f) }
-    val density = LocalDensity.current
-    val fill = remember { Animatable(if (seconds > 0) 0f else 1f) }
-    LaunchedEffect(Unit) { if (seconds > 0) fill.animateTo(1f, tween(seconds * 1000, easing = LinearEasing)) }
-    LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
     val c = MaterialTheme.colorScheme
 
     Box(Modifier.fillMaxSize().background(c.surface).onSizeChanged { screenHeight = it.height }) {
@@ -130,64 +121,13 @@ fun BlockScreen(
                     Text(if (whyOpen) "Hide details" else "Why was this blocked?")
                 }
             }
-            if (quick != null) {
-                // Fixed slot: the note takes the button's place, so Close never moves.
-                Box(Modifier.fillMaxWidth().heightIn(min = 56.dp).onGloballyPositioned { slotTop = it.positionInRoot().y }) {
-                    val until = lockedUntil
-                    if (until != null) {
-                        QuickStrictNote(until)
-                    } else {
-                        QuickStrictButton(minutes, open, onLock = {
-                            open = false
-                            lockedUntil = quick.onLock(minutes)
-                        }, onToggle = { open = !open })
-                    }
-                }
-            }
-            // Close fills up during the countdown, like "Edit profile".
-            Button(
-                onClick = onClose,
-                enabled = left == 0,
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = PaddingValues(0.dp),
-                // Quick Strict is the one primary action here, so Close turns tonal when ready.
-                colors = if (quick != null) {
-                    ButtonDefaults.buttonColors(containerColor = c.secondaryContainer, contentColor = c.onSecondaryContainer, disabledContainerColor = c.primaryContainer)
-                } else {
-                    ButtonDefaults.buttonColors(disabledContainerColor = c.primaryContainer)
-                },
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (left > 0) {
-                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(fill.value).fillMaxHeight().clip(CircleShape).background(c.primary.copy(alpha = 0.35f)))
-                    }
-                    Text(
-                        if (left > 0) "Close in $left" else "Close",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = when {
-                            left > 0 -> c.onPrimaryContainer
-                            quick != null -> c.onSecondaryContainer
-                            else -> c.onPrimary
-                        },
-                    )
-                }
-            }
+            if (ui != null) QuickStrictSlot(ui)
+            // Close fills up during the countdown, like Continue on the pause.
+            CountdownButton("Close", seconds, tonal = ui != null, onClick = onClose)
         }
     }
     // The lengths open above the button, over the middle of the screen: nothing underneath moves.
-    if (quick != null && open && lockedUntil == null) {
-        val bottom = with(density) { (screenHeight - slotTop).toDp() } + 8.dp
-        QuickStrictPanel(
-            minutes = minutes,
-            other = other,
-            otherMinutes = minutes,
-            onPick = { minutes = it; other = false; open = false; quick.onPick(it) },
-            onOther = { other = true },
-            onOtherChange = { minutes = it; quick.onPick(it) },
-            modifier = Modifier.align(Alignment.BottomCenter).padding(start = 24.dp, end = 24.dp, bottom = bottom),
-        )
-    }
+    if (ui != null) QuickStrictLayer(ui, screenHeight)
     }
 }
 

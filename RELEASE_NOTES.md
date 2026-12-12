@@ -8,6 +8,8 @@
 
 **The short pause**
 - **Continue** fills up as the seconds run out, then you tap it. **Never mind** always leaves at once.
+- The same pause now comes before Gatekeeper's **App info** (Uninstall, Force stop, Disable), its Accessibility page and the uninstall dialog, so turning Gatekeeper off is never one quick tap. After Continue it stays away until you leave Settings. It follows the 10-second pause setting in Settings › Blocking.
+- While Strict Mode is locked these screens stay closed, as before.
 
 **Hide distractions on the phone**
 - On Blocking, each app has its own card: what works in the app first (Shorts, Reels, Explore, comments and more), each with its own switch.

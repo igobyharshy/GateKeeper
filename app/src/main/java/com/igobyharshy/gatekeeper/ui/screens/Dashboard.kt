@@ -316,6 +316,12 @@ class DashboardWeb(context: Context) {
         fun quickLock(minutes: Int): Long =
             com.igobyharshy.gatekeeper.strict.StrictModeManager.quickLock(com.igobyharshy.gatekeeper.data.Store.get(app), minutes)
 
+        /** The 10-second pause setting (Settings › Blocking), so App info and uninstalling pause the same way. */
+        @JavascriptInterface
+        fun setPause(on: Boolean) {
+            CloudStore(app).pauseOn = on
+        }
+
         /** A profile or setting changed on the web: pick it up now. */
         @JavascriptInterface
         fun syncNow() {

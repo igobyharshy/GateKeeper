@@ -75,6 +75,11 @@ class CloudStore(context: Context) {
         get() = prefs.getString("deviceKey", null)
         set(v) = prefs.edit().putString("deviceKey", v).apply()
 
+    /** The 10-second pause (Settings › Blocking), as the web app last told this phone. On unless turned off. */
+    var pauseOn: Boolean
+        get() = prefs.getBoolean("pauseOn", true)
+        set(v) = prefs.edit().putBoolean("pauseOn", v).apply()
+
     /** Count pages in private tabs too (Settings › Tracking on the dashboard; off unless allowed). */
     var trackPrivate: Boolean
         get() = prefs.getBoolean("trackPrivate", false)

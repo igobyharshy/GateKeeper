@@ -27,6 +27,8 @@ import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.RuleEngine
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
+import com.igobyharshy.gatekeeper.engine.OwnAppPause
+import com.igobyharshy.gatekeeper.engine.Screen
 import com.igobyharshy.gatekeeper.engine.UsageTracker
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
@@ -71,6 +73,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private val checkNow = Runnable { scheduled.set(false); latest.getAndSet(null)?.let(::check) }
 
     @Volatile private var overlayUp = false
+    private lateinit var ownPause: OwnAppPause
+    /** After Continue on the App info pause: no pause again while you stay in Settings (uptime ms). */
+    @Volatile private var pauseAllowedUntil = 0L
     @Volatile private var ready = false
 
     // Worker-thread state.
@@ -96,6 +101,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             adult = { AdultSites.get(this) },
         )
         overlay = BlockOverlay(this) { overlayUp = false }
+        ownPause = OwnAppPause(Apps.label(this, packageName)) { Permissions.granted(this, it) }
         notifier = LimitNotifier(this)
         timer = FloatingTimer(this, store).also { it.start() }
         ready = true
@@ -238,6 +244,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
                 null -> warnIfNearLimit(rootPkg)
             }
         }
+        if (checkOwnAppPause(screen, rootPkg)) return
         if (browser) runCatching { notePage(screen, log, same && p.windowChange) }
         else InApp.appOf(rootPkg)?.let { app -> if (cloudPrefs.trackInApps) runCatching { noteApp(app, screen, same && p.windowChange) } }
     }
@@ -329,6 +336,34 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private val titleAt = HashMap<String, Long>()
     private val channelAt = HashMap<String, Long>()
     private val privateText = HashMap<String, String>()
+
+    /**
+     * The 10-second pause before Gatekeeper's own App info, Accessibility page or uninstall dialog,
+     * when the pause is on (Settings › Blocking). Never mind goes back; Continue leaves you there,
+     * and the pause stays away until you leave Settings. True when the pause just opened.
+     */
+    private fun checkOwnAppPause(screen: Screen, rootPkg: String): Boolean {
+        val inSettings = rootPkg in SettingsGuard.SETTINGS || rootPkg in SettingsGuard.INSTALLERS
+        if (!inSettings) {
+            if (rootPkg != SYSTEM_UI) pauseAllowedUntil = 0L
+            return false
+        }
+        if (SystemClock.uptimeMillis() < pauseAllowedUntil || !cloudPrefs.pauseOn) return false
+        val kind = ownPause.check(screen) ?: return false
+        overlayUp = true
+        main.postAtFrontOfQueue {
+            overlay.showPause(
+                Apps.label(this, packageName), OwnAppPause.line(kind), OwnAppPause.SECONDS,
+                onContinue = { pauseAllowedUntil = SystemClock.uptimeMillis() + OwnAppPause.ALLOW_MS },
+                onLeave = {
+                    performGlobalAction(GLOBAL_ACTION_BACK)
+                    worker.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, HOME_DELAY_MS)
+                },
+            )
+            if (!overlay.isShowing) overlayUp = false
+        }
+        return true
+    }
 
     private fun act(d: Decision.Block, pkg: String) {
         val key = "$pkg|${d.label}"

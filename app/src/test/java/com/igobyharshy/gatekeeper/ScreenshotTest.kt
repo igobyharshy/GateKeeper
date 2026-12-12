@@ -19,6 +19,8 @@ import androidx.navigation.compose.rememberNavController
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.igobyharshy.gatekeeper.block.BlockScreen
+import com.igobyharshy.gatekeeper.block.PauseScreen
+import com.igobyharshy.gatekeeper.engine.OwnAppPause
 import com.igobyharshy.gatekeeper.block.QuickStrict
 import com.igobyharshy.gatekeeper.timer.FloatingTimerChip
 import com.igobyharshy.gatekeeper.model.AppState
@@ -155,6 +157,13 @@ class ScreenshotTest {
     })
     @Test fun g7_block_quick_tap() = shot("7g_block_quick_tapped", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick()) {} },
         before = { compose.onNodeWithContentDescription("Lock for 15 min. Turns on Strict Mode.").performClick() })
+
+    @Test fun h1_pause_app_info() = shot("8a_pause_app_info", {
+        PauseScreen("Gatekeeper", OwnAppPause.line(OwnAppPause.Kind.APP_INFO), 10, quick(), onContinue = {}, onLeave = {})
+    })
+    @Test fun h2_pause_uninstall_ready() = shot("8b_pause_uninstall_ready", {
+        PauseScreen("Gatekeeper", OwnAppPause.line(OwnAppPause.Kind.UNINSTALL), 0, quick(), onContinue = {}, onLeave = {})
+    })
 
     @Test fun e8_strict_quick() {
         val now = System.currentTimeMillis()
