@@ -142,3 +142,16 @@
   .sheet-scrim .dialog-body > .field:first-child,
   .sheet-scrim .dialog-body > .col:first-child > .field:first-child { margin-top: var(--space-2); }
 }
+
+/* ---------- Settings → This phone → Floating timer (F-002) ---------- */
+@media (max-width: 860px) {
+  .ft-preview { margin-top: var(--space-3); display: flex; align-items: flex-start; height: 96px; padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-highest); }
+  .ft-chip { display: inline-flex; align-items: center; padding: 6px var(--space-3); border-radius: var(--r-full); background: var(--inverse-surface); color: var(--inverse-on-surface); font: var(--t-label-l); line-height: 1.4; }
+  .ft-radio { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 56px; padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--r-xs); background: var(--surface-low); color: var(--on-surface); text-align: left; cursor: pointer; }
+  .lgroup > .ft-radio:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
+  .lgroup > .ft-radio:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
+  .ft-radio-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .set-block-text.ft-range-h { flex-direction: row; justify-content: space-between; align-items: baseline; }
+  .ft-range { width: 100%; height: 44px; margin: 0; accent-color: var(--primary); }
+  .ft-foot { margin: 0; }
+}

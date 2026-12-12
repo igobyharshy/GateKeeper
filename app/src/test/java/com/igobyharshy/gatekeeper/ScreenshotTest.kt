@@ -4,11 +4,13 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.igobyharshy.gatekeeper.block.BlockScreen
+import com.igobyharshy.gatekeeper.timer.FloatingTimerChip
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.model.Condition
@@ -100,6 +103,17 @@ class ScreenshotTest {
     private fun strict() = @Composable {
         StrictTab(vm, rememberNavController(), Modifier)
     }
+
+    /** The floating timer (F-002), on its own and with its tap menu open, at 100% and 160% text. */
+    private fun timer(menu: Boolean, scale: Float) = @Composable {
+        Box(Modifier.padding(16.dp)) {
+            FloatingTimerChip(text = "0:08:42", spoken = "8 minutes in this app today", opacity = 0.85f, textScale = scale, hideMinutes = 5,
+                menuOpen = menu, onTap = {}, onHideForAWhile = {}, onHideInApp = {}, onDrag = { _, _ -> }, onDragEnd = {})
+        }
+    }
+    @Test fun t1_floating_timer() = shot("9a_floating_timer", timer(menu = false, scale = 1f))
+    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f))
+    @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f))
 
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })

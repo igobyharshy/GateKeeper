@@ -83,7 +83,7 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 }
 
 /** Lifecycle, saved state and view models for Compose inside a window that has no activity. */
-private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
 

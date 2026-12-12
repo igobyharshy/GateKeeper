@@ -18,6 +18,7 @@ import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tra
 import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { NotificationsPage } from '../settings/Notifications'
 import { BlockingSettingsPage } from '../settings/Blocking'
+import { FloatingTimerPage, timerLine, useFloatingTimer } from '../settings/FloatingTimer'
 import { useDistractionsOnPhones, usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
@@ -62,11 +63,20 @@ function ThisPhonePhone() {
   const info = usePhoneInfo()
   const { toast } = useStore()
   const back = useBack('/settings')
+  const nav = useNavigate()
+  const timer = useFloatingTimer()
   return (
-    <ThisPhone onBack={back}
+    <ThisPhone onBack={back} timer={timerLine(timer.value)} onTimer={() => nav('/settings/timer')}
       status={{ permissionsLeft: info?.permissionsLeft ?? 0, blockingOff: !!info?.blockingOff, blockSeconds: info?.blockSeconds ?? 0, browsers: info?.browsers ?? 8, version: info?.version ?? null }}
       onOpen={(path) => { if (!openPhone(path)) toast('Update the Gatekeeper app to open this') }} />
   )
+}
+
+/** Settings → This phone → Floating timer: this phone's own settings, through the app's bridge. */
+function FloatingTimerPhone() {
+  const back = useBack('/settings/phone')
+  const t = useFloatingTimer()
+  return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} />
 }
 
 /** Saves settings and remembers a failure, with a retry of the same change. */
@@ -228,6 +238,7 @@ function BlockingPhone() {
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
   phone: ThisPhonePhone,
+  timer: FloatingTimerPhone,
   general: DayPhone,
   appearance: AppearancePhone,
   account: AccountPhone,

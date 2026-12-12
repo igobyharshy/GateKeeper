@@ -263,6 +263,22 @@ class DashboardWeb(context: Context) {
             view.post { view.performHapticFeedback(constant) }
         }
 
+        /** The floating timer's settings (this phone only; never synced), for Settings → This phone → Floating timer. */
+        @JavascriptInterface
+        fun getFloatingTimer(): String =
+            com.igobyharshy.gatekeeper.timer.TimerPrefs.toJson(com.igobyharshy.gatekeeper.timer.TimerPrefs.load(app)) {
+                com.igobyharshy.gatekeeper.util.Apps.label(app, it)
+            }
+
+        /** Changes some of them (a JSON object with only the keys that change); the timer follows at once. */
+        @JavascriptInterface
+        fun setFloatingTimer(json: String): Boolean {
+            val prefs = com.igobyharshy.gatekeeper.timer.TimerPrefs
+            val next = prefs.fromJson(json, prefs.load(app)) ?: return false
+            prefs.save(app, next)
+            return true
+        }
+
         /**
          * The page asks to go somewhere the app shows natively (Blocking, a phone profile, a
          * browser profile's editor). True when the app took it; otherwise the page navigates itself.
