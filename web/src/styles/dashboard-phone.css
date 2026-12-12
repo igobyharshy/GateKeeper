@@ -120,4 +120,5 @@
   .pick-time { flex: none; white-space: nowrap; font: var(--t-label-l); color: var(--on-surface-variant); }
   .pick-row.sel .pick-time { color: inherit; }
   .pick-check { flex: none; display: flex; width: 24px; }
+  .pick-note { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
 }

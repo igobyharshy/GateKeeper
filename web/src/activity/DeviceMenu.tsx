@@ -64,7 +64,7 @@ export function DeviceMenu({ value, onChange, stats, compact }: { value: string;
  * Phones: every device with its time, busiest first, under "All devices"; a thin bar under each name
  * shows its share of the whole. Tapping one picks it and closes; Back closes.
  */
-export function DeviceSheet({ value, stats, onPick, onClose }: { value: string; stats?: DayStats; onPick: (v: string) => void; onClose: () => void }) {
+export function DeviceSheet({ value, stats, onPick, onClose, note }: { value: string; stats?: DayStats; onPick: (v: string) => void; onClose: () => void; note?: string }) {
   const machines = useMachines(stats, value)
   const total = stats?.totalS ?? 0
   const of = (d: Device) => stats?.byMachine.get(d.id) ?? 0
@@ -75,6 +75,7 @@ export function DeviceSheet({ value, stats, onPick, onClose }: { value: string; 
         <PickRow icon="devices" label="All devices" sel={value === 'all'} time={stats ? total : undefined} onClick={() => onPick('all')} />
         {rows.map((d) => <PickRow key={d.id} icon={deviceIcon(d.kind)} label={shortDevice(d)} sel={value === d.id} time={stats ? of(d) : undefined} share={total ? of(d) / total : undefined} onClick={() => onPick(d.id)} />)}
       </div>
+      {note && <p className="pick-note">{note}</p>}
     </Dialog>
   )
 }

@@ -42,6 +42,14 @@ STATES = [
     ("timeline-zoomed", "/", {"el": ".tl2", "acts": [scroll_to(".tl2"), pinch(60, 300), wait(300)]}),
     ("app-detail", "/", {"sheet": True, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(500)]}),
 ]
+# --dev: the variation pages (a preview build: VITE_VERCEL_ENV=preview, served with BASE=http://localhost:4174).
+DEV = [(f"hero{n}", f"/dev/hero/{n}", {"el": ".hero"}) for n in (1, 2, 3)] + \
+      [(f"hero{n}-week", f"/dev/hero/{n}/week", {"el": ".hero"}) for n in (1, 2, 3)] + \
+      [("hero2-devices", "/dev/hero/2", {"el": ".hero", "acts": [role("radio", "Devices"), wait(300)]})] + \
+      [("hero3-sheet", "/dev/hero/3", {"sheet": True, "acts": [tap(".vh-devline"), wait(500)]})] + \
+      [(f"app{n}", f"/dev/app/{n}", {"sheet": True, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)] + \
+      [(f"app{n}-insta", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900)]}) for n in (1, 2, 3)] + \
+      [(f"app{n}-tall", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]
 DESKTOP = [("d-day", "/"), ("d-day-past", "/day/2026-11-26"), ("d-week", "/week"), ("d-month", "/month"), ("d-app", "/")]
 
 
@@ -52,7 +60,7 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
     st["usage_events"] = F["events"]
     st["usage_rows"] = F["usage_rows"]
     st.update(o.get("fx") or {})
-    ctx = b.new_context(viewport={"width": width, "height": 900 if desktop else H}, timezone_id="Asia/Calcutta", device_scale_factor=1 if desktop else 2,
+    ctx = b.new_context(viewport={"width": width, "height": 900 if desktop else o.get("tall", H)}, timezone_id="Asia/Calcutta", device_scale_factor=1 if desktop else 2,
                         has_touch=not desktop, reduced_motion="reduce" if o.get("reduced") else "no-preference")
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
     embed = not desktop
@@ -62,6 +70,9 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
+    if fx == "worst" and path.startswith("/dev/"):
+        parts = path.split("/")
+        path = "/".join(parts[:4] + ["w"] + parts[4:])
     page.goto(BASE + path + (("&" if "?" in path else "?") + "embed=android" if embed else ""))
     page.wait_for_timeout(1800)
     for a in o.get("acts", []):
@@ -103,7 +114,7 @@ if __name__ == "__main__":
                     o = {"acts": [scroll_to(".where"), tap(".wl-row", 1), wait(400)]} if name == "d-app" else {}
                     print(run(b, out, name, path, o, 1280, dark, "normal", desktop=True))
         else:
-            for name, path, o in STATES:
+            for name, path, o in (DEV if "--dev" in sys.argv else STATES):
                 if only and not re.search(only, name): continue
                 for fx in fxs:
                     for w in widths:

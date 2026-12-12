@@ -1,6 +1,6 @@
 // Where your time went: apps and sites (or categories) on the left, the one you pick on the right
 // with what happened inside it: channels, communities, accounts and feeds, or window titles.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { useLens } from '../lens'
@@ -18,6 +18,7 @@ import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, IBtn, Seg, cx } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
+import { AppDetailSlot } from './variants'
 
 type Mode = 'items' | 'categories'
 
@@ -42,6 +43,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   sheet?: boolean
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
+  // Dev pages only (/dev/app/…): another app detail to try in the real page.
+  const AppV = useContext(AppDetailSlot)
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
@@ -169,7 +172,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
               : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
         </div>
       )}
-      {sheet && (selItem || selCat) && (
+      {sheet && selItem && AppV ? <AppV key={selItem.key} it={selItem} onClose={() => onSelect(null)} /> : sheet && (selItem || selCat) && (
         <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
           title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
             : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
@@ -211,12 +214,6 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
 function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, latest }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean; latest?: (ms?: number) => string }) {
   const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
-  const [allTitles, setAllTitles] = useState(false)
-  const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
-  const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
-  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
-    .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])
-  const tmax = Math.max(1, ...titles.map((x) => x[1]))
   const byMachine = new Map<string, number>()
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const rated = it.categoryId !== UNCATEGORIZED
@@ -233,7 +230,6 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
   const band = bandOf(it.rating)
   // Leaving the item (or the whole detail) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <div className="detail" onMouseLeave={() => onLocate?.(null)}>
       <div className="detail-head">
@@ -262,6 +258,24 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
         ))}
       </div>
       {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
+      <ItemInside it={it} latest={latest} onLocate={onLocate} />
+      {sorting && <SortDialog it={it} onClose={() => setSorting(false)} />}
+    </div>
+  )
+}
+
+/** What happened inside an app or site: its pages (YouTube, Reddit…) or window titles. A partner's only if they share titles. */
+export function ItemInside({ it, latest, onLocate }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void }) {
+  const { scope } = useLens()
+  const [allTitles, setAllTitles] = useState(false)
+  const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
+  const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
+  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
+    .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])
+  const tmax = Math.max(1, ...titles.map((x) => x[1]))
+  const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
+  return (
+    <>
       {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
@@ -274,8 +288,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
           {titles.length > 10 && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - 10} more`}</button>}
         </div>
       ) : null}
-      {sorting && <SortDialog it={it} onClose={() => setSorting(false)} />}
-    </div>
+    </>
   )
 }
 

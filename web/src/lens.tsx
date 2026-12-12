@@ -77,6 +77,11 @@ export function useLens(): Lens {
   return given ?? own
 }
 
+/** Shows the given lens to everything inside it (the dashboard's dev pages, with made-up days). */
+export function GivenLens({ lens, children }: { lens: Lens; children: ReactNode }) {
+  return <Ctx.Provider value={lens}>{children}</Ctx.Provider>
+}
+
 /** A route path inside the current lens ('/week' → '/partners/<id>/week'). */
 export const lensPath = (l: Lens, p: string) => (l.base ? (p === '/' ? l.base : l.base + p) : p)
 
