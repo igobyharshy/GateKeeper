@@ -110,9 +110,15 @@ class GatekeeperAccessibilityService : AccessibilityService() {
      * partner asking this phone's owner (a notification with Allow / Don't allow)?
      */
     private var partnerRuns = 0
+    /** Was Strict Mode locked at the last look? Coming out of it (any way: unlock, partner, timer) syncs at once. */
+    private var wasLocked = false
     private val partnerTick: Runnable = object : Runnable {
         override fun run() {
             runCatching {
+                // What the account changed while this phone was locked is taken now, not at the next 10-minute sync.
+                val locked = store.current.strict.isLocked()
+                if (wasLocked && !locked) kotlinx.coroutines.runBlocking { ProfileSync.sync(this@GatekeeperAccessibilityService) }
+                wasLocked = locked
                 if (PartnerUnlock.waiting(this@GatekeeperAccessibilityService)) PartnerUnlock.checkGrants(this@GatekeeperAccessibilityService)
                 if (partnerRuns % 4 == 0) {
                     PartnerUnlock.checkAsks(this@GatekeeperAccessibilityService)

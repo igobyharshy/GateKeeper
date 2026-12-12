@@ -86,6 +86,8 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     // Strict Mode changes on the phone reach the dashboard a moment after they're made.
     LaunchedEffect(web) {
         vm.store.state.map { it.strict }.distinctUntilChanged().drop(1).collectLatest {
+            // The page's lock state follows at once (it reads the phone's Strict Mode again); the sync follows in a moment.
+            web.refreshPage()
             delay(2_000)
             web.syncProfiles()
             web.refreshPage()
