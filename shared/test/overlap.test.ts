@@ -81,9 +81,10 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(a.stats.sameTimeS, 0)
 }
 
-// 6–7. A phone's browser (Build 37): everything in it is its line (YouTube too), the minute a page
-//    covers is rated by that page (youtube.com = Brain Rot), and inside it the time breaks down by
-//    site and page, the unread part included, adding up to the browser's whole time.
+// 6–7. A phone's browser: a page whose site was read is that site's line, the same as on a computer
+//    (youtube.com is youtube.com, whichever browser showed it); the minute a page covers is rated
+//    by that page (youtube.com = Brain Rot); only the unread part stays the browser's line. Nothing
+//    is lost or counted twice: the lines add up to the browser's whole time.
 {
   const ff = 'org.mozilla.firefox'
   const a = activityOf([
@@ -92,14 +93,18 @@ const mins = (s: number) => Math.round(s / 60)
     ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', title: 'A video - YouTube', s: 10, e: 35 }),
   ], idx, devices)
   assert.equal(mins(a.stats.totalS), 40)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 25, 'the site is its own line')
+  assert.equal(line('web:example.com'), 10)
   const fx = a.stats.items.find((i) => i.label === 'Firefox')!
-  assert.equal(mins(fx.seconds), 40, 'the browser keeps all its time')
-  assert.equal(a.stats.items.find((i) => i.domain === 'youtube.com'), undefined)
+  assert.equal(mins(fx.seconds), 5, 'the browser keeps only what no page was read for')
+  assert.equal(a.stats.items.reduce((x, i) => x + i.seconds, 0), a.stats.totalS, 'adds up')
   assert.equal(mins(a.stats.lowS), 25, 'the video is Brain Rot, whatever app showed it')
+  const yt = a.stats.items.find((i) => i.key === 'web:youtube.com')!
+  assert.equal(yt.domain, 'youtube.com')
+  assert.equal(mins(yt.pages!.reduce((x, p) => x + p.seconds, 0)), 25, "the site's pages are inside it")
   const b = siteBreakdown('browser', fx.pages!)
-  const by = Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)]))
-  assert.deepEqual(by, { 'youtube.com': 25, 'example.com': 10, 'Page not read': 5 })
-  assert.equal(b.groups.reduce((x, n) => x + n.seconds, 0), fx.seconds, 'adds up')
+  assert.deepEqual(Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)])), { 'Page not read': 5 })
 }
 
 console.log('overlap: all passed')

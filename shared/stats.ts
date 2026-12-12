@@ -37,9 +37,10 @@ export function isPhoneBrowser(pkg: string): boolean {
 
 /**
  * Which line of "Where your time went" a row belongs to (Build 31). Apps are one line per app,
- * sites one line per site, except on a phone: everything done in a phone's browser (its pages,
- * what played in it, YouTube too) is that browser's line, broken down inside it by site and page
- * (Build 37; before, social sites had lines of their own, which hid most of the browser's time).
+ * sites one line per site, on a phone too: a page whose site the phone could read is that site's
+ * line, like on a computer, so youtube.com is youtube.com whichever browser showed it. Only what a
+ * phone's browser showed without a readable site stays the browser's line (Build 37 folded every
+ * page into the browser, which hid what you were doing behind "Firefox").
  */
 export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain'> & { title?: string | null }, c: string): { key: string; label: string; source: UsageRow['source']; folded: boolean } {
   // Calls the phone counted (screen on or off) are a line of their own: "WhatsApp calls".
@@ -47,7 +48,8 @@ export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain
     const label = r.title === 'Phone call' ? 'Phone calls' : `${prettyApp(r.app, r.app_name)} calls`
     return { key: `call:${label.toLowerCase()}`, label, source: 'background', folded: false }
   }
-  // A phone's browser: all of it is the browser's line.
+  // A phone's browser: a page with its site is that site's line; the rest is the browser's.
+  if (isPhoneBrowser(r.app) && r.source !== 'app' && r.domain) return { key: `web:${r.domain}`, label: r.domain, source: 'web', folded: false }
   if (isPhoneBrowser(r.app)) {
     const label = prettyApp(r.app, r.app_name)
     return { key: `app:${label.toLowerCase()}`, label, source: 'app', folded: r.source !== 'app' }
@@ -332,8 +334,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
         label,
         source: line.source,
         app: r.app,
-        // A phone browser's line is the browser, whatever site it showed first.
-        domain: line.folded || isPhoneBrowser(r.app) ? null : r.domain,
+        // A phone browser's own line is the browser, whatever site it showed first.
+        domain: line.source === 'web' ? r.domain : line.folded || isPhoneBrowser(r.app) ? null : r.domain,
         seconds: 0,
         categoryId: c,
         rating,
@@ -360,12 +362,13 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
       if (l) l.push([r.s, r.e])
       else sp.set(t, [[r.s, r.e]])
     }
-    // What was inside: a social site's pages; a phone app's moments and screens (Builds 36–37); and
-    // all of a phone browser's time by site and page, the unread part included (Build 37).
+    // What was inside: a social site's pages (from a phone's browser too); a phone app's moments
+    // and screens (Builds 36–37); and a phone browser's own time, the pages it couldn't read.
     const when = r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}
-    if (isPhoneBrowser(r.app) && r.source !== 'window') (it.pages ??= []).push({ title: t0, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, site: r.domain ?? '', ...when })
-    else if ((r.source === 'web' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:'))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...when })
-    const ch = r.source === 'web' ? parseChannel(r.yt_channel) : null
+    const site = line.source === 'web' && (r.source === 'web' || isPhoneBrowser(r.app))
+    if (isPhoneBrowser(r.app) && r.source !== 'window' && !site) (it.pages ??= []).push({ title: t0, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, site: r.domain ?? '', ...when })
+    else if ((site && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:'))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...when })
+    const ch = site ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)
       if (!ct) it.channels.set(ch.key, (ct = { ...ch, seconds: 0, categoryId: c, rating }))
