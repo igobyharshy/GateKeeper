@@ -27,6 +27,51 @@ export function browserOfWindow(app: string): string | null {
   return null
 }
 
+/** Sites a browser tab's title names in its last part ("Video - YouTube", "Home / X"). */
+const TITLE_SITES: Record<string, string> = {
+  youtube: 'youtube.com', 'youtube music': 'music.youtube.com', reddit: 'reddit.com', instagram: 'instagram.com',
+  facebook: 'facebook.com', netflix: 'netflix.com', twitch: 'twitch.tv', gmail: 'mail.google.com', 'google search': 'google.com',
+  wikipedia: 'wikipedia.org', github: 'github.com', linkedin: 'linkedin.com', 'prime video': 'primevideo.com', discord: 'discord.com',
+  whatsapp: 'web.whatsapp.com', chatgpt: 'chatgpt.com', claude: 'claude.ai', tiktok: 'tiktok.com', pinterest: 'pinterest.com',
+  quora: 'quora.com', 'stack overflow': 'stackoverflow.com', medium: 'medium.com', 'google docs': 'docs.google.com',
+  'google sheets': 'docs.google.com', 'google slides': 'docs.google.com', 'google drive': 'drive.google.com',
+  'google calendar': 'calendar.google.com', crunchyroll: 'crunchyroll.com', threads: 'threads.net', bluesky: 'bsky.app',
+  tumblr: 'tumblr.com', imdb: 'imdb.com', duckduckgo: 'duckduckgo.com', 'disney+': 'disneyplus.com', hotstar: 'hotstar.com',
+  'jiohotstar': 'hotstar.com', 'spotify': 'open.spotify.com', 'amazon.com': 'amazon.com', 'amazon.in': 'amazon.in',
+}
+const BROWSER_TAIL = /\s+[-\u2014\u2013]\s+(mozilla firefox|firefox|librewolf|waterfox|floorp|zen browser|zen|mercury|pale moon|google chrome|microsoft\u200b?\s?edge|brave|opera|vivaldi|chromium|thorium|supermium|arc|private browsing|personal|work)$/i
+const ADDRESS = /^(?:https?:\/\/)?(?:www\.|m\.)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]\S*)?$/i
+
+/**
+ * The site a PC browser window shows, read from its title, for time the browser extension didn't
+ * report (it isn't in that browser). Only a title that names the site clearly counts: an address
+ * ("example.com") or a well-known site after the page's own title ("Video - YouTube", "Home / X").
+ * Anything else stays the browser's own time.
+ */
+export function siteOfTitle(title: string | null | undefined): string | null {
+  let t = (title ?? '').trim()
+  for (let i = 0; i < 3; i++) t = t.replace(BROWSER_TAIL, '').trim()
+  t = t.replace(/\s+and \d+ more pages?$/i, '').replace(/^\(\d+\+?\)\s*/, '').trim()
+  if (!t) return null
+  const whole = ADDRESS.exec(t)
+  if (whole) return whole[1].toLowerCase()
+  const known = TITLE_SITES[t.toLowerCase()]
+  if (known) return known
+  if (/\s\/\s(X|Twitter)$/.test(t) || t === 'X' || t === 'Twitter') return 'x.com'
+  const last = t.split(/\s[-\u2014\u2013|\u00b7]\s/).pop()!.trim()
+  if (last === t) return null
+  const a = ADDRESS.exec(last)
+  if (a) return a[1].toLowerCase()
+  return TITLE_SITES[last.toLowerCase()] ?? null
+}
+
+/** A PC browser window with its site read from the title (see siteOfTitle); others unchanged. */
+export function withTitleSite<T extends { source: string; app: string; title: string | null; domain: string | null }>(r: T): T {
+  if (r.source !== 'window' || r.domain || !browserOfWindow(r.app)) return r
+  const d = siteOfTitle(r.title)
+  return d ? { ...r, domain: d } : r
+}
+
 /**
  * Whether a phone app is a web browser (Build 29). The phone app reports the pages it shows as
  * sites, so on a phone, like on a computer, a site beats its browser's own time.
@@ -49,7 +94,9 @@ export function lineOf(r: Pick<UsageRow, 'source' | 'app' | 'app_name' | 'domain
     return { key: `call:${label.toLowerCase()}`, label, source: 'background', folded: false }
   }
   // A phone's browser: a page with its site is that site's line; the rest is the browser's.
-  if (isPhoneBrowser(r.app) && r.source !== 'app' && r.domain) return { key: `web:${r.domain}`, label: r.domain, source: 'web', folded: false }
+  if (isPhoneBrowser(r.app) && r.domain) return { key: `web:${r.domain}`, label: r.domain, source: 'web', folded: false }
+  // A PC browser window whose site its title named (the extension wasn't in that browser).
+  if (r.source === 'window' && r.domain && browserOfWindow(r.app)) return { key: `web:${r.domain}`, label: r.domain, source: 'web', folded: false }
   if (isPhoneBrowser(r.app)) {
     const label = prettyApp(r.app, r.app_name)
     return { key: `app:${label.toLowerCase()}`, label, source: 'app', folded: r.source !== 'app' }
@@ -365,9 +412,9 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     // What was inside: a social site's pages (from a phone's browser too); a phone app's moments
     // and screens (Builds 36–37); and a phone browser's own time, the pages it couldn't read.
     const when = r.s != null && r.e != null ? { t: [r.s, r.e] as [number, number] } : {}
-    const site = line.source === 'web' && (r.source === 'web' || isPhoneBrowser(r.app))
+    const site = line.source === 'web' && (r.source === 'web' || r.source === 'window' || isPhoneBrowser(r.app))
     if (isPhoneBrowser(r.app) && r.source !== 'window' && !site) (it.pages ??= []).push({ title: t0, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, site: r.domain ?? '', ...when })
-    else if ((site && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:'))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...when })
+    else if ((site && r.source !== 'window' && socialSite(r.domain)) || (r.source === 'app' && r.url?.startsWith('app:'))) (it.pages ??= []).push({ title: t, url: r.url ?? '', ch: r.yt_channel ?? '', seconds: s, ...when })
     const ch = site ? parseChannel(r.yt_channel) : null
     if (ch) {
       let ct = it.channels.get(ch.key)

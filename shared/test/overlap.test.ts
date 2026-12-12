@@ -1,7 +1,7 @@
 // Run: npx esbuild shared/test/overlap.test.ts --bundle --platform=node --outfile=/tmp/t.cjs && node /tmp/t.cjs
 import assert from 'node:assert/strict'
 import { siteBreakdown } from '../breakdown'
-import { indexCategories } from '../stats'
+import { indexCategories, siteOfTitle, withTitleSite } from '../stats'
 import { activityOf, type Ev } from '../overlap'
 import type { Category, Device } from '../model'
 
@@ -105,6 +105,53 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(mins(yt.pages!.reduce((x, p) => x + p.seconds, 0)), 25, "the site's pages are inside it")
   const b = siteBreakdown('browser', fx.pages!)
   assert.deepEqual(Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)])), { 'Page not read': 5 })
+}
+
+// 6b. What the phone app really sends (Builds 36–37): its browser's time cut into pieces, each an
+//     "app" row naming the page's site; a piece with no site is the browser's own. Sites are lines.
+{
+  const ff = 'org.mozilla.firefox'
+  const a = activityOf([
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', domain: 'youtube.com', url: 'https://youtube.com/watch?v=1', title: 'A video', s: 0, e: 30 }),
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', domain: 'x.com', url: 'https://x.com/home', title: 'Home', s: 30, e: 39 }),
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 39, e: 42 }),
+  ], idx, devices)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 30, 'a phone page is its site\'s line')
+  assert.equal(line('web:x.com'), 9)
+  assert.equal(line('app:firefox'), 3, 'only the unread piece is Firefox')
+  assert.equal(mins(a.stats.totalS), 42, 'adds up, nothing twice')
+  assert.equal(mins(a.stats.lowS), 30)
+}
+
+// 6c. A PC browser without the extension: a window whose title names its site is that site's line
+//     (read when the Dashboard loads); where the extension reported the site, its report wins.
+{
+  const w = (title: string, s: number, e: number) => withTitleSite(ev({ app: 'librewolf.exe', app_name: 'LibreWolf', title, s, e }))
+  const a = activityOf([
+    w('A video - YouTube \u2014 LibreWolf', 0, 20),
+    w('Home / X \u2014 LibreWolf', 20, 26),
+    w('example.org/page \u2014 LibreWolf', 26, 30),
+    w('Some article \u2014 LibreWolf', 30, 34),
+  ], idx, devices)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 20)
+  assert.equal(line('web:x.com'), 6)
+  assert.equal(line('web:example.org'), 4)
+  assert.equal(line('app:librewolf'), 4, 'a title naming no site stays the browser\'s')
+  assert.equal(mins(a.stats.lowS), 20, 'rated by the site')
+  assert.equal(mins(a.stats.totalS), 34)
+  assert.equal(siteOfTitle('Inbox (3) - someone@example.com - Gmail - Google Chrome'), 'mail.google.com')
+  assert.equal(siteOfTitle('(2) Watch this - YouTube - Personal - Microsoft\u200b Edge'), 'youtube.com')
+  assert.equal(siteOfTitle('Part 1 - X \u2014 Mozilla Firefox'), null, 'an "X" that is not after a slash is not x.com')
+  assert.equal(siteOfTitle('New Tab \u2014 LibreWolf'), null)
+  // The extension in the same browser on the same computer wins over the title.
+  const b = activityOf([
+    w('A video - YouTube \u2014 LibreWolf', 0, 20),
+    ev({ device_id: 'oldvivaldi', source: 'web', app: 'firefox', domain: 'm.example.net', title: 'x', s: 0, e: 20 }),
+  ], idx, devices)
+  assert.equal(mins(b.stats.items.find((i) => i.key === 'web:m.example.net')?.seconds ?? 0), 20)
+  assert.equal(mins(b.stats.totalS), 20)
 }
 
 console.log('overlap: all passed')
