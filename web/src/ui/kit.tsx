@@ -363,7 +363,7 @@ export function Fab({ icon, label, onClick, why }: { icon: IconName; label: stri
     return () => el.removeEventListener('scroll', h)
   }, [])
   return createPortal(
-    <button type="button" className={cx('fab state', small && 'collapsed')} onClick={onClick} aria-label={label} disabled={!!why} title={why} aria-description={why} style={why ? { opacity: 0.38 } : undefined}>
+    <button type="button" className={cx('fab state', small && 'collapsed')} onClick={onClick} aria-label={label} disabled={!!why} title={why} aria-description={why}>
       <Icon name={why ? 'lock' : icon} /><span className="fab-label" aria-hidden>{label}</span>
     </button>,
     document.body,

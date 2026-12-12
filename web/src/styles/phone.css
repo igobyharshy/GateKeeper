@@ -182,7 +182,7 @@
   .lrow-title { font: var(--t-body-l); letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lrow-sub { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .lrow-meta { flex: none; font: var(--t-label-m); color: var(--on-surface-variant); white-space: nowrap; }
-  .lrow-trail { position: relative; z-index: 1; display: flex; align-items: center; flex: none; }
+  .lrow-trail { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-2); flex: none; }
   .lrow-chev { flex: none; color: var(--on-surface-variant); }
   .lrow.danger .lrow-title { color: var(--error); }
 

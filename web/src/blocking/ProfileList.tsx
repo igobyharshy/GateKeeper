@@ -76,6 +76,7 @@ function Row({ it, group, ...p }: { it: ProfileItem; group: Scope } & ProfileLis
       </button>
       {!it.archived && (
         <span className={cx('lrow-trail', selecting && 'resting')}>
+          {p.locked && it.enabled && !selecting && <Icon name="lock" size={18} className="c-faint" />}
           <Switch on={it.enabled} label={`${it.name} on`} disabled={selecting || (p.locked && it.enabled)} why={p.locked && it.enabled && !selecting ? LOCK_WHY : undefined} onChange={(v) => p.onToggle(it.id, v)} />
         </span>
       )}

@@ -16,7 +16,7 @@ export function lockedBy(i: { account: boolean; inPhoneApp: boolean; phone?: Pho
 }
 
 /** Shown on a disabled control, and read aloud with it. */
-export const LOCK_WHY = 'Locked by Strict Mode. Unlock it to change this.'
+export const LOCK_WHY = 'Strict Mode is on. Unlock it to change this.'
 
 /** Phones other than [hereId] that report Strict Mode on and locked. A phone not seen for a month doesn't count. */
 export function otherLockedPhones(devices: Device[], hereId?: string | null, now = Date.now()): Device[] {
