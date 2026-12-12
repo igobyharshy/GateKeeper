@@ -20,3 +20,16 @@
 - **Focus order**: the Add button comes after the navigation bar in the DOM (U14); wording "shares theirs" on the row (U14). Polish.
 - **Polish from visual QA**: orphan words (V4), name shown twice on the person page (V5, same as the prototype), the "Ask to see their days" icon is heavier than its neighbours (V7), content max-width around 480 px on 600 px wide screens (V8).
 - **Asks and blocks without a partner id**: with M1 the name-only card for an ask nobody matches would not be needed any more (the ask would carry the share id).
+
+## Dashboard (phone), round 2
+
+Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard-r2`).
+
+- **The current hero wraps badly at 130% text and in the worst case at 360 px** (device times run onto a second line, the big number crowds the stars). Not patched: F-008 replaces this card with the chosen variation.
+- **"· so far" starts its line with a dot** in the current hero when it wraps (E6). Goes away with F-008.
+- **Timeline lanes have no names** for screen readers (T3): each lane should say its device.
+- **Level names** (C14: "Habitual", "Brain rot"…) are still the old wording; a copy pass on its own.
+- **Kit `Seg` has no accessible name**: give it an `aria-label` prop (used by the hero swap, the app detail variation 2, Where's Apps/Categories).
+- **Week list label for a run of empty weeks** reads "Oct 1 – 4 – Oct 19 – 25"; should say "Oct 1 – 25".
+- **Hero variation 1 keeps a blank row with only two devices; variation 2's Rating view has an empty fourth cell.** Both are the fixed height that keeps controls still. Revisit once one is chosen.
+- **App detail, 30-day strip**: one bar is 10 px wide, below 44 px. You scrub the strip and tap the 48 px Open button instead; arrow keys work too. Check it on a phone.
