@@ -8,7 +8,7 @@ import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { StrictBanner, useStrict } from '../strict'
 import { phoneSyncNow } from '../phone'
-import { HIDE_SITES, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
+import { HIDE_SITES, ON_PHONE, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
 import { IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
@@ -118,14 +118,6 @@ export function DistractionCards() {
       </div>
     </section>
   )
-}
-
-/** What the phone app does too (Build 26): close it, or switch to another tab. Android can't hide
- *  part of another app's screen, so the rest is only in browsers with the extension. */
-const ON_PHONE: Record<string, string[]> = {
-  youtube: ['feed', 'shorts', 'comments'],
-  instagram: ['reels', 'explore', 'storiesAll', 'homeToInbox'],
-  twitter: ['following'],
 }
 
 /** /blocking/hide/:site — every switch for one site, grouped. */
