@@ -5,7 +5,8 @@ import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { useStrict } from '../strict'
+import { useLock, useStrict } from '../strict'
+import { LOCK_WHY } from '../strictLock'
 import { shortSummary } from './Blocking'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { AdultCard, DistractionCards } from './Distractions'
@@ -25,7 +26,7 @@ export default function Blocking() {
 
 function BlockingDesktop() {
   const { devices, blockSets, blockSetsChanged, toast, loaded, settings } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const phones = devices.filter((d) => d.kind === 'android')
   const newProfile = () => nav('/blocking/browser/new')
@@ -75,7 +76,7 @@ function BlockingDesktop() {
                   <span className="t-bs c-muted ellipsis">{contents(b)}{b.enabled ? ` · ${shortSummary(b.config)}` : ' · Off'}</span>
                 </span>
                 <span className="end" onClick={(e) => e.stopPropagation()}>
-                  <Switch on={b.enabled} label={`${b.name} on`} onChange={(v) => toggleSet(b, v)} />
+                  <Switch on={b.enabled} label={`${b.name} on`} disabled={locked && b.enabled} why={LOCK_WHY} onChange={(v) => toggleSet(b, v)} />
                 </span>
               </div>
             ))}

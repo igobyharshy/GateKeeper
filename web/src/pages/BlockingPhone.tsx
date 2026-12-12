@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { STRICT_PATH, useStrict } from '../strict'
+import { STRICT_PATH, useLock, useStrict } from '../strict'
 import { inPhoneApp, usePhoneInfo } from '../phone'
 import { archivePatch, copyName, isArchived, pauseNeeded, profileLine, restorePatch } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
@@ -36,7 +36,8 @@ interface Sel { scope: Scope; ids: Set<string> }
 
 export default function BlockingPhone() {
   const { blockSets, blockSetsChanged, toast, loaded, devices } = useStore()
-  const { st, locked } = useStrict()
+  const { st } = useStrict()
+  const { locked } = useLock()
   const info = usePhoneInfo()
   const nav = useNavigate()
   const [sel, setSel] = useState<Sel | null>(null)

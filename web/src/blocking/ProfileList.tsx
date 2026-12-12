@@ -4,6 +4,7 @@
 import { Icon } from '../ui/Icon'
 import { Btn, Empty, Switch, cx } from '../ui/kit'
 import { useLongPress } from './longPress'
+import { LOCK_WHY } from '../strictLock'
 
 export interface ProfileItem { id: string; name: string; enabled: boolean; line: string; archived: boolean }
 export type Scope = 'active' | 'archived'
@@ -75,7 +76,7 @@ function Row({ it, group, ...p }: { it: ProfileItem; group: Scope } & ProfileLis
       </button>
       {!it.archived && (
         <span className={cx('lrow-trail', selecting && 'resting')}>
-          <Switch on={it.enabled} label={`${it.name} on`} disabled={selecting || (p.locked && it.enabled)} onChange={(v) => p.onToggle(it.id, v)} />
+          <Switch on={it.enabled} label={`${it.name} on`} disabled={selecting || (p.locked && it.enabled)} why={p.locked && it.enabled && !selecting ? LOCK_WHY : undefined} onChange={(v) => p.onToggle(it.id, v)} />
         </span>
       )}
     </div>

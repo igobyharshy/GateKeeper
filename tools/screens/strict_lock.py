@@ -67,7 +67,7 @@ def run(b):
     check("editor: no 10-second pause while locked", pg.locator("text=Continue, in").count() == 0 and pg.get_by_role("button", name=re.compile("Continue")).count() == 0)
     check("editor: banner says it is locked", banner(pg))
     check("editor: the On switch is disabled", disabled(pg, '[role=switch][aria-label="On"]'))
-    check("editor: the name is read-only", disabled(pg, 'input[aria-label="Profile name"]'))
+    check("editor: the name is read-only", pg.locator('[aria-label="Profile name"]').first.get_attribute("readonly") is not None)
     check("editor: the On switch says why", "lock" in why(pg, '[role=switch][aria-label="On"]').lower() or "strict" in why(pg, '[role=switch][aria-label="On"]').lower())
     rm = pg.locator('button[aria-label^="Remove"]')
     check("editor: no rule can be removed", rm.count() == 0 or all(rm.nth(i).is_disabled() for i in range(rm.count())))
@@ -93,7 +93,8 @@ def run(b):
     pg = open_page(b, "/categories", phone_locked=True)
     shot(pg, "categories_locked")
     check("categories: banner says it is locked", banner(pg))
-    check("categories: New category is disabled", disabled(pg, 'button:has-text("New category")'))
+    check("categories: New category is disabled", disabled(pg, 'button[aria-label="New category"]'))
+    check("categories: New category says why", bool(why(pg, 'button[aria-label="New category"]')))
     pg.context.close()
 
     pg = open_page(b, "/settings/devices", phone_locked=True)
@@ -102,6 +103,7 @@ def run(b):
     shot(pg, "devices_locked")
     rm = pg.get_by_role("button", name=re.compile("^Remove"))
     check("devices: Remove is disabled", rm.count() > 0 and rm.first.is_disabled(), "no Remove button" if not rm.count() else "enabled")
+    check("devices: a line says devices can't be removed", pg.locator("text=devices can’t be removed").count() > 0)
     check("devices: Remove says why", rm.count() > 0 and bool(rm.first.get_attribute("aria-description") or rm.first.get_attribute("title")))
     pg.context.close()
 
@@ -109,7 +111,7 @@ def run(b):
     shot(pg, "account_locked")
     so = pg.get_by_role("button", name=re.compile("Sign out"))
     check("account: Sign out is disabled", so.count() > 0 and so.first.is_disabled())
-    check("account: Sign out says why", so.count() > 0 and bool(so.first.get_attribute("aria-description") or so.first.get_attribute("title")))
+    check("account: Sign out says why (in its own name)", so.count() > 0 and "Strict Mode" in so.first.inner_text())
     pg.context.close()
 
     # 2. Nothing locked: everything stays editable (rule 3) ------------------------------------------
@@ -132,7 +134,7 @@ def run(b):
     other[4]["meta"]["strict"] = {"on": True, "locked": True, "method": "cooldown"}
     pg = open_page(b, f"/blocking/browser/{P1}", in_app=False, width=1280, devices=other)
     shot(pg, "editor_other_locked_1280")
-    check("other phone locked: the PC can still edit (name is editable)", pg.locator('input[aria-label="Profile name"]').count() > 0 and not pg.locator('input[aria-label="Profile name"]').first.is_disabled())
+    check("other phone locked: the PC can still edit (name is editable)", pg.locator('[aria-label="Profile name"]').count() > 0 and pg.locator('[aria-label="Profile name"]').first.get_attribute("readonly") is None and not pg.locator('[aria-label="Profile name"]').first.is_disabled())
     note = pg.locator("text=keeps blocking until you unlock it there")
     check("other phone locked: one line says the phone keeps blocking", note.count() == 1, f"found {note.count()}")
     pg.context.close()

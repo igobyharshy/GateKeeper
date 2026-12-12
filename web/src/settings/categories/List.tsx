@@ -5,6 +5,7 @@ import { fmtDuration } from '../../../../shared/stats'
 import { Icon } from '../../ui/Icon'
 import { Btn, Empty, Fab, Field, IBtn, ListGroup, ListRow, SectionHeader, Skeleton, TopBar, cx } from '../../ui/kit'
 import { haptic } from '../../ui/haptic'
+import { LOCK_WHY } from '../../strictLock'
 import { Dot, SaveError } from '../parts'
 import type { SaveState } from '../You'
 import type { CatRow, NotSortedSummary, TestResult } from './model'
@@ -66,7 +67,7 @@ export function CategoryList({ rows, notSorted, loading, locked, notice, onOpen,
         )}
         {!reordering && !loading && rows.length > 0 && <WhereDoesItGo test={test} />}
       </div>
-      {!reordering && !locked && !loading && rows.length > 0 && <Fab icon="add" label="New category" onClick={onNew} />}
+      {!reordering && !loading && rows.length > 0 && <Fab icon="add" label="New category" onClick={onNew} why={locked ? LOCK_WHY : undefined} />}
     </>
   )
 }

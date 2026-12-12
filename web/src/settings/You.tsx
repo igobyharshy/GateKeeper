@@ -87,7 +87,7 @@ export function AccountPage({ email, name, locked, onName, onSignOut, onBack, sa
         <SectionHeader title="Signed in as" />
         <ListGroup>
           <ListRow box lead={<Icon name={locked ? 'lock' : 'logout'} />} title="Sign out" disabled={locked}
-            sub={locked ? 'Strict Mode is on. Unlock it to sign out.' : email} onClick={locked ? undefined : () => setAsking(true)} />
+            sub={locked ? 'Strict Mode is on. Unlock it to sign out.' : email} onClick={() => setAsking(true)} />
         </ListGroup>
       </div>
       {asking && (

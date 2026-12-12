@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Confirm, Dialog, Empty, ListGroup, ListRow, SectionHeader, Select, Skeleton, TopBar } from '../ui/kit'
 import { haptic } from '../ui/haptic'
+import { lockProps } from '../strictLock'
 import { AutoField, Note, SaveError } from './parts'
 import type { SaveState } from './You'
 
@@ -74,9 +75,8 @@ export function DevicesPage({ devices, computers, downloads, loading, locked, on
             </div>
           )}
           <span className="t-bm c-muted">{[cur.detail, cur.synced].filter(Boolean).join(' · ')}</span>
-          {locked ? <Note icon="lock">Strict Mode is on, so devices can’t be removed now.</Note> : (
-            <Btn kind="error-text" icon="trash" className="set-sheet-danger" onClick={() => { setAsking(cur); setOpen(null) }}>Remove device</Btn>
-          )}
+          {locked && <Note icon="lock">Strict Mode is on, so devices can’t be removed now.</Note>}
+          <Btn kind="error-text" icon="trash" className="set-sheet-danger" disabled={locked} {...lockProps(locked)} onClick={() => { setAsking(cur); setOpen(null) }}>Remove device</Btn>
         </Dialog>
       )}
       {asking && (

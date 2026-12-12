@@ -2,8 +2,7 @@
 // sync to every device: the 10-second pause (on unless false) and whether phones show Hide
 // distractions on the Blocking page (off unless true; it's mostly for computer browsers).
 import { useStore } from '../store'
-import { useStrict } from '../strict'
-import { inPhoneApp, usePhoneInfo } from '../phone'
+import { useLock } from '../strict'
 import { pauseOn } from '../../../shared/profiles'
 
 /** The pause setting and a way to save it (errors come back as a message). */
@@ -26,11 +25,9 @@ export function useDistractionsOnPhones() {
   }
 }
 
-/** The pause can't change while either Strict Mode is locked: your computers' (account-wide) or, in the app, this phone's own. */
+/** The pause can't change while Strict Mode is locked on this device (see useLock). */
 export function usePauseLocked(): boolean {
-  const { locked } = useStrict()
-  const info = usePhoneInfo()
-  return locked || !!(inPhoneApp() && info?.strict?.locked)
+  return useLock().locked
 }
 
 export const PAUSE_TITLE = '10-second pause'

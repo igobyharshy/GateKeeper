@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { useLens } from '../lens'
-import { useStrict } from '../strict'
+import { useLock } from '../strict'
 import { supabase } from '../supabase'
 import { isPhoneApp, type Category, type Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
@@ -388,7 +388,7 @@ const NEW_COLORS = ['#0b57d0', '#e8710a', '#2e7d32', '#c2185b', '#6750a4', '#007
 /** Put an app or site in a category (or a new one), and say how it's worth. One tap, no rule editor. */
 function SortDialog({ it, onClose }: { it: Item; onClose: () => void }) {
   const { categories, catIndex, reload, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const flat = useMemo(() => {
     const out: { c: Category; depth: number }[] = []
     const walk = (p: string | null, depth: number) => (catIndex.children.get(p) ?? []).forEach((c) => { out.push({ c, depth }); walk(c.id, depth + 1) })

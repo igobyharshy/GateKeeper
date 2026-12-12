@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { host, supabase } from '../supabase'
-import { useStrict } from '../strict'
+import { useLock } from '../strict'
 import { openPath } from '../nav'
 import type { BlockSet } from '../../../shared/model'
 import { normalizeBlockConfig } from '../../../shared/model'
@@ -55,7 +55,7 @@ export function ImportButton({ kind = 'tonal', asMenuItem }: { kind?: 'tonal' | 
 
 function ImportDialog({ fileName, data, onClose }: { fileName: string; data: ParsedImport; onClose: () => void }) {
   const { blockSets, blockSetsChanged, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const [target, setTarget] = useState<string>(NEW)
   const single = data.profiles.length === 1

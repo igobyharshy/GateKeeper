@@ -10,7 +10,8 @@ import { openPath } from '../nav'
 import { AppChooser, appKinds } from '../activity/apps'
 import { RuleList } from '../components/RuleEditor'
 import { canTransfer, downloadProfiles } from '../components/ProfileTransfer'
-import { StrictBanner, clock12, useStrict } from '../strict'
+import { OtherLockNote, StrictBanner, clock12, useLock } from '../strict'
+import { LOCK_WHY } from '../strictLock'
 import { MoveMenu, NewProfileDialog, summary } from './Blocking'
 import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type KeywordApps, type PhoneExtras } from '../../../shared/model'
 import { normReddit, sameRule, type Field, type Rule } from '../../../shared/rules'
@@ -131,7 +132,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
   const { blockSets, blockSetsChanged, toast, devices, loaded } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   // A draft (phones): made on the first change that blocks something; until then it has no id.
   const [madeId, setMadeId] = useState<string | null>(null)
   const id = draft ? madeId ?? '' : params.id ?? ''
@@ -345,7 +346,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       {!locked && <button type="button" className="menu-item" onClick={() => setAskDelete(true)}><Icon name="trash" />Delete</button>}
     </MoreMenu>
   )
-  const onSwitch = existing && <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} onChange={setOn} />
+  const onSwitch = existing && <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} why={LOCK_WHY} onChange={setOn} />
   // Phones (owner's list 5): the name has its own full-width line under the bar, and shows in the
   // bar once it scrolls away. A draft has nothing to switch off or delete yet.
   const head = phoneUi ? (
@@ -355,6 +356,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       <ProfileHeader name={shownName} editable={!locked} select={draft && !existing} onRename={(n) => rename(n)} onHidden={setScrolled}
         summary={!existing || (!cfg.block.length && !cfg.phone?.sections?.length && !cfg.phone?.allSites) ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'} />
       <StrictBanner />
+      <OtherLockNote />
     </>
   ) : existing && (
     <>
@@ -370,6 +372,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
         </div>
       </div>
       <StrictBanner />
+      <OtherLockNote />
     </>
   )
 
