@@ -16,7 +16,7 @@ import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activ
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu } from '../activity/DeviceMenu'
-import { PeriodList, useDayRows, useWeekRows } from '../activity/PeriodList'
+import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 
@@ -246,6 +246,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <>
           <Hero d={d} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
+            totalWord={span === 'day' ? '' : totalWord(span, start, last, today)}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
@@ -402,8 +403,10 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, totalWord, extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+  /** What the total covers, e.g. "this month" or "in October" (F-005: says what it covers). */
+  totalWord: string
   /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
   totals?: boolean; onTotals?: (t: boolean) => void
   /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
@@ -416,7 +419,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   // The other measure, always on show under the number: tap either to swap them.
-  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} in all`) : null
+  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
   const rated = anyRated(d.stats)
   const parts = split(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
@@ -430,10 +433,10 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="hero-top">
         <div className="col">
           {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? 'in all' : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
           ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? 'in all' : 'a day'}</span>}
+            {per > 1 && <span>{all ? totalWord : 'a day'}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
