@@ -18,7 +18,7 @@ import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tra
 import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { NotificationsPage } from '../settings/Notifications'
 import { BlockingSettingsPage } from '../settings/Blocking'
-import { useDistractionsOnPhones, usePauseLocked, usePauseSetting } from '../blocking/prefs'
+import { usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
@@ -36,7 +36,7 @@ function HomePhone() {
   const off = !!info?.blockingOff || left > 0
   const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
   const protection = settings?.protection
-  const blockingSub = [protection && !pauseOn(protection) ? 'No pause' : '10-second pause', protection?.distractionsOnPhones ? 'Hide distractions on phones' : null].filter(Boolean).join(' · ')
+  const blockingSub = [protection && !pauseOn(protection) ? 'No pause' : '10-second pause'].join(' · ')
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
       sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
@@ -214,13 +214,11 @@ function BlockingPhone() {
   const { save, state } = useSettingsSaver()
   const { settings } = useStore()
   const pause = usePauseSetting()
-  const show = useDistractionsOnPhones()
   const locked = usePauseLocked()
   const protection = settings?.protection ?? { method: 'none' as const }
   return (
-    <BlockingSettingsPage pause={pause.on} pauseLocked={locked} showHide={show.on} onBack={back} save={state}
-      onPause={(on) => void save({ protection: { ...protection, pause: on } })}
-      onShowHide={(on) => void save({ protection: { ...protection, distractionsOnPhones: on } })} />
+    <BlockingSettingsPage pause={pause.on} pauseLocked={locked} onBack={back} save={state}
+      onPause={(on) => void save({ protection: { ...protection, pause: on } })} />
   )
 }
 

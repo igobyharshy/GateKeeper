@@ -10,13 +10,17 @@
 .pause-icon > .icon { width: 28px; height: 28px; }
 .pause-title { margin: 0; font: var(--t-title-l); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
 .pause-line { margin: 0; font: var(--t-body-l); letter-spacing: 0.5px; color: var(--on-surface-variant); max-width: 32ch; }
-.pause-track { position: relative; display: block; width: 100%; max-width: 280px; height: 4px; margin-top: var(--space-4); border-radius: var(--r-full); background: var(--surface-high); overflow: hidden; }
-.pause-track > i { position: absolute; inset: 0; border-radius: inherit; background: var(--primary); transform-origin: left center; transform: scaleX(0); animation: pause-fill linear forwards; }
+/* Continue is its own progress bar, like Close on the native block screen: a 56 px pill whose fill moves through it. */
+.pause-actions { display: flex; flex-direction: column; gap: var(--space-2); max-width: 420px; width: 100%; margin: 0 auto; }
+.pause-go { position: relative; overflow: hidden; display: grid; place-items: center; width: 100%; height: 56px; padding: 0; border: 0; border-radius: var(--r-full);
+  background: var(--primary-container); color: var(--on-primary-container); font: var(--t-title-m); cursor: pointer; }
+.pause-go.ready { background: var(--primary); color: var(--on-primary); }
+.pause-go:disabled { cursor: default; }
+.pause-fill { position: absolute; inset: 0; background: var(--primary); opacity: 0.35; transform-origin: left center; transform: scaleX(0); animation: pause-fill linear forwards; }
+.pause-go-label { position: relative; }
+.pause-never { width: 100%; height: 48px; }
 @keyframes pause-fill { to { transform: scaleX(1); } }
-.pause-count { margin-top: var(--space-2); font: var(--t-display); color: var(--on-surface-variant); }
-.pause-actions { display: flex; justify-content: space-between; gap: var(--space-3); max-width: 420px; width: 100%; margin: 0 auto; }
-.pause-actions .btn { min-width: 120px; height: var(--target); }
-@media (prefers-reduced-motion: reduce) { .pause { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pause { animation: none; } .pause-fill { display: none; } }
 
 @media (max-width: 860px) {
   /* ---------- Selection mode: the contextual top bar ---------- */
