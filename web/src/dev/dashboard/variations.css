@@ -1,0 +1,122 @@
+/* Round 2 variations (dev pages only): the hero card (hv-*, F-008) and the app detail (ad-*, F-009).
+   Tokens only. When a variation is chosen, its rules move into dashboard-phone.css. */
+
+/* ---------- Hero, shared ---------- */
+.hv { gap: var(--space-3); }
+.hv .hero-bar { margin-top: var(--space-1); }
+/* Well spent / Neutral / Wasted: three equal cells on one line, 48 px to touch. */
+.hv-legend { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 calc(-1 * var(--space-2)); }
+.hv-cell { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: var(--target); padding: 0 var(--space-2);
+  border-radius: var(--r-sm); text-align: left; color: var(--on-surface); }
+.hv-cell.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.hv-cell-label { display: inline-flex; align-items: center; gap: var(--space-2); font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+.hv-cell.on .hv-cell-label { color: inherit; }
+.hv-cell-label > i, .hv-tile-label > i { flex: none; width: 8px; height: 8px; border-radius: 4px; }
+.hv-cell b { font: var(--t-title-s); white-space: nowrap; }
+.hv-div { width: 100%; height: 1px; margin: var(--space-1) 0 0; border: 0; background: var(--outline-variant); }
+.hv-title { margin: 0; font: var(--t-title-s); color: var(--on-surface); }
+/* Device rows: icon, name, bar, time. Rows keep their place when there are fewer devices. */
+.hv-devs, .ad-devs { display: flex; flex-direction: column; }
+.hv-dev { display: grid; grid-template-columns: 18px minmax(0, 1fr) 72px 64px; align-items: center; column-gap: var(--space-3); height: 32px; color: var(--on-surface-variant); }
+.hv-dev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-m); color: var(--on-surface); }
+.hv-dev-bar { height: 6px; border-radius: 3px; background: var(--surface-highest); overflow: hidden; }
+.hv-dev-bar > i { display: block; height: 100%; border-radius: 3px; background: var(--primary); }
+.hv-dev-time { text-align: right; font: var(--t-label-l); color: var(--on-surface); white-space: nowrap; }
+.hv-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--target); margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2)); }
+.hv-more { position: relative; display: inline-flex; align-items: center; height: var(--target); margin-left: calc(-1 * var(--space-3)); padding: 0 var(--space-3);
+  border-radius: var(--r-full); font: var(--t-label-l); color: var(--primary); }
+.hv-same { font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+
+/* ---------- Hero 2: the switch ---------- */
+.hv-switch { display: flex; align-self: flex-start; gap: 0; height: 32px; border-radius: var(--r-full); box-shadow: inset 0 0 0 1px var(--outline); }
+.hv-switch > button { position: relative; padding: 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); color: var(--on-surface-variant); }
+.hv-switch > button::before { content: ''; position: absolute; inset: -8px 0; }
+.hv-switch > button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+/* One height for both: the rating (bar + legend) or the device rows and their foot. */
+.hv-pane { display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-3); height: calc(var(--rows, 3) * 32px + var(--target) - var(--space-2)); }
+
+/* ---------- Hero 3: tiles ---------- */
+.hv-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.hv-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); min-height: 72px; padding: var(--space-2) var(--space-3) var(--space-3);
+  border-radius: var(--r-md); background: var(--surface-container); text-align: left; color: var(--on-surface); }
+.hv-tile.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+.hv-tile b { font: var(--t-title-m); white-space: nowrap; }
+.hv-tile-label { display: inline-flex; align-items: center; gap: var(--space-1); font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+.hv-tile.on .hv-tile-label { color: inherit; }
+.hv-tile-bar { width: 100%; height: 4px; margin-top: auto; border-radius: 2px; background: var(--surface-highest); overflow: hidden; }
+.hv-tile-bar > i { display: block; height: 100%; }
+.hv-devline { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target); margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2));
+  padding: 0 var(--space-2); border-radius: var(--r-sm); text-align: left; color: var(--on-surface-variant); }
+.hv-devline-icons { display: inline-flex; gap: 2px; }
+.hv-devline-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--t-body-m); color: var(--on-surface); }
+
+/* ---------- App detail, shared ---------- */
+.ad .dialog-body { gap: var(--space-5); }
+.ad-worth { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; }
+.ad-worth .cat-pill { position: relative; min-height: 32px; }
+.ad-worth .cat-pill::before { content: ''; position: absolute; inset: -8px 0; }
+.ad-steps button.on { background: var(--secondary-container); color: var(--on-secondary-container); box-shadow: none; }
+.ad-steps button { position: relative; }
+.ad-steps button::before { content: ''; position: absolute; inset: -8px -3px; }
+.ad-steps { gap: var(--space-2) var(--space-2); }
+.ad-numbers { display: flex; flex-direction: column; gap: var(--space-3); }
+.ad-big { display: flex; flex-direction: column; gap: var(--space-1); }
+.ad-time { font: var(--t-display); color: var(--on-surface); }
+.ad-numbers.compact .ad-time { font: var(--t-title-l); }
+.ad-usual { font: var(--t-body-m); color: var(--on-surface-variant); }
+.ad-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; }
+.ad-stats > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ad-stats dt { font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
+.ad-stats dd { margin: 0; font: var(--t-title-s); color: var(--on-surface); }
+.ad-span { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
+.ad-sec { display: flex; flex-direction: column; gap: var(--space-2); }
+.ad-h { margin: 0; font: var(--t-title-s); color: var(--on-surface); }
+.ad-sec-days { position: relative; }
+.ad-sec-tools { position: absolute; top: -10px; right: 0; }
+.ad-empty { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
+/* Day bars: each bar is a button the height of the chart. */
+.ad-bars { display: flex; align-items: stretch; gap: var(--space-1); }
+.ad-bars.thin { gap: 2px; }
+.ad-bar { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: var(--space-1); padding: 0; border-radius: var(--r-xs); }
+.ad-bar > i { display: block; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--secondary-container); }
+.ad-bar.cur > i, .ad-bar.on > i { background: var(--primary); }
+.ad-bar-x { flex: none; font: var(--t-body-s); text-align: center; color: var(--on-surface-variant); }
+.ad-bars-pick { display: flex; align-items: center; justify-content: space-between; min-height: var(--target); font: var(--t-body-m); }
+.ad-link { position: relative; height: var(--target); padding: 0 var(--space-3); margin-right: calc(-1 * var(--space-3)); border-radius: var(--r-full); font: var(--t-label-l); color: var(--primary); }
+/* The pattern: 24 hours, the busiest two stronger. */
+.ad-pattern { display: flex; flex-direction: column; gap: var(--space-2); }
+.ad-pattern-line { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
+.ad-pattern-line b { font-weight: 500; color: var(--on-surface); }
+.ad-hours { display: flex; align-items: flex-end; gap: 2px; }
+.ad-hours > i { flex: 1 1 0; display: block; border-radius: 2px 2px 0 0; background: var(--secondary-container); }
+.ad-hours > i.peak { background: var(--primary); }
+.ad-hours-x { display: grid; grid-template-columns: repeat(4, 1fr); font: var(--t-body-s); color: var(--on-surface-variant); }
+/* The limit, in place. */
+.ad-limit { display: flex; flex-direction: column; gap: var(--space-1); }
+.ad-limit-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px; align-items: center; column-gap: var(--space-4); min-height: var(--row-1);
+  margin: 0 calc(-1 * var(--space-2)); padding: var(--space-2); border-radius: var(--r-md); text-align: left; color: var(--on-surface); }
+.ad-limit-icon { width: 24px; height: 24px; color: var(--on-surface-variant); }
+.ad-limit-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.ad-limit-text { font: var(--t-body-l); }
+.ad-limit-sub { font: var(--t-body-s); color: var(--on-surface-variant); }
+.ad-blocked { display: flex; align-items: center; gap: var(--space-2); margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
+.ad-seg { display: inline-flex; height: 32px; border-radius: var(--r-full); box-shadow: inset 0 0 0 1px var(--outline); }
+.ad-seg.full { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; }
+.ad-seg > button { position: relative; padding: 0 var(--space-3); border-radius: var(--r-full); font: var(--t-label-l); color: var(--on-surface-variant); white-space: nowrap; }
+.ad-seg > button::before { content: ''; position: absolute; inset: -8px 0; }
+.ad-seg > button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+
+/* ---------- App detail 2: one chart area of one height ---------- */
+.ad-switch-wrap { display: flex; flex-direction: column; gap: var(--space-4); }
+.ad-chart { height: 200px; overflow: hidden; }
+
+/* ---------- App detail 3: cards ---------- */
+.ad3 .dialog-body { gap: var(--space-3); }
+.ad-card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--card-pad); border-radius: var(--r-md); background: var(--surface-container); }
+.ad-card .ad-limit-row { margin: calc(-1 * var(--space-2)); }
+
+/* ---------- The dev pages' own links ---------- */
+.dv-links { display: flex; flex-direction: column; gap: var(--space-2); margin: var(--space-6) 0 var(--space-8); padding-top: var(--space-4); border-top: 1px solid var(--outline-variant); }
+.dv-row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.dv-row > a { display: inline-flex; align-items: center; min-height: var(--target); padding: 0 var(--space-3); border-radius: var(--r-sm); background: var(--surface-container); font: var(--t-label-l); color: var(--on-surface); text-decoration: none; }
+.dv-row > a.on { background: var(--secondary-container); color: var(--on-secondary-container); }

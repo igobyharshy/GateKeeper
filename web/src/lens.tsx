@@ -141,3 +141,8 @@ export function PartnerLens({ id, children, fallback }: { id: string; children: 
   if (!lens) return <>{fallback(err)}</>
   return <Ctx.Provider value={lens}>{children}</Ctx.Provider>
 }
+
+/** A lens given as is: the dev pages' made-up account (web/src/dev/dashboard). */
+export function LensProvider({ value, children }: { value: Lens; children: ReactNode }) {
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
+}

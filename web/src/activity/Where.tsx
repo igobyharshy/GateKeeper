@@ -1,6 +1,6 @@
 // Where your time went: apps and sites (or categories) on the left, the one you pick on the right
 // with what happened inside it: channels, communities, accounts and feeds, or window titles.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { useLens } from '../lens'
@@ -21,16 +21,25 @@ import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
 
 type Mode = 'items' | 'categories'
 
+/** What an app's detail is given (exported for the /dev/app variations, F-009). */
+export interface DetailProps {
+  it: Item; stats: DayStats; total: number; period: 'day' | 'week' | 'month' | 'range'; periodStart?: string; readOnly?: boolean; onClose: () => void
+}
+/** The dev pages put an app detail variation here (a full-height sheet of its own); the Dashboard leaves it empty. */
+export const DetailSlot = createContext<ComponentType<DetailProps> | null>(null)
+
 export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', periodStart, worth = null, onClearWorth, onLocate, onHover, sheet }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
   colorBy: ColorBy
   period?: 'day' | 'week' | 'month' | 'range'
+  /** The period's first day (the app detail variations read its history from it). */
+  periodStart?: string
   /** Only what's rated this way (from the summary's Well spent / Neutral / Wasted). */
   worth?: Worth | null
   onClearWorth?: () => void
@@ -42,6 +51,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   sheet?: boolean
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
+  const Slot = useContext(DetailSlot)
   // A partner shows apps, categories or both (Build 29).
   const [mode, setMode] = useState<Mode>(scope.apps ? 'items' : 'categories')
   const [more, setMore] = useState(false)
@@ -169,7 +179,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
               : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
         </div>
       )}
-      {sheet && (selItem || selCat) && (
+      {sheet && selItem && Slot && <Slot it={selItem} stats={stats} total={total} period={period} periodStart={periodStart} readOnly={readOnly} onClose={() => onSelect(null)} />}
+      {sheet && (selItem || selCat) && !(selItem && Slot) && (
         <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
           title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
             : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
@@ -211,12 +222,6 @@ function categoryRows(stats: DayStats, idx: CategoryIndex) {
 function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, latest }: { it: Item; total: number; idx: CategoryIndex; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean; latest?: (ms?: number) => string }) {
   const { scope } = useLens()
   const [sorting, setSorting] = useState(false)
-  const [allTitles, setAllTitles] = useState(false)
-  const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
-  const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
-  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
-    .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])
-  const tmax = Math.max(1, ...titles.map((x) => x[1]))
   const byMachine = new Map<string, number>()
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const rated = it.categoryId !== UNCATEGORIZED
@@ -233,7 +238,6 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
   const band = bandOf(it.rating)
   // Leaving the item (or the whole detail) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <div className="detail" onMouseLeave={() => onLocate?.(null)}>
       <div className="detail-head">
@@ -262,19 +266,43 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
         ))}
       </div>
       {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
-        <div className="titles">
-          {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
-            <div key={t} className="tt" {...locate(it.spans?.get(t))}>
-              <span className="ellipsis" title={t}>{t}</span>
-              <span className="t-num">{latest && lastOf(t) > 0 && <span className="c-faint last-in">{latest(lastOf(t))}</span>}{fmtDuration(s)}</span>
-              <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
-            </div>
-          ))}
-          {titles.length > 10 && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - 10} more`}</button>}
-        </div>
-      ) : null}
+      <InsideApp it={it} latest={latest} onLocate={onLocate} />
       {sorting && <SortDialog it={it} onClose={() => setSorting(false)} />}
+    </div>
+  )
+}
+
+/**
+ * What happened inside an app or site: its channels, communities and feeds (SiteBreakdown), or its
+ * window titles, each with its time. Nothing for a partner who doesn't share titles.
+ */
+/** True when InsideApp has something to show (titles or pages, and a scope that shares them). */
+export function hasInside(it: Item, titlesShared: boolean): boolean {
+  return titlesShared && (!!it.pages?.length || [...it.titles.keys()].some((t) => t && t !== it.label))
+}
+
+export function InsideApp({ it, latest, onLocate, limit = 10 }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void; limit?: number }) {
+  const { scope } = useLens()
+  const [allTitles, setAllTitles] = useState(false)
+  const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
+  const lastOf = (t: string) => Math.max(0, ...(it.spans?.get(t) ?? []).map((x) => x[1]))
+  const titles = [...it.titles.entries()].filter(([t]) => t && t !== it.label)
+    .sort(latest ? (a, b) => lastOf(b[0]) - lastOf(a[0]) : (a, b) => b[1] - a[1])
+  const tmax = Math.max(1, ...titles.map((x) => x[1]))
+  const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
+  if (!scope.titles) return null
+  if (site) return <SiteBreakdown site={site} pages={it.pages!} limit={limit} latest={latest} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} />
+  if (!titles.length) return null
+  return (
+    <div className="titles">
+      {(allTitles ? titles.slice(0, 80) : titles.slice(0, limit)).map(([t, s]) => (
+        <div key={t} className="tt" {...locate(it.spans?.get(t))}>
+          <span className="ellipsis" title={t}>{t}</span>
+          <span className="t-num">{latest && lastOf(t) > 0 && <span className="c-faint last-in">{latest(lastOf(t))}</span>}{fmtDuration(s)}</span>
+          <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
+        </div>
+      ))}
+      {titles.length > limit && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - limit} more`}</button>}
     </div>
   )
 }

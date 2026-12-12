@@ -1,7 +1,7 @@
 // The dashboard: one place for a day, a week or a month. How much, how it went, when, and where
 // the time went. Every number comes from events resolved by shared/overlap.ts, so no minute is
 // counted twice: not a site and its browser window, not a phone and a computer used at once.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
@@ -15,7 +15,7 @@ import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
-import { DeviceMenu } from '../activity/DeviceMenu'
+import { DeviceMenu, DeviceSheet } from '../activity/DeviceMenu'
 import { ChoiceList, type Choice } from '../activity/ChoiceSheet'
 import { PeriodList, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
@@ -83,9 +83,11 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const nav = (p: string) => navigate(lensPath(lens, p))
   const [device, setDevice] = useState('all')
   const [colorBy, setColorBy] = useState<ColorBy>('apps')
-  const [selected, setSelected] = useState<string | null>(null)
+  const [selected, setSelected] = useState<string | null>(useContext(InitialSelection))
   const [worth, setWorth] = useState<Worth | null>(null)
   const [rangeOpen, setRangeOpen] = useState(false)
+  const HeroC = useContext(HeroSlot) ?? Hero
+  const [devSheet, setDevSheet] = useState(false)
   // Hovering something inside an app or site shows where it was on the timeline.
   const [locate, setLocate] = useState<Locate | null>(null)
   const [hover, setHover] = useState<string | null>(null)
@@ -243,7 +245,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <div className="card pad"><Empty icon="today" title={span === 'day' && isNow ? 'Nothing yet today' : 'Nothing tracked'} /></div>
       ) : (
         <>
-          <Hero d={d} per={span === 'day' ? 1 : tracked.length}
+          <HeroC d={d} onDevices={() => setDevSheet(true)} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
             totalWord={span === 'week' ? (last === today ? 'in the last 7 days' : 'in these 7 days') : span === 'month' ? (isNow ? 'this month' : `in ${parseIso(start).toLocaleDateString([], { month: 'long' })}`) : 'in this period'}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
@@ -274,8 +276,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           {!phone && (span === 'week' || span === 'month') && <PeriodsCard kind={span} last={last} today={today} onPick={(k) => go(span, k)} current={start} />}
           <section className="card flush" ref={whereRef}>
             <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
-              period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
+              period={span === 'custom' ? 'range' : span} periodStart={start} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet={phone} />
           </section>
+          {devSheet && <DeviceSheet value={device} onChange={setDevice} stats={whole?.stats} onClose={() => setDevSheet(false)} />}
           <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />
         </>
       )}
@@ -372,11 +375,8 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet, inline }: 
   return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">{body}</div>
 }
 
-/** The hero's average, said as one (F-005). */
-const A_DAY = 'a day on average'
-
-/** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, totalWord = '', extra, worth, onWorth }: {
+/** What the hero card is given (exported for the /dev/hero variations, F-008). */
+export interface HeroProps {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
   /** What a total covers (F-005): "this month", "in the last 7 days", "in November", "in this period". */
   totalWord?: string
@@ -385,14 +385,60 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
   seal?: { owner: string; key: string; when: string }
   worth: Worth | null; onWorth: (w: Worth | null) => void
-}) {
-  const { devices } = useLens()
+  /** Opens the device sheet (the variations' "+N more"). */
+  onDevices?: () => void
+}
+/** The dev pages open an app's detail when the page loads (/dev/app); the Dashboard leaves it empty. */
+export const InitialSelection = createContext<string | null>(null)
+/** The dev pages put a hero variation here; the Dashboard itself leaves it empty. */
+export const HeroSlot = createContext<ComponentType<HeroProps> | null>(null)
+
+/** The hero's average, said as one (F-005). */
+const A_DAY = 'a day on average'
+
+/** The period in one card: total (or a day's average), change, stars, and how it splits. */
+/** The hero's number, its change, and the stars (shared with the /dev/hero variations). */
+export function HeroHead({ d, prevTotal, soFar, per = 1, totals, onTotals, seal, periodWord, totalWord = '', extra }: HeroProps) {
   const [sealPlays] = useState(() => !!seal && firstSeal(seal.owner, seal.key))
   const all = !!totals && per > 1
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   // The other measure, always on show under the number: tap either to swap them.
   const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} ${A_DAY}` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
+  return (
+    <div className="hero-top">
+      <div className="col">
+        {other ? (
+          <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : A_DAY}. Show ${other} instead`}>{fmtDuration(total)}</button>
+        ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
+        <span className="hero-sub t-bm c-muted">
+          {per > 1 && <span>{all ? totalWord : A_DAY}</span>}
+          {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
+          {soFar && <span className="c-faint">· so far</span>}
+        </span>
+        {other && (
+          <button type="button" className="hero-other state" onClick={() => onTotals!(!all)} aria-label={`Show ${other} instead`}>
+            <span className="t-num">{other}</span><Icon name="reorder" size={16} />
+          </button>
+        )}
+      </div>
+      <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
+        {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
+          <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+            <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
+          </span>
+        )}
+        {extra}
+      </div>
+    </div>
+  )
+}
+
+function Hero(p: HeroProps) {
+  const { d, device, per = 1, totals, worth, onWorth } = p
+  const { devices } = useLens()
+  const all = !!totals && per > 1
+  const k = all ? 1 : 1 / Math.max(1, per)
   const rated = anyRated(d.stats)
   const parts = split(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
@@ -403,31 +449,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   const barTotal = bar.reduce((a, b) => a + b.s, 0) || 1
   return (
     <section className="hero card">
-      <div className="hero-top">
-        <div className="col">
-          {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : A_DAY}. Show ${other} instead`}>{fmtDuration(total)}</button>
-          ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
-          <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? totalWord : A_DAY}</span>}
-            {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
-            {soFar && <span className="c-faint">· so far</span>}
-          </span>
-          {other && (
-            <button type="button" className="hero-other state" onClick={() => onTotals!(!all)} aria-label={`Show ${other} instead`}>
-              <span className="t-num">{other}</span><Icon name="reorder" size={16} />
-            </button>
-          )}
-        </div>
-        <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
-          {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
-            <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
-              <Stars n={d.score ? d.score.stars : null} size={22} label={false} />
-            </span>
-          )}
-          {extra}
-        </div>
-      </div>
+      <HeroHead {...p} />
       <div className="hero-bar" aria-hidden>
         {bar.filter((b) => b.s > 0).map((b) => <i key={b.key} className={cx(worth && worth !== b.key && 'dim')} style={{ flexGrow: b.s / barTotal, background: b.color }} />)}
       </div>
