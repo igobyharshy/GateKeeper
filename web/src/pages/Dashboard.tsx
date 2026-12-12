@@ -189,7 +189,6 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
           onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
       </div>
-      {phone && <span className="spacer" />}
       <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
       <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
         onGo={(k) => go(span, k)} onRange={goRange} />
@@ -400,7 +399,7 @@ function RangeBody({ start, last, today, onApply }: { start: string; last: strin
   const preset = (n: number) => onApply(addKey(today, -(n - 1)), today)
   return (
     <>
-      <div className="row gap-8 wrap">
+      <div className="row gap-8 wrap range-quick">
         {[[14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} onClick={() => preset(n as number)}>{l}</Chip>)}
       </div>
       <div className="range-dates">

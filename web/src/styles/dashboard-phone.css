@@ -64,7 +64,8 @@
 
   /* ---------- Zoom bar: back to the whole day, and handles you can hit ---------- */
   .tl2-zoom { margin-top: var(--space-2); }
-  .tl2-zoom .zbtns { visibility: visible; }
+  /* Above the bar: at the day's start the left handle's touch area would otherwise take the button's right half. */
+  .tl2-zoom .zbtns { visibility: visible; position: relative; z-index: 1; }
   .tl2-zoom .zbtns > .ibtn:not(.zfit) { display: none; }
   .tl2-zoom .zfit { display: grid; position: relative; width: 28px; height: 28px; color: var(--on-surface-variant); }
   .tl2-zoom .zfit::before { content: ''; position: absolute; inset: calc((28px - var(--target)) / 2); }
@@ -104,7 +105,11 @@
    is picked (a long name ends in "…"; the sheet shows it whole), so the controls beside it never move.
    The period chip is the row's first item: its width moves nothing. */
 @media (max-width: 860px) {
-  .dash-bar > .pop-wrap { display: flex; }
+  /* The period chip on the left, the rest on the right (also when the device chip isn't there). */
+  .dash-bar > .pop-wrap { display: flex; margin-right: auto; }
+  .dash-bar .span-btn { padding-right: var(--space-2); }
+  /* Quick ranges: rows far enough apart that their 48 px touch areas don't overlap. */
+  .range-quick { row-gap: var(--space-4); }
   .dash-bar .dev-btn { flex: 0 1 auto; min-width: 0; width: 8.25em; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
   .dev-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 
