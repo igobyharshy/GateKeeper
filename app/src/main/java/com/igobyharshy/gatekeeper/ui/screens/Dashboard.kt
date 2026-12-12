@@ -263,6 +263,22 @@ class DashboardWeb(context: Context) {
             view.post { view.performHapticFeedback(constant) }
         }
 
+        /** The floating timer's settings (this phone only; never synced), for Settings → This phone → Floating timer. */
+        @JavascriptInterface
+        fun getFloatingTimer(): String =
+            com.igobyharshy.gatekeeper.timer.TimerPrefs.toJson(com.igobyharshy.gatekeeper.timer.TimerPrefs.load(app)) {
+                com.igobyharshy.gatekeeper.util.Apps.label(app, it)
+            }
+
+        /** Changes some of them (a JSON object with only the keys that change); the timer follows at once. */
+        @JavascriptInterface
+        fun setFloatingTimer(json: String): Boolean {
+            val prefs = com.igobyharshy.gatekeeper.timer.TimerPrefs
+            val next = prefs.fromJson(json, prefs.load(app)) ?: return false
+            prefs.save(app, next)
+            return true
+        }
+
         /**
          * The page asks to go somewhere the app shows natively (Blocking, a phone profile, a
          * browser profile's editor). True when the app took it; otherwise the page navigates itself.
@@ -290,8 +306,20 @@ class DashboardWeb(context: Context) {
                     put("locked", st.strict.isLocked())
                     put("method", ProfileSync.methodName(st.strict.method))
                     st.strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() }?.let { put("unlockedUntil", it) }
+                    com.igobyharshy.gatekeeper.strict.StrictModeManager.quickUntil(st.strict)?.let { put("quickUntil", it) }
                 })
             }.toString()
+        }
+
+        /** Quick Strict from the web's wait screen: lock this phone for [minutes]. Returns the end time. */
+        @JavascriptInterface
+        fun quickLock(minutes: Int): Long =
+            com.igobyharshy.gatekeeper.strict.StrictModeManager.quickLock(com.igobyharshy.gatekeeper.data.Store.get(app), minutes)
+
+        /** The 10-second pause setting (Settings › Blocking), so App info and uninstalling pause the same way. */
+        @JavascriptInterface
+        fun setPause(on: Boolean) {
+            CloudStore(app).pauseOn = on
         }
 
         /** A profile or setting changed on the web: pick it up now. */

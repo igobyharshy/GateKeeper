@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.graphics.PixelFormat
 import android.os.Build
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -20,6 +21,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.igobyharshy.gatekeeper.model.BlockReason
+import com.igobyharshy.gatekeeper.strict.StrictModeManager
 import com.igobyharshy.gatekeeper.ui.theme.GatekeeperTheme
 
 /**
@@ -38,28 +40,52 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
     fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean) {
         if (view != null) return
         com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
-        val o = OverlayOwner().also { it.start() }
-        val compose = ComposeView(service).apply {
-            setContent {
-                GatekeeperTheme {
-                    BlockScreen(headline, reason, showWhy, seconds, onClose = this@BlockOverlay::hide)
-                }
-            }
-        }
         // Not focusable: Gatekeeper's own Back press must reach the app underneath. Touches still
         // land on the block screen, so Close is the only way out.
-        val v = FrameLayout(service).apply {
+        add(focusable = false, onBack = null) {
+            BlockScreen(headline, reason, showWhy, seconds, quick = quickFor(reason), onClose = this@BlockOverlay::hide)
+        }
+    }
+
+    /**
+     * The 10-second pause over Gatekeeper's own App info or uninstall dialog. Focusable, so Back
+     * means Never mind, like the pause in the app. [onContinue] and [onLeave] run after it's gone.
+     */
+    fun showPause(title: String, line: String, seconds: Int, onContinue: () -> Unit, onLeave: () -> Unit) {
+        if (view != null) return
+        com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
+        val leave = { hide(); onLeave() }
+        add(focusable = true, onBack = leave) {
+            PauseScreen(title, line, seconds, quick = quickFor(null), onContinue = { hide(); onContinue() }, onLeave = leave)
+        }
+    }
+
+    private fun add(focusable: Boolean, onBack: (() -> Unit)?, content: @androidx.compose.runtime.Composable () -> Unit) {
+        val o = OverlayOwner().also { it.start() }
+        val compose = ComposeView(service).apply {
+            setContent { GatekeeperTheme { content() } }
+        }
+        val v = object : FrameLayout(service) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                if (onBack != null && event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    if (event.action == KeyEvent.ACTION_UP) onBack()
+                    return true
+                }
+                return super.dispatchKeyEvent(event)
+            }
+        }.apply {
             setViewTreeLifecycleOwner(o)
             setViewTreeSavedStateRegistryOwner(o)
             setViewTreeViewModelStoreOwner(o)
             addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
+        val flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            (if (focusable) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            flags,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -70,7 +96,20 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         runCatching { wm.addView(v, lp) }.onSuccess {
             view = v
             owner = o
+            if (focusable) v.requestFocus()
         }.onFailure { o.stop() }
+    }
+
+    /** Quick Strict, except on Strict Mode's own protected screens, where it's already locked. */
+    private fun quickFor(reason: BlockReason?): QuickStrict? {
+        if (reason?.kind == BlockReason.Kind.PROTECTED_SETTING) return null
+        val store = com.igobyharshy.gatekeeper.data.Store.get(service)
+        return QuickStrict(
+            minutes = QuickStrictPrefs.minutes(service),
+            lockedUntil = StrictModeManager.quickUntil(store.current.strict),
+            onLock = { m -> QuickStrictPrefs.setMinutes(service, m); StrictModeManager.quickLock(store, m) },
+            onPick = { m -> QuickStrictPrefs.setMinutes(service, m) },
+        )
     }
 
     fun hide() {
@@ -83,7 +122,7 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 }
 
 /** Lifecycle, saved state and view models for Compose inside a window that has no activity. */
-private class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
+internal class OverlayOwner : LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner {
     private val registry = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
 

@@ -4,23 +4,31 @@ import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.navigation.compose.rememberNavController
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.igobyharshy.gatekeeper.block.BlockScreen
+import com.igobyharshy.gatekeeper.block.PauseScreen
+import com.igobyharshy.gatekeeper.engine.OwnAppPause
+import com.igobyharshy.gatekeeper.block.QuickStrict
+import com.igobyharshy.gatekeeper.timer.FloatingTimerChip
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.PendingUnlock
+import com.igobyharshy.gatekeeper.model.QuickLock
 import com.igobyharshy.gatekeeper.model.Profile
 import com.igobyharshy.gatekeeper.model.Redirect
 import com.igobyharshy.gatekeeper.model.SectionRule
@@ -101,6 +109,17 @@ class ScreenshotTest {
         StrictTab(vm, rememberNavController(), Modifier)
     }
 
+    /** The floating timer (F-002), on its own and with its tap menu open, at 100% and 160% text. */
+    private fun timer(menu: Boolean, scale: Float) = @Composable {
+        Box(Modifier.padding(16.dp)) {
+            FloatingTimerChip(text = "0:08:42", spoken = "8 minutes in this app today", opacity = 0.85f, textScale = scale, hideMinutes = 5,
+                menuOpen = menu, onTap = {}, onHideForAWhile = {}, onHideInApp = {}, onDrag = { _, _ -> }, onDragEnd = {})
+        }
+    }
+    @Test fun t1_floating_timer() = shot("9a_floating_timer", timer(menu = false, scale = 1f))
+    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f))
+    @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f))
+
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })
 
@@ -125,6 +144,32 @@ class ScreenshotTest {
     @Test fun g1_block_screen() = shot("7a_block_screen", {
         BlockScreen("Gatekeeper kept this closed", BlockReason("Creators I avoid", "Daily Drama", "YouTube", BlockReason.Kind.KEYWORD), true, 10) {}
     })
+
+    private val blocked = BlockReason("Creators I avoid", "Daily Drama", "YouTube", BlockReason.Kind.KEYWORD)
+    private fun quick(minutes: Int = 15, until: Long? = null) = QuickStrict(minutes, until, onLock = { System.currentTimeMillis() + it * 60_000L })
+
+    @Test fun g2_block_quick() = shot("7b_block_quick", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick()) {} })
+    @Test fun g3_block_quick_ready() = shot("7c_block_quick_ready", { BlockScreen("Gatekeeper kept this closed", blocked, true, 0, quick(60)) {} })
+    @Test fun g4_block_quick_open() = shot("7d_block_quick_open", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick(), startOpen = true) {} })
+    @Test fun g5_block_quick_other() = shot("7e_block_quick_other", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick(90), startOpen = true) {} })
+    @Test fun g6_block_quick_locked() = shot("7f_block_quick_locked", {
+        BlockScreen("Gatekeeper kept this closed", blocked, true, 0, quick(until = System.currentTimeMillis() + 42 * 60_000L)) {}
+    })
+    @Test fun g7_block_quick_tap() = shot("7g_block_quick_tapped", { BlockScreen("Gatekeeper kept this closed", blocked, true, 10, quick()) {} },
+        before = { compose.onNodeWithContentDescription("Lock for 15 min. Turns on Strict Mode.").performClick() })
+
+    @Test fun h1_pause_app_info() = shot("8a_pause_app_info", {
+        PauseScreen("Gatekeeper", OwnAppPause.line(OwnAppPause.Kind.APP_INFO), 10, quick(), onContinue = {}, onLeave = {})
+    })
+    @Test fun h2_pause_uninstall_ready() = shot("8b_pause_uninstall_ready", {
+        PauseScreen("Gatekeeper", OwnAppPause.line(OwnAppPause.Kind.UNINSTALL), 0, quick(), onContinue = {}, onLeave = {})
+    })
+
+    @Test fun e8_strict_quick() {
+        val now = System.currentTimeMillis()
+        vm.store.replace(vm.store.current.copy(strict = StrictMode(quick = QuickLock(now + 42 * 60_000L, 0L, -1))))
+        shot("5i_strict_quick", strict())
+    }
 
     // Sample data --------------------------------------------------------------------------------
 

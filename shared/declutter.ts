@@ -250,3 +250,22 @@ export function hiddenSummary(d: Distractions | null | undefined, id: SiteId): s
   return opts.length > 2 ? `${names.join(', ')} and ${opts.length - 2} more` : names.join(' and ')
 }
 
+
+/** What the Android app does too (checked against app/.../cloud/ProfileSync.kt `hideProfile`): it closes the
+ *  screen with one Back, or opens another tab. Android can't hide part of another app's screen, so the rest
+ *  only works in browsers with the extension. Keep this in step with `hideProfile`. */
+export const ON_PHONE: Record<string, string[]> = {
+  youtube: ['feed', 'shorts', 'comments'],
+  instagram: ['reels', 'explore', 'storiesAll', 'homeToInbox'],
+  twitter: ['following'],
+}
+
+/** The phone's own wording for those options: what happens on the phone, not what a browser does. */
+export const PHONE_LABEL: Record<string, Record<string, string>> = {
+  youtube: { feed: 'Open Subscriptions instead of Home', shorts: 'Block Shorts', comments: 'Block comments' },
+  instagram: { reels: 'Block Reels', explore: 'Block Explore', storiesAll: 'Block Stories', homeToInbox: 'Open Messages instead of Home' },
+  twitter: { following: 'Open Following instead of For you' },
+}
+
+/** The browser-only options of a site (everything the phone can't do). */
+export const browserOnly = (site: HideSite): HideOption[] => optionsOf(site).filter((o) => !ON_PHONE[site.id]?.includes(o.key))

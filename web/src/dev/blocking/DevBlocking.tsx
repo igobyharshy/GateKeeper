@@ -12,7 +12,7 @@
 //   strict-phone  ?state=off|locked|unlocked|unknown|long   another phone, seen in a browser
 //   adult     ?state=off|on|locked
 //   move      ?state=default|empty|many
-//   settings  ?state=default|off|shown|locked   Settings → Blocking (the pause, Hide distractions on phones)
+//   settings  ?state=default|off|locked   Settings → Blocking (the pause)
 import { useEffect, useState, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { isArchived, pauseNeeded, profileLine, whenLine } from '../../../../shared/profiles'
@@ -46,7 +46,7 @@ const SCREENS: Record<string, string[]> = {
   'strict-phone': ['off', 'locked', 'unlocked', 'unknown', 'long'],
   adult: ['off', 'on', 'locked'],
   move: ['default', 'empty', 'many'],
-  settings: ['default', 'off', 'shown', 'locked'],
+  settings: ['default', 'off', 'locked'],
   'unlock-a': ['default'],
   'unlock-b': ['default'],
 }
@@ -152,12 +152,11 @@ function BlockingDev({ state, pauseParam }: { state: string; pauseParam: string 
 /** Settings → Blocking: the pause (off waits for the pause; locked stays as it is) and Hide distractions on phones. */
 function SettingsDev({ state }: { state: string }) {
   const [pause, setPause] = useState(state !== 'off')
-  const [show, setShow] = useState(state === 'shown')
   const snack = useSnack()
   return (
     <>
-      <BlockingSettingsPage pause={pause} pauseLocked={state === 'locked'} showHide={show}
-        onPause={setPause} onShowHide={setShow} onBack={() => snack.show('Back to Settings')} />
+      <BlockingSettingsPage pause={pause} pauseLocked={state === 'locked'} 
+        onPause={setPause} onBack={() => snack.show('Back to Settings')} />
       {snack.host}
     </>
   )

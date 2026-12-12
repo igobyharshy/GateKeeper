@@ -15,7 +15,7 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { PHONE_PAGES } from './SettingsPhone'
 import { saveError } from './BlockingPhone'
 import { PauseScreen } from '../blocking/PauseScreen'
-import { DISTRACTIONS_TITLE, PAUSE_OFF_LINE, PAUSE_TITLE, distractionsLine, pauseLine, useDistractionsOnPhones, usePauseLocked, usePauseSetting } from '../blocking/prefs'
+import { PAUSE_OFF_LINE, PAUSE_TITLE, pauseLine, usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
@@ -53,7 +53,8 @@ export default function Settings() {
   )
   // A phone: a list of sections, each its own page (web/src/settings/ via SettingsPhone.tsx).
   if (phone) {
-    const Page = PHONE_PAGES[SECTIONS.some((x) => x.id === section) ? section : '']
+    // 'timer' is a page under This phone (Floating timer), not a section of its own.
+    const Page = PHONE_PAGES[SECTIONS.some((x) => x.id === section) || section === 'timer' ? section : '']
     if (Page) return <Page />
     const cur = SECTIONS.find((x) => x.id === section)
     if (!cur) return <SettingsIndex />
@@ -89,7 +90,7 @@ function SettingsIndex() {
     general: [`Day starts ${clock12(dsm)}`, settings?.display_name].filter(Boolean).join(' · '),
     devices: `${devices.length} device${devices.length === 1 ? '' : 's'}`,
     tracking: [settings?.tracking?.calls === false ? 'Calls off' : 'Calls', settings?.tracking?.privateTabs ? 'private tabs' : null, bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · '),
-    blocking: [settings?.protection && !pauseOn(settings.protection) ? 'No pause' : '10-second pause', settings?.protection?.distractionsOnPhones ? 'Hide distractions on phones' : null].filter(Boolean).join(' · '),
+    blocking: [settings?.protection && !pauseOn(settings.protection) ? 'No pause' : '10-second pause'].join(' · '),
     notifications: `Partners' blocks: ${MODE_LABEL[settings?.notify?.partnerBlocked ?? 'phone']}`,
     categories: `${categories.filter((c) => !c.parent_id).length} categories`,
     appearance: `${appearance.theme[0].toUpperCase()}${appearance.theme.slice(1)} · ${ACCENTS.find((a) => a.id === (appearance.accent || 'purple'))?.label ?? ''}`,
@@ -297,7 +298,6 @@ function Notifications() {
 function BlockingSection() {
   const { settings, saveSettings, toast } = useStore()
   const pause = usePauseSetting()
-  const show = useDistractionsOnPhones()
   const locked = usePauseLocked()
   const [waiting, setWaiting] = useState(false)
   const protection = settings?.protection ?? { method: 'none' as const }
@@ -310,11 +310,6 @@ function BlockingSection() {
           <Icon name="hourglass" className="c-muted" />
           <span className="text"><span className="t-bl">{PAUSE_TITLE}</span><span className="t-bs c-muted">{pauseLine(pause.on, locked)}</span></span>
           <Switch on={pause.on} label={PAUSE_TITLE} disabled={locked} onChange={(on) => (on ? void save({ pause: true }) : setWaiting(true))} />
-        </label>
-        <label className="r scope-r">
-          <Icon name="visibilityOff" className="c-muted" />
-          <span className="text"><span className="t-bl">{DISTRACTIONS_TITLE}</span><span className="t-bs c-muted">{distractionsLine(show.on)}</span></span>
-          <Switch on={show.on} label={DISTRACTIONS_TITLE} onChange={(on) => void save({ distractionsOnPhones: on })} />
         </label>
       </div>
       {waiting && <PauseScreen title={PAUSE_TITLE} line={PAUSE_OFF_LINE} onCancel={() => setWaiting(false)} onContinue={() => { setWaiting(false); void save({ pause: false }) }} />}
@@ -349,11 +344,6 @@ function Tracking() {
           <Icon name="apps" className="c-muted" />
           <span className="text"><span className="t-bl">Inside apps</span><span className="t-bs c-muted">Each reel, Short, video and post in Instagram, YouTube, Reddit, X and Pinterest. Never messages.</span></span>
           <Switch on={t.inApps !== false} label="Inside apps" onChange={(on) => void set({ inApps: on })} />
-        </label>
-        <label className="r scope-r">
-          <Icon name="visibilityOff" className="c-muted" />
-          <span className="text"><span className="t-bl">Private tabs</span><span className="t-bs c-muted">Count incognito and private tabs in browsers too</span></span>
-          <Switch on={!!t.privateTabs} label="Private tabs" onChange={(on) => void set({ privateTabs: on })} />
         </label>
       </div>
     </div>

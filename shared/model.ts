@@ -100,8 +100,6 @@ export interface Protection {
   windowTo?: number
   /** Phones: the 10-second pause before loosening a profile that's on. On unless false. */
   pause?: boolean
-  /** Phones: show Hide distractions on the Blocking page (it's mostly for computer browsers). Off unless true. */
-  distractionsOnPhones?: boolean
 }
 
 export interface Settings {
