@@ -33,7 +33,9 @@
   .tb-title { flex: 1; min-width: 0; margin: 0; padding: 0 var(--space-3); font: var(--t-title-l); letter-spacing: 0; color: var(--on-surface);
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tb-title:focus { outline: none; }
-  .tb-title:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-xs); }
+  /* The bar focuses its heading after a navigation, for screen readers. A heading isn't a control, so it
+     draws no ring (the Android app showed one after every page change). */
+  .tb-title:focus-visible { outline: none; }
   /* An editable title (the profile name) keeps the same metrics as a plain one. */
   .tb-title > input { width: 100%; min-width: 0; height: var(--target); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit;
     text-overflow: ellipsis; outline: none; box-shadow: none; }
