@@ -15,12 +15,15 @@ import './styles/blocking-phone.css'
 import './styles/dashboard-phone.css'
 import App from './App'
 import { inPhoneApp } from './phone'
+import { keepFresh } from './fresh'
 
 // In the phone app the page is the app: it doesn't zoom (Build 31). A browser keeps zoom.
 if (inPhoneApp()) {
   document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
   document.documentElement.classList.add('in-app')
 }
+
+keepFresh()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
