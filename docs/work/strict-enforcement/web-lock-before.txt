@@ -1,0 +1,28 @@
+FAIL editor: no 10-second pause while locked
+FAIL editor: banner says it is locked
+FAIL editor: the On switch is disabled
+FAIL editor: the name is read-only
+FAIL editor: the On switch says why
+PASS editor: no rule can be removed
+FAIL blocking: adult content switch is disabled
+FAIL blocking: adult content switch says why
+FAIL blocking: a profile that is on cannot be turned off
+PASS blocking: a profile that is off can be turned on
+FAIL hide: banner says it is locked
+FAIL hide: every switch that is on is disabled
+PASS hide: a switch that is off can still be turned on
+FAIL categories: banner says it is locked
+FAIL categories: New category is disabled
+FAIL devices: Remove is disabled — enabled
+FAIL devices: Remove says why
+FAIL account: Sign out is disabled
+FAIL account: Sign out says why
+PASS free: adult content switch is enabled
+PASS free: a profile that is on can be turned off
+PASS free: Sign out is enabled
+PASS computers locked: adult content switch is disabled in the phone app
+PASS other phone locked: the PC can still edit (name is editable)
+FAIL other phone locked: one line says the phone keeps blocking — found 0
+PASS nothing locked: no such line
+
+9 passed, 17 failed

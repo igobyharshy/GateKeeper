@@ -112,7 +112,7 @@ INIT = """
   if (%s) localStorage.setItem('sb-banaxfhwzjdjxojnxhnk-auth-token', %s); else localStorage.removeItem('sb-banaxfhwzjdjxojnxhnk-auth-token');
   localStorage.setItem('gk-theme', %s);
   if (%s) window.GatekeeperAndroid = { setSession() {}, setTheme() {}, syncNow() {}, open(p) { return String(p).startsWith('/phone/') }, setInsets() {},
-    info() { return JSON.stringify({ platform: 'android', deviceId: '00000000-0000-0000-0000-00000000000f', lastSyncAt: Date.now() - 60000, version: 'Build 37', permissionsLeft: 0, strict: { on: false, locked: false }, blockSeconds: 0, browsers: 2 }) } };
+    info() { return JSON.stringify({ platform: 'android', deviceId: %s, lastSyncAt: Date.now() - 60000, version: 'Build 37', permissionsLeft: 0, strict: { on: %s, locked: %s }, blockSeconds: 0, browsers: 2 }) } };
   if (%s) { const ins = () => { const st = document.documentElement.style; st.setProperty('--sat', '32px'); st.setProperty('--sab', '24px') };
     if (document.documentElement) ins(); document.addEventListener('DOMContentLoaded', ins) }  // the app's status bar and gesture bar (Dashboard.kt setInsets)
 })();
@@ -124,7 +124,7 @@ PAGES = [("today", "/"), ("day", "/day/2026-11-29"), ("week", "/week"), ("month"
          ("set-devices", "/settings/devices"), ("set-account", "/settings/account"), ("login", "/")]
 WIDTHS = [1600, 1280, 1100, 820, 400]
 
-def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None, strict=False):
+def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None, strict=False, phone_locked=False, phone_id=None, wait=1800):
     state = {k: FX[k] for k in ("devices", "categories", "block_sets", "phone_profiles")}
     state["settings"] = [dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})]
     state["usage_events"] = FX["events"]
@@ -134,18 +134,18 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     ctx = p.new_context(viewport={"width": width, "height": h}, timezone_id="Asia/Calcutta", device_scale_factor=1 if width > 500 else 2)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
     theme = json.dumps("dark" if dark else "light")
-    ctx.add_init_script(INIT % (NOW_MS, "true" if signed else "false", json.dumps(SESSION), theme, "true" if embed else "false", "true" if embed else "false"))
+    ctx.add_init_script(INIT % (NOW_MS, "true" if signed else "false", json.dumps(SESSION), theme, "true" if embed else "false", json.dumps(phone_id or "00000000-0000-0000-0000-00000000000f"), "true" if phone_locked else "false", "true" if phone_locked else "false", "true" if embed else "false"))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(BASE + path + ("?embed=android" if embed else ""))
-    page.wait_for_timeout(1800)
+    page.wait_for_timeout(wait)
     # Capture the whole scrolled page: grow the viewport to the main area's content height.
     full = page.evaluate("() => { const m = document.querySelector('.main'); return m ? m.scrollHeight - m.clientHeight : 0 }")
     if full and full > 0 and not height:
         page.set_viewport_size({"width": width, "height": min(h + full, 6000)})
         page.wait_for_timeout(500)
-    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}{'_strict' if strict else ''}.png"
+    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}{'_strict' if strict else ''}{'_phonelocked' if phone_locked else ''}.png"
     page.screenshot(path=fn)
     ctx.close()
     if errs: print("ERRORS", fn, errs[:3])
