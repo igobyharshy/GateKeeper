@@ -2,7 +2,8 @@
 import json, sys, re, os, datetime as dt, urllib.parse as up  # noqa
 from playwright.sync_api import sync_playwright
 
-FX = json.load(open(os.path.join(os.path.dirname(__file__), "fixture.json")))
+# GK_FX=worst uses the worst-case account (fixture.py worst).
+FX = json.load(open(os.path.join(os.path.dirname(__file__), "fixture-worst.json" if os.environ.get("GK_FX") == "worst" else "fixture.json")))
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/shots"
 ONLY = sys.argv[2] if len(sys.argv) > 2 and __name__ == "__main__" else ""
 os.makedirs(OUT, exist_ok=True)

@@ -1,5 +1,10 @@
-"""Synthetic Gatekeeper account for screenshot audits (no real data). Writes fixture.json."""
-import json, random, uuid, datetime as dt
+"""Synthetic Gatekeeper account for screenshot audits (no real data). Writes fixture.json.
+
+`python3 fixture.py worst` writes fixture-worst.json instead: the worst case for layouts (dashboard round 2):
+10 devices with generic names (one very long), a very long app name, an empty day (Nov 25) and a day on which
+only some devices have data (Nov 29: the computer and its browsers only)."""
+import json, random, sys, uuid, datetime as dt
+WORST = len(sys.argv) > 1 and sys.argv[1] == "worst"
 
 random.seed(7)
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
@@ -19,6 +24,18 @@ devices = [
                "strict": {"on": True, "locked": False, "method": "cooldown"}, "blocks": {"p1": 41, "p2": 7}, "profilesAt": int(NOW.timestamp() * 1000)}),
 ]
 
+# Worst case: eight more devices, generic names, one very long; a long app name on the computer.
+EXTRA = []
+if WORST:
+    for i, (kind, name) in enumerate([("android", "Phone 2"), ("windows", "Computer 2"), ("android", "Tablet"), ("windows", "Laptop"),
+                                       ("android", "Phone 3"), ("windows", "Living room computer with a really long name"), ("android", "Phone 4"), ("windows", "Work computer")]):
+        did = str(uuid.UUID(int=100 + i))
+        EXTRA.append(did)
+        devices.append(dict(id=did, user_id=UID, kind=kind, name=name, platform="Android 16" if kind == "android" else "Windows 11", app_version="Build 39",
+                            last_seen_at=iso(NOW - dt.timedelta(hours=i)), created_at="2026-11-05T00:00:00Z", parent_id=None, browser=None, browser_name=None, link_manual=False, meta={}))
+    devices[0]["name"] = "Computer"
+    devices[4]["name"] = "Phone"
+
 PC_APPS = [("Code.exe", "Visual Studio Code", ["gatekeeper — Profiles.kt", "gatekeeper — stats.ts", "ontrack — shell.tsx"], 120),
            ("Figma.exe", "Figma", ["Gatekeeper — Phone", "OnTrack — Components"], 60),
            ("explorer.exe", "File Explorer", ["Downloads", "Projects"], 10),
@@ -27,6 +44,8 @@ PC_APPS = [("Code.exe", "Visual Studio Code", ["gatekeeper — Profiles.kt", "ga
            ("WindowsTerminal.exe", "Terminal", ["pwsh", "npm run dev"], 20),
            ("steam.exe", "Steam", ["Steam"], 15),
            ("eldenring.exe", "ELDEN RING", ["ELDEN RING"], 40)]
+if WORST:
+    PC_APPS.append(("LongNameStudio.exe", "Extremely Long Application Name Studio Professional Edition 2026", ["Untitled project — a very long window title that goes on and on"], 40))
 SITES = [("youtube.com", ["Corridor Crew reacts to VFX - YouTube", "Asmongold watches… - YouTube", "lofi hip hop radio - YouTube", "Were Child Stars EVER Really Happy? - YouTube", "But what is a neural network? - YouTube", "YouTube", "(1) YouTube", "Subscriptions - YouTube", "gta 6 trailer - YouTube", "Directors React to Bad & Great CGi #2 - YouTube"], 70),
          ("github.com", ["igobyharshy/GateKeeper: Gatekeeper", "Pull requests · GitHub"], 30),
          ("reddit.com", ["Reddit - The heart of the internet", "androiddev", "Compose 1.9 finally fixes lazy list jank : r/androiddev", "What's your design crit process? : r/UXDesign", "Finally beat Malenia after 80 tries : r/Eldenring", "r/popular"], 35),
@@ -62,6 +81,8 @@ def add(dev, source, start, secs, app=None, app_name=None, title=None, domain=No
 
 for d in range(30, -1, -1):
     day = (NOW - dt.timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
+    if WORST and d == 5: continue  # an empty day
+    only_pc = WORST and d == 1     # a day with no data from some devices
     scale = random.uniform(0.6, 1.4) * (0.7 if day.weekday() >= 5 else 1.0)
     end_of_day = NOW if d == 0 else day + dt.timedelta(hours=24)
     # PC: 10:00-13:00, 14:30-19:00, 21:00-24:00
@@ -79,8 +100,21 @@ for d in range(30, -1, -1):
                 dev = VIV if random.random() < 0.85 else CHR
                 add(dev, "web", t, secs, app="vivaldi.exe" if dev == VIV else "chrome.exe", app_name="Vivaldi" if dev == VIV else "Google Chrome", title=(tt := random.choice(titles)), domain=dom, url=URLS.get(tt, f"https://{dom}/"))
             t += dt.timedelta(seconds=secs + random.randint(20, 240))
+    # Worst case: a little on every extra device (not on the computer-only day).
+    for j, did in enumerate(EXTRA if not only_pc else []):
+        andr = j % 2 == 0
+        t = day + dt.timedelta(hours=8 + j * 1.5 + random.uniform(0, 0.5))
+        if t >= end_of_day: continue
+        for _ in range(random.randint(1, 3)):
+            if andr:
+                pkg, name, w = random.choice(PHONE_APPS); secs = random.randint(60, 900) * scale
+                add(did, "app", t, secs, app=pkg, app_name=name)
+            else:
+                app, name, titles, w = random.choice(PC_APPS); secs = random.randint(120, 1500) * scale
+                add(did, "window", t, secs, app=app, app_name=name, title=random.choice(titles))
+            t += dt.timedelta(seconds=secs + 60)
     # Phone: bursts across the day
-    for h in [7.5, 9, 13.2, 16, 19.5, 22.5, 23.4]:
+    for h in ([] if only_pc else [7.5, 9, 13.2, 16, 19.5, 22.5, 23.4]):
         t = day + dt.timedelta(hours=h + random.uniform(-0.3, 0.3))
         if t >= end_of_day: continue
         for _ in range(random.randint(1, 4)):
@@ -150,5 +184,5 @@ phone_profiles = [
 ]
 
 json.dump(dict(uid=UID, now=NOW.isoformat(), devices=devices, events=events, usage_rows=list(rows.values()), categories=cats, settings=settings,
-               block_sets=block_sets, phone_profiles=phone_profiles), open(__import__("os").path.join(__import__("os").path.dirname(__file__), "fixture.json"), "w"))
+               block_sets=block_sets, phone_profiles=phone_profiles), open(__import__("os").path.join(__import__("os").path.dirname(__file__), "fixture-worst.json" if WORST else "fixture.json"), "w"))
 print(len(events), "events,", len(rows), "rows")
