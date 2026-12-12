@@ -29,6 +29,10 @@ class UsageTracker(context: Context) {
         return result
     }
 
+    /** Today's totals computed now, bypassing the cache (the floating timer adds the seconds since). */
+    fun freshToday(now: Long = System.currentTimeMillis()): Map<String, Long> =
+        runCatching { compute(startOfDay(), now) }.getOrDefault(emptyMap())
+
     fun minutesUsed(packages: Collection<String>, perHour: Boolean): Long =
         foregroundMillis(perHour).filterKeys { it in packages }.values.sum() / 60_000
 

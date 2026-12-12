@@ -182,7 +182,8 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                 snackbar.showSnackbar(if (action == UnlockAction.TURN_OFF) "Strict Mode is off" else "Unlocked for ${Describe.durationLong(state.settings.unlockAgainMinutes)}")
             }
             is StrictModeManager.Result.Waiting -> nav.navigate(Routes.COOLDOWN)
-            is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}" to "You can't end a timer early."
+            is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}" to
+                (if (strict.quickActive()) "It can't be ended early." else "You can't end a timer early.")
             StrictModeManager.Result.NeedsPin -> pinFor = action
             StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger" to "Then try again. It unlocks only while charging."
             StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK))
@@ -211,7 +212,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                     GkListItem("Advanced options", "Settings, App info, uninstall", leading = { PlainIcon(Icons.Rounded.Tune) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.ADVANCED) })
                 }
             }
-            if (!strict.enabled) {
+            if (!strict.enabled && !locked) {
                 SectionLabel("When it's on, you can't")
                 listOf("Let this phone drop a rule or a profile", "Get around blocking in Settings", "Change these settings").forEach {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -223,6 +224,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         }
         BottomActions {
             when {
+                strict.quickActive(now) -> BigTonalButton("Unlock", { request(UnlockAction.UNLOCK_FOR_A_WHILE) }, icon = Icons.Rounded.LockOpen)
                 !strict.enabled -> BigButton("Turn on", { confirmOn = true }, icon = Icons.Rounded.Lock)
                 locked -> BigTonalButton("Unlock", {
                     if (strict.method is UnlockMethod.Timer) request(UnlockAction.TURN_OFF) else unlockSheet = true
@@ -314,7 +316,9 @@ private fun turnOnLine(m: UnlockMethod) = when (m) {
 private fun StrictStatusCard(strict: StrictMode, locked: Boolean, now: Long) {
     val c = MaterialTheme.colorScheme
     val timer = strict.method as? UnlockMethod.Timer
+    val quickUntil = StrictModeManager.quickUntil(strict, now)
     val look = when {
+        quickUntil != null -> Look("On", "Locked until ${Describe.clockAt(quickUntil)}.", c.primaryContainer, c.primary, c.onPrimary, true)
         !strict.enabled -> Look("Off", "Locks your profiles so they can't be changed.", c.surfaceContainerHigh, c.surfaceContainerHighest, c.onSurfaceVariant, true)
         locked -> Look(
             "On",

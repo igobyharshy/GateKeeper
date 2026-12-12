@@ -51,7 +51,7 @@ export interface PhoneStatus {
 }
 
 /** This phone: what only the phone has. Each row opens the phone's own screen for it. */
-export function ThisPhone({ status, onBack, onOpen }: { status: PhoneStatus; onBack: () => void; onOpen: (path: string) => void }) {
+export function ThisPhone({ status, onBack, onOpen, timer, onTimer }: { status: PhoneStatus; onBack: () => void; onOpen: (path: string) => void; timer?: string; onTimer?: () => void }) {
   const left = status.permissionsLeft
   const off = status.blockingOff || left > 0
   return (
@@ -68,6 +68,7 @@ export function ThisPhone({ status, onBack, onOpen }: { status: PhoneStatus; onB
             sub={left ? `${left} to allow` : status.blockingOff ? 'One was turned off' : 'All allowed'} trail="chev" onClick={() => onOpen('/phone/setup')} />
           <ListRow box lead={<Icon name="block" />} title="Block screen"
             sub={status.blockSeconds > 0 ? `Closes after ${status.blockSeconds} s` : 'What you see when something is blocked'} trail="chev" onClick={() => onOpen('/phone/block-screen')} />
+          {onTimer && <ListRow box lead={<Icon name="timer" />} title="Floating timer" sub={timer} trail="chev" onClick={onTimer} />}
           <ListRow box lead={<Icon name="globe" />} title="Browsers" sub={`${status.browsers} supported`} trail="chev" onClick={() => onOpen('/phone/browsers')} />
           <ListRow box lead={<Icon name="info" />} title="Version" meta={status.version ?? 'Unknown'} />
         </ListGroup>

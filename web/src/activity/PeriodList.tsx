@@ -32,6 +32,26 @@ const DM = new Intl.DateTimeFormat([], { day: 'numeric', month: 'short' })
 /** "Nov 10 – 16" (or "10–16 Nov"), as the phone's language writes a range. */
 const range = (a: string, b: string) => DM.formatRange(parseIso(a), parseIso(b))
 
+/**
+ * How a period's total reads (F-005): the period it covers, not a bare "all". [span] 'calweek' is a
+ * Monday-to-Sunday row, possibly cut to its month.
+ */
+export function totalWord(span: 'week' | 'month' | 'custom' | 'calweek', start: string, last: string, today: string): string {
+  const now = start <= today && today <= last
+  if (span === 'week') return now ? 'in the last 7 days' : 'in these 7 days'
+  if (span === 'calweek') {
+    const n = daysBetweenKeys(start, last) + 1
+    return now ? 'this week' : n === 7 ? 'that week' : n === 1 ? 'that day' : `in these ${n} days`
+  }
+  if (span === 'month') {
+    if (now) return 'this month'
+    const d = parseIso(start)
+    return `in ${d.toLocaleDateString([], { month: 'long', ...(d.getFullYear() !== parseIso(today).getFullYear() ? { year: 'numeric' } : {}) })}`
+  }
+  return 'in this period'
+}
+const daysBetweenKeys = (a: string, b: string) => Math.round((parseIso(b).getTime() - parseIso(a).getTime()) / 86_400_000)
+
 /** Where a day's or period's time went, as top-level categories (largest first), or as its rating ([byWorth]). */
 export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope, byWorth = false): Slice[] {
   if (!d || !d.stats.totalS) return []
@@ -157,7 +177,7 @@ export function usePeriodRows(kind: 'week' | 'month', last: string, today: strin
       const label = kind === 'week' ? (p.last === today ? 'Last 7 days' : range(p.start, p.last)) : monthLabel(p.start, today)
       return {
         key: p.key, label, value: total ? `${fmtDuration(total / tracked.length)} a day` : null,
-        note: total ? `${fmtDuration(total)} in all` : undefined, stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope), totalS: total,
+        note: total ? `${fmtDuration(total)} ${totalWord(kind, p.start, p.last, today)}` : undefined, stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope), totalS: total,
       }
     })
     // Nothing before the first period with anything in it.
@@ -187,7 +207,7 @@ export function useWeekRows(first: string, last: string, today: string, device: 
       const whole = tracked.length ? periodOf(tracked, a, catIndex, deviceMap) : undefined
       const sum = whole?.stats.totalS ?? 0
       const avg = sum ? `${fmtDuration(sum / tracked.length)} a day` : null
-      const all_ = sum ? `${fmtDuration(sum)} in all` : null
+      const all_ = sum ? `${fmtDuration(sum)} ${totalWord('calweek', a, b, today)}` : null
       out.push({
         key: b, label: a === b ? parseIso(a).toLocaleDateString([], DAY_FMT) : range(a, b), value: total ? all_ : avg, note: tracked.length > 1 ? (total ? avg : all_) ?? undefined : undefined,
         stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope, byWorth), totalS: sum,

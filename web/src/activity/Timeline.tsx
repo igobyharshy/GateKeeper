@@ -53,6 +53,20 @@ const HOUR = 3600_000
 const MIN = 60_000
 /** The closest you can zoom in. */
 const MIN_VIEW = 10 * MIN
+/** Phones: how much of the day "zoom to now" shows, centred on the latest activity (F-004). */
+export const NOW_WINDOW = 60 * MIN
+/** How long the view takes to ease to "now" or the whole day (a sheet-sized move, DESIGN.md). */
+const EASE_MS = 300
+/** --ease, cubic-bezier(0.2, 0, 0, 1), as a function of time (0–1) for frames drawn in JS. */
+function ease(t: number): number {
+  const x1 = 0.2, y1 = 0, x2 = 0, y2 = 1
+  const bx = (u: number) => 3 * u * (1 - u) ** 2 * x1 + 3 * u ** 2 * (1 - u) * x2 + u ** 3
+  const by = (u: number) => 3 * u * (1 - u) ** 2 * y1 + 3 * u ** 2 * (1 - u) * y2 + u ** 3
+  let lo = 0, hi = 1
+  for (let i = 0; i < 24; i++) { const m = (lo + hi) / 2; if (bx(m) < t) lo = m; else hi = m }
+  return by((lo + hi) / 2)
+}
+const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const STEPS = [5, 10, 15, 30, 60, 120, 180, 360].map((m) => m * MIN)
 
 const HM = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
@@ -82,7 +96,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
   const dayEnd = dayStartMs + 24 * HOUR
 
-  const { lanes, from, to } = useMemo(() => {
+  const { lanes, from, to, lastAt } = useMemo(() => {
     const cat = makeCategorizer(idx)
     const byLane = new Map<string, Block[]>()
     let lo = Infinity
@@ -114,10 +128,12 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       }
       byLane.set(lane, out)
     }
+    // Where "zoom to now" centres: now on today, the end of the last thing done on a past day.
+    const lastAt = isToday ? Math.max(hi, Date.now()) : hi
     if (isToday) hi = Math.max(hi, Date.now())
     let from = Math.max(dayStartMs, Math.floor((lo - dayStartMs) / HOUR) * HOUR + dayStartMs)
     let to = Math.min(dayStartMs + 24 * HOUR, Math.ceil((hi - dayStartMs) / HOUR) * HOUR + dayStartMs)
-    if (!isFinite(from) || !isFinite(to)) return { lanes: [], from: dayStartMs, to: dayStartMs + 24 * HOUR }
+    if (!isFinite(from) || !isFinite(to)) return { lanes: [], from: dayStartMs, to: dayStartMs + 24 * HOUR, lastAt: dayStartMs }
     while (to - from < 6 * HOUR) {
       if (to < dayStartMs + 24 * HOUR) to += HOUR
       if (to - from < 6 * HOUR && from > dayStartMs) from -= HOUR
@@ -125,7 +141,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     }
     const order = (id: string) => (devices.get(id.split('#')[0])?.kind === 'android' ? 2 : 0) + (id.includes('#bg:') ? 1 : 0)
     const lanes = [...byLane.entries()].sort((a, b) => order(a[0]) - order(b[0]) || a[0].localeCompare(b[0]))
-    return { lanes, from, to }
+    return { lanes, from, to, lastAt }
   }, [act, devices, idx, colorBy, rank, dayStartMs, isToday, scope])
 
   const [vFrom, vTo] = win ?? [from, to]
@@ -138,10 +154,37 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     w = Math.min(w, dayEnd - s)
     return [s, s + w]
   }
+  // An eased move to "now" or the whole day; any move of the person's own (pinch, swipe, the zoom bar,
+  // the wheel) stops it where it is.
+  const anim = useRef(0)
   const setView = (a: number, b: number) => {
+    cancelAnimationFrame(anim.current)
     const [s, e] = clamp(a, b)
     setWin(Math.abs(s - from) < 1000 && Math.abs(e - to) < 1000 ? null : [s, e])
   }
+  /** Eases the view to [target] (null: the whole day) in EASE_MS; with reduced motion it's there at once. */
+  const glide = (target: [number, number] | null) => {
+    cancelAnimationFrame(anim.current)
+    const [a1, b1] = target ?? [from, to]
+    const [a0, b0] = [vFrom, vTo]
+    const done = () => setWin(target)
+    if (reducedMotion()) { done(); return }
+    const t0 = performance.now()
+    const step = (now: number) => {
+      const t = Math.min(1, (now - t0) / EASE_MS)
+      if (t >= 1) { done(); return }
+      const k = ease(t)
+      setWin([a0 + (a1 - a0) * k, b0 + (b1 - b0) * k])
+      anim.current = requestAnimationFrame(step)
+    }
+    anim.current = requestAnimationFrame(step)
+  }
+  useEffect(() => () => cancelAnimationFrame(anim.current), [])
+  // Phones (F-004): one button, two steps. Anywhere but "now", it goes to a NOW_WINDOW around the latest
+  // activity; at "now", back to the whole day. Its icon and name say what the next tap does.
+  const nowView = clamp(lastAt - NOW_WINDOW / 2, lastAt + NOW_WINDOW / 2)
+  const atNow = !!win && Math.abs(win[0] - nowView[0]) < MIN && Math.abs(win[1] - nowView[1]) < MIN
+  const zoomStep = () => glide(atNow ? null : nowView)
   const zoomAt = (factor: number, frac: number) => {
     const w = Math.min(24 * HOUR, Math.max(MIN_VIEW, vSpan * factor))
     const at = vFrom + frac * vSpan
@@ -277,7 +320,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
           <Lanes lanes={lanes} devices={devices} day={dayStartMs} focus={focus} selected={selected} locate={locate} isToday={isToday} onBlock={onBlock} onTip={onTip} />
         </div>
       </Grid.Provider>
-      <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => setWin(null)} />
+      <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => setWin(null)}
+        next={atNow ? 'fit' : 'now'} nowLabel={isToday ? 'Zoom to now' : 'Zoom to the last activity'} onStep={zoomStep} />
       {tip && createPortal(
         <div className="tl2-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 336), top: tip.y + 16 }}>
           <div className="row gap-8"><i className="sw" style={{ background: tip.b.color }} /><b className="ellipsis">{tip.b.label}</b><span className="spacer" /><span className="t-num">{fmtDuration((tip.b.end - tip.b.start) / 1000)}</span></div>
@@ -363,7 +407,7 @@ const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate
  * end to show more or less, drag the middle to move along, double-click to fit the day's activity again.
  * What happened is drawn faintly inside it, and the moments you're hovering in "Where your time went".
  */
-function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit }: {
+function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit, next, nowLabel, onStep }: {
   day: [number, number]
   view: [number, number]
   fit: boolean
@@ -372,6 +416,8 @@ function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit }: {
   onView: (a: number, b: number) => void
   onZoom: (factor: number) => void
   onFit: () => void
+  /** Phones: what the zoom button does next, and doing it. */
+  next: 'now' | 'fit'; nowLabel: string; onStep: () => void
 }) {
   const track = useRef<HTMLDivElement>(null)
   const total = day[1] - day[0]
@@ -408,8 +454,8 @@ function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit }: {
   return (
     <div className="tl2-zoom">
       <div className="zbtns">
-        {/* Phones: back to the whole day (the zoom buttons are for computers). Its place is kept while it's hidden. */}
-        <button type="button" className={cx('ibtn state sm zfit', fit && 'held')} aria-label="Show the whole day" aria-hidden={fit || undefined} tabIndex={fit ? -1 : undefined} onClick={onFit}><Icon name="fit" /></button>
+        {/* Phones: now ↔ the whole day (the zoom buttons are for computers). Always live: there's always a next step. */}
+        <button type="button" className="ibtn state sm zfit" aria-label={next === 'now' ? nowLabel : 'Show the whole day'} onClick={onStep}><Icon name={next === 'now' ? 'schedule' : 'fit'} /></button>
         <button type="button" className="ibtn state sm" aria-label="Zoom out" data-tip="Zoom out" onClick={() => onZoom(2)} disabled={view[1] - view[0] >= total}><Icon name="remove" /></button>
         <button type="button" className="ibtn state sm" aria-label="Zoom in" data-tip="Zoom in" onClick={() => onZoom(0.5)} disabled={view[1] - view[0] <= MIN_VIEW}><Icon name="add" /></button>
       </div>

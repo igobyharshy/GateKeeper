@@ -56,16 +56,19 @@
   /* Blocked: rows on the same 48 px rhythm as the other lists. */
   .blocked-card .blk-row { min-height: var(--target); }
 
-  /* The "Today" chip keeps its place on today, so the line under the title never reflows. */
-  .now-chip.held { visibility: hidden; }
+  /* The top bar's right end (F-001, F-006): one slot, "Today" or the current period's dates in grey.
+     Right-aligned, so the title never moves when it swaps. */
+  .dash-slot { display: flex; align-items: center; justify-content: flex-end; min-height: var(--target); padding: 0 var(--space-3) 0 var(--space-2); }
+  .dash-date { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); white-space: nowrap; }
+  .dash-slot > .now-chip { flex: none; }
 
   /* ---------- Zoom bar: back to the whole day, and handles you can hit ---------- */
   .tl2-zoom { margin-top: var(--space-2); }
-  .tl2-zoom .zbtns { visibility: visible; }
+  /* Above the bar: at the day's start the left handle's touch area would otherwise take the button's right half. */
+  .tl2-zoom .zbtns { visibility: visible; position: relative; z-index: 1; }
   .tl2-zoom .zbtns > .ibtn:not(.zfit) { display: none; }
   .tl2-zoom .zfit { display: grid; position: relative; width: 28px; height: 28px; color: var(--on-surface-variant); }
   .tl2-zoom .zfit::before { content: ''; position: absolute; inset: calc((28px - var(--target)) / 2); }
-  .tl2-zoom .zfit.held { visibility: hidden; }
   /* 44 px to touch under the 18 px bar and 16 px handles (the lanes stay clear above). */
   .zbar::before { content: ''; position: absolute; inset: -13px 0; }
   .zh::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
@@ -95,5 +98,33 @@
 /* The hero's number swaps between time a day and the total (weeks, months); the other one is on show
    under it, as a button that does the same. */
 .hero-swap { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
-.hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
+.hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; white-space: nowrap; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
 .hero-other::before { content: ''; position: absolute; inset: -6px 0; }
+
+/* Phones (F-007): the device and period chips open sheets. The device chip keeps one width whatever
+   is picked (a long name ends in "…"; the sheet shows it whole), so the controls beside it never move.
+   The period chip is the row's first item: its width moves nothing. */
+@media (max-width: 860px) {
+  /* The period chip on the left, the rest on the right (also when the device chip isn't there). */
+  .dash-bar > .pop-wrap { display: flex; margin-right: auto; }
+  .dash-bar .span-btn { padding-right: var(--space-2); }
+  /* Quick ranges: rows far enough apart that their 48 px touch areas don't overlap. */
+  .range-quick { row-gap: var(--space-4); }
+  .dash-bar .dev-btn { flex: 0 1 auto; min-width: 0; width: 8.25em; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
+  .dev-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+
+  /* A sheet's choices: rows edge to edge, 56 px or taller, the time right-aligned, a check when chosen. */
+  .pick-list { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)); }
+  .pick-row { display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--gutter); border: 0; background: none; color: var(--on-surface); text-align: left; font: var(--t-body-l); }
+  .pick-row > .icon { flex: none; color: var(--on-surface-variant); }
+  .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .pick-row.sel > .icon { color: inherit; }
+  .pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+  .pick-name { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+  .pick-bar { display: block; height: 4px; border-radius: var(--r-full); background: var(--surface-container-high); overflow: hidden; }
+  .pick-bar > b { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+  .pick-time { flex: none; white-space: nowrap; font: var(--t-label-l); color: var(--on-surface-variant); }
+  .pick-row.sel .pick-time { color: inherit; }
+  .pick-check { flex: none; display: flex; width: 24px; }
+  .pick-note { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
+}

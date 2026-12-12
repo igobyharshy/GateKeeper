@@ -320,6 +320,7 @@ object ProfileSync {
                 put("locked", strict.isLocked())
                 put("method", methodName(strict.method))
                 put("unlockedUntil", strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() })
+                put("quickUntil", com.igobyharshy.gatekeeper.strict.StrictModeManager.quickUntil(strict))
             }
             put("blocks", buildJsonObject { perProfile.forEach { (k, v) -> put(k, v) } })
             put("profilesAt", System.currentTimeMillis())

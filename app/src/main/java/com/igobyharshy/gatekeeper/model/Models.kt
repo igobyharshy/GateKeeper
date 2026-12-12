@@ -166,8 +166,14 @@ data class StrictMode(
     val pending: PendingUnlock? = null,
     /** Partner unlock: who gets the ask (ids from device_partners). Empty = every partner. */
     val partners: List<String> = emptyList(),
+    /** Quick Strict: locked for a set time from a block or wait screen, on top of everything else. */
+    val quick: QuickLock? = null,
 ) {
+    /** Quick Strict is running: nothing unlocks early, even when Strict Mode itself is off. */
+    fun quickActive(now: Long = System.currentTimeMillis()): Boolean = quick?.active(now) == true
+
     fun isLocked(now: Long = System.currentTimeMillis()): Boolean {
+        if (quickActive(now)) return true
         if (!enabled) return false
         val until = unlockedUntil
         if (until != null && until > now) return false
@@ -177,6 +183,33 @@ data class StrictMode(
     /** A Timer lock that has run out turns Strict Mode off by itself. */
     fun timerExpired(now: Long = System.currentTimeMillis()) =
         enabled && method is UnlockMethod.Timer && method.lockedUntil in 1..now
+}
+
+/**
+ * A Quick Strict lock. [until] is the wall-clock end (for showing a time and after a restart);
+ * within the same boot the end is checked on the elapsed clock, so changing the phone's clock
+ * doesn't end it early.
+ */
+@Serializable
+data class QuickLock(val until: Long, val elapsedUntil: Long, val boot: Int) {
+    fun active(now: Long = System.currentTimeMillis()): Boolean {
+        val bootNow = LockClock.boot()
+        return if (boot >= 0 && boot == bootNow) elapsedUntil > LockClock.elapsed() else until > now
+    }
+
+    companion object {
+        /** A lock of [minutes] starting at [now]. */
+        fun of(minutes: Int, now: Long = System.currentTimeMillis()) =
+            QuickLock(now + minutes * 60_000L, LockClock.elapsed() + minutes * 60_000L, LockClock.boot())
+    }
+}
+
+/** Clocks for [QuickLock]; tests replace them. */
+object LockClock {
+    /** Set at app start from Settings.Global.BOOT_COUNT; -1 = unknown (wall clock only). */
+    @Volatile var bootCount: Int = -1
+    var elapsed: () -> Long = { android.os.SystemClock.elapsedRealtime() }
+    var boot: () -> Int = { bootCount }
 }
 
 @Serializable

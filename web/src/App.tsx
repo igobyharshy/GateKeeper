@@ -19,12 +19,14 @@ import { PersonPage } from './pages/partners/PersonPage'
 import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
 import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
+import { useTellPhonePause } from './blocking/prefs'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
 /** /dev/blocking/<screen>: the phone's Blocking screens with fake data. Unlinked, no sign-in, no network.
  *  Dev server and Vercel preview builds only (never production), like the dashboard's were. */
 const DevBlocking = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/blocking/DevBlocking')) : null
+/** /dev/hero/<n> and /dev/app/<n>: the Dashboard's hero and app detail variations with made-up days (F-008, F-009). Same gate. */
 
 /** Each page's icon, outlined, and filled while you're on it. */
 interface Dest { to: string; icon: IconName; on: IconName; label: string; match: RegExp }
@@ -154,6 +156,7 @@ function NativeBridge() {
 function Shell() {
   const { session, ready, snack, dismissToast, appearance } = useStore()
   useApplyAppearance(appearance)
+  useTellPhonePause()
   const phone = useNarrow()
   const { pathname } = useLocation()
   const content = useRef<HTMLDivElement>(null)

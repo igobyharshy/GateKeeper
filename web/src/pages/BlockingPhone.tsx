@@ -12,13 +12,13 @@ import { inPhoneApp, usePhoneInfo } from '../phone'
 import { archivePatch, copyName, isArchived, pauseNeeded, profileLine, restorePatch } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
-import { DistractionCards, useDistractions } from './Distractions'
+import { HideCardsPhone, useDistractions } from './Distractions'
 import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
 import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { PauseScreen } from '../blocking/PauseScreen'
-import { useDistractionsOnPhones, usePauseSetting } from '../blocking/prefs'
+import { usePauseSetting } from '../blocking/prefs'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
 import { Confirm, Fab, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
@@ -61,7 +61,6 @@ export default function BlockingPhone() {
 
   const byIds = (ids: Iterable<string>) => [...ids].map((id) => blockSets.find((b) => b.id === id)).filter(Boolean) as BlockSet[]
   const pauseSetting = usePauseSetting()
-  const showHide = useDistractionsOnPhones().on
   const needPause = (list: BlockSet[]) => list.some((b) => pauseNeeded(b, { locked, pauseOff: !pauseSetting.on }))
   /** Runs [run] now, or after the pause when [list] holds something that protects you. */
   const gate = (list: BlockSet[], line: string, run: () => void) => (needPause(list) ? setPause({ title: nameOf(list), line, run }) : run())
@@ -202,7 +201,7 @@ export default function BlockingPhone() {
 
       <AdultGroup on={a.on === true} safeSearch={a.safeSearch !== false} redditNsfw={a.redditNsfw !== false} locked={adult.locked}
         onChange={(key, v) => void adult.save('adult', { [key]: v })} />
-      {showHide && <DistractionCards />}
+      <HideCardsPhone />
 
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
       {confirmDel && (

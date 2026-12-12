@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.igobyharshy.gatekeeper.model.BlockReason
@@ -58,18 +64,24 @@ import kotlinx.coroutines.delay
  * sheets: "Why was this blocked?" expands in place.
  */
 @Composable
-fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, seconds: Int, onClose: () -> Unit) {
-    var left by remember { mutableIntStateOf(seconds.coerceAtLeast(0)) }
+fun BlockScreen(
+    headline: String,
+    reason: BlockReason?,
+    showWhy: Boolean,
+    seconds: Int,
+    quick: QuickStrict? = null,
+    startOpen: Boolean = false,
+    onClose: () -> Unit,
+) {
     var whyOpen by remember { mutableStateOf(false) }
-    val fill = remember { Animatable(if (seconds > 0) 0f else 1f) }
-    LaunchedEffect(Unit) { if (seconds > 0) fill.animateTo(1f, tween(seconds * 1000, easing = LinearEasing)) }
-    LaunchedEffect(Unit) { while (left > 0) { delay(1000); left-- } }
+    val ui = rememberQuickStrictUi(quick, startOpen)
+    var screenHeight by remember { mutableIntStateOf(0) }
     val c = MaterialTheme.colorScheme
 
+    Box(Modifier.fillMaxSize().background(c.surface).onSizeChanged { screenHeight = it.height }) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(c.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(top = 24.dp),
     ) {
@@ -109,27 +121,13 @@ fun BlockScreen(headline: String, reason: BlockReason?, showWhy: Boolean, second
                     Text(if (whyOpen) "Hide details" else "Why was this blocked?")
                 }
             }
-            // Close fills up during the countdown, like "Edit profile".
-            Button(
-                onClick = onClose,
-                enabled = left == 0,
-                shapes = ButtonDefaults.shapes(),
-                contentPadding = PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(disabledContainerColor = c.primaryContainer),
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    if (left > 0) {
-                        Box(Modifier.align(Alignment.CenterStart).fillMaxWidth(fill.value).fillMaxHeight().clip(CircleShape).background(c.primary.copy(alpha = 0.35f)))
-                    }
-                    Text(
-                        if (left > 0) "Close in $left" else "Close",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (left > 0) c.onPrimaryContainer else c.onPrimary,
-                    )
-                }
-            }
+            if (ui != null) QuickStrictSlot(ui)
+            // Close fills up during the countdown, like Continue on the pause.
+            CountdownButton("Close", seconds, tonal = ui != null, onClick = onClose)
         }
+    }
+    // The lengths open above the button, over the middle of the screen: nothing underneath moves.
+    if (ui != null) QuickStrictLayer(ui, screenHeight)
     }
 }
 

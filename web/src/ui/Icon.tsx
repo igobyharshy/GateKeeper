@@ -14,7 +14,7 @@ import {
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
   MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
-  MdArrowUpward, MdArrowDownward, MdOutlineArchive, MdOutlineUnarchive, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
+  MdArrowUpward, MdArrowDownward, MdOutlineThumbsUpDown, MdOutlineArchive, MdOutlineUnarchive, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -52,6 +52,8 @@ const MAP = {
   call: MdOutlineCall, share: MdOutlineShare, key: MdOutlineKey, visibilityOff: MdOutlineVisibilityOff, bell: MdOutlineNotifications, sort: MdOutlineSort, cloudOff: MdOutlineCloudOff,
   arrowUp: MdArrowUpward, arrowDown: MdArrowDownward, reorder: MdOutlineSwapVert, error: MdOutlineErrorOutline, radioOn: MdRadioButtonChecked, radioOff: MdRadioButtonUnchecked,
   archive: MdOutlineArchive, unarchive: MdOutlineUnarchive, selectAll: MdSelectAll,
+  // How time was rated (worth it or not): the Dashboard's colour-by-rating chip.
+  worth: MdOutlineThumbsUpDown,
   // Filled, for the page you're on in the navigation.
   charging: MdOutlineBatteryChargingFull, power: MdPowerSettingsNew, backspace: MdBackspace,
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,

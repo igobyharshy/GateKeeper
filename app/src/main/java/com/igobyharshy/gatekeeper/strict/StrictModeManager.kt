@@ -7,6 +7,7 @@ import android.os.BatteryManager
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.PendingUnlock
+import com.igobyharshy.gatekeeper.model.QuickLock
 import com.igobyharshy.gatekeeper.model.UnlockAction
 import com.igobyharshy.gatekeeper.model.UnlockMethod
 import java.security.MessageDigest
@@ -41,10 +42,36 @@ object StrictModeManager {
 
     fun setMethod(store: Store, method: UnlockMethod) = store.updateStrict { it.copy(method = method) }
 
+    /** Longest Quick Strict lock, in minutes (24 hours). */
+    const val QUICK_MAX = 24 * 60
+
+    /**
+     * Quick Strict: lock for [minutes] from now, on top of whatever Strict Mode is doing. It never
+     * shortens a lock that's already running, and it ends any unlock in progress.
+     */
+    fun quickLock(store: Store, minutes: Int, now: Long = System.currentTimeMillis()): Long {
+        val mins = minutes.coerceIn(1, QUICK_MAX)
+        store.updateStrict { lockedFor(it, mins, now) }
+        return maxOf(quickUntil(store.current.strict, now) ?: 0L, now + mins * 60_000L)
+    }
+
+    /** [strict] with a Quick Strict lock of [minutes] added (pure, for tests). */
+    fun lockedFor(strict: com.igobyharshy.gatekeeper.model.StrictMode, minutes: Int, now: Long): com.igobyharshy.gatekeeper.model.StrictMode {
+        val next = QuickLock.of(minutes.coerceIn(1, QUICK_MAX), now)
+        val cur = strict.quick?.takeIf { q -> q.active(now) }
+        val keep = cur != null && cur.until >= next.until
+        return strict.copy(quick = if (keep) cur else next, unlockedUntil = null, pending = null)
+    }
+
+    /** When the Quick Strict lock ends, or null when none is running. */
+    fun quickUntil(strict: com.igobyharshy.gatekeeper.model.StrictMode, now: Long = System.currentTimeMillis()): Long? =
+        strict.quick?.takeIf { it.active(now) }?.until
+
     /** First step of every unlock. */
     fun request(context: Context, store: Store, action: UnlockAction): Result {
         val strict = store.current.strict
         val now = System.currentTimeMillis()
+        quickUntil(strict, now)?.let { return Result.LockedUntil(it) }
         return when (val m = strict.method) {
             is UnlockMethod.Cooldown -> {
                 val readyAt = now + m.minutes * 60_000L
@@ -70,6 +97,8 @@ object StrictModeManager {
     fun lockNow(store: Store) = store.updateStrict { it.copy(unlockedUntil = null, pending = null) }
 
     fun apply(store: Store, action: UnlockAction) {
+        // Nothing unlocks early during Quick Strict: not a PIN, a cooldown, a charger or a partner.
+        if (store.current.strict.quickActive()) return
         val minutes = store.current.settings.unlockAgainMinutes
         store.updateStrict {
             when (action) {
@@ -82,8 +111,10 @@ object StrictModeManager {
     /** Called often: ends expired timers and drops cooldowns whose screen was left. */
     fun tick(store: Store, state: AppState = store.current) {
         val s = state.strict
-        if (!s.enabled) return
         val now = System.currentTimeMillis()
+        // An ended Quick Strict lock just goes away; Strict Mode itself stays as it was.
+        if (s.quick != null && !s.quick.active(now)) store.updateStrict { it.copy(quick = null) }
+        if (!s.enabled) return
         if (s.timerExpired(now)) {
             store.updateStrict { it.copy(enabled = false, pending = null, unlockedUntil = null) }
             return
