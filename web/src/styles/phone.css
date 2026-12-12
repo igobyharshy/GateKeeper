@@ -314,8 +314,9 @@
   .cat-node { min-height: var(--row-1); gap: var(--space-3); }
   .cat-node .grip, .cat-node .grip-space { display: none; }
   .cat-tree { padding: var(--space-1); }
-  /* Dashboard controls under the top bar (S2 moves them into the bar). */
-  .dash-sub { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); color: var(--on-surface-variant); }
+  /* Dashboard: the period is the top bar's title; the jump-back chip has a fixed slot at the bar's right
+     edge (on the gutter), kept while hidden. The controls are one row under the bar. */
+  .topbar .tb-actions > .now-chip { margin-right: var(--space-3); }
   .dash-bar { display: flex; align-items: center; gap: var(--space-2); }
   .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
   .dash-bar .menu-btn { height: var(--target); padding: 0 var(--space-3) 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); }

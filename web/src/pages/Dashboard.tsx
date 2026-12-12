@@ -139,6 +139,13 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   }
   const range = `${parseIso(start).toLocaleDateString([], { day: 'numeric', month: 'short' })} – ${parseIso(last).toLocaleDateString([], { day: 'numeric', month: 'short' })}`
   const title = span === 'day' ? dayLabel(start, today) : span === 'week' ? (last === today ? 'Last 7 days' : range) : span === 'custom' ? range : monthLabel(start, today)
+  // Phones (F-001): the period is the top bar's title and there is no date line under it, so the title
+  // carries what the line said: the date on a past day, the month's name, the year when it isn't this one.
+  const yearOf = (k: string) => (k.slice(0, 4) !== today.slice(0, 4) ? `, ${k.slice(0, 4)}` : '')
+  const phoneTitle = span === 'day' ? dayLabel(start, today) + (start < addKey(today, -1) ? yearOf(start) : '')
+    : span === 'week' ? (last === today ? 'Last 7 days' : range + yearOf(last))
+      : span === 'custom' ? range + yearOf(last)
+        : parseIso(start).toLocaleDateString([], { month: 'long' }) + (yearOf(start) ? ` ${start.slice(0, 4)}` : '')
   const sub = span === 'day'
     ? parseIso(start).toLocaleDateString([], start >= addKey(today, -1) ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
     : span === 'week' ? (last === today ? range : parseIso(last).getFullYear().toString())
@@ -187,10 +194,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
       {lens.readOnly ? (
         <>
           <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} />
-          <div className="partner-line"><span className="t-tm c-muted">{title}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
+          <div className="partner-line"><span className="t-tm c-muted">{phoneTitle}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}<span className="spacer" />{nowChip}</div>
         </>
-      ) : <TopBar title={title} />}
-      <div className="dash-sub t-bm">{sub}{nowChip}</div>
+      ) : <TopBar title={phoneTitle} actions={nowChip} />}
       {controls}
     </>
   ) : (
