@@ -20,3 +20,11 @@
 - **Focus order**: the Add button comes after the navigation bar in the DOM (U14); wording "shares theirs" on the row (U14). Polish.
 - **Polish from visual QA**: orphan words (V4), name shown twice on the person page (V5, same as the prototype), the "Ask to see their days" icon is heavier than its neighbours (V7), content max-width around 480 px on 600 px wide screens (V8).
 - **Asks and blocks without a partner id**: with M1 the name-only card for an ask nobody matches would not be needed any more (the ask would carry the share id).
+
+## Blocking round 3 (after the two polish rounds)
+
+- **Hide distractions, real numbers**: the "last week" times in `/dev/hide/*` are fake. The chosen page needs them from the phone's per-screen breakdown (InApp sections: Shorts, Reels, Explore, stories, comments, feed); show nothing where there is no number.
+- **Until a Hide variation is chosen**, the phone Blocking page shows the old per-site tiles (now always, F-011).
+- **Quick Strict "other phones"** needs migration part 6 (`docs/work/blocking-r3/quick-strict-migration.md`); until then the option is honest only for this phone and, with parts 1-5, computers and browsers.
+- **Dev block screen** uses the web's title-l for the headline; the native one is headlineMedium. Only a preview difference.
+- **CI artifact storage is full** (96 artifacts, about 2.2 GB): Roborazzi images render but can't be uploaded, so they can't be read from the check run until old artifacts are deleted or expire.
