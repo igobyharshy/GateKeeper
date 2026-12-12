@@ -57,6 +57,21 @@ DEV = [(f"hero{n}", f"/dev/hero/{n}", {"el": ".hero"}) for n in (1, 2, 3)] + \
 # Variation 2's other views (tap Instagram: it has a limit and blocks).
 DEV += [(f"app2-{k}", "/dev/app/2", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900), text(label), wait(500)]})
         for k, label in (("7days", "7 days"), ("30days", "30 days"), ("pattern", "Pattern"))]
+# 4 · the owner's design, each state he described.
+_I = [scroll_to(".where"), text("Instagram"), wait(900)]
+DEV += [
+    ("app4", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I}),
+    ("app4-code", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}),
+    ("app4-open", "/dev/app/4", {"sheet": True, "acts": _I}),
+    ("app4-7days", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("7 days"), wait(400), tap(".ad4-bars .ad-bar", 2), wait(300)]}),
+    ("app4-30days", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("30 days"), wait(400), tap(".ad4-bars .ad-bar", 24), wait(300)]}),
+    ("app4-pattern", "/dev/app/4", {"sheet": True, "tall": 2600, "acts": _I + [text("Pattern"), wait(400)]}),
+    ("app4-category", "/dev/app/4", {"sheet": True, "acts": _I + [tap(".ad4 .ad-pill"), wait(500)]}),
+    ("app4-new", "/dev/app/4", {"sheet": True, "acts": _I + [tap(".ad4 .ad-pill"), wait(500), text("New category"), wait(500)]}),
+    ("app4-firefox", "/dev/app/4/day/2026-11-29", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Firefox"), wait(900)]}),
+    ("app4-firefox-category", "/dev/app/4/day/2026-11-29", {"sheet": True, "acts": [scroll_to(".where"), text("Firefox"), wait(900), tap(".ad4 .ad-pill"), wait(500)]}),
+    ("app4-day", "/dev/app/4/day/2026-11-29", {}),
+]
 # The variations on "your data" (/me): the fixture account stands in for the signed-in owner.
 DEV += [(f"hero{n}-me", f"/dev/hero/{n}/me", {"el": ".hero"}) for n in (1, 2, 3)] + \
        [(f"app{n}-me", f"/dev/app/{n}/me", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]

@@ -18,7 +18,7 @@ const HOUR = 3600_000
 const DAY = 86_400_000
 
 export interface Session { s: number; e: number; machine: string }
-export interface DayUse { key: string; s: number; tracked: boolean }
+export interface DayUse { key: string; s: number; tracked: boolean; sessions: number }
 
 type KeyOf = (act: Activity, p: Piece) => string
 
@@ -90,7 +90,7 @@ export function useAppData(it: Item): AppData {
     const period = days.filter((d) => d.key >= per.start && d.key <= end)
     const sessions = period.flatMap((d) => sessionsOf(d.act, appPieces(d.act, it.key, keyOf)))
     const history: DayUse[] = []
-    for (let i = 29; i >= 0; i--) { const k = addKey(end, -i); const d = byKey.get(k); history.push({ key: k, s: secs(d), tracked: !!d && d.stats.totalS > 0 }) }
+    for (let i = 29; i >= 0; i--) { const k = addKey(end, -i); const d = byKey.get(k); history.push({ key: k, s: secs(d), tracked: !!d && d.stats.totalS > 0, sessions: d && secs(d) > 0 ? sessionsOf(d.act, appPieces(d.act, it.key, keyOf)).length : 0 }) }
     let usual: AppData['usual'] = null
     if (per.span === 'day') {
       const same = [7, 14, 21, 28, 35].map((n) => byKey.get(addKey(end, -n))).filter((d): d is ActDay => !!d && d.stats.totalS > 0)

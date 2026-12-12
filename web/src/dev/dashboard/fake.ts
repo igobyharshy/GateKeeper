@@ -42,6 +42,8 @@ const PHONE_APPS: App[] = [
   { app: 'com.duolingo', name: 'Duolingo', cat: 'c-learn', titles: [], w: 1 },
   { app: 'org.telegram.messenger', name: 'Telegram', cat: 'c-msg', titles: [], w: 1 },
 ]
+/** A phone browser: the pages it could read are their sites (youtube.com…); the rest stays Firefox, not sorted. */
+const FIREFOX: App = { app: 'org.mozilla.firefox', name: 'Firefox', cat: '', titles: [], w: 0 }
 export const LONG_APP: App = { app: 'com.example.extremelylongname', name: 'Extremely Long Application Name For Testing Every Overflow Edition', cat: 'c-games', titles: [], w: 2 }
 
 const dev = (id: string, kind: Device['kind'], name: string, extra: Partial<Device> = {}): Device => ({ id, kind, name, ...extra })
@@ -96,6 +98,17 @@ function run(r: () => number, out: EventRow[], t0: number, from: number, len: nu
       const m = 2 + r() * 22
       out.push(row(web ? 'd-web' : device, web ? 'web' : 'window', a, a.titles[Math.floor(r() * a.titles.length)] ?? null, t, m * 60))
       t += m * MIN + (r() < 0.2 ? r() * 4 * MIN : 0)
+    } else if (r() < 0.22) {
+      const m = 4 + r() * 12
+      const end = t + m * MIN
+      out.push(row(device, 'app', FIREFOX, null, t, m * 60))
+      for (let u = t + r() * MIN; u < end - MIN;) {
+        const w = pick(r, WEB.filter((x) => x.domain !== 'github.com'))
+        const len = Math.min(end - u, (1 + r() * 5) * MIN)
+        out.push(row(device, 'web', { ...w, app: FIREFOX.app, name: FIREFOX.name }, w.titles[Math.floor(r() * w.titles.length)] ?? null, u, len / 1000))
+        u += len + r() * 0.6 * MIN
+      }
+      t = end + r() * 3 * MIN
     } else {
       const a = pick(r, [...PHONE_APPS, ...extra])
       const m = 1 + r() * 9

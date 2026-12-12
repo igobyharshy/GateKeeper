@@ -2,6 +2,7 @@
 // (/dev/hero/…, /dev/app/…; preview builds only). Empty in the app, so it draws its own.
 import { createContext, type ComponentType, type ReactNode } from 'react'
 import type { BlockSet } from '../../../shared/model'
+import type { Rule } from '../../../shared/rules'
 import type { Item } from '../../../shared/stats'
 import type { ActDay } from '../data'
 import type { Worth } from './worth'
@@ -36,5 +37,11 @@ export interface DashPeriodInfo { span: DashSpan; start: string; last: string; t
 export const DashPeriod = createContext<DashPeriodInfo | null>(null)
 
 /** What an app detail can do beyond the lens: its profiles' limits, and rating a category. */
-export interface AppActions { blockSets: BlockSet[]; rate: (categoryId: string, rating: number) => void; openProfile: (id: string | null) => void }
+export interface AppActions {
+  blockSets: BlockSet[]
+  rate: (categoryId: string, rating: number) => void
+  openProfile: (id: string | null) => void
+  /** Puts what these rules match into a category (null: Not sorted), or into a new one. */
+  move?: (label: string, rules: Rule[], to: string | null | { name: string; rating: number }) => void
+}
 export const AppActionsSlot = createContext<AppActions | null>(null)
