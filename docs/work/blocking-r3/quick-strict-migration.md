@@ -37,7 +37,7 @@ begin
   if st->>'method' = 'timer' then return coalesce((st->>'lockedUntil')::bigint, 0) > now_ms; end if;
   if coalesce((st->>'unlockedUntil')::bigint, 0) > now_ms then return false; end if;
   return public.strict_in_schedule(st, tz);
-end $function$;
+end $$;
 
 -- 3. Start (or extend, never shorten) a quick lock for computers and browsers. 1 minute to 24 hours.
 create or replace function public.strict_quick_lock(p_minutes integer)
@@ -52,7 +52,7 @@ begin
   st := (st - 'unlockedUntil' - 'pending') || jsonb_build_object('quickLockUntil', until_ms);
   perform public.strict_write(uid, st);
   return until_ms;
-end $function$;
+end $$;
 grant execute on function public.strict_quick_lock(integer) to authenticated;
 
 -- 4. The clients cannot write or clear it by hand (strict_set keeps what is stored).
@@ -82,7 +82,7 @@ begin
   select uid, d.id::text, 'lock', p_minutes, 'allowed', now(), uid
   from public.devices d where d.user_id = uid and d.kind = 'android' and d.id = any(p_devices);
   get diagnostics n = row_count; return n;
-end $function$;
+end $$;
 -- plus: replace the minutes check with (action = 'lock' and minutes between 1 and 1440) or (minutes between 1 and 120).
 -- device_strict_grants / device_pull already hand 'allowed' rows to the phone and mark them 'used'; the phone applies
 -- action 'lock' by starting a local quick lock for `minutes` from when it received it (so a phone that syncs late locks late; say so in the UI).
