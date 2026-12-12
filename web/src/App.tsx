@@ -173,6 +173,10 @@ function Shell() {
       <TooltipLayer />
     </div>
   )
+  // The variations with your own days (/dev/<group>/<n>/me) need you signed in; the made-up ones don't.
+  const devMine = /^\/dev\/(hero|app)\/\d\/me(\/|$)/.test(pathname)
+  if (DevDash && devMine && !ready) return <div className="loading">Loading…</div>
+  if (DevDash && devMine && !session) return <Login />
   if (DevDash && /^\/dev\/(hero|app)\/\d/.test(pathname)) return (
     <div className="app dev-dash">
       <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/:group/:n/*" element={<DevDash />} /></Routes></Suspense></div></main>
