@@ -97,3 +97,33 @@
 .hero-swap { display: block; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .hero-other { display: inline-flex; align-items: center; gap: var(--space-1); align-self: flex-start; min-height: 32px; margin: var(--space-1) 0 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: 16px; font: var(--t-label-l); color: var(--primary); }
 .hero-other::before { content: ''; position: absolute; inset: -6px 0; }
+
+/* ---------- F-007: the period and device choosers (phones) ---------- */
+@media (max-width: 860px) {
+  /* The period chip is as wide as its longest label; the device chip takes the rest of the row. Neither
+     changes size when the choice changes, so the arrows never move. */
+  .span-btn-label { display: inline-grid; text-align: left; }
+  .span-btn-label > span { grid-area: 1 / 1; }
+  .span-btn-label > span[aria-hidden] { visibility: hidden; }
+  .dash-bar > .spacer:has(+ .dev-chip) { display: none; }
+  .dash-bar .span-btn, .dash-bar .dev-chip { padding-left: var(--space-3); }
+  .dash-bar .dev-chip { flex: 1 1 0; min-width: 0; gap: var(--space-2); }
+  .dev-chip-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+
+  /* Sheet rows: icon, the full name (it wraps, never cut short), a value, a check. */
+  .choice-sheet .dialog-body { gap: 0; }
+  .choice-list { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--gutter)); padding-bottom: var(--space-2); }
+  .choice-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto 24px; align-items: center; column-gap: var(--space-4);
+    min-height: var(--row-1); padding: var(--space-2) var(--gutter); text-align: left; color: var(--on-surface); }
+  .choice-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .choice-icon { width: 24px; height: 24px; color: var(--on-surface-variant); }
+  .choice-row.on .choice-icon { color: inherit; }
+  .choice-main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  .choice-name { font: var(--t-body-l); letter-spacing: 0.5px; overflow-wrap: anywhere; }
+  .choice-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-highest); overflow: hidden; }
+  .choice-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--primary); }
+  .choice-value { min-width: 64px; text-align: right; font: var(--t-label-l); letter-spacing: 0.1px; white-space: nowrap; color: var(--on-surface-variant); }
+  .choice-row.on .choice-value { color: inherit; }
+  .choice-check { display: grid; place-items: center; width: 24px; height: 24px; color: var(--primary); }
+  .choice-row.on .choice-check { color: inherit; }
+}
