@@ -202,7 +202,7 @@ private fun Stepper(label: String, value: Int, max: Int, onChange: (Int) -> Unit
     val name = label.lowercase()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         FilledTonalIconButton(onClick = { onChange(value - 1) }, enabled = value > 0, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Remove, "Fewer $name") }
-        Text("$value $name", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        Text("$value ${if (value == 1) name.removeSuffix("s") else name}", style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         FilledTonalIconButton(onClick = { onChange(value + 1) }, enabled = value < max, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.Add, "More $name") }
     }
 }

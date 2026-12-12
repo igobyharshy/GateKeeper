@@ -120,6 +120,10 @@ export function DistractionCards() {
   )
 }
 
+/** A phone switch that also stands for browser switches: "Open Subscriptions instead of Home" in the YouTube app
+ *  is the hidden feed there, and in browsers the feed plus the Subscriptions redirect. */
+const PHONE_ALSO: Partial<Record<SiteId, Record<string, string[]>>> = { youtube: { feed: ['homeToSubs'] } }
+
 /** Phones (F-011): one card per app. What works in the app comes first, with the phone's own words; the rest of
  *  the site's switches (browsers with the extension) are folded into "More in browsers" in the same card. Every
  *  row is its own switch, and saves at once. */
@@ -128,9 +132,14 @@ export function HideCardsPhone() {
   const { loaded } = useStore()
   // There is no main switch on phones: turning one on while the site is off turns on just that one.
   const flip = (site: HideSite, key: string, v: boolean) => {
-    if (!v || siteOn(d, site.id)) return void save(site.id, { [key]: v })
+    const also = Object.fromEntries((PHONE_ALSO[site.id]?.[key] ?? []).map((k) => [k, v]))
+    if (!v || siteOn(d, site.id)) return void save(site.id, { [key]: v, ...also })
     const others = locked ? {} : Object.fromEntries(optionsOf(site).filter((o) => o.key !== key && d[site.id]?.[o.key]).map((o) => [o.key, false]))
-    void save(site.id, { ...others, [key]: true, on: true })
+    void save(site.id, { ...others, [key]: true, ...also, on: true })
+  }
+  const folded = (site: HideSite) => {
+    const skip = new Set(Object.values(PHONE_ALSO[site.id] ?? {}).flat())
+    return browserOnly(site).filter((o) => !skip.has(o.key))
   }
   const value = (site: HideSite, key: string) => siteOn(d, site.id) && !!d[site.id]?.[key]
   const row = (site: HideSite, key: string, label: string, disabled = false, line = '') => {
@@ -170,7 +179,7 @@ export function HideCardsPhone() {
             </div>
             {phone.map((k) => row(s, k, PHONE_LABEL[s.id]?.[k] ?? k))}
             <Fold title="More in browsers" sub={phone.length ? undefined : 'With the extension on a computer'}>
-              {browserOnly(s).map((o) => browserRow(s, o))}
+              {folded(s).map((o) => browserRow(s, o))}
             </Fold>
           </div>
         )

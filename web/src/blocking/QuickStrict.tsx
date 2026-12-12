@@ -29,7 +29,7 @@ function Steppers({ minutes, onChange }: { minutes: number; onChange: (m: number
   const stepper = (label: string, value: number, max: number, on: (v: number) => void) => (
     <div className="qs-step" role="group" aria-label={label}>
       <button type="button" className="qs-ib state" aria-label={`Fewer ${label.toLowerCase()}`} disabled={value <= 0} onClick={() => on(value - 1)}><Icon name="remove" /></button>
-      <span className="qs-val t-num"><b>{value}</b> {label.toLowerCase()}</span>
+      <span className="qs-val t-num"><b>{value}</b> {value === 1 ? label.toLowerCase().replace(/s$/, '') : label.toLowerCase()}</span>
       <button type="button" className="qs-ib state" aria-label={`More ${label.toLowerCase()}`} disabled={value >= max} onClick={() => on(value + 1)}><Icon name="add" /></button>
     </div>
   )
