@@ -77,6 +77,7 @@ export function useLens(): Lens {
   return given ?? own
 }
 
+
 /** A route path inside the current lens ('/week' → '/partners/<id>/week'). */
 export const lensPath = (l: Lens, p: string) => (l.base ? (p === '/' ? l.base : l.base + p) : p)
 

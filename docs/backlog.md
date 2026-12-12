@@ -21,10 +21,22 @@
 - **Polish from visual QA**: orphan words (V4), name shown twice on the person page (V5, same as the prototype), the "Ask to see their days" icon is heavier than its neighbours (V7), content max-width around 480 px on 600 px wide screens (V8).
 - **Asks and blocks without a partner id**: with M1 the name-only card for an ask nobody matches would not be needed any more (the ask would carry the share id).
 
+## Dashboard (phone), round 2
+
+Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard-r2`).
+
+- **The current hero wraps badly at 130% text and in the worst case at 360 px** (device times run onto a second line, the big number crowds the stars). Not patched: F-008 replaces this card with the chosen variation.
+- **"· so far" starts its line with a dot** in the current hero when it wraps (E6). Goes away with F-008.
+- **Timeline lanes have no names** for screen readers (T3): each lane should say its device.
+- **Level names** (C14: "Habitual", "Brain rot"…) are still the old wording; a copy pass on its own.
+- **Kit `Seg` has no accessible name**: give it an `aria-label` prop (used by the hero swap, the app detail variation 2, Where's Apps/Categories).
+- **Week list label for a run of empty weeks** reads "Oct 1 – 4 – Oct 19 – 25"; should say "Oct 1 – 25".
+- **Hero variation 1 keeps a blank row with only two devices; variation 2's Rating view has an empty fourth cell.** Both are the fixed height that keeps controls still. Revisit once one is chosen.
+- **App detail, 30-day strip**: one bar is 10 px wide, below 44 px. You scrub the strip and tap the 48 px Open button instead; arrow keys work too. Check it on a phone.
+
 ## Blocking round 3 (after the two polish rounds)
 
-- **Hide distractions, real numbers**: the "last week" times in `/dev/hide/*` are fake. The chosen page needs them from the phone's per-screen breakdown (InApp sections: Shorts, Reels, Explore, stories, comments, feed); show nothing where there is no number.
-- **Until a Hide variation is chosen**, the phone Blocking page shows the old per-site tiles (now always, F-011).
-- **Quick Strict "other phones"** needs migration part 6 (`docs/work/blocking-r3/quick-strict-migration.md`); until then the option is honest only for this phone and, with parts 1-5, computers and browsers.
-- **Dev block screen** uses the web's title-l for the headline; the native one is headlineMedium. Only a preview difference.
-- **CI artifact storage is full** (96 artifacts, about 2.2 GB): Roborazzi images render but can't be uploaded, so they can't be read from the check run until old artifacts are deleted or expire.
+- **Hide distractions, real numbers**: the phone page has no "last week" times yet. They need the phone's per-screen breakdown (InApp sections: Shorts, Reels, Explore, stories, comments, feed); show nothing where there is no number.
+- **Quick Strict "Computers and browsers" and "other phones"** need the database change in `docs/work/blocking-r3/quick-strict-migration.md` (parts 1-5, and part 6 for other phones). Until then Quick Strict locks this phone only, and the "Where" choice isn't shown.
+- **Quick Strict after a restart with the clock moved ahead** can end early: across a restart only the wall clock is known.
+- **CI artifact storage is full** (96 artifacts, about 2.2 GB): the upload step now continues, so releases publish, but Roborazzi images can't be downloaded from pull-request runs until old artifacts are deleted or expire. Main publishes them to the `screenshots` release and the `ci-screenshots` branch.

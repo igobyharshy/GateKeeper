@@ -31,11 +31,13 @@ export function IBtn({ icon, label, kind, sm, className, ...rest }: {
 }
 
 /** [kind] is the M3 chip type: assist (an action), filter (on/off, shows a check) or input (something entered). */
-export function Chip({ children, icon, sel, onClick, title, kind }: {
+export function Chip({ children, icon, sel, onClick, title, kind, label }: {
   children: ReactNode; icon?: IconName; sel?: boolean; onClick?: () => void; title?: string; kind?: 'assist' | 'filter' | 'input'
+  /** An accessible name that says more than the visible text (it must contain it). */
+  label?: string
 }) {
   return (
-    <button type="button" title={title} className={cx('chip state', kind && `chip-${kind}`, sel && 'sel', icon && 'has-lead')} onClick={onClick} aria-pressed={sel}>
+    <button type="button" title={title} aria-label={label} className={cx('chip state', kind && `chip-${kind}`, sel && 'sel', icon && 'has-lead')} onClick={onClick} aria-pressed={sel}>
       {sel ? <Icon name="check" /> : icon && <Icon name={icon} />}
       {children}
     </button>
@@ -507,8 +509,10 @@ export const SheetHeadSlot = createContext<HTMLElement | null>(null)
 /** True inside a dialog or sheet: pickers there open as dropdowns, never as a second sheet. */
 export const InSheet = createContext(false)
 
-export function Dialog({ title, onClose, children, actions, width = 520, close, className, onBack, view, initialFocus, full }: {
+export function Dialog({ title, onClose, children, actions, width = 520, close, closeAbove, className, onBack, view, initialFocus, full }: {
   title: ReactNode; onClose: () => void; children: ReactNode; actions?: ReactNode; width?: number; close?: boolean; className?: string
+  /** Phones: the close button floats above the sheet, centred, where the thumb taps to leave anyway (computers: in the title). */
+  closeAbove?: boolean
   onBack?: () => void; view?: string; initialFocus?: RefObject<HTMLElement | null>; full?: boolean
 }) {
   useEsc(onBack ?? onClose)
@@ -552,13 +556,14 @@ export function Dialog({ title, onClose, children, actions, width = 520, close, 
   }
   return createPortal(
     <div className="scrim sheet-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={cx('dialog', full && 'full', scrolled && 'scrolled', className)} role="dialog" aria-modal aria-labelledby={titleId}
+      <div ref={box} className={cx('dialog', full && 'full', scrolled && 'scrolled', closeAbove && narrow && 'close-above', className)} role="dialog" aria-modal aria-labelledby={titleId}
         style={{ ...(narrow ? {} : { width, maxWidth: 'calc(100vw - 32px)' }), transform: dy ? `translateY(${dy}px)` : undefined }}>
+        {closeAbove && narrow && <IBtn className="sheet-x-above" icon="close" label="Close" onClick={onClose} />}
         <div className="sheet-handle" {...drag}><i /></div>
         <div className="dialog-title">
           {onBack && <IBtn icon="back" label="Back" onClick={onBack} />}
           <h2 className="t-hs grow" id={titleId} ref={head} tabIndex={-1}>{title}</h2>
-          {close && <IBtn className="sheet-x" icon="close" label="Close" onClick={onClose} />}
+          {(close || (closeAbove && !narrow)) && <IBtn className="sheet-x" icon="close" label="Close" onClick={onClose} />}
           <div className="dialog-slot" ref={setSlot} />
         </div>
         <div key={view} ref={body} className={cx('col gap-12 dialog-body', step)} style={firstHeight && view !== undefined ? { minHeight: firstHeight } : undefined}

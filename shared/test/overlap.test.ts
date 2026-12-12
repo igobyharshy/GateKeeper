@@ -1,7 +1,7 @@
 // Run: npx esbuild shared/test/overlap.test.ts --bundle --platform=node --outfile=/tmp/t.cjs && node /tmp/t.cjs
 import assert from 'node:assert/strict'
 import { siteBreakdown } from '../breakdown'
-import { indexCategories } from '../stats'
+import { indexCategories, siteOfTitle, withTitleSite } from '../stats'
 import { activityOf, type Ev } from '../overlap'
 import type { Category, Device } from '../model'
 
@@ -81,9 +81,10 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(a.stats.sameTimeS, 0)
 }
 
-// 6–7. A phone's browser (Build 37): everything in it is its line (YouTube too), the minute a page
-//    covers is rated by that page (youtube.com = Brain Rot), and inside it the time breaks down by
-//    site and page, the unread part included, adding up to the browser's whole time.
+// 6–7. A phone's browser: a page whose site was read is that site's line, the same as on a computer
+//    (youtube.com is youtube.com, whichever browser showed it); the minute a page covers is rated
+//    by that page (youtube.com = Brain Rot); only the unread part stays the browser's line. Nothing
+//    is lost or counted twice: the lines add up to the browser's whole time.
 {
   const ff = 'org.mozilla.firefox'
   const a = activityOf([
@@ -92,14 +93,65 @@ const mins = (s: number) => Math.round(s / 60)
     ev({ device_id: 'phone', source: 'web', app: ff, app_name: 'Firefox', domain: 'youtube.com', title: 'A video - YouTube', s: 10, e: 35 }),
   ], idx, devices)
   assert.equal(mins(a.stats.totalS), 40)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 25, 'the site is its own line')
+  assert.equal(line('web:example.com'), 10)
   const fx = a.stats.items.find((i) => i.label === 'Firefox')!
-  assert.equal(mins(fx.seconds), 40, 'the browser keeps all its time')
-  assert.equal(a.stats.items.find((i) => i.domain === 'youtube.com'), undefined)
+  assert.equal(mins(fx.seconds), 5, 'the browser keeps only what no page was read for')
+  assert.equal(a.stats.items.reduce((x, i) => x + i.seconds, 0), a.stats.totalS, 'adds up')
   assert.equal(mins(a.stats.lowS), 25, 'the video is Brain Rot, whatever app showed it')
+  const yt = a.stats.items.find((i) => i.key === 'web:youtube.com')!
+  assert.equal(yt.domain, 'youtube.com')
+  assert.equal(mins(yt.pages!.reduce((x, p) => x + p.seconds, 0)), 25, "the site's pages are inside it")
   const b = siteBreakdown('browser', fx.pages!)
-  const by = Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)]))
-  assert.deepEqual(by, { 'youtube.com': 25, 'example.com': 10, 'Page not read': 5 })
-  assert.equal(b.groups.reduce((x, n) => x + n.seconds, 0), fx.seconds, 'adds up')
+  assert.deepEqual(Object.fromEntries(b.groups.map((n) => [n.label, mins(n.seconds)])), { 'Page not read': 5 })
+}
+
+// 6b. What the phone app really sends (Builds 36–37): its browser's time cut into pieces, each an
+//     "app" row naming the page's site; a piece with no site is the browser's own. Sites are lines.
+{
+  const ff = 'org.mozilla.firefox'
+  const a = activityOf([
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', domain: 'youtube.com', url: 'https://youtube.com/watch?v=1', title: 'A video', s: 0, e: 30 }),
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', domain: 'x.com', url: 'https://x.com/home', title: 'Home', s: 30, e: 39 }),
+    ev({ device_id: 'phone', source: 'app', app: ff, app_name: 'Firefox', s: 39, e: 42 }),
+  ], idx, devices)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 30, 'a phone page is its site\'s line')
+  assert.equal(line('web:x.com'), 9)
+  assert.equal(line('app:firefox'), 3, 'only the unread piece is Firefox')
+  assert.equal(mins(a.stats.totalS), 42, 'adds up, nothing twice')
+  assert.equal(mins(a.stats.lowS), 30)
+}
+
+// 6c. A PC browser without the extension: a window whose title names its site is that site's line
+//     (read when the Dashboard loads); where the extension reported the site, its report wins.
+{
+  const w = (title: string, s: number, e: number) => withTitleSite(ev({ app: 'librewolf.exe', app_name: 'LibreWolf', title, s, e }))
+  const a = activityOf([
+    w('A video - YouTube \u2014 LibreWolf', 0, 20),
+    w('Home / X \u2014 LibreWolf', 20, 26),
+    w('example.org/page \u2014 LibreWolf', 26, 30),
+    w('Some article \u2014 LibreWolf', 30, 34),
+  ], idx, devices)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:youtube.com'), 20)
+  assert.equal(line('web:x.com'), 6)
+  assert.equal(line('web:example.org'), 4)
+  assert.equal(line('app:librewolf'), 4, 'a title naming no site stays the browser\'s')
+  assert.equal(mins(a.stats.lowS), 20, 'rated by the site')
+  assert.equal(mins(a.stats.totalS), 34)
+  assert.equal(siteOfTitle('Inbox (3) - someone@example.com - Gmail - Google Chrome'), 'mail.google.com')
+  assert.equal(siteOfTitle('(2) Watch this - YouTube - Personal - Microsoft\u200b Edge'), 'youtube.com')
+  assert.equal(siteOfTitle('Part 1 - X \u2014 Mozilla Firefox'), null, 'an "X" that is not after a slash is not x.com')
+  assert.equal(siteOfTitle('New Tab \u2014 LibreWolf'), null)
+  // The extension in the same browser on the same computer wins over the title.
+  const b = activityOf([
+    w('A video - YouTube \u2014 LibreWolf', 0, 20),
+    ev({ device_id: 'oldvivaldi', source: 'web', app: 'firefox', domain: 'm.example.net', title: 'x', s: 0, e: 20 }),
+  ], idx, devices)
+  assert.equal(mins(b.stats.items.find((i) => i.key === 'web:m.example.net')?.seconds ?? 0), 20)
+  assert.equal(mins(b.stats.totalS), 20)
 }
 
 console.log('overlap: all passed')

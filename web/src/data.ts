@@ -11,7 +11,7 @@ import { useStore } from './store'
 import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
-import { computeDay, makeCategorizer, scoreDay, starsFor, type DayStats } from '../../shared/stats'
+import { computeDay, makeCategorizer, scoreDay, starsFor, withTitleSite, type DayStats } from '../../shared/stats'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -107,7 +107,8 @@ export async function loadDays(from: string, toExclusive: string, today: string,
     const hi = addKey(missing[missing.length - 1], 1)
     const rows = await fetchRows(lo, hi, dsm)
     const byDay = new Map<string, UsageRow[]>()
-    for (const r of rows) {
+    for (const r0 of rows) {
+      const r = withTitleSite(r0)
       const k = String(r.day)
       let l = byDay.get(k)
       if (!l) byDay.set(k, (l = []))
@@ -225,7 +226,7 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
     if (data.length < 1000) break
   }
   // Whole events first (a page shown before the day can name what played in it), then cut to the day.
-  return fillPhoneMedia(out).flatMap((v) => {
+  return fillPhoneMedia(out).map(withTitleSite).flatMap((v) => {
     const s = Math.max(a, v.s), e = Math.min(b, v.e)
     return e > s ? [{ ...v, s, e }] : []
   })

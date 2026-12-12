@@ -9,16 +9,17 @@ import { levelOf, scopeLabel } from '../share'
 import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
 import { fmtDuration, levelFor, makeCategorizer, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
-import { Icon } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
-import { DeviceMenu } from '../activity/DeviceMenu'
-import { PeriodList, useDayRows, useWeekRows } from '../activity/PeriodList'
+import { DeviceMenu, PickRow } from '../activity/DeviceMenu'
+import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
+import { DashPeriod } from '../activity/period'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
@@ -117,13 +118,17 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const tabs: { value: Tab; label: string }[] = strips0(span, n) ? [{ value: 'line', label: 'Timeline' }, { value: 'days', label: 'Days' }]
     : [{ value: 'line', label: 'Calendar' }, { value: 'weeks', label: 'Weeks' }, { value: 'days', label: 'Days' }]
   const open: Tab = !tabbed ? 'line' : !showLine ? 'days' : tabs.some((t) => t.value === tab) ? tab : 'line'
-  // Phones: one chip colours the timeline (and the lists' strips) by rating instead of by app. A
-  // calendar is always by rating.
+  // Phones: one filter chip colours the timeline (and the lists' strips) by rating instead of by app;
+  // a calendar is always by rating. Thumbs up/down says "worth" (F-003): not stars (the day's sit above),
+  // not faces (no shaming), not the palette (that's Appearance). One chip, not "Apps | Rating": the
+  // two-option control doesn't fit beside a month's three tabs on a 360 px phone.
   const byRating = rated && colorBy === 'worth'
   const ratingChip = phone && rated && scope.apps && !(open === 'line' && span !== 'day' && !strips0(span, n)) && (
-    <span className="colour-by"><Chip kind="filter" icon="palette" sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
+    <span className="colour-by"><Chip kind="filter" icon="worth" label={`Colour by ${RATING.toLowerCase()}`} sel={byRating} onClick={() => setColorBy(byRating ? 'apps' : 'worth')}>{RATING}</Chip></span>
   )
 
+  // Dev pages only (/dev/hero/…, /dev/app/…): another hero card to try in the real page.
+  const period = useMemo(() => ({ span, start, last, today, device, goDay: (k: string) => go('day', k) }), [span, start, last, today, device]) // eslint-disable-line react-hooks/exhaustive-deps
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
   const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
   const pathOf = (s: Span, k: string) => s === 'custom' ? `/range/${addKey(k, -13)}/${k}`
@@ -163,18 +168,26 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     return out
   }, [locate, keys, dsm])
 
-  // Phones keep the chip's place on the current period too (hidden), so the line never reflows.
-  const nowChip = (!isNow || phone) && <button type="button" className={cx('now-chip state', isNow && 'held')} aria-hidden={isNow || undefined} tabIndex={isNow ? -1 : undefined} onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  // Phones (F-001, F-006): the period is named once, in the top bar. The bar's right end is one fixed
+  // slot: "Today" (in every span) to come back, or on the current period its dates in grey.
+  const back = () => go(span === 'custom' ? 'day' : span, today)
+  const slot = (
+    <span className="dash-slot">
+      {isNow ? <span className="dash-date t-num">{phoneDates(span, start, last, today)}</span>
+        : <button type="button" className="now-chip state" onClick={back} aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined}>Today</button>}
+    </span>
+  )
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
-        {phone ? <SpanMenu span={span} onPick={pickSpan} /> : (
+        {phone ? <SpanMenu span={span} onPick={pickSpan} range={{ start: span === 'custom' ? start : addKey(today, -13), last: span === 'custom' ? last : today, today }}
+          onRange={(a, b) => { if (a === b) go('day', a); else goRange(a, b) }} /> : (
           <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
         )}
-        {rangeOpen && <RangePicker asSheet={phone} start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
+        {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
           onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
       </div>
-      {phone && <span className="spacer" />}
       <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
       <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
         onGo={(k) => go(span, k)} onRange={goRange} />
@@ -186,11 +199,10 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     <>
       {lens.readOnly ? (
         <>
-          <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} />
-          <div className="partner-line"><span className="t-tm c-muted">{title}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
+          <TopBar title={`${lens.name ?? 'Someone'}’s ${span === 'day' ? 'day' : 'days'}`} back={toPartners} actions={slot} />
+          <div className="partner-line"><span className="t-tm c-muted">{phoneTitle(span, start, last, today, isNow)}</span>{levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted">· Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}</div>
         </>
-      ) : <TopBar title={title} />}
-      <div className="dash-sub t-bm">{sub}{nowChip}</div>
+      ) : <TopBar title={phoneTitle(span, start, last, today, isNow)} actions={slot} />}
       {controls}
     </>
   ) : (
@@ -218,7 +230,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   )
 
   return (
-    <>
+    <DashPeriod.Provider value={period}>
       {head}
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
@@ -237,6 +249,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <>
           <Hero d={d} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
+            totalWord={span === 'day' ? '' : totalWord(span, start, last, today)}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
@@ -270,11 +283,41 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />
         </>
       )}
-    </>
+    </DashPeriod.Provider>
   )
 }
 
 const strips0 = (span: Span, n: number) => span === 'week' || (span === 'custom' && n <= 14)
+
+/** Day and month, with the year only when it isn't this one ("Nov 10 – 16", "Dec 28, 2025 – Jan 3, 2026"). */
+function shortRange(a: string, b: string, today: string) {
+  const other = a.slice(0, 4) !== today.slice(0, 4) || b.slice(0, 4) !== today.slice(0, 4)
+  return new Intl.DateTimeFormat([], { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) }).formatRange(parseIso(a), parseIso(b))
+}
+const otherYear = (k: string, today: string) => k.slice(0, 4) !== today.slice(0, 4)
+
+/**
+ * Phones: the period's one name, short enough to share the top bar with the "Today" chip at 130 % text
+ * on a 360 px phone ("Wed, Dec 30, 2025" is the longest day).
+ */
+function phoneTitle(span: Span, start: string, last: string, today: string, isNow: boolean): string {
+  if (span === 'day') {
+    if (start === today) return 'Today'
+    if (start === addKey(today, -1)) return 'Yesterday'
+    return parseIso(start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', ...(otherYear(start, today) ? { year: 'numeric' } : {}) })
+  }
+  if (span === 'week') return isNow ? 'Last 7 days' : shortRange(start, last, today)
+  if (span === 'month') return isNow ? 'This month' : parseIso(start).toLocaleDateString([], { month: 'long', ...(otherYear(start, today) ? { year: 'numeric' } : {}) })
+  return shortRange(start, last, today)
+}
+
+/** Phones, the current period: its dates, in grey beside the title (never the title again). */
+function phoneDates(span: Span, start: string, last: string, today: string): string {
+  if (span === 'day') return parseIso(start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })
+  if (span === 'month') return parseIso(start).toLocaleDateString([], { month: 'long' })
+  if (span === 'custom') return `${daysBetween(start, last) + 1} days`
+  return shortRange(start, last > today ? today : last, today)
+}
 
 /** Two arrows, always in the same place: one period back, one forward. */
 function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
@@ -297,55 +340,58 @@ function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
   )
 }
 
-/** Day / Week / Month / Custom as one dropdown (phones). */
-function SpanMenu({ span, onPick }: { span: Span; onPick: (s: Span) => void }) {
+/**
+ * Phones (F-007): the period's chip opens a sheet, Day / Week / Month / Custom range. Custom range is
+ * the sheet's second step (Back returns to the list), not a second sheet.
+ */
+function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Span) => void; range: { start: string; last: string; today: string }; onRange: (a: string, b: string) => void }) {
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', h)
-    return () => document.removeEventListener('pointerdown', h)
-  }, [open])
-  const items: [Span, string][] = [['day', 'Day'], ['week', 'Week'], ['month', 'Month'], ['custom', 'Custom range']]
+  const [view, setView] = useState<'list' | 'range'>('list')
+  const close = () => { setOpen(false); setView('list') }
+  const items: [Span, string, IconName][] = [['day', 'Day', 'today'], ['week', 'Week', 'week'], ['month', 'Month', 'month'], ['custom', 'Custom range', 'tune']]
+  const label = span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]
   return (
-    <div className="pop-wrap" ref={ref}>
-      <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">
-        {span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]}<Icon name="chevDown" size={18} />
+    <>
+      <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`Period: ${label}`}>
+        {label}<Icon name="chevDown" size={18} />
       </button>
       {open && (
-        <div className="menu" role="menu">
-          {items.map(([v, l]) => (
-            <button key={v} type="button" role="menuitemradio" aria-checked={span === v} className={cx('menu-item', span === v && 'sel')} onClick={() => { setOpen(false); onPick(v) }}>
-              <Icon name={v === 'day' ? 'today' : v === 'week' ? 'week' : v === 'month' ? 'month' : 'tune'} /><span className="grow">{l}</span>
-            </button>
-          ))}
-        </div>
+        <Dialog title={view === 'range' ? 'Custom range' : 'Period'} onClose={close} view={view} onBack={view === 'range' ? () => setView('list') : undefined}>
+          {view === 'list' ? (
+            <div className="pick-list" role="radiogroup" aria-label="Period">
+              {items.map(([v, l, icon]) => <PickRow key={v} icon={icon} label={l} sel={span === v} onClick={() => { if (v === 'custom') setView('range'); else { close(); onPick(v) } }} />)}
+            </div>
+          ) : <RangeBody {...range} onApply={(a, b) => { close(); onRange(a, b) }} />}
+        </Dialog>
       )}
-    </div>
+    </>
   )
 }
 
-/** Custom range: a few quick ones, or any two dates. A sheet on phones. */
-function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void; asSheet?: boolean }) {
-  const [a, setA] = useState(start)
-  const [b, setB] = useState(last)
+/** Custom range on desktop: a popover under the switcher. */
+function RangePicker({ start, last, today, onApply, onClose }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (asSheet) return
     const h = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose() }
     const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     document.addEventListener('mousedown', h)
     document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
-  }, [onClose, asSheet])
+  }, [onClose])
+  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range"><RangeBody start={start} last={last} today={today} onApply={onApply} /></div>
+}
+
+/** Custom range: a few quick ones, or any two dates. */
+function RangeBody({ start, last, today, onApply }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void }) {
+  const [a, setA] = useState(start)
+  const [b, setB] = useState(last)
   const ok = validKey(a) && validKey(b)
   const [lo, hi] = a <= b ? [a, b] : [b, a]
   const days = ok ? daysBetween(lo, hi > today ? today : hi) + 1 : 0
   const preset = (n: number) => onApply(addKey(today, -(n - 1)), today)
-  const body = (
+  return (
     <>
-      <div className="row gap-8 wrap">
+      <div className="row gap-8 wrap range-quick">
         {[[14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} onClick={() => preset(n as number)}>{l}</Chip>)}
       </div>
       <div className="range-dates">
@@ -358,13 +404,13 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
       </div>
     </>
   )
-  if (asSheet) return <Dialog title="Custom range" onClose={onClose} close>{body}</Dialog>
-  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">{body}</div>
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, totalWord, extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+  /** What the total covers, e.g. "this month" or "in October" (F-005: says what it covers). */
+  totalWord: string
   /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
   totals?: boolean; onTotals?: (t: boolean) => void
   /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
@@ -377,7 +423,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   // The other measure, always on show under the number: tap either to swap them.
-  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} in all`) : null
+  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
   const rated = anyRated(d.stats)
   const parts = split(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
@@ -391,10 +437,10 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="hero-top">
         <div className="col">
           {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? 'in all' : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : 'a day on average'}. Show ${other}`}>{fmtDuration(total)}</button>
           ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? 'in all' : 'a day'}</span>}
+            {per > 1 && <span>{all ? totalWord : 'a day on average'}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
