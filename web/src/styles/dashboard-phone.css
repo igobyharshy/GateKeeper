@@ -68,7 +68,6 @@
   .tl2-zoom .zbtns > .ibtn:not(.zfit) { display: none; }
   .tl2-zoom .zfit { display: grid; position: relative; width: 28px; height: 28px; color: var(--on-surface-variant); }
   .tl2-zoom .zfit::before { content: ''; position: absolute; inset: calc((28px - var(--target)) / 2); }
-  .tl2-zoom .zfit.held { visibility: hidden; }
   /* 44 px to touch under the 18 px bar and 16 px handles (the lanes stay clear above). */
   .zbar::before { content: ''; position: absolute; inset: -13px 0; }
   .zh::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; }
