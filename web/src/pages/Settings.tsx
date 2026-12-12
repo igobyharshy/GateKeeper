@@ -53,7 +53,8 @@ export default function Settings() {
   )
   // A phone: a list of sections, each its own page (web/src/settings/ via SettingsPhone.tsx).
   if (phone) {
-    const Page = PHONE_PAGES[SECTIONS.some((x) => x.id === section) ? section : '']
+    // 'timer' is a page under This phone (Floating timer), not a section of its own.
+    const Page = PHONE_PAGES[SECTIONS.some((x) => x.id === section) || section === 'timer' ? section : '']
     if (Page) return <Page />
     const cur = SECTIONS.find((x) => x.id === section)
     if (!cur) return <SettingsIndex />

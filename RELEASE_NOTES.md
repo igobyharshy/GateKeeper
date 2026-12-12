@@ -1,3 +1,22 @@
+## Gatekeeper Build 40 (phone app + web; install the new phone app)
+
+**Lock right from a block screen**
+- The block screen has **Lock for 15 min**: one tap turns on Strict Mode for that long. The arrow next to it picks another length: 5 min, 15 min, 1 hour or your own, up to 24 hours. It remembers your last choice.
+- Nothing ends it early: not a PIN, a wait, your charger or a partner. A longer lock replaces a shorter one; a shorter one never cuts a longer one.
+- The same button is on the short pause before you change a profile, in the phone app.
+- For now it locks this phone. Locking your computers and browsers from here comes later.
+
+**The short pause**
+- **Continue** fills up as the seconds run out, then you tap it. **Never mind** always leaves at once.
+
+**Hide distractions on the phone**
+- On Blocking, each app has its own card: what works in the app first (Shorts, Reels, Explore, comments and more), each with its own switch.
+- Everything else the browser extension can hide is under **More in browsers**, in the same card.
+
+**Floating timer** (off until you turn it on)
+- Settings › This phone › **Floating timer** shows a small timer over apps with a limit: time left, time in the app or time on the phone today.
+- Drag it anywhere. Tap it to hide it for a few minutes or in that app. It steps aside for the keyboard and full-screen video.
+
 ## Gatekeeper Build 26 (phone app + web + database; install the new phone app)
 
 **Partners** (was Shareables)

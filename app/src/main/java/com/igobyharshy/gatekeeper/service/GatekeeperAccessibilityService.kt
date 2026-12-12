@@ -32,6 +32,7 @@ import com.igobyharshy.gatekeeper.model.Condition
 import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.StrictMode
 import com.igobyharshy.gatekeeper.strict.StrictModeManager
+import com.igobyharshy.gatekeeper.timer.FloatingTimer
 import com.igobyharshy.gatekeeper.util.Apps
 import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDateTime
@@ -54,6 +55,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private lateinit var conditions: ConditionEvaluator
     private lateinit var overlay: BlockOverlay
     private lateinit var notifier: LimitNotifier
+    /** The floating timer (F-002); off unless turned on in Settings → This phone. */
+    private lateinit var timer: FloatingTimer
 
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("gatekeeper-rules").apply { start() }
@@ -94,6 +97,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         )
         overlay = BlockOverlay(this) { overlayUp = false }
         notifier = LimitNotifier(this)
+        timer = FloatingTimer(this, store).also { it.start() }
         ready = true
         // Calls, also with the screen off (Build 31).
         CallLog.get(this).start(worker) { cloudPrefs.trackCalls }
@@ -144,6 +148,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             MediaLog.get(this).notification(pkg, n, PageLog.get(this).siteAt(pkg, System.currentTimeMillis()))
             return
         }
+        // The floating timer follows the app in front (Gatekeeper's own screens included: it hides there).
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) timer.onForeground(pkg)
         if (pkg == packageName) return
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val texts = buildList {
@@ -179,6 +185,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         ready = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
+        main.post { if (::timer.isInitialized) timer.stop() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
         syncThread.quitSafely()
