@@ -219,7 +219,8 @@ export function appRules(it: Item, devices: Map<string, Device>): { exe: string 
   const exe = onPc && it.source !== 'web' && /\.exe$|^uwp:/.test(it.app) && !browserOfWindow(it.app) ? it.app.toLowerCase() : null
   const onPhone = [...it.devices.keys()].some((id) => devices.get(machineOf(id, devices))?.kind === 'android')
   const pkg = onPhone && it.source === 'app' && isPhoneApp(it.app) ? it.app : null
-  const block: Rule | null = it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain }
+  // A site known only by its name in window titles ("Aniwatch") has no address to block.
+  const block: Rule | null = it.source === 'web' && it.domain ? (it.domain.includes('.') ? { field: 'domain', op: 'equals', value: it.domain } : null)
     : exe ? { field: 'app', op: 'equals', value: exe, label: it.label }
       : pkg ? { field: 'app', op: 'equals', value: pkg, label: it.label } : null
   return { exe, block }
@@ -244,7 +245,7 @@ function ItemDetail({ it, total, idx, devices, period, onLocate, readOnly, lates
           <span className="t-tl ellipsis">{it.label}</span>
           <span className="t-bm c-muted">{fmtDuration(it.seconds)} · {Math.round((it.seconds / total) * 100)}% of the {period}</span>
         </div>
-        {it.source === 'web' && it.domain && <a className="ibtn state sm" href={`https://${it.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${it.domain}`} data-tip="Open site"><Icon name="open" /></a>}
+        {it.source === 'web' && it.domain?.includes('.') && <a className="ibtn state sm" href={`https://${it.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${it.domain}`} data-tip="Open site"><Icon name="open" /></a>}
       </div>
       <div className="detail-meta">
         {readOnly ? (

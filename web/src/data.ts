@@ -11,7 +11,7 @@ import { useStore } from './store'
 import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
-import { computeDay, makeCategorizer, scoreDay, starsFor, withTitleSite, type DayStats } from '../../shared/stats'
+import { computeDay, learnTitleSites, makeCategorizer, scoreDay, starsFor, withTitleSite, type DayStats } from '../../shared/stats'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -80,6 +80,19 @@ function dayStartAt(key: string, dsm: number): Date {
 // Rows ----------------------------------------------------------------------------------------
 
 const rowCache = new Map<string, UsageRow[]>()
+
+/** Site names learned from PC browser titles (learnTitleSites), kept on this device so every day uses them. */
+const TITLE_SITES_KEY = 'gk-title-sites'
+const titleSites: Map<string, string> = (() => {
+  try { return new Map(JSON.parse(localStorage.getItem(TITLE_SITES_KEY) ?? '[]') as [string, string][]) } catch { return new Map() }
+})()
+function learn(rows: Iterable<{ source: string; app: string; title: string | null; domain: string | null }>) {
+  const before = titleSites.size
+  learnTitleSites(rows, titleSites)
+  if (titleSites.size !== before) {
+    try { localStorage.setItem(TITLE_SITES_KEY, JSON.stringify([...titleSites].slice(-500))) } catch { /* private mode */ }
+  }
+}
 let cacheUser = ''
 
 async function fetchRows(from: string, toExclusive: string, dsm: number): Promise<UsageRow[]> {
@@ -107,8 +120,9 @@ export async function loadDays(from: string, toExclusive: string, today: string,
     const hi = addKey(missing[missing.length - 1], 1)
     const rows = await fetchRows(lo, hi, dsm)
     const byDay = new Map<string, UsageRow[]>()
+    learn(rows)
     for (const r0 of rows) {
-      const r = withTitleSite(r0)
+      const r = withTitleSite(r0, titleSites)
       const k = String(r.day)
       let l = byDay.get(k)
       if (!l) byDay.set(k, (l = []))
@@ -226,7 +240,8 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
     if (data.length < 1000) break
   }
   // Whole events first (a page shown before the day can name what played in it), then cut to the day.
-  return fillPhoneMedia(out).map(withTitleSite).flatMap((v) => {
+  learn(out)
+  return fillPhoneMedia(out).map((v) => withTitleSite(v, titleSites)).flatMap((v) => {
     const s = Math.max(a, v.s), e = Math.min(b, v.e)
     return e > s ? [{ ...v, s, e }] : []
   })

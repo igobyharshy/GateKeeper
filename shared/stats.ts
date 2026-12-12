@@ -65,10 +65,51 @@ export function siteOfTitle(title: string | null | undefined): string | null {
   return TITLE_SITES[last.toLowerCase()] ?? null
 }
 
-/** A PC browser window with its site read from the title (see siteOfTitle); others unchanged. */
-export function withTitleSite<T extends { source: string; app: string; title: string | null; domain: string | null }>(r: T): T {
+/** A title's first and last parts ("Episode 13 | Aniwatch" → Episode 13, Aniwatch), without the browser's name. */
+function titleEnds(title: string | null | undefined): { first: string; last: string; whole: string } | null {
+  let t = (title ?? '').trim()
+  for (let i = 0; i < 3; i++) t = t.replace(BROWSER_TAIL, '').trim()
+  t = t.replace(/^\(\d+\+?\)\s*/, '').trim()
+  const parts = t.split(/\s[-\u2014\u2013|\u00b7]\s/).map((x) => x.trim()).filter(Boolean)
+  if (parts.length < 2) return null
+  return { first: parts[0], last: parts[parts.length - 1], whole: t }
+}
+
+/** A part that can be a site's name: short, with letters, not a number or a counter. */
+const nameLike = (x: string) => x.length >= 2 && x.length <= 40 && /\p{L}/u.test(x) && x.split(/\s+/).length <= 4 && !/^(new tab|untitled|home|loading)/i.test(x)
+
+/**
+ * Site names learned from PC browser windows the extension didn't report (Build 40): a title's last
+ * part that comes back on two or more different pages is the site's name ("…Episode 13 | Aniwatch",
+ * "…Episode 11 | Aniwatch" → Aniwatch). Adds to [names] (lower-case → as written) and returns it.
+ */
+export function learnTitleSites(rows: Iterable<{ source: string; app: string; title: string | null; domain: string | null }>, names: Map<string, string> = new Map()): Map<string, string> {
+  const seen = new Map<string, { name: string; pages: Set<string> }>()
+  for (const r of rows) {
+    if (r.source !== 'window' || r.domain || !browserOfWindow(r.app) || siteOfTitle(r.title)) continue
+    const t = titleEnds(r.title)
+    if (!t || !nameLike(t.last)) continue
+    const k = t.last.toLowerCase()
+    let v = seen.get(k)
+    if (!v) seen.set(k, (v = { name: t.last, pages: new Set() }))
+    v.pages.add(t.whole.toLowerCase())
+  }
+  for (const [k, v] of seen) if (v.pages.size >= 2 && !names.has(k)) names.set(k, v.name)
+  return names
+}
+
+/**
+ * A PC browser window with its site read from the title: an address or a well-known site (see
+ * siteOfTitle), else a site name learned from its other pages (learnTitleSites), at the end of the
+ * title or, on the site's own front page, at its start. Others unchanged.
+ */
+export function withTitleSite<T extends { source: string; app: string; title: string | null; domain: string | null }>(r: T, names?: Map<string, string>): T {
   if (r.source !== 'window' || r.domain || !browserOfWindow(r.app)) return r
-  const d = siteOfTitle(r.title)
+  let d = siteOfTitle(r.title)
+  if (!d && names?.size) {
+    const t = titleEnds(r.title)
+    if (t) d = names.get(t.last.toLowerCase()) ?? names.get(t.first.toLowerCase()) ?? null
+  }
   return d ? { ...r, domain: d } : r
 }
 

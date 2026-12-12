@@ -1,7 +1,7 @@
 // Run: npx esbuild shared/test/overlap.test.ts --bundle --platform=node --outfile=/tmp/t.cjs && node /tmp/t.cjs
 import assert from 'node:assert/strict'
 import { siteBreakdown } from '../breakdown'
-import { indexCategories, siteOfTitle, withTitleSite } from '../stats'
+import { indexCategories, learnTitleSites, siteOfTitle, withTitleSite } from '../stats'
 import { activityOf, type Ev } from '../overlap'
 import type { Category, Device } from '../model'
 
@@ -152,6 +152,25 @@ const mins = (s: number) => Math.round(s / 60)
   ], idx, devices)
   assert.equal(mins(b.stats.items.find((i) => i.key === 'web:m.example.net')?.seconds ?? 0), 20)
   assert.equal(mins(b.stats.totalS), 20)
+}
+
+// 6d. A site the Dashboard doesn't know by name: a title ending that comes back on different pages is
+//     that site's line ("…Episode 13 | Aniwatch"), its front page too ("Aniwatch | Watch anime…").
+{
+  const raw = [
+    ev({ app: 'vivaldi.exe', app_name: 'Vivaldi', title: 'Show Episode 13 English Subbed | Aniwatch - Vivaldi', s: 0, e: 20 }),
+    ev({ app: 'vivaldi.exe', app_name: 'Vivaldi', title: 'Show Episode 11 English Subbed | Aniwatch - Vivaldi', s: 20, e: 30 }),
+    ev({ app: 'vivaldi.exe', app_name: 'Vivaldi', title: 'Aniwatch | Watch Anime Online Free HD Streaming - Vivaldi', s: 30, e: 32 }),
+    ev({ app: 'vivaldi.exe', app_name: 'Vivaldi', title: 'Some one-off page - Vivaldi', s: 32, e: 36 }),
+    ev({ app: 'vivaldi.exe', app_name: 'Vivaldi', title: 'Inbox - Mail - Vivaldi', s: 36, e: 40 }),
+  ]
+  const names = learnTitleSites(raw)
+  assert.deepEqual([...names.values()], ['Aniwatch'], 'a name seen on one page only is not learned')
+  const a = activityOf(raw.map((r) => withTitleSite(r, names)), idx, devices)
+  const line = (k: string) => mins(a.stats.items.find((i) => i.key === k)?.seconds ?? 0)
+  assert.equal(line('web:Aniwatch'), 32, 'episodes and the front page are one line')
+  assert.equal(line('app:vivaldi'), 8, 'the rest stays the browser\'s')
+  assert.equal(mins(a.stats.totalS), 40)
 }
 
 console.log('overlap: all passed')

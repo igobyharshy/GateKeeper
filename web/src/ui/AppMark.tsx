@@ -88,7 +88,8 @@ function tint(s: string) {
 }
 
 export function AppMark({ label, domain, app, web, size = 32, className }: { label: string; domain?: string | null; app?: string | null; web?: boolean; size?: number; className?: string }) {
-  const b = brandOf(label, domain, app)
+  // A site's line never borrows its browser's icon (the app of a site line is the browser that showed it).
+  const b = brandOf(label, domain, web ? null : app)
   const style = { width: size, height: size, borderRadius: Math.round(size * 0.28) }
   if (b) {
     const I = b.icon
