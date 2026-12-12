@@ -54,6 +54,9 @@ DEV = [(f"hero{n}", f"/dev/hero/{n}", {"el": ".hero"}) for n in (1, 2, 3)] + \
       [(f"app{n}", f"/dev/app/{n}", {"sheet": True, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)] + \
       [(f"app{n}-insta", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900)]}) for n in (1, 2, 3)] + \
       [(f"app{n}-tall", f"/dev/app/{n}", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]
+# Variation 2's other views (tap Instagram: it has a limit and blocks).
+DEV += [(f"app2-{k}", "/dev/app/2", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), text("Instagram"), wait(900), text(label), wait(500)]})
+        for k, label in (("7days", "7 days"), ("30days", "30 days"), ("pattern", "Pattern"))]
 # The variations on "your data" (/me): the fixture account stands in for the signed-in owner.
 DEV += [(f"hero{n}-me", f"/dev/hero/{n}/me", {"el": ".hero"}) for n in (1, 2, 3)] + \
        [(f"app{n}-me", f"/dev/app/{n}/me", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}) for n in (1, 2, 3)]
