@@ -116,11 +116,23 @@ function DayBars({ a, n }: { a: AppData; n: 7 | 30 }) {
     </div>
   )
   const cur = xs[Math.min(sel, xs.length - 1)]
+  const pickAt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setSel(Math.max(0, Math.min(xs.length - 1, Math.floor(((e.clientX - r.left) / r.width) * xs.length))))
+  }
   return (
     <div className="col gap-8">
-      <div className="ad-bars thirty" role="radiogroup" aria-label="The last 30 days">
+      <div className="ad-bars thirty" role="radiogroup" aria-label="The last 30 days"
+        onPointerDown={(e) => { pickAt(e); e.currentTarget.setPointerCapture?.(e.pointerId) }} onPointerMove={(e) => e.buttons && pickAt(e)}>
         {xs.map((x, i) => (
           <button key={x.key} type="button" role="radio" aria-checked={i === sel} className={cx('ad-bar state', i === sel && 'on')} onClick={() => setSel(i)}
+            tabIndex={i === sel ? 0 : -1} onKeyDown={(e) => {
+              if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+              e.preventDefault()
+              const next = Math.max(0, Math.min(xs.length - 1, i + (e.key === 'ArrowLeft' ? -1 : 1)))
+              setSel(next)
+              ;(e.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus()
+            }}
             aria-label={`${dateOf(x.key)}: ${x.tracked ? fmtDuration(x.s) : 'nothing tracked'}`}>
             <span className="ad-bar-track">{bar(x)}</span>
           </button>

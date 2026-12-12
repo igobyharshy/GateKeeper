@@ -2,7 +2,7 @@
 // All three: the same head (number, what it is, trend, stars), one height whatever the data, ratings
 // and devices never in one flow, the top 3 devices and "+N more" (which opens the device sheet), and
 // "at the same time" with the devices.
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useLens } from '../../lens'
 import { fmtDuration } from '../../../../shared/stats'
 import type { Device } from '../../../../shared/model'
@@ -31,32 +31,32 @@ function useHero(p: HeroProps) {
   }
 }
 
-/** The number, what it is, how it compares, and the stars. Each span keeps one height. */
+/**
+ * The number and the stars on one row (the stars drop under the number when large text leaves no
+ * room), then what the number is and how it compares, full width. Each span keeps one height.
+ */
 function Head(p: HeroProps & { total: number }) {
   const other = p.per > 1 && p.onTotals ? (p.all ? `${fmtDuration(p.d.stats.totalS / p.per)} a day` : `${fmtDuration(p.d.stats.totalS)} ${p.totalWord}`) : null
   const trend = !!p.prevTotal && !p.all ? <><Trend now={p.total} before={p.prevTotal} /><span>vs {p.periodWord}{p.soFar ? ' so far' : ''}</span></> : null
   return (
     <div className="vh-head">
-      <div className="vh-main">
+      <div className="vh-row1">
         {other ? (
           <button type="button" className="hero-num hero-swap t-num" onClick={() => p.onTotals!(!p.all)} aria-label={`${fmtDuration(p.total)} ${p.all ? p.totalWord : 'a day on average'}. Show ${other}`}>{fmtDuration(p.total)}</button>
         ) : <span className="hero-num t-num">{fmtDuration(p.total)}</span>}
-        {p.span === 'day' ? (
-          <span className="vh-line">{trend ?? (p.soFar ? <span>so far today</span> : null)}</span>
-        ) : (
-          <>
-            <span className="vh-line">{p.all ? p.totalWord : 'a day on average'}</span>
-            <span className="vh-line">{trend}</span>
-            {other && <button type="button" className="hero-other state" onClick={() => p.onTotals!(!p.all)}><span className="t-num">{other}</span><Icon name="reorder" size={16} /></button>}
-          </>
-        )}
-      </div>
-      <div className="hero-score">
-        <span role="img" aria-label={p.d.score ? `${p.d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+        <span className="vh-stars" role="img" aria-label={p.d.score ? `${p.d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
           <Stars n={p.d.score ? p.d.score.stars : null} size={22} label={false} />
         </span>
-        {p.level}
       </div>
+      {p.span === 'day' ? (
+        <span className="vh-line">{trend ?? (p.soFar ? <span>so far today</span> : null)}</span>
+      ) : (
+        <>
+          <span className="vh-line tall"><span>{p.all ? p.totalWord : 'a day on average'}</span>{p.level && <span className="vh-level">{p.level}</span>}</span>
+          <span className="vh-line">{trend}</span>
+          {other && <button type="button" className="hero-other state" onClick={() => p.onTotals!(!p.all)}><span className="t-num">{other}</span><Icon name="reorder" size={16} /></button>}
+        </>
+      )}
     </div>
   )
 }
@@ -183,10 +183,20 @@ export function HeroSwitch(p: HeroProps) {
 export function HeroTiles(p: HeroProps) {
   const h = useHero(p)
   const { open, sheet } = useSheet(p, h.same)
-  // Long times (a month's totals) leave room for two devices on the line, not three.
-  const shown = h.top.slice(0, h.top.some((m) => fmtDuration(m.s).length > 7) ? 2 : 3)
-  const more = h.machines.length - shown.length
   const cur = p.device !== 'all' ? h.machines.find((m) => m.d.id === p.device) : null
+  // The line shows the busiest devices that fit (three, usually); the rest are "+N".
+  const line = useRef<HTMLSpanElement>(null)
+  const [fit, setFit] = useState(3)
+  useLayoutEffect(() => {
+    const el = line.current
+    if (!el) return
+    const count = () => { const kids = [...el.children] as HTMLElement[]; setFit(kids.filter((k) => k.offsetTop === kids[0]?.offsetTop).length) }
+    count()
+    const ro = new ResizeObserver(count)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [h.machines.length, cur])
+  const more = h.machines.length - Math.min(fit, 3)
   return (
     <section className="hero card vh v3">
       <Head {...p} total={h.total} />
@@ -195,8 +205,10 @@ export function HeroTiles(p: HeroProps) {
         : <p className="vh-unrated">Rate your categories to see how the time went.</p>}
       <button type="button" className="vh-devline state" onClick={open} aria-haspopup="dialog"
         aria-label={`Devices: ${h.machines.map((m) => `${devName(m.d)} ${fmtDuration(m.s)}`).join(', ')}`}>
-        {cur ? <span className="vh-devline-item"><Icon name={deviceIcon(cur.d.kind)} size={18} /><span className="ellipsis">{devName(cur.d)}</span></span>
-          : shown.map((m) => <span key={m.d.id} className="vh-devline-item"><Icon name={deviceIcon(m.d.kind)} size={18} /><span className="t-num">{fmtDuration(m.s)}</span></span>)}
+        <span className="vh-devline-items" ref={line}>
+          {cur ? <span className="vh-devline-item"><Icon name={deviceIcon(cur.d.kind)} size={18} /><span className="ellipsis">{devName(cur.d)}</span></span>
+            : h.top.map((m) => <span key={m.d.id} className="vh-devline-item"><Icon name={deviceIcon(m.d.kind)} size={18} /><span className="t-num">{fmtDuration(m.s)}</span></span>)}
+        </span>
         {!cur && more > 0 && <span className="vh-devline-more">+{more}</span>}
         <Icon name="chevRight" size={20} className="vh-devline-chev" />
       </button>

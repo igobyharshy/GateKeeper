@@ -3,11 +3,14 @@
 
 /* ---------- Hero, shared head: each span keeps one height (lines are reserved even when empty). ---------- */
 .vh { gap: var(--space-4); }
-.vh-head { display: flex; align-items: flex-start; gap: var(--space-3); }
-.vh-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.vh .hero-num { font: var(--t-display); }
+.vh-head { display: flex; flex-direction: column; }
+.vh-row1 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--space-3); }
+.vh .hero-num { font: var(--t-display); white-space: nowrap; }
+.vh-stars { display: flex; margin-left: auto; }
 .vh-line { display: flex; align-items: center; gap: var(--space-2); min-height: 20px; font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); white-space: nowrap; }
-.vh .hero-score { flex: none; }
+/* Weeks and months: the level sits at the end of the first line, which always has room for it. */
+.vh-line.tall { min-height: 32px; }
+.vh-level { margin-left: auto; }
 
 /* Cells: a rating (or a device) over its time; a button that shows only what's in it. */
 .vh-cell { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-width: 0; min-height: var(--target);
@@ -20,9 +23,10 @@
 .vh-unrated { margin: 0; min-height: var(--target); font: var(--t-body-m); color: var(--on-surface-variant); }
 
 /* 1 · Two sections. */
-.vh-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
-.vh-cells .vh-cell { margin: 0; }
-.vh-cells .vh-cell:first-child { margin-left: calc(-1 * var(--space-2)); }
+/* Three on a row; with large text a cell moves to the next row whole, never breaking its label. */
+.vh-cells { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: 0 calc(-1 * var(--space-2)); }
+.vh-cells .vh-cell { flex: 1 0 auto; margin: 0; }
+.vh-cells .vh-cell-label { white-space: nowrap; }
 .vh-rule { height: 1px; margin: 0 calc(-1 * var(--card-pad)); background: var(--outline-variant); }
 .vh-devs { display: flex; flex-direction: column; }
 .vh-h { font: var(--t-title-s); color: var(--on-surface); margin-bottom: var(--space-1); }
@@ -52,10 +56,13 @@
 .vh-cell.tile .vh-cell-label { gap: var(--space-1); white-space: nowrap; }
 .vh-devline { display: flex; align-items: center; gap: var(--space-4); min-height: var(--target); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)); padding: 0 var(--space-2);
   border: 0; border-radius: var(--r-sm); background: none; color: var(--on-surface); font: var(--t-label-l); text-align: left; }
-.vh-devline-item { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; white-space: nowrap; }
+/* As many devices as fit on the line (the rest wrap out of sight and count in "+N"). */
+.vh-devline-items { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: var(--space-4); height: 24px; overflow: hidden; align-items: center; }
+.vh-devline-item { flex: none; display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; white-space: nowrap; }
 .vh-devline-item > .icon { flex: none; color: var(--on-surface-variant); }
 .vh-devline-more { color: var(--on-surface-variant); }
-.vh-devline-chev { margin-left: auto; flex: none; color: var(--on-surface-variant); }
+.vh-devline-more { flex: none; }
+.vh-devline-chev { flex: none; color: var(--on-surface-variant); }
 
 /* ---------- App detail ---------- */
 .ad .dialog-body { gap: var(--section-gap); }
@@ -85,7 +92,10 @@ button.ad-pill::before { content: ''; position: absolute; inset: calc((32px - va
 
 /* Day bars: seven are buttons a seventh of the width each; thirty are picked, then opened. */
 .ad-bars { display: flex; align-items: stretch; height: 128px; }
-.ad-bars.seven { gap: var(--space-2); }
+.ad-bars.seven { margin: 0 calc(-1 * var(--space-4)); }
+.ad-bars.seven .ad-bar { padding: 0 var(--space-1); }
+/* Thirty bars are one strip: a finger picks the day under it (and can slide along); the Open button opens it. */
+.ad-bars.thirty { touch-action: pan-y; }
 .ad-bar { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--on-surface-variant); }
 .ad-bar-track { flex: 1; display: flex; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--outline-variant); }
 .ad-bar-track > i { display: block; width: 60%; max-width: 24px; border-radius: var(--r-xs) var(--r-xs) 0 0; background: var(--primary); }

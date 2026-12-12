@@ -104,6 +104,7 @@
    is picked (a long name ends in "…"; the sheet shows it whole), so the controls beside it never move.
    The period chip is the row's first item: its width moves nothing. */
 @media (max-width: 860px) {
+  .dash-bar > .pop-wrap { display: flex; }
   .dash-bar .dev-btn { flex: 0 1 auto; min-width: 0; width: 8.25em; gap: var(--space-1); padding: 0 var(--space-2) 0 var(--space-3); }
   .dev-btn-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 

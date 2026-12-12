@@ -14,6 +14,10 @@ HERE = os.path.dirname(__file__)
 FIX = {"normal": json.load(open(os.path.join(HERE, "fixture.json"))), "worst": json.load(open(os.path.join(HERE, "fixture_worst.json")))}
 BASE = os.environ.get("BASE", "http://localhost:4173")
 H = 915
+# Android's text zoom, emulated: every element's font size and line height times [z], once each
+# (the app's type tokens are px, so a larger root font size wouldn't show it).
+ZOOM = """(z) => { const all = [...document.querySelectorAll('body *')].filter(e => !e.dataset.z); const cs = all.map(e => { const c = getComputedStyle(e); return [parseFloat(c.fontSize), parseFloat(c.lineHeight)] });
+  all.forEach((e, i) => { const [f, l] = cs[i]; e.dataset.z = '1'; e.style.fontSize = (f * z) + 'px'; if (!isNaN(l)) e.style.lineHeight = (l * z) + 'px' }) }"""
 
 
 def zoom_btn(p):
@@ -65,8 +69,6 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
     embed = not desktop
     ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true" if embed else "false", "true" if embed else "false"))
-    if o.get("scale"):
-        ctx.add_init_script("document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '%d%%' })" % o["scale"])
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
@@ -75,10 +77,13 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
         path = "/".join(parts[:4] + ["w"] + parts[4:])
     page.goto(BASE + path + (("&" if "?" in path else "?") + "embed=android" if embed else ""))
     page.wait_for_timeout(1800)
+    z = o.get("scale") or (130 if "--text130" in sys.argv else None)
+    if z: page.evaluate(ZOOM, z / 100)
     for a in o.get("acts", []):
         a(page)
     page.wait_for_timeout(400)
-    fn = f"{out}/{name}_{width}{'_dark' if dark else ''}{'_worst' if fx == 'worst' else ''}.png"
+    if z: page.evaluate(ZOOM, z / 100); page.wait_for_timeout(200)
+    fn = f"{out}/{name}_{width}{'_dark' if dark else ''}{'_worst' if fx == 'worst' else ''}{'_130' if z else ''}.png"
     if o.get("el"):
         page.locator(o["el"]).first.screenshot(path=fn)
     else:
