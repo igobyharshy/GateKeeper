@@ -243,6 +243,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <>
           <Hero d={d} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
+            totalWord={span === 'week' ? (last === today ? 'in the last 7 days' : 'in these 7 days') : span === 'month' ? (isNow ? 'this month' : `in ${parseIso(start).toLocaleDateString([], { month: 'long' })}`) : 'in this period'}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); if (w && !phone) whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}
             extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
@@ -368,9 +369,14 @@ function RangePicker({ start, last, today, onApply, onClose, asSheet }: { start:
   return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range">{body}</div>
 }
 
+/** The hero's average, said as one (F-005). */
+const A_DAY = 'a day on average'
+
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, totalWord = '', extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+  /** What a total covers (F-005): "this month", "in the last 7 days", "in November", "in this period". */
+  totalWord?: string
   /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
   totals?: boolean; onTotals?: (t: boolean) => void
   /** Your own finished day with 3+ stars: the first time it's seen, its stars fill (activity/Reward.tsx). */
@@ -383,7 +389,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   // The other measure, always on show under the number: tap either to swap them.
-  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} in all`) : null
+  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} ${A_DAY}` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
   const rated = anyRated(d.stats)
   const parts = split(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
@@ -397,15 +403,15 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="hero-top">
         <div className="col">
           {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? 'in all' : 'a day'}. Show ${other}`}>{fmtDuration(total)}</button>
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : A_DAY}. Show ${other} instead`}>{fmtDuration(total)}</button>
           ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? 'in all' : 'a day'}</span>}
+            {per > 1 && <span>{all ? totalWord : A_DAY}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
           {other && (
-            <button type="button" className="hero-other state" onClick={() => onTotals!(!all)}>
+            <button type="button" className="hero-other state" onClick={() => onTotals!(!all)} aria-label={`Show ${other} instead`}>
               <span className="t-num">{other}</span><Icon name="reorder" size={16} />
             </button>
           )}

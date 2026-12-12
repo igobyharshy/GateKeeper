@@ -157,7 +157,7 @@ export function usePeriodRows(kind: 'week' | 'month', last: string, today: strin
       const label = kind === 'week' ? (p.last === today ? 'Last 7 days' : range(p.start, p.last)) : monthLabel(p.start, today)
       return {
         key: p.key, label, value: total ? `${fmtDuration(total / tracked.length)} a day` : null,
-        note: total ? `${fmtDuration(total)} in all` : undefined, stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope), totalS: total,
+        note: total ? `${fmtDuration(total)} in the ${kind}` : undefined, stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope), totalS: total,
       }
     })
     // Nothing before the first period with anything in it.
@@ -187,7 +187,7 @@ export function useWeekRows(first: string, last: string, today: string, device: 
       const whole = tracked.length ? periodOf(tracked, a, catIndex, deviceMap) : undefined
       const sum = whole?.stats.totalS ?? 0
       const avg = sum ? `${fmtDuration(sum / tracked.length)} a day` : null
-      const all_ = sum ? `${fmtDuration(sum)} in all` : null
+      const all_ = sum ? `${fmtDuration(sum)} in the week` : null
       out.push({
         key: b, label: a === b ? parseIso(a).toLocaleDateString([], DAY_FMT) : range(a, b), value: total ? all_ : avg, note: tracked.length > 1 ? (total ? avg : all_) ?? undefined : undefined,
         stars: whole?.score ? whole.score.stars : null, slices: slicesOf(whole, catIndex, scope, byWorth), totalS: sum,
