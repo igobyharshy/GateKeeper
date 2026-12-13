@@ -155,4 +155,9 @@
   .pause-go { height: 48px; }
   .pause-never { height: 40px; }
   .pause-go:focus-visible, .pause-never:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+  /* Strict Mode pane: the action beside the state; locked, how you unlock in one line. */
+  .strict-act { flex: none; align-items: flex-end; text-align: right; max-width: 220px; }
+  .strict-fixed { align-items: flex-start; padding: var(--space-2) 0; }
+  .strict-fixed > .icon { margin-top: 2px; }
 }

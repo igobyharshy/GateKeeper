@@ -3,7 +3,7 @@
 // A computer gets a desktop editor: the parts on the left, the one you pick edited right beside them,
 // no pop-ups. A phone gets a phone editor: a list, each part opening in a sheet.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { openPath } from '../nav'
@@ -12,7 +12,7 @@ import { RuleList } from '../components/RuleEditor'
 import { canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { OtherLockNote, StrictBanner, clock12, useLock } from '../strict'
 import { LOCK_WHY } from '../strictLock'
-import { MoveMenu, NewProfileDialog, summary } from './Blocking'
+import { MoveMenu, NewProfileDialog } from './Blocking'
 import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type KeywordApps, type PhoneExtras } from '../../../shared/model'
 import { normReddit, sameRule, type Field, type Rule } from '../../../shared/rules'
 import { PHONE_BROWSERS, PHONE_SOCIAL, SECTIONS } from '../../../shared/sections'
@@ -90,32 +90,11 @@ function daysLine(c: BlockSetConfig) {
 const allowanceLine = (c: BlockSetConfig) => (c.allowanceMinutes ? `${c.allowanceMinutes} min a day, then blocked` : 'Blocked right away')
 
 /**
- * /blocking/browser/new. A phone opens a draft: nothing is made until something is added, so a
- * stray tap leaves no empty profile behind. A computer makes "New profile" at once and opens it.
+ * /blocking/browser/new: a draft on every device. Nothing is made until something is added, so a stray
+ * click or tap leaves no empty profile behind; the first rule makes it, on.
  */
 export function CreateProfile() {
-  return useNarrow() ? <ProfileEditor draft /> : <CreateProfileNow />
-}
-
-function CreateProfileNow() {
-  const { blockSets, blockSetsChanged, toast } = useStore()
-  const [id, setId] = useState<string | null>(null)
-  const started = useRef(false)
-  useEffect(() => {
-    if (started.current) return
-    started.current = true
-    const names = new Set(blockSets.map((b) => b.name))
-    let name = 'New profile'
-    for (let i = 2; names.has(name); i++) name = `New profile ${i}`
-    void supabase.from('block_sets').insert({ name, config: DEFAULT_BLOCK_CONFIG, position: blockSets.length }).select('id').single().then(async (res) => {
-      if (res.error) { toast(res.error.message); setId(''); return }
-      await blockSetsChanged()
-      setId((res.data as { id: string }).id)
-    })
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  if (id === '') return <Navigate to="/blocking" replace />
-  if (id) return <Navigate to={`/blocking/browser/${id}`} replace state={{ fresh: true }} />
-  return <><PhoneBar title="New profile" /><div className="skeleton" style={{ height: 240 }} /></>
+  return <ProfileEditor draft />
 }
 
 /** A name no other profile has: "New profile", "New profile 2"… */
@@ -129,7 +108,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const params = useParams()
   const nav = useNavigate()
   const loc = useLocation()
-  const st8 = loc.state as { fresh?: boolean; made?: boolean } | null
+  const st8 = loc.state as { fresh?: boolean; made?: boolean; pane?: Pane } | null
   const fresh = !!st8?.fresh
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
@@ -147,22 +126,22 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const hasPhone = devices.some((d) => d.kind === 'android')
   const hasPc = devices.some((d) => d.kind === 'windows')
   const [cfg, setCfg] = useState<BlockSetConfig | null>(existing?.config ?? (draft ? DEFAULT_BLOCK_CONFIG : null))
-  const [title, setTitle] = useState(existing?.name ?? '')
+  const [title, setTitle] = useState(existing?.name ?? (draft ? draftName : ''))
   const cfgRef = useRef(cfg)
   cfgRef.current = cfg
   const [scrolled, setScrolled] = useState(false)
   const [deleted, setDeleted] = useState(false)
   const [askDelete, setAskDelete] = useState(false)
-  // The pause (phones): opening a profile that protects you right now waits 10 seconds, once per
-  // visit. Not for a profile you just made, one that's off or archived, or while Strict Mode is locked.
+  // The pause: opening a profile that protects you right now waits 10 seconds, once per visit (phones
+  // and computers alike). Not for a profile you just made, one that's off or archived, or while Strict Mode is locked.
   const pause = usePauseSetting()
-  const [gate, setGate] = useState<'wait' | 'pause' | 'open'>(phoneUi && !draft && !fresh && !st8?.made ? 'wait' : 'open')
+  const [gate, setGate] = useState<'wait' | 'pause' | 'open'>(!draft && !fresh && !st8?.made ? 'wait' : 'open')
   useEffect(() => {
     if (gate !== 'wait' || !loaded) return
     setGate(existing && pauseNeeded(existing, { locked, pauseOff: !pause.on }) ? 'pause' : 'open')
   }, [gate, loaded, existing, locked, pause.on])
   // Once a draft is made, its address becomes the profile's own (when no sheet is open, so Back still closes the sheet).
-  const [pane, setPane] = useState<Pane | 'add' | null>(null)
+  const [pane, setPane] = useState<Pane | 'add' | null>(phoneUi ? null : st8?.pane ?? null)
   const base = useRef<BlockSetConfig | null>(existing?.config ?? null)
   const busy = useRef(Promise.resolve())
   const pending = useRef(0)
@@ -174,6 +153,8 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   // A new profile: type its name straight away.
   const hasIt = !!existing
   useEffect(() => { if (fresh && hasIt) { titleRef.current?.focus(); titleRef.current?.select() } }, [fresh, hasIt])
+  // A computer's draft: the name is selected, ready to type over (the phone's header does the same).
+  useEffect(() => { if (draft && !phoneUi) { titleRef.current?.focus(); titleRef.current?.select() } }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves at once (in order), keeping rules added elsewhere since this page read the profile. */
   const save = (next: BlockSetConfig, removed: Rule[] = [], rename?: string, quiet = false) => {
@@ -219,7 +200,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
         const row: Record<string, unknown> = { config: mine }
         if (rename != null) row.name = rename.trim() || 'Profile'
         const r = await supabase.from('block_sets').update(row).eq('id', id)
-        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is locked: you can add, not remove.' : phoneUi ? saveError(r.error.message) : r.error.message)
+        if (r.error) throw new Error(/strict/i.test(r.error.message) ? 'Strict Mode is locked: you can add, not remove.' : saveError(r.error.message))
         base.current = mine
         setCfg(mine)
       } catch (e) {
@@ -252,9 +233,12 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       }
     })
   }
+  // (A computer has no sheet: it moves at once and keeps the part that was open.)
   useEffect(() => {
-    if (draft && madeId && existing && pane === null) nav(`/blocking/browser/${madeId}`, { replace: true, state: { made: true } })
-  }, [draft, madeId, existing, pane, nav])
+    if (!draft || !madeId || !existing) return
+    if (pane === null) nav(`/blocking/browser/${madeId}`, { replace: true, state: { made: true } })
+    else if (!phoneUi && pane !== 'add') nav(`/blocking/browser/${madeId}`, { replace: true, state: { made: true, pane } })
+  }, [draft, madeId, existing, pane, nav, phoneUi])
   const rename = (to = title) => {
     if (draft && !existing) { const n = to.trim() || draftName; setDraftName(n); draftNameRef.current = n; return }
     if (!cfg || !existing) return
@@ -263,7 +247,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   }
   const setOn = async (on: boolean) => {
     const r = await supabase.from('block_sets').update({ enabled: on }).eq('id', id)
-    if (r.error) toast(phoneUi ? saveError(r.error.message) : locked ? 'Strict Mode is on. Unlock it to turn a profile off.' : r.error.message)
+    if (r.error) toast(saveError(r.error.message))
     await blockSetsChanged()
   }
   const archive = async (yes: boolean) => {
@@ -295,12 +279,10 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     <>
       <PhoneBar title={phoneUi ? '' : existing?.name ?? ''} />
       {loaded && gate === 'open' && !deleted ? (
-        phoneUi ? (
-          <div className="col gap-12 prof-gone">
-            <span className="t-bl">This profile was deleted.</span>
-            <span><Btn kind="tonal" onClick={() => openPath(nav, '/blocking')}>Back to Blocking</Btn></span>
-          </div>
-        ) : <div className="t-bm c-muted">This profile is gone.</div>
+        <div className="col gap-12 prof-gone">
+          <span className="t-bl">This profile was deleted.</span>
+          <span><Btn kind="tonal" onClick={() => openPath(nav, '/blocking')}>Back to Blocking</Btn></span>
+        </div>
       ) : <><div className="t-bm c-muted">{'\u00A0'}</div><Skeleton variant="box" height="var(--skel-profile-page)" /></>}
       {gate === 'pause' && existing && (
         <PauseScreen title={existing.name} line="A short pause before you change this. Take a breath."
@@ -336,14 +318,14 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
       : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} touch={phoneUi} />
   const paneTitle = (p: Pane) => (p === 'devices' ? 'Devices' : p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
-  const nameInput = existing && (
-    <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked}
+  const nameInput = (existing || draft) && (
+    <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked && !!existing}
       onChange={(e) => setTitle(e.target.value)} onBlur={() => rename()}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing.name); e.currentTarget.blur() } }} />
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing?.name ?? draftName); e.currentTarget.blur() } }} />
   )
   const moreMenu = existing && (
     <MoreMenu label="More">
-      {phoneUi && !locked && !archived && <button type="button" className="menu-item" onClick={() => void archive(true)}><Icon name="archive" />Archive</button>}
+      {!locked && !archived && <button type="button" className="menu-item" onClick={() => void archive(true)}><Icon name="archive" />Archive</button>}
       {canTransfer() && <button type="button" className="menu-item" onClick={() => downloadProfiles([existing], existing.name)}><Icon name="download" />Export</button>}
       {!locked && <button type="button" className="menu-item" onClick={() => setAskDelete(true)}><Icon name="trash" />Delete</button>}
     </MoreMenu>
@@ -351,31 +333,41 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const onSwitch = existing && <Switch on={existing.enabled} label="On" disabled={locked && existing.enabled} why={LOCK_WHY} onChange={setOn} />
   // Phones (owner's list 5): the name has its own full-width line under the bar, and shows in the
   // bar once it scrolls away. A draft has nothing to switch off or delete yet.
+  // One line on what the profile does, the same on both: when it blocks, or why it doesn't.
+  const headLine = !existing || (!cfg.block.length && !cfg.phone?.sections?.length && !cfg.phone?.allSites) ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'
   const head = phoneUi ? (
     <>
       <TopBar back={toBlocking} title={<span className={cx('tb-name', scrolled && 'on')}>{shownName}</span>} docTitle={shownName}
         actions={!existing ? undefined : archived ? <>{!locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn>}{moreMenu}</> : <>{onSwitch}{moreMenu}</>} />
       <ProfileHeader name={shownName} editable={!locked} select={draft && !existing} onRename={(n) => rename(n)} onHidden={setScrolled}
-        summary={!existing || (!cfg.block.length && !cfg.phone?.sections?.length && !cfg.phone?.allSites) ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'} />
+        summary={headLine} />
       <StrictBanner />
       <OtherLockNote />
     </>
-  ) : existing && (
+  ) : (
     <>
       <div className="page-head v2 editor-head prof-head">
         <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
         <div className="title prof-title">
           {nameInput}
-          <span className="t-bm c-muted ellipsis">{existing.enabled ? summary(cfg) : 'Off'}</span>
+          <span className="t-bm c-muted ellipsis">{headLine}</span>
         </div>
         <div className="actions">
-          {onSwitch}
+          {existing && locked && existing.enabled && <Icon name="lock" size={18} className="c-faint" />}
+          {existing && (archived ? !locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn> : onSwitch)}
           {moreMenu}
         </div>
       </div>
       <StrictBanner />
       <OtherLockNote />
     </>
+  )
+
+  const deleteConfirm = askDelete && existing && (
+    <Confirm title={`Delete ${existing.name}?`} danger confirm="Delete"
+      body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? '' : 's'} go too, on every device.`}
+      alt={!archived ? { label: 'Archive instead', run: () => void archive(true) } : undefined}
+      onConfirm={() => void removeNow()} onClose={() => setAskDelete(false)} />
   )
 
   // A computer: the parts on the left, the one you pick edited beside them.
@@ -406,6 +398,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
             {body(cur)}
           </section>
         </div>
+        {deleteConfirm}
       </>
     )
   }
@@ -465,12 +458,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
           {body(pane)}
         </Dialog>
       )}
-      {askDelete && existing && (
-        <Confirm title={`Delete ${existing.name}?`} danger confirm="Delete"
-          body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? '' : 's'} go too, on every device.`}
-          alt={!archived ? { label: 'Archive instead', run: () => void archive(true) } : undefined}
-          onConfirm={() => void removeNow()} onClose={() => setAskDelete(false)} />
-      )}
+      {deleteConfirm}
     </>
   )
 }

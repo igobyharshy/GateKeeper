@@ -15,7 +15,7 @@ const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const clock = (m: number) => new Date(2000, 0, 1, Math.floor(m / 60) % 24, m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 /** "weekdays", "every day", "Mon, Wed, Fri". */
-function dayList(days: boolean[]): string {
+export function dayList(days: boolean[]): string {
   if (days.every(Boolean)) return 'every day'
   if (days.slice(0, 5).every(Boolean) && !days[5] && !days[6]) return 'weekdays'
   if (!days.slice(0, 5).some(Boolean) && days[5] && days[6]) return 'weekends'

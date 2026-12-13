@@ -11,8 +11,8 @@ import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
-import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, STRICT_INTRO } from './blocking/strictWords'
-import { StrictComputers } from './blocking/StrictComputers'
+import { AFTER_UNLOCK, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, unlockLine, STRICT_INTRO } from './blocking/strictWords'
+import { StrictComputers, dayList } from './blocking/StrictComputers'
 import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
 import { StrictDeviceList, type StrictListRow } from './blocking/StrictDeviceList'
@@ -273,13 +273,6 @@ function TypingStep({ title, count, onPass, onClose }: { title: string; count: n
 // Settings › Strict Mode ---------------------------------------------------------------------
 
 
-export const STRICT_LOCKS = [
-  'Turn off, change or delete profiles (adding new ones is fine)',
-  'Edit categories',
-  'Remove devices',
-  'Sign out of the dashboard, the Windows app or the extension',
-  'Change Strict Mode itself',
-]
 
 /**
  * Strict Mode for computers and browsers, as an editable draft: every choice saves by itself
@@ -329,30 +322,54 @@ export function useStrictDraft() {
   return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow }
 }
 
+/** The computers' Strict Mode on a computer (the pane beside the device list). The phone's decisions and words
+ *  (StrictComputers.tsx) in the PC's cards: the state in the shared words, the one action beside it, what stays
+ *  while it's locked, and, locked, the choices folded into how you unlock. */
+const STATUS_TITLES = { off: 'Strict Mode is off', locked: 'Strict Mode is locked', unlocked: 'Strict Mode is unlocked', on: 'Strict Mode is on', unknown: 'Strict Mode is off' }
+
 export function StrictSection() {
-  const { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set } = useStrictDraft()
+  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow } = useStrictDraft()
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
+  const words = pcWords(st)
+  const statusLine = words.state === 'off' ? 'Choose how you unlock, then turn it on.' : words.state === 'locked' ? 'Your blocks stay in place.' : words.line
+  const needsPin = draft.method === 'pin' && !st.hasPin && pin.length < 4
+  const needsTime = draft.method === 'timer' && !(draft.lockedUntil && draft.lockedUntil > Date.now())
   return (
     <>
-      <div className={cx('set-card strict-hero', st.enabled && 'on', locked && 'locked')}>
+      <div className={cx('set-card strict-hero', st.enabled && 'on', words.state === 'locked' && 'locked')}>
         <div className="row gap-16">
-          <span className="hero-icon"><Icon name={locked ? 'lock' : st.enabled ? 'lockOpen' : 'shield'} size={28} /></span>
-          <div className="col grow">
-            <span className="t-tl">{st.enabled ? (locked ? 'Strict Mode is on' : line) : 'Strict Mode is off'}</span>
-            <span className="t-bm c-muted">Covers every computer and browser on your account. Each phone has its own.</span>
+          <span className="hero-icon"><Icon name={words.icon} size={28} /></span>
+          <div className="col grow" aria-live="polite">
+            <span className="t-tl">{STATUS_TITLES[words.state]}</span>
+            {statusLine && <span className="t-bm">{statusLine}</span>}
+            <span className="t-bs c-muted">Covers every computer and browser on your account. Each phone has its own.</span>
           </div>
-          {!st.enabled && <Btn icon="lock" onClick={() => setConfirmOn(true)}>Turn on</Btn>}
-          {st.enabled && locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
-          {st.enabled && !locked && <Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn>}
+          <div className="col gap-4 strict-act">
+            {words.state === 'off' && <Btn icon="lock" disabled={needsPin || needsTime} onClick={() => setConfirmOn(true)}>Turn on</Btn>}
+            {words.state === 'locked' && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
+            {words.state === 'unlocked' && <div className="row gap-8"><Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn><Btn icon="lock" onClick={() => void lockNow()}>Lock now</Btn></div>}
+            {words.state === 'on' && <Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn>}
+            {words.state === 'off' && (needsPin || needsTime) && <span className="t-bs c-muted">{needsPin ? 'Choose a PIN first.' : 'Pick when the timer ends first.'}</span>}
+          </div>
         </div>
         <div className="col gap-4">
-          <span className="t-ls c-muted">While it's locked, from any computer or browser you can't</span>
-          <ul className="strict-list">{STRICT_LOCKS.map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
+          <span className="t-ls c-muted">While it’s locked</span>
+          <ul className="strict-list keeps">{PC_KEEPS.map((l) => <li key={l} className="t-bm"><Icon name="check" size={18} />{l}</li>)}</ul>
         </div>
       </div>
 
-      <div className={cx('set-card', !editable && 'locked-form')}>
+      {!editable && (
+        <div className="set-card">
+          <h3 className="t-tm">How you unlock</h3>
+          <div className="row gap-12 strict-fixed">
+            <Icon name={METHOD_ICONS[st.method ?? 'cooldown']} className="c-muted" />
+            <span className="col"><span className="t-bl">{unlockLine(st)}</span><span className="t-bs c-muted">You can change this after you unlock.</span></span>
+          </div>
+        </div>
+      )}
+
+      {editable && <div className="set-card">
         <h3 className="t-tm">How you unlock</h3>
         <div className="rows flat">
           {METHODS.map((m) => (
@@ -387,15 +404,15 @@ export function StrictSection() {
           : <span className="t-bm">{askedLine(partnerList, draft.partners)}</span>)}
         {draft.method === 'partner' && <span className="t-bs c-muted">{PARTNER_LINE}</span>}
         {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">{AFTER_UNLOCK}</span>}
-      </div>
+      </div>}
 
       {draft.method !== 'timer' && (
-        <div className={cx('set-card', !editable && 'locked-form')}>
+        <div className="set-card">
           <div className="row gap-12">
-            <div className="col grow"><h3 className="t-tm">Only at certain hours</h3><span className="t-bs c-muted">Locked during these hours, free outside them</span></div>
-            <Switch on={sch.on} disabled={!editable} label="Only at certain hours" onChange={(on) => set({ schedule: { ...sch, on } })} />
+            <div className="col grow"><h3 className="t-tm">Only at certain hours</h3><span className="t-bs c-muted">{editable ? 'Locked during these hours, free outside them' : !sch.on ? 'Off: locked whenever it\u2019s on' : `${sch.from === sch.to ? 'All day' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span></div>
+            {editable && <Switch on={sch.on} label="Only at certain hours" onChange={(on) => set({ schedule: { ...sch, on } })} />}
           </div>
-          {sch.on && (
+          {sch.on && editable && (
             <>
               <div className="days">{DAYS.map((d, i) => <button key={i} type="button" disabled={!editable} className={cx(sch.days[i] && 'on')} onClick={() => set({ schedule: { ...sch, days: sch.days.map((x, j) => (j === i ? !x : x)) } })}>{d}</button>)}</div>
               <div className="row gap-12 wrap">
@@ -482,14 +499,13 @@ export function StrictPage() {
     return {
       id: p.id, name: here ? 'This phone' : p.name, icon: 'phone', phone: p, here,
       on: !!s?.on, locked: !!s?.on && !!s?.locked,
-      state: !s ? 'Not reported' : !s.on ? 'Off' : s.locked ? 'Locked' : 'Unlocked for now',
+      state: phoneWords(s).word,
       sub: here ? p.name : older ? `Older install · ${seen(p.last_seen_at).toLowerCase()}` : seen(p.last_seen_at),
     }
   }
-  const temp = st.enabled && !locked && (st.unlockedUntil ?? 0) > Date.now()
   const rows: StrictDev[] = [
     ...(thisPhone ? [phoneRow(thisPhone)] : []),
-    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: !st.enabled ? 'Off' : locked ? 'Locked' : temp ? 'Unlocked for now' : 'On', sub: pcNames.length ? `${pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')} · one Strict Mode` : 'One Strict Mode for all' }] : []),
+    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: pcWords(st).word, sub: pcNames.length ? `${pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')} · one Strict Mode` : 'One Strict Mode for all' }] : []),
     ...phones.filter((p) => p !== thisPhone).map(phoneRow),
   ]
   useEffect(() => { if (loaded) rememberCount('strict', rows.length) }, [loaded, rows.length])
