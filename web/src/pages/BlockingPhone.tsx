@@ -200,7 +200,12 @@ export default function BlockingPhone() {
         onLongPress={onLongPress} onSelect={onSelect} onNew={() => nav('/blocking/browser/new')} />
 
       <AdultGroup on={a.on === true} safeSearch={a.safeSearch !== false} redditNsfw={a.redditNsfw !== false} locked={adult.locked}
-        onChange={(key, v) => void adult.save('adult', { [key]: v })} />
+        onChange={(key, v) => {
+          const run = () => void adult.save('adult', { [key]: v })
+          // Turning adult blocking off gets the same pause as turning a profile off.
+          if (key === 'on' && !v && pauseSetting.on && !locked) setPause({ title: 'Block adult sites', line: 'A short pause before turning this off.', run })
+          else run()
+        }} />
       <HideCardsPhone />
 
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
