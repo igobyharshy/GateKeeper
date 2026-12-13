@@ -213,11 +213,15 @@ a.state, button.state { cursor: pointer; }
 .and-tag { align-self: flex-start; font: 600 11px/14px var(--font); letter-spacing: 0.6px; color: var(--primary); padding: 2px 8px; border-radius: 6px; background: var(--primary-container); color: var(--on-primary-container); margin-left: 4px; }
 /* A narrow editor (a phone, or the side panel next to the category list): the value gets its own full row. */
 .rule { container-type: inline-size; }
-@container (max-width: 520px) { .cond { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 32px; } .cond .field { grid-column: 1 / -1; grid-row: 2; } }
+@container (max-width: 520px) { .cond { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 32px; } .cond .field, .cond .pick-slot { grid-column: 1 / -1; grid-row: 2; } }
 
 /* Compact rule list (Dawdle Block style): one add bar, then a dense line per rule; tap to edit. */
 .rule-add { display: grid; grid-template-columns: minmax(110px, 150px) minmax(84px, 104px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .rule-add .field { min-height: 36px; }
+/* A value picked from a list (YouTube categories) fills the value's slot. */
+.pick-slot { display: flex; min-width: 0; }
+.pick-slot > .select-btn { flex: 1; min-width: 0; min-height: 36px; }
+.pick-slot .sel-value { flex: 1; text-align: left; }
 .rule-add .field input { padding: 7px 0; }
 .rule-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 10px; border-radius: 18px; background: var(--surface-container); }
 .rule-search input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--on-surface); font: 400 14px/20px var(--font); }
@@ -263,7 +267,7 @@ a.state, button.state { cursor: pointer; }
 
 @container (max-width: 460px) {
   .rule-add { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-  .rule-add .field { grid-column: 1 / -1; }
+  .rule-add .field, .rule-add .pick-slot { grid-column: 1 / -1; }
   .rule-add > .btn { grid-column: 1 / -1; }
 }
 @container (max-width: 400px) {
