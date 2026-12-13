@@ -21,7 +21,7 @@ Keep this file short and current. For the feel and the design system, read `PROD
 | --- | --- | --- |
 | `web/` | Dashboard (also hosted inside the Android app and the Windows app) | Vite + React 19 + TypeScript, Supabase JS |
 | `shared/` | Logic shared by web, extension, desktop and the edge function: rules, categorizing, overlaps, stats, breakdowns | TypeScript |
-| `extension/` | Browser extension (MV3, Chrome 120+, Firefox 128+) | TypeScript, esbuild |
+| `extension/` | Browser extension (MV3, Chrome 120+, Firefox 140+, Firefox for Android 142+) | TypeScript, esbuild |
 | `desktop/` | Windows app: tracker, background apps, app blocking; hosts the dashboard | Electron + koffi |
 | `app/` | Android app: accessibility service (tracking + blocking), native Strict/setup/block screens, the rest is the web app in a WebView | Kotlin, Compose, Roborazzi |
 | `supabase/functions/` | Edge functions (`share-events`: edit `main.ts`, rebuild `index.ts` with `build.mjs`) | Deno/TS |

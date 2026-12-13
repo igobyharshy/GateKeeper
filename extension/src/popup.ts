@@ -1,4 +1,5 @@
-import { icon, LOGO, fmt, esc } from './icons'
+import { icon, LOGO, fmt } from './icons'
+import { html, mount, type Html } from './html'
 import { applyTheme, initTheme } from './theme'
 import { domainOf, redditOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 
@@ -16,23 +17,23 @@ async function hasHostAccess(): Promise<boolean> {
   }
 }
 
-function header(sub = '') {
-  return `<header>${LOGO}<div class="grow"><div class="name">Gatekeeper</div>${sub ? `<div class="small muted ellipsis">${esc(sub)}</div>` : ''}</div></header>`
+function header(sub = ''): Html {
+  return html`<header>${LOGO}<div class="grow"><div class="name">Gatekeeper</div>${sub ? html`<div class="small muted ellipsis">${sub}</div>` : ''}</div></header>`
 }
 
 function signedOut(web: string, error = '') {
-  app.innerHTML = `${header()}
+  mount(app, html`${header()}
     <div class="card pad">
       <h2 class="t-hs">Sign in</h2>
       <p class="t-bm muted">Use your Gatekeeper account to sync your time and block sets with your phone and PC.</p>
       <form id="f">
         <div class="field"><label>Email</label><input type="email" name="email" autocomplete="email" required /></div>
         <div class="field"><label>Password</label><input type="password" name="password" autocomplete="current-password" required /></div>
-        <div class="error small">${esc(error)}</div>
+        <div class="error small">${error}</div>
         <button class="btn filled big block state" id="go">Sign in</button>
       </form>
       <a class="btn text block state" href="${web}/" target="_blank">Create an account</a>
-    </div>`
+    </div>`)
   const f = document.getElementById('f') as HTMLFormElement
   f.onsubmit = async (e) => {
     e.preventDefault()
@@ -46,13 +47,13 @@ function signedOut(web: string, error = '') {
   }
 }
 
-function statusTag(s: any): string {
-  if (s.elsewhere) return '<span class="tag off">Other devices</span>'
-  if (!s.enabled) return '<span class="tag off">Off</span>'
-  if (!s.on) return '<span class="tag off">Not now</span>'
-  if (s.allowS === 0) return '<span class="tag err">Blocking</span>'
-  if (s.leftS === 0) return '<span class="tag err">Used up</span>'
-  return `<span class="tag ${s.leftS < 300 ? 'warn' : 'ok'}">${fmt(s.leftS)} left</span>`
+function statusTag(s: any): Html {
+  if (s.elsewhere) return html`<span class="tag off">Other devices</span>`
+  if (!s.enabled) return html`<span class="tag off">Off</span>`
+  if (!s.on) return html`<span class="tag off">Not now</span>`
+  if (s.allowS === 0) return html`<span class="tag err">Blocking</span>`
+  if (s.leftS === 0) return html`<span class="tag err">Used up</span>`
+  return html`<span class="tag ${s.leftS < 300 ? 'warn' : 'ok'}">${fmt(s.leftS)} left</span>`
 }
 
 // ---- Block from this page ------------------------------------------------------------------
@@ -142,8 +143,8 @@ async function blocking(st: any, box: HTMLElement) {
   let busy = ''
 
   const pageLine = (items: Candidate[]) => {
-    if (details === undefined) return `<div class="small muted pb-page">Reading this page…</div>`
-    if (!details || !items.length) return `<div class="small muted pb-page">Open a website to block things from it.</div>`
+    if (details === undefined) return html`<div class="small muted pb-page">Reading this page…</div>`
+    if (!details || !items.length) return html`<div class="small muted pb-page">Open a website to block things from it.</div>`
     return '' // the rows below already name the channel, site and page
   }
 
@@ -158,42 +159,42 @@ async function blocking(st: any, box: HTMLElement) {
       const allowed = !!set && !!hit(set.allow, c)
       const dis = busy ? 'disabled' : ''
       const acts = blocked
-        ? `<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" ${dis}>Remove</button>`}`
+        ? html`<span class="tag err">${icon('check', 'icon')}Blocked</span>${locked ? '' : html`<button class="btn text sm-btn state" data-undo="${c.key}" data-list="block" ${dis}>Remove</button>`}`
         : allowed
-          ? `<span class="tag ok">${icon('check', 'icon')}Allowed</span>${locked ? '' : `<button class="btn text sm-btn state" data-undo="${c.key}" data-list="allow" ${dis}>Remove</button>`}`
-          : `<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${dis}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? `<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${dis} title="An exception: this profile never blocks it">Allow</button>` : ''}`
-      return `<div class="qa-row"><span class="qa-ic">${icon(c.icon)}</span><span class="grow qa-text"><span class="t-bm ellipsis" title="${esc(c.title)}">${esc(c.title)}</span><span class="small muted ellipsis" title="${esc(c.sub)}">${esc(c.sub)}</span></span>${acts}</div>`
+          ? html`<span class="tag ok">${icon('check', 'icon')}Allowed</span>${locked ? '' : html`<button class="btn text sm-btn state" data-undo="${c.key}" data-list="allow" ${dis}>Remove</button>`}`
+          : html`<button class="btn tonal sm-btn state" data-add="${c.key}" data-list="block" ${dis}>${busy === c.key ? 'Adding…' : 'Block'}</button>${set && !locked ? html`<button class="btn text sm-btn state" data-add="${c.key}" data-list="allow" ${dis} title="An exception: this profile never blocks it">Allow</button>` : ''}`
+      return html`<div class="qa-row"><span class="qa-ic">${icon(c.icon)}</span><span class="grow qa-text"><span class="t-bm ellipsis" title="${c.title}">${c.title}</span><span class="small muted ellipsis" title="${c.sub}">${c.sub}</span></span>${acts}</div>`
     })
-    return rows.join('')
+    return rows
   }
 
   const draw = () => {
     const items = details ? candidates(details) : []
     const locked = !!st.strictLocked
-    const body = (set: any | null) => `
+    const body = (set: any | null) => html`
       <div class="pb-body">
         ${pageLine(items)}
-        ${items.length ? `<div class="qa-rows">${actions(set, items)}</div>` : ''}
-        ${locked && items.length ? `<div class="small muted qa-note">${icon('lock')}Strict Mode is locked: you can add blocks, not remove or allow.</div>` : ''}
-        ${note ? `<div class="small qa-note ${note.startsWith('!') ? 'error' : 'muted'}">${esc(note.replace(/^!/, ''))}</div>` : ''}
-        ${set ? `<div class="pb-foot"><span class="small muted grow">${set.block.length} blocked · ${set.allow.length} allowed</span><a class="btn text sm-btn state" href="${st.web}/blocking/browser/${encodeURIComponent(set.id)}" target="_blank">${icon('open')}Edit</a></div>` : ''}
+        ${items.length ? html`<div class="qa-rows">${actions(set, items)}</div>` : ''}
+        ${locked && items.length ? html`<div class="small muted qa-note">${icon('lock')}Strict Mode is locked: you can add blocks, not remove or allow.</div>` : ''}
+        ${note ? html`<div class="small qa-note ${note.startsWith('!') ? 'error' : 'muted'}">${note.replace(/^!/, '')}</div>` : ''}
+        ${set ? html`<div class="pb-foot"><span class="small muted grow">${set.block.length} blocked · ${set.allow.length} allowed</span><a class="btn text sm-btn state" href="${st.web}/blocking/browser/${encodeURIComponent(set.id)}" target="_blank">${icon('open')}Edit</a></div>` : ''}
       </div>`
-    box.innerHTML = `
+    mount(box, html`
       <div class="pb-list">
-        ${sets.map((s) => `
+        ${sets.map((s) => html`
           <div class="pb ${open === s.id ? 'open' : ''}">
-            <button class="pb-head state" data-open="${esc(s.id)}" aria-expanded="${open === s.id}">
-              <span class="grow t-bm ellipsis">${esc(s.name)}</span>${statusTag(s)}${icon('chev', 'i chev')}
+            <button class="pb-head state" data-open="${s.id}" aria-expanded="${open === s.id}">
+              <span class="grow t-bm ellipsis">${s.name}</span>${statusTag(s)}${icon('chev', 'i chev')}
             </button>
             ${open === s.id ? body(s) : ''}
-          </div>`).join('')}
+          </div>`)}
         <div class="pb ${open === NEW ? 'open' : ''}">
           <button class="pb-head state" data-open="${NEW}" aria-expanded="${open === NEW}">
             ${icon('add')}<span class="grow t-bm">New profile</span>${icon('chev', 'i chev')}
           </button>
           ${open === NEW ? body(null) : ''}
         </div>
-      </div>`
+      </div>`)
 
     box.querySelectorAll<HTMLButtonElement>('[data-open]').forEach((b) => {
       b.onclick = () => {
@@ -254,8 +255,8 @@ async function render(refresh = false) {
   if (!st.signedIn) return signedOut(st.web)
   const access = await hasHostAccess()
 
-  app.innerHTML = `${header(st.email)}
-    ${access ? '' : `<div class="card pad" style="margin-bottom:10px;background:var(--warning-container);color:var(--on-warning-container)">
+  mount(app, html`${header(st.email)}
+    ${access ? '' : html`<div class="card pad" style="margin-bottom:10px;background:var(--warning-container);color:var(--on-warning-container)">
         <b>Allow Gatekeeper on all sites</b><span>Needed to track time and block sites.</span>
         <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
     <div class="section first">Block from this page · tap a profile</div>
@@ -265,10 +266,10 @@ async function render(refresh = false) {
       <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>
     </div>
     <footer class="small muted">
-      <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)}</span>
+      <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${/^\d/.test(st.version) ? 'v' + st.version : st.version}</span>
       <button class="ibtn state" id="sync" title="Sync now">${icon('sync')}</button>
-      ${st.strictLocked ? `<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : '<button class="btn text state" id="out">Sign out</button>'}
-    </footer>`
+      ${st.strictLocked ? html`<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : html`<button class="btn text state" id="out">Sign out</button>`}
+    </footer>`)
 
   blocking(st, document.getElementById('blocking')!)
   document.getElementById('grant')?.addEventListener('click', async () => {

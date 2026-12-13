@@ -43,6 +43,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete extension-latest --yes --cleanup-tag || true
-          gh release create extension-latest extension/dist/gatekeeper-chrome.zip extension/dist/gatekeeper-firefox.xpi \
+          gh release create extension-latest extension/dist/gatekeeper-chrome.zip extension/dist/gatekeeper-firefox.xpi extension/dist/gatekeeper-source.zip \
             --prerelease --target "$GITHUB_SHA" --title "Browser extension (Build 8)" \
-            --notes "Gatekeeper for Chrome, Edge and other Chromium browsers (gatekeeper-chrome.zip) and Firefox (gatekeeper-firefox.xpi). Built from ${GITHUB_SHA::7}."
+            --notes "Gatekeeper for Chrome, Edge and other Chromium browsers (gatekeeper-chrome.zip) and Firefox (gatekeeper-firefox.xpi); gatekeeper-source.zip is the source for addons.mozilla.org review. Built from ${GITHUB_SHA::7}."

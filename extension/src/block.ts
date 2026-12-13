@@ -1,4 +1,5 @@
-import { icon, fmt, esc } from './icons'
+import { icon, fmt } from './icons'
+import { html, mount, type Html } from './html'
 import { applyTheme, initTheme } from './theme'
 
 declare const chrome: any
@@ -16,9 +17,9 @@ const QUOTES = [
  * blocked page in the tab's history). A tab that opened straight onto a blocked page has nowhere
  * to go back to, so it closes.
  */
-function actions(): string {
+function actions(): Html {
   const canBack = history.length > 2
-  return `<div class="actions"><button class="btn filled big state" id="back">${icon('back')}${canBack ? 'Go back' : 'Close tab'}</button></div>`
+  return html`<div class="actions"><button class="btn filled big state" id="back">${icon('back')}${canBack ? 'Go back' : 'Close tab'}</button></div>`
 }
 function wireBack() {
   document.getElementById('back')!.onclick = async () => {
@@ -59,18 +60,18 @@ const ADULT_WHY: Record<string, string> = {
 
 function renderAdult(why: string, term: string, host: string, info: any) {
   const app = document.getElementById('app')!
-  app.innerHTML = `
+  mount(app, html`
     <div class="badge cookie">${icon('shield')}</div>
     <h1>Adult content blocked</h1>
-    <div class="why">${esc(ADULT_WHY[why] ?? ADULT_WHY.page)}</div>
-    <span class="tag url ellipsis">${esc(host)}</span>
+    <div class="why">${ADULT_WHY[why] ?? ADULT_WHY.page}</div>
+    <span class="tag url ellipsis">${host}</span>
     <div class="card">
       <span class="ic">${icon('shield')}</span>
       <div class="grow"><div class="t-bl">Blocked by <b>Block adult content</b></div>
-      <div class="muted small">${term ? `Matched: ${esc(term)}` : 'Switched on in Gatekeeper'}</div></div>
+      <div class="muted small">${term ? `Matched: ${term}` : 'Switched on in Gatekeeper'}</div></div>
     </div>
     ${actions()}
-    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
+    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`)
   wireBack()
   document.title = 'Adult content blocked · Gatekeeper'
 }
@@ -106,21 +107,21 @@ async function main() {
       : ''
   const allowance = info?.found && info.allowanceMinutes > 0 ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)} today` : 'No daily allowance: blocked whenever it\u2019s on'
   const app = document.getElementById('app')!
-  app.innerHTML = `
+  mount(app, html`
     <div class="badge cookie">${icon('shield')}</div>
     <h1>Not now</h1>
-    <div class="why">${esc(why)} ${esc(whenText(info?.until ?? null))}</div>
-    <span class="tag url ellipsis">${esc(host)}</span>
+    <div class="why">${why} ${whenText(info?.until ?? null)}</div>
+    <span class="tag url ellipsis">${host}</span>
     <div class="card why-card">
       <div class="why-row"><span class="ic">${icon('shield')}</span>
-        <div class="grow"><div class="muted small">Profile</div><div class="t-bl">${esc(name)}</div></div></div>
-      ${rule ? `<div class="why-row"><span class="ic">${icon('block')}</span>
-        <div class="grow"><div class="muted small">What matched</div><div class="t-bl">${esc(rule)}</div></div></div>` : ''}
+        <div class="grow"><div class="muted small">Profile</div><div class="t-bl">${name}</div></div></div>
+      ${rule ? html`<div class="why-row"><span class="ic">${icon('block')}</span>
+        <div class="grow"><div class="muted small">What matched</div><div class="t-bl">${rule}</div></div></div>` : ''}
       <div class="why-row"><span class="ic">${icon('timer')}</span>
-        <div class="grow"><div class="muted small">When</div><div class="t-bl">${esc(allowance)}</div></div></div>
+        <div class="grow"><div class="muted small">When</div><div class="t-bl">${allowance}</div></div></div>
     </div>
     ${actions()}
-    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
+    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`)
   wireBack()
   document.title = `${host} blocked · Gatekeeper`
 

@@ -49,11 +49,13 @@ const manifests = {
     browser_specific_settings: {
       gecko: {
         id: 'gatekeeper@igobyharshy',
-        strict_min_version: '128.0',
+        // 140 is the first Firefox that reads data_collection_permissions (AMO warns below it).
+        strict_min_version: '140.0',
         data_collection_permissions: { required: ['browsingActivity', 'websiteActivity', 'websiteContent'] },
       },
-      // Firefox for Android takes the same add-on (it must be signed by Mozilla to install there).
-      gecko_android: { strict_min_version: '128.0' },
+      // Firefox for Android takes the same add-on (it must be signed by Mozilla to install there);
+      // 142 is the first that reads data_collection_permissions.
+      gecko_android: { strict_min_version: '142.0' },
     },
   },
 }
@@ -71,7 +73,7 @@ for (const [target, manifest] of Object.entries(manifests)) {
     entryPoints: ['src/background.ts', 'src/content.ts', 'src/declutter.ts', 'src/popup.ts', 'src/block.ts'],
     bundle: true,
     format: 'iife',
-    target: target === 'firefox' ? 'firefox128' : 'chrome120',
+    target: target === 'firefox' ? 'firefox140' : 'chrome120',
     outdir: out,
     minify: false,
     legalComments: 'none',
@@ -89,3 +91,12 @@ for (const [target, manifest] of Object.entries(manifests)) {
   execFileSync('zip', ['-qr', `../${file}`, '.'], { cwd: out })
   console.log(`built ${file} (${version})`)
 }
+
+// The source package addons.mozilla.org asks for (the add-on is bundled), with build steps in SOURCE.md.
+const source = [
+  'extension/SOURCE.md', 'extension/build.mjs', 'extension/package.json', 'extension/package-lock.json', 'extension/tsconfig.json',
+  'extension/src', 'extension/test', 'extension/icons', 'extension/fonts', 'shared',
+  'web/src/styles/tokens.css', 'web/src/styles/themes.css', 'web/src/styles/base.css',
+]
+execFileSync('zip', ['-qr', 'extension/dist/gatekeeper-source.zip', ...source, '-x', '*/node_modules/*'], { cwd: '..' })
+console.log('built gatekeeper-source.zip')

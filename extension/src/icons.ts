@@ -1,3 +1,5 @@
+import { html, trusted, type Html } from './html'
+
 /** Material Symbols Rounded paths (24px grid), inlined so the extension works offline. */
 const P: Record<string, string> = {
   lock: 'M6 22q-.83 0-1.41-.59T4 20V10q0-.83.59-1.41T6 8h1V6q0-2.08 1.46-3.54T12 1t3.54 1.46T17 6v2h1q.83 0 1.41.59T20 10v10q0 .83-.59 1.41T18 22Zm6-5q.83 0 1.41-.59T14 15t-.59-1.41T12 13t-1.41.59T10 15t.59 1.41T12 17ZM9 8h6V6q0-1.25-.88-2.12T12 3t-2.12.88T9 6Z',
@@ -19,20 +21,16 @@ const P: Record<string, string> = {
   check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
 }
 
-export function icon(name: keyof typeof P | string, cls = 'i'): string {
-  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name] ?? ''}"/></svg>`
+export function icon(name: keyof typeof P | string, cls = 'i'): Html {
+  return html`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name] ?? ''}"/></svg>`
 }
 
 /** The Gatekeeper mark (same as the dashboard's sidebar). */
-export const LOGO = `<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm6 9.09c0 4-2.55 7.7-6 8.83-3.45-1.13-6-4.82-6-8.83v-4.7l6-2.25 6 2.25v4.7z"/></svg></span>`
+export const LOGO = trusted(`<span class="mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3zm6 9.09c0 4-2.55 7.7-6 8.83-3.45-1.13-6-4.82-6-8.83v-4.7l6-2.25 6 2.25v4.7z"/></svg></span>`)
 
 export function fmt(seconds: number): string {
   const m = Math.round(seconds / 60)
   if (m < 1) return seconds > 0 ? '<1m' : '0m'
   const h = Math.floor(m / 60)
   return h ? `${h}h ${m % 60}m` : `${m}m`
-}
-
-export function esc(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 }
