@@ -1,3 +1,8 @@
+## Gatekeeper Build 43 (phone app + web; install the new phone app)
+
+**Lock for 15 min on the pause**
+- On the short pause before you change a profile or open Gatekeeper's App info, **Lock for 15 min** now ends the pause at once, like Never mind. Nothing changes, and everything stays locked.
+
 ## Gatekeeper Build 42 (phone app + web; install the new phone app)
 
 **Strict Mode**

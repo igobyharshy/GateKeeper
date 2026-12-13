@@ -42,8 +42,9 @@ function Steppers({ minutes, onChange }: { minutes: number; onChange: (m: number
   )
 }
 
-/** The slot above Continue. Fixed height: the options open above it and the note takes its place. */
-export function QuickStrictSlot() {
+/** The slot above Continue. Fixed height: the options open above it and the note takes its place.
+ *  [onLocked] runs once the lock is on: the wait screen closes then, so what it was waiting for doesn't happen. */
+export function QuickStrictSlot({ onLocked }: { onLocked?: () => void } = {}) {
   const [minutes, setMinutes] = useState(loadMinutes)
   const [other, setOther] = useState(() => !PRESETS.includes(loadMinutes()))
   const [open, setOpen] = useState(false)
@@ -71,7 +72,8 @@ export function QuickStrictSlot() {
     try {
       const end = window.GatekeeperAndroid?.quickLock?.(minutes)
       setUntil(typeof end === 'number' && end > Date.now() ? end : Date.now() + minutes * 60_000)
-    } catch { /* older app: leave the button as it was */ }
+    } catch { return /* older app: leave the button as it was */ }
+    onLocked?.()
   }
   const label = `Lock for ${fmtLen(minutes)}`
   return (

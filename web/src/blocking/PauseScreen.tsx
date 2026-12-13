@@ -3,7 +3,7 @@
 // ("Continue in 7", a fill moving through it, like Close on the native block screen). "Never mind"
 // always leaves at once; "Continue" works only at zero, and needs a tap. With reduced motion the fill
 // stays still and the label is a plain countdown. Back and Esc mean "Never mind". In the phone app,
-// Quick Strict sits above Continue (QuickStrict.tsx).
+// Quick Strict sits above Continue (QuickStrict.tsx); locking closes the pause, like Never mind.
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PAUSE_SECONDS } from '../../../shared/profiles'
@@ -47,7 +47,8 @@ export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotio
         <span className="sr-only" aria-live="polite">{ready ? 'Ready. You can continue.' : ''}</span>
       </div>
       <div className="pause-actions" ref={actions}>
-        {quick && <QuickStrictSlot />}
+        {/* Locking is the opposite of going ahead: the pause closes as Never mind, and nothing changes. */}
+        {quick && <QuickStrictSlot onLocked={cancel} />}
         <button type="button" className={cx('pause-go state', ready && 'ready')} disabled={!ready} onClick={onContinue}
           aria-label={ready ? 'Continue' : `Continue, in ${left} seconds`}>
           {!ready && !reducedMotion && <i className="pause-fill" style={{ animationDuration: `${seconds}s` }} aria-hidden />}
