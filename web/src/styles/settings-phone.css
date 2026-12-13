@@ -127,6 +127,12 @@
   .cat-add-note .btn.text { margin-left: calc(-1 * var(--space-3)); }
   .cat-rule-search { margin-bottom: 2px; border-radius: var(--r-xs); padding: var(--space-2) var(--space-4); }
   .cat-also { color: var(--on-surface-variant); }
+  /* Long-press a rule to pick rules; a picked row is tinted and ticked where its remove button was. */
+  .cat-rule .lrow-main, .cat-rule .lrow-main * { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .cat-rule.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .cat-rule.sel .cat-also, .cat-rule.sel .lrow-sub { color: var(--on-secondary-container); }
+  .cat-rule-tick { display: grid; place-items: center; width: var(--target); height: var(--target); color: var(--on-surface-variant); }
+  .cat-rule.sel .cat-rule-tick { color: var(--primary); }
 
   /* The rule sheet. */
   .cat-cond { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }

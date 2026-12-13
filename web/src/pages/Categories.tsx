@@ -6,12 +6,12 @@ import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
 import { addKey, dayData, todayKey, useDays } from '../data'
 import type { Category } from '../../../shared/model'
-import { describeRule, ruleMatches, type Rule } from '../../../shared/rules'
+import { describeRule, ruleMatches, sameRule, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useEsc, useNarrow } from '../ui/kit'
 import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
@@ -252,6 +252,27 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
     toast('Saved')
     if (isNew && res.data) nav(`/categories/${(res.data as { id: string }).id}`, { replace: true })
   }
+  // Picked rules go to another category at once (no Save): they leave here and join it there.
+  const moveRules = async (picked: Rule[], toId: string, done: () => void) => {
+    const target = catIndex.byId.get(toId)
+    if (!existing || !target) return
+    const keep = (c.rules ?? []).filter((r) => !picked.includes(r) && r.value.trim())
+    const add = picked.filter((r) => r.value.trim() && !target.rules.some((x) => sameRule(x, r)))
+    const beforeHere = existing.rules, beforeThere = target.rules
+    const there = await supabase.from('categories').update({ rules: [...target.rules, ...add] }).eq('id', target.id)
+    if (there.error) { toast(there.error.message); return }
+    const here = await supabase.from('categories').update({ rules: keep }).eq('id', existing.id)
+    if (here.error) { toast(here.error.message); return }
+    done()
+    setC({ ...c, rules: keep })
+    await reload()
+    const what = picked.length === 1 ? picked[0].label || picked[0].value : `${picked.length} rules`
+    toast(`${what} moved to ${target.name}`, { action: { label: 'Undo', run: async () => {
+      await supabase.from('categories').update({ rules: beforeThere }).eq('id', target.id)
+      await supabase.from('categories').update({ rules: beforeHere }).eq('id', existing.id)
+      await reload()
+    } } })
+  }
   const remove = async () => {
     if (!existing) return
     const res = await supabase.from('categories').delete().eq('id', existing.id)
@@ -286,7 +307,8 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
       <div className="col gap-8">
         <span className="t-ts">Rules</span>
         <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
-          emptyText="No rules yet." />
+          emptyText="No rules yet."
+          bulk={existing && !locked ? (picked, done) => <CatMoveMenu exclude={existing.id} onPick={(to) => void moveRules(picked, to, done)} /> : undefined} />
       </div>
       <div className="col gap-8" ref={previewBox}>
         <span className="t-ts">Last 7 days</span>
@@ -379,6 +401,41 @@ function UncategorizedPane({ items }: { items: Item[] }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/** "Move to…" for the picked rules: every other category, in tree order. */
+function CatMoveMenu({ exclude, onPick }: { exclude: string; onPick: (id: string) => void }) {
+  const { catIndex } = useStore()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEsc(() => setOpen(false), open)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', out, true)
+    return () => document.removeEventListener('pointerdown', out, true)
+  }, [open])
+  const rows: { c: Category; depth: number }[] = []
+  const walk = (p: string | null, depth: number) => (catIndex.children.get(p) ?? []).forEach((c) => { if (c.id !== exclude) { rows.push({ c, depth }); walk(c.id, depth + 1) } })
+  walk(null, 0)
+  if (!rows.length) return null
+  return (
+    <div className="pop-wrap" ref={box}>
+      <Btn kind="text" icon="move" onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu">Move to…</Btn>
+      {open && (
+        <div className="menu cat-move-menu" role="menu" aria-label="Move to">
+          {rows.map(({ c, depth }) => (
+            <button key={c.id} type="button" role="menuitem" className="menu-item" style={depth ? { paddingLeft: `calc(var(--space-3) + ${depth * 16}px)` } : undefined}
+              onClick={() => { setOpen(false); onPick(c.id) }}>
+              <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
+              <span className="grow ellipsis">{c.name}</span>
+              <span className="t-bs c-muted">{bandOf(ratingOf(c.id, catIndex)).name}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

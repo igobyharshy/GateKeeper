@@ -72,7 +72,8 @@ def run(b, out, name, path, o, width, dark, fx, desktop=False):
                         has_touch=not desktop, reduced_motion="reduce" if o.get("reduced") else "no-preference")
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
     embed = not desktop
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true" if embed else "false", "true" if embed else "false"))
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true" if embed else "false",
+                                json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true" if embed else "false"))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
