@@ -56,3 +56,6 @@ Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard
 - **Blocking on a PC, multi-select**: the phone selects several profiles with a long press; the PC has a ⋮ per row. A checkbox column would earn its place only with many profiles.
 - **Phone hide page title** still says "Hide on Twitter" (the PC and the phone's Blocking card say X). Phone UI was out of scope for the sweep.
 - **`blocking_flows.py` (phone)** has 6 stale selectors (select-more, rule-move, hide tiles and the old Strict card clips); they fail the same way on `main`.
+- **Join page with a `null` peek answer** (only the harness's default RPC table gives one; the server raises instead) throws on `info.mine` on both devices. A guard would treat it as a dead link.
+- **Partners, a second ask from the same person** waits behind the first on the row (phone and PC alike); the PC pane could list every open ask for the picked person.
+- **`partners.py` on a PC width**: the flows that tap the phone's FAB time out there; `desktop_partners_flows.py` covers the PC.
