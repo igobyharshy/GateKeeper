@@ -55,8 +55,10 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         if (view != null) return
         com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
         val leave = { hide(); onLeave() }
+        // Locking is the opposite of going ahead: once locked, the pause leaves as Never mind does.
+        val quick = quickFor(null)?.let { q -> q.copy(onLock = { m -> q.onLock(m).also { android.os.Handler(android.os.Looper.getMainLooper()).post(leave) } }) }
         add(focusable = true, onBack = leave) {
-            PauseScreen(title, line, seconds, quick = quickFor(null), onContinue = { hide(); onContinue() }, onLeave = leave)
+            PauseScreen(title, line, seconds, quick = quick, onContinue = { hide(); onContinue() }, onLeave = leave)
         }
     }
 
