@@ -33,14 +33,16 @@ import { ProfileDevices, choosable, devicesLine } from '../blocking/ProfileDevic
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'
 type Pane = GroupId | 'when' | 'allow' | 'devices'
 
-interface GroupDef { id: GroupId; title: string; icon: IconName; noun: string; add?: string; phoneOnly?: boolean }
+interface GroupDef { id: GroupId; title: string; icon: IconName; noun: string; add?: string; phoneOnly?: boolean
+  /** Moved to Hide distractions on the Blocking page: listed only in a profile that still has some, so they can be removed. */
+  retired?: boolean }
 const GROUPS: GroupDef[] = [
   { id: 'sites', title: 'Websites', icon: 'globe', noun: 'websites', add: 'Site or page, like reddit.com' },
   { id: 'keywords', title: 'Keywords', icon: 'label', noun: 'keywords', add: 'A word or phrase' },
   { id: 'channels', title: 'YouTube channels', icon: 'video', noun: 'channels', add: 'Channel name or @handle' },
   { id: 'reddit', title: 'Reddit', icon: 'forum', noun: 'communities', add: 'r/community or u/user' },
   { id: 'apps', title: 'Apps', icon: 'apps', noun: 'apps' },
-  { id: 'sections', title: 'Reels, Shorts and more', icon: 'video', noun: 'sections', phoneOnly: true },
+  { id: 'sections', title: 'Reels, Shorts and more', icon: 'video', noun: 'sections', phoneOnly: true, retired: true },
   { id: 'advanced', title: 'Advanced rules', icon: 'tune', noun: 'rules' },
 ]
 const ALL_FIELDS: Field[] = ['domain', 'url', 'title', 'page', 'ytChannel', 'ytCategory', 'reddit', 'app']
@@ -320,7 +322,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     if (g.id === 'sites' && phone.allSites) return rules.length ? `Every website on phones · ${preview(rules)}` : 'Every website on phones'
     return preview(rules)
   }
-  const visibleGroups = GROUPS.filter((g) => !g.phoneOnly || hasPhone || count(g.id) > 0)
+  const visibleGroups = GROUPS.filter((g) => count(g.id) > 0 || (!g.retired && (!g.phoneOnly || hasPhone)))
   const setPhone = (p: PhoneExtras) => save({ ...cfg, phone: p })
   // Where it runs: only worth asking with more than one device.
   const manyDevices = choosable(devices).length > 1

@@ -86,7 +86,14 @@ export function Field({ label, value, onChange, placeholder, type = 'text', sm, 
  * A dropdown: the list opens right under the field (above it when there's no room), never as the
  * system's pop-up in the middle of the screen. Arrow keys, Home/End, Enter, Esc; Back closes it on a phone.
  */
-export function Select<T extends string>({ value, onChange, options, disabled, label, ariaLabel }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; disabled?: boolean; label?: string; ariaLabel?: string }) {
+/** An option; [note] is a short muted word at its end ("Added"). */
+export interface SelectOption<T extends string> { value: T; label: string; note?: string }
+
+export function Select<T extends string>({ value, onChange, options, disabled, label, ariaLabel, placeholder }: {
+  value: T; onChange: (v: T) => void; options: SelectOption<T>[]; disabled?: boolean; label?: string; ariaLabel?: string
+  /** Shown, muted, while [value] is none of the options. */
+  placeholder?: string
+}) {
   const [open, setOpen] = useState(false)
   const btn = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -97,7 +104,7 @@ export function Select<T extends string>({ value, onChange, options, disabled, l
         onClick={() => setOpen(!open)}
         onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOpen(true) } }}>
         {label && <span className="c-muted">{label}</span>}
-        <span className="sel-value">{cur?.label ?? ''}</span>
+        <span className={cx('sel-value', !cur && placeholder && 'c-muted')}>{cur?.label ?? placeholder ?? ''}</span>
         <Icon name="chevDown" />
       </button>
       {open && <SelectList id={id} anchor={btn} options={options} value={value} label={ariaLabel ?? label}
@@ -108,7 +115,7 @@ export function Select<T extends string>({ value, onChange, options, disabled, l
 }
 
 function SelectList<T extends string>({ id, anchor, options, value, label, onPick, onClose }: {
-  id: string; anchor: RefObject<HTMLButtonElement | null>; options: { value: T; label: string }[]; value: T; label?: string; onPick: (v: T) => void; onClose: () => void
+  id: string; anchor: RefObject<HTMLButtonElement | null>; options: SelectOption<T>[]; value: T; label?: string; onPick: (v: T) => void; onClose: () => void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<CSSProperties>({ visibility: 'hidden' })
@@ -157,6 +164,7 @@ function SelectList<T extends string>({ id, anchor, options, value, label, onPic
         <button key={o.value} type="button" role="option" aria-selected={o.value === value} data-i={i} tabIndex={i === active ? 0 : -1}
           className={cx('menu-item', o.value === value && 'on')} onClick={() => onPick(o.value)}>
           <span className="grow">{o.label}</span>
+          {o.note && <span className="t-bs c-muted">{o.note}</span>}
           {o.value === value && <Icon name="check" />}
         </button>
       ))}

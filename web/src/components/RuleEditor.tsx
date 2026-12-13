@@ -2,12 +2,30 @@ import type { Cond, Field, Op, Rule } from '../../../shared/rules'
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
+import { YT_CATEGORIES } from '../../../shared/ytCategories'
 import { Icon } from '../ui/Icon'
 import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { useLongPressFor } from '../blocking/longPress'
 
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
+
+/** A YouTube category is one of YouTube's own names: picked from the list, and matched as "is". */
+const opsFor = (f: Field): Op[] => (f === 'ytCategory' ? ['equals'] : OPS)
+/** The condition with its kind changed; a category starts as "is" with nothing picked. */
+const withField = <C extends Cond>(c: C, field: Field): C =>
+  field === 'ytCategory' ? { ...c, field, op: 'equals', value: c.field === 'ytCategory' ? c.value : '' } : { ...c, field }
+
+/** YouTube's categories to pick from; those already in [taken] say so. An older name a rule holds stays listed. */
+function CategoryPick({ value, onChange, taken = [], disabled }: { value: string; onChange: (v: string) => void; taken?: string[]; disabled?: boolean }) {
+  const names: string[] = [...YT_CATEGORIES]
+  if (value && !names.some((n) => n.toLowerCase() === value.toLowerCase())) names.push(value)
+  const has = new Set(taken.map((t) => t.toLowerCase()))
+  return (
+    <Select<string> value={value} disabled={disabled} placeholder="Pick a category" ariaLabel="YouTube category" onChange={onChange}
+      options={names.map((n) => ({ value: n, label: n, note: n !== value && has.has(n.toLowerCase()) ? 'Added' : undefined }))} />
+  )
+}
 
 /**
  * A list of rules, compact like Dawdle Block's: one bar to add a rule, then one short line per
@@ -110,11 +128,18 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
       {!disabled && !hideAdd && (
         <div className="col gap-4">
           <form className="rule-add" onSubmit={(e) => { e.preventDefault(); add() }}>
-            <Select<Field> value={draft.field} onChange={(field) => setDraft({ ...draft, field })} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-            <Select<Op> value={draft.op} onChange={(op) => setDraft({ ...draft, op })} options={OPS.map((o) => ({ value: o, label: OP_LABELS[o] }))} />
-            <div className={`field${bad ? ' err' : ''}`}>
-              <input className="mono" value={draft.value} placeholder={`e.g. ${placeholder(draft.field, draft.op)}`} onChange={(e) => { setDraft({ ...draft, value: e.target.value }); setNote('') }} />
-            </div>
+            <Select<Field> value={draft.field} onChange={(field) => { setDraft(withField(draft, field)); setNote('') }} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
+            <Select<Op> value={draft.op} onChange={(op) => setDraft({ ...draft, op })} options={opsFor(draft.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />
+            {draft.field === 'ytCategory' ? (
+              <div className="pick-slot">
+                <CategoryPick value={draft.value} taken={rules.filter((r) => r.field === 'ytCategory' && !(r.and ?? []).length).map((r) => r.value)}
+                  onChange={(v) => { setDraft({ ...draft, value: v }); setNote('') }} />
+              </div>
+            ) : (
+              <div className={`field${bad ? ' err' : ''}`}>
+                <input className="mono" value={draft.value} placeholder={`e.g. ${placeholder(draft.field, draft.op)}`} onChange={(e) => { setDraft({ ...draft, value: e.target.value }); setNote('') }} />
+              </div>
+            )}
             <Btn kind="tonal" icon="add" type="submit" disabled={!draft.value.trim() || bad}>{addLabel}</Btn>
           </form>
           {bad && <span className="field-help err">That regex isn't valid.</span>}
@@ -223,11 +248,15 @@ function CondRow({ cond, fields, onChange, onRemove, disabled }: { cond: Cond; f
   return (
     <div className="col gap-4">
       <div className="cond">
-        <Select<Field> value={cond.field} disabled={disabled} onChange={(field) => onChange({ ...cond, field })} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-        <Select<Op> value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={OPS.map((o) => ({ value: o, label: OP_LABELS[o] }))} />
-        <div className={`field${bad ? ' err' : ''}`}>
-          <input className="mono" value={cond.value} disabled={disabled} placeholder={placeholder(cond.field, cond.op)} onChange={(e) => onChange({ ...cond, value: e.target.value })} />
-        </div>
+        <Select<Field> value={cond.field} disabled={disabled} onChange={(field) => onChange(withField(cond, field))} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
+        <Select<Op> value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={opsFor(cond.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />
+        {cond.field === 'ytCategory' ? (
+          <div className="pick-slot"><CategoryPick value={cond.value} disabled={disabled} onChange={(value) => onChange({ ...cond, value })} /></div>
+        ) : (
+          <div className={`field${bad ? ' err' : ''}`}>
+            <input className="mono" value={cond.value} disabled={disabled} placeholder={placeholder(cond.field, cond.op)} onChange={(e) => onChange({ ...cond, value: e.target.value })} />
+          </div>
+        )}
         {!disabled ? <IBtn icon="close" label="Remove" onClick={onRemove} /> : <span />}
       </div>
       {bad && <span className="field-help err">That regex isn't valid.</span>}
@@ -245,7 +274,6 @@ function placeholder(f: Field, op: Op): string {
     case 'title': return 'podcast'
     case 'page': return 'spoiler'
     case 'ytChannel': return '@handle'
-    case 'ytCategory': return 'Gaming'
     case 'reddit': return 'r/AskReddit or u/spez'
     default: return 'A word or name'
   }
