@@ -466,7 +466,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
           <span className="hero-sub t-bm c-muted">
             {per > 1 && <span>{all ? totalWord : 'a day on average'}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
-            {soFar && <span className="c-faint">· so far</span>}
+            {soFar && <span className="c-faint">{!phone && !(per > 1) && !prevTotal ? 'so far' : '· so far'}</span>}
           </span>
           {other && (
             <button type="button" className="hero-other state" onClick={() => onTotals!(!all)}>

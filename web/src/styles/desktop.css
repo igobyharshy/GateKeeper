@@ -28,6 +28,13 @@
     .side .nav-item:focus-visible .nav-ico, .side .nav-item:focus-visible > .icon { outline: 2px solid var(--primary); outline-offset: 2px; }
   }
 
+  /* ---------- Text colours, as the phone decided (phone.css): never --outline for text, and rating and
+     trend colours never colour words (the arrow keeps its colour). AA in light and dark, every accent. ---------- */
+  .tl2-axis .ticks span, .wk-row.axis .ticks span, .hr .lab, .hours-axis, .tl-axis .ticks, .section-label .n, .mcell.none, .jcal-day.out { color: var(--on-surface-variant); }
+  .trend, .trend.better, .trend.worse, .band-word { color: var(--on-surface-variant); }
+  .trend.better .icon { color: var(--r-good); }
+  .trend.worse .icon { color: var(--r-rot); }
+
   /* ---------- Dashboard header: the date line never wraps (the controls stay put) ---------- */
   .page-head.v2 .title > .t-bm { white-space: nowrap; }
   .page-head.v2 .title > .t-bm > :first-child { overflow: hidden; text-overflow: ellipsis; }
