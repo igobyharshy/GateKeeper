@@ -17,7 +17,6 @@ import Login from './pages/Login'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 import { PersonPage } from './pages/partners/PersonPage'
 import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
-import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
 import { useTellPhonePause } from './blocking/prefs'
 
@@ -40,17 +39,11 @@ const SETTINGS: Dest = { to: '/settings', icon: 'settings', on: 'settingsFill', 
 const TABS = [...NAV, SETTINGS]
 const TOP_LEVEL = /^\/(((day|week|month|range)(\/.*)?)?|blocking|partners|settings)\/?$/
 
-/** A partner asking you to unlock their Strict Mode, or a block you haven't seen (Build 35). */
-function usePartnersNeedYou(): boolean {
-  const asks = useAsks().theirs.length
-  const unseen = useUnseenBlocks()
-  return asks > 0 || unseen > 0
-}
-
 function Sidebar() {
   const nav = useNavigate()
   const { pathname } = useLocation()
-  const asking = usePartnersNeedYou()
+  // The same dot as the phone's: an ask to answer, or a block on someone's row you haven't seen.
+  const asking = usePartnersNeedYouPhone()
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-top">

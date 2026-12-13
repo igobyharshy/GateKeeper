@@ -13,10 +13,10 @@ import { daysLeft, levelKey, when, type PeekResult, type Person, type PersonAsk,
 import { AskSheet, CodeSheet, ShareSheet, WaitingSheet } from './Sheets'
 import { useStore } from '../../store'
 
-type Way = 'share' | 'ask' | 'code'
+export type Way = 'share' | 'ask' | 'code'
 type Sheet = { view: Way } | { view: 'waiting'; id: string }
 
-const WAYS: { way: Way; icon: IconName; title: string; line: string }[] = [
+export const WAYS: { way: Way; icon: IconName; title: string; line: string }[] = [
   { way: 'share', icon: 'share', title: A.add.share, line: A.add.shareLine },
   { way: 'ask', icon: 'group', title: A.add.ask, line: A.add.askLine },
   { way: 'code', icon: 'key', title: A.add.code, line: A.add.codeLine },
@@ -161,8 +161,9 @@ function rowLine(p: Person): string {
   return A.row.shares
 }
 
-function PersonRow({ p, asks, i, fresh, open, openDays, answer }: {
-  p: Person; asks: PersonAsk[]; i: number; fresh: boolean; open: () => void; openDays: () => void; answer: (a: PersonAsk, yes: boolean, name: string) => Promise<void>
+/** [on]: the person showing in the pane beside the list (computers). */
+export function PersonRow({ p, asks, i, fresh, open, openDays, answer, on }: {
+  p: Person; asks: PersonAsk[]; i: number; fresh: boolean; open: () => void; openDays: () => void; answer: (a: PersonAsk, yes: boolean, name: string) => Promise<void>; on?: boolean
 }) {
   const blockLine = useBlockLine(p)
   const [folding, fold] = useFold()
@@ -171,8 +172,8 @@ function PersonRow({ p, asks, i, fresh, open, openDays, answer }: {
   const days = p.iSee && <button type="button" className="pp-days state" aria-label={A.row.daysLabel(p.name)} onClick={openDays}>{A.row.days}</button>
   if (!ask) {
     return (
-      <div role="listitem" className={cx('pp-row two', p.iSee && 'has-days', fresh && 'pp-enter')} style={{ ['--i' as string]: i }}>
-        <button type="button" className="pp-row-main" onClick={open}>
+      <div role="listitem" className={cx('pp-row two', p.iSee && 'has-days', fresh && 'pp-enter', on && 'on')} style={{ ['--i' as string]: i }}>
+        <button type="button" className="pp-row-main" aria-current={on || undefined} onClick={open}>
           <Avatar name={p.name} />
           <span className="pp-row-text">
             <span className="pp-row-title pp-clamp1">{p.name}</span>
@@ -195,9 +196,9 @@ function PersonRow({ p, asks, i, fresh, open, openDays, answer }: {
     </>
   )
   return (
-    <div role="listitem" className={cx('pp-need', fresh && 'pp-enter', folding.has(ask.id) && 'pp-leave')} style={{ ['--i' as string]: i }}>
+    <div role="listitem" className={cx('pp-need', fresh && 'pp-enter', folding.has(ask.id) && 'pp-leave', on && 'on')} style={{ ['--i' as string]: i }}>
       <div className="pp-need-top">
-        {p.nameOnly ? <div className="pp-row-main pp-need-head">{headText}</div> : <button type="button" className="pp-row-main pp-need-head" onClick={open}>{headText}</button>}
+        {p.nameOnly ? <div className="pp-row-main pp-need-head">{headText}</div> : <button type="button" className="pp-row-main pp-need-head" aria-current={on || undefined} onClick={open}>{headText}</button>}
         {days}
       </div>
       {/* Inert for a moment after any answer: the next ask takes this ask's place under the same finger. */}

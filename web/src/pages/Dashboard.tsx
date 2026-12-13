@@ -80,6 +80,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const lens = useLens()
   const { catIndex, deviceMap, dsm } = lens
   const navigate = useNavigate()
+  const { id: partnerId } = useParams()
   const nav = (p: string) => navigate(lensPath(lens, p))
   const [device, setDevice] = useState('all')
   const [colorBy, setColorBy] = useState<ColorBy>('apps')
@@ -229,7 +230,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     <>
       {lens.readOnly && (
         <div className="partner-bar">
-          <button type="button" className="back state" onClick={() => navigate('/partners')}><Icon name="back" size={18} />Partners</button>
+          {/* Back to this person in the Partners pane, not just the list. */}
+          <button type="button" className="back state" onClick={() => navigate(partnerId ? `/partners/p/${partnerId}` : '/partners')}><Icon name="back" size={18} />Partners</button>
           <Icon name="chevRight" size={16} className="c-faint" />
           <span className="pav sm">{(lens.name?.trim()[0] ?? '?').toUpperCase()}</span>
           <span className="t-ts">{lens.name ?? 'Someone'}</span>

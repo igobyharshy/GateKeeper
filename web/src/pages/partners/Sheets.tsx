@@ -1,6 +1,6 @@
 // The bottom sheets of the phone Partners list: make a link to share your days, make one to ask
 // to see someone's, type a code, and look at a link that nobody has opened yet.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Scope } from '../../lens'
 import { LEVELS, shareApi } from '../../share'
 import { Icon } from '../../ui/Icon'
@@ -12,6 +12,10 @@ import { CODE_LENGTH, daysLeft, friendlyError, levelKey, parseCode, peekFailure,
 import type { SendResult } from './send'
 
 const noop = () => undefined
+
+/** What holds a sheet's content: a bottom sheet on a phone (the default), the side pane on a computer (PartnersDesktop). */
+export type Frame = (p: { title: string; onClose: () => void; actions?: ReactNode; children: ReactNode; full?: boolean; close?: boolean; className?: string }) => ReactNode
+const SheetFrame: Frame = (p) => <Dialog {...p} />
 
 /** What was made and whether anyone has the link yet. Closing a link nobody got removes it. */
 function useDraftLink(kind: 'give' | 'ask') {
@@ -63,7 +67,7 @@ const keepSent = (draft: { markSent: () => void }, onShared: () => void) => (res
 }
 
 /** Share my days: the link is made as the sheet opens, and what they see saves as you tap. */
-export function ShareSheet({ onClose }: { onClose: () => void }) {
+export function ShareSheet({ onClose, frame: F = SheetFrame }: { onClose: () => void; frame?: Frame }) {
   const draft = useDraftLink('give')
   const { status } = draft.state
   const code = draft.state.status === 'ready' ? draft.state.code : null
@@ -72,7 +76,7 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
   const dismiss = () => { draft.discard(); onClose() }
   return (
     // Opens at its full height, so picking parts never makes it jump.
-    <Dialog title={A.link.shareTitle} full close className="pp-sheet" onClose={dismiss}
+    <F title={A.link.shareTitle} full close className="pp-sheet" onClose={dismiss}
       actions={<SendButtons actions={actions} disabled={status !== 'ready'} onResult={keepSent(draft, onClose)} />}>
       <LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} />
       {status !== 'error' && (
@@ -84,28 +88,28 @@ export function ShareSheet({ onClose }: { onClose: () => void }) {
           <p className="t-bm pp-note pp-disclosure">{A.disclosure.mine(scope)}</p>
         </>
       )}
-    </Dialog>
+    </F>
   )
 }
 
 /** Ask to see their days: they choose what you see when they open the link. */
-export function AskSheet({ onClose }: { onClose: () => void }) {
+export function AskSheet({ onClose, frame: F = SheetFrame }: { onClose: () => void; frame?: Frame }) {
   const draft = useDraftLink('ask')
   const actions = useLinkActions(A.link.askMessage, draft.state.status === 'ready' ? draft.state.code : null)
   const dismiss = () => { draft.discard(); onClose() }
   return (
-    <Dialog title={A.link.askTitle} close className="pp-sheet" onClose={dismiss}
+    <F title={A.link.askTitle} close className="pp-sheet" onClose={dismiss}
       actions={<SendButtons actions={actions} disabled={draft.state.status !== 'ready'} onResult={keepSent(draft, onClose)} />}>
       <p className="t-bm pp-note">{A.link.askIncludes}</p>
       <LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} />
-    </Dialog>
+    </F>
   )
 }
 
 type CodeState = 'idle' | 'checking' | 'wrong' | 'own' | 'network'
 
 /** A code or a pasted link: checked as soon as it is complete, no Continue. */
-export function CodeSheet({ own, onFound, onClose }: { own: Waiting[]; onFound: (code: string, info: PeekResult) => void; onClose: () => void }) {
+export function CodeSheet({ own, onFound, onClose, frame: F = SheetFrame }: { own: Waiting[]; onFound: (code: string, info: PeekResult) => void; onClose: () => void; frame?: Frame }) {
   const [typed, setTyped] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<CodeState>('idle')
@@ -130,7 +134,7 @@ export function CodeSheet({ own, onFound, onClose }: { own: Waiting[]; onFound: 
   const actions = useLinkActions(mine?.dir === 'ask' ? A.link.askMessage : A.link.shareMessage, code)
   const message = { idle: A.code.hint, checking: A.code.checking, wrong: A.code.wrong, own: A.code.own, network: A.errors.checkCode }[state]
   return (
-    <Dialog title={A.code.title} close className="pp-sheet" onClose={onClose}>
+    <F title={A.code.title} close className="pp-sheet" onClose={onClose}>
       <div className="col gap-8 pp-code-entry" ref={wrap}>
         <Field label={A.code.field} value={typed} onChange={setTyped} mono error={state === 'wrong'} />
         <span className={cx('t-bs pp-field-help', state === 'wrong' ? 'c-error' : 'c-muted')} aria-live="polite">{message}</span>
@@ -141,21 +145,21 @@ export function CodeSheet({ own, onFound, onClose }: { own: Waiting[]; onFound: 
         </div>
         <CopyNote failed={state === 'own' && actions.copyFailed} />
       </div>
-    </Dialog>
+    </F>
   )
 }
 
 /** A link of mine nobody has opened: copy or send it again, or cancel it. */
-export function WaitingSheet({ w, onClose, onCancel }: { w: Waiting; onClose: () => void; onCancel: (w: Waiting) => void }) {
+export function WaitingSheet({ w, onClose, onCancel, frame: F = SheetFrame }: { w: Waiting; onClose: () => void; onCancel: (w: Waiting) => void; frame?: Frame }) {
   const actions = useLinkActions(w.dir === 'share' ? A.link.shareMessage : A.link.askMessage, w.code)
   const line = A.waiting.line(when(w.at), daysLeft(w.at)) + (w.scope ? ` · ${A.waiting.shares(levelKey(w.scope)).toLowerCase()}` : '')
   return (
-    <Dialog title={w.dir === 'share' ? A.waiting.share : A.waiting.ask} close className="pp-sheet" onClose={onClose}
+    <F title={w.dir === 'share' ? A.waiting.share : A.waiting.ask} close className="pp-sheet" onClose={onClose}
       actions={<SendButtons actions={actions} onResult={(r) => r === 'shared' && onClose()} />}>
       <p className="t-bm c-muted pp-note">{line}</p>
       <LinkBox state={{ status: 'ready', code: w.code }} onRetry={noop} copyFailed={actions.copyFailed} />
       <div className="pp-list"><div className="pp-row one danger"><button type="button" className="pp-row-main" onClick={() => onCancel(w)}>
         <span className="pp-row-lead"><Icon name="close" /></span><span className="pp-row-title">{A.waiting.cancel}</span></button></div></div>
-    </Dialog>
+    </F>
   )
 }

@@ -1,6 +1,7 @@
 // One person on a phone: what they asked, their days, what they were blocked on, and what they see of yours.
 import { useEffect, useRef, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
+import { PartnersDesktop } from '../Partners'
 import { groupBlocks, markBlocksSeen } from '../../asks'
 import { shareApi } from '../../share'
 import { useStore } from '../../store'
@@ -13,9 +14,10 @@ import { findPerson, sinceDate, when, type Direction, type Person, type PersonAs
 
 const BLOCKS_SHOWN = 5
 
-/** /partners/p/:id (phones only; a computer has no person page and goes back to the list). */
+/** /partners/p/:id: a page of its own on a phone; on a computer, the list with this person in the pane beside it. */
 export function PersonPage() {
-  return useNarrow() ? <PersonView /> : <Navigate to="/partners" replace />
+  const { id = '' } = useParams()
+  return useNarrow() ? <PersonView /> : <PartnersDesktop key={id} initial={id} />
 }
 
 function PersonView() {
@@ -46,8 +48,9 @@ function PersonView() {
   )
 }
 
-function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
-  person: Person; asks: PersonAsk[]; blocks: PersonBlock[]; back: () => void; reload: () => Promise<void>; leaving: { current: boolean }
+/** [pane]: shown beside the list on a computer, with no bar of its own, and the asks are answered on the list's row. */
+export function PersonContent({ person: p, asks, blocks, back, reload, leaving, pane }: {
+  person: Person; asks: PersonAsk[]; blocks: PersonBlock[]; back: () => void; reload: () => Promise<void>; leaving: { current: boolean }; pane?: boolean
 }) {
   const nav = useNavigate()
   const stopLater = useStopLater()
@@ -72,14 +75,14 @@ function PersonContent({ person: p, asks, blocks, back, reload, leaving }: {
   }
 
   return (
-    <div className="pp-page col">
-      <TopBar title={p.name} back={back} />
+    <div className={pane ? 'ppd-person col' : 'pp-page col'}>
+      {!pane && <TopBar title={p.name} back={back} />}
       <div className="pp-person-head">
         <Avatar name={p.name} big />
-        <span className="pp-row-text"><span className="pp-person-name pp-clamp2">{p.name}</span><span className="pp-row-sub">{A.person.since(sinceDate(since))}</span></span>
+        <span className="pp-row-text">{pane ? <h2 className="pp-person-name pp-clamp2">{p.name}</h2> : <span className="pp-person-name pp-clamp2">{p.name}</span>}<span className="pp-row-sub">{A.person.since(sinceDate(since))}</span></span>
       </div>
 
-      {asks.map((a) => (
+      {!pane && asks.map((a) => (
         <section key={a.id} className={cx('pp-card need pp-enter', folding.has(a.id) && 'pp-leave')}>
           <div className="pp-card-head"><Icon name={a.action === 'off' ? 'lockOpen' : 'timer'} />
             <span className="pp-row-text">

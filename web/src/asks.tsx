@@ -1,7 +1,6 @@
 // Strict Mode a partner unlocks (Build 35): you ask for 15 or 30 minutes or to turn it off, and
 // any partner allows it, here, in their phone's notification, or after you call them.
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
-import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { Icon } from './ui/Icon'
 import { Btn, Dialog } from './ui/kit'
@@ -100,14 +99,7 @@ export function markBlocksSeen(shareId: string) {
 }
 
 /** Partners' blocks you haven't looked at yet (a dot on Partners). */
-export function useUnseenBlocks(): number {
-  const { blocks } = useAsks()
-  useSyncExternalStore(subscribeSeen, () => seenVersion)
-  const [global, by] = [seenAt(), seenBy()]
-  return blocks.filter((b) => isUnseen(b, global, by)).length
-}
 
-const KIND: Record<string, string> = { app: 'an app', site: 'a site', keyword: 'a keyword', section: 'part of an app', limit: 'a time limit', opens: 'an opens limit', settings: 'a protected setting', allow_only: 'an app not allowed' }
 
 /** Bursts (the same thing, by the same partner, within 10 minutes) become one line with a count. Newest first in, newest first out. */
 export function groupBlocks<B extends PartnerBlock>(blocks: B[]): (B & { n: number })[] {
@@ -120,83 +112,7 @@ export function groupBlocks<B extends PartnerBlock>(blocks: B[]): (B & { n: numb
   return lines
 }
 
-/** For the partner: the blocks your partners hit in the last two days, newest first. Atop Partners. */
-export function PartnerBlocks() {
-  const { blocks } = useAsks()
-  const [, bump] = useState(0)
-  useEffect(() => {
-    // Seeing them here clears the dot.
-    const newest = Math.max(0, ...blocks.map((b) => Date.parse(b.at)))
-    if (newest > seenAt()) { try { localStorage.setItem(SEEN, String(newest)) } catch { /* private mode */ } bump((x) => x + 1) }
-  }, [blocks])
-  const [all, setAll] = useState(false)
-  if (!blocks.length) return null
-  const lines = groupBlocks(blocks)
-  const shown = all ? lines : lines.slice(0, 8)
-  const when = (iso: string) => {
-    const d = new Date(iso)
-    const today = new Date().toDateString() === d.toDateString()
-    return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-  }
-  return (
-    <section className="set-card asks blocks">
-      <h3 className="t-tm">Partners' blocks</h3>
-      <div className="rows flat">
-        {shown.map((b) => (
-          <Link key={b.id} className="ask-row click" to={`/partners/${b.share}`}>
-            <Icon name="block" className="c-error" />
-            <span className="text">
-              <span className="t-bl">{b.who} hit {b.what ? <b>{b.what}</b> : KIND[b.kind] ?? 'a block'}{b.n > 1 ? ` ${b.n} times` : ''}</span>
-              <span className="t-bs c-muted">{when(b.at)}{b.device ? ` · ${b.device}` : ''}</span>
-            </span>
-          </Link>
-        ))}
-      </div>
-      {lines.length > 8 && <button type="button" className="link t-bm" onClick={() => setAll(!all)}>{all ? 'Fewer' : `${lines.length - 8} more`}</button>}
-    </section>
-  )
-}
-
 const what = (a: { action: string; minutes: number | null }) => (a.action === 'off' ? 'turn Strict Mode off' : `unlock for ${a.minutes} minutes`)
-const ago = (iso: string) => {
-  const m = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60_000))
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`
-}
-
-/** For the partner: what people who share with you are asking. Shown at the top of Partners. */
-export function PartnerAsks() {
-  const { theirs } = useAsks()
-  const { toast } = useStore()
-  const [busy, setBusy] = useState<string | null>(null)
-  if (!theirs.length) return null
-  const answer = async (a: TheirAsk, yes: boolean) => {
-    setBusy(a.id)
-    const { error } = await supabase.rpc('strict_answer', { p_id: a.id, p_yes: yes })
-    setBusy(null)
-    toast(error ? error.message : yes ? `Allowed: ${a.who} can ${what(a)}` : 'Not allowed')
-    await refreshAsks()
-  }
-  return (
-    <section className="set-card asks">
-      <h3 className="t-tm">Asking you</h3>
-      <div className="rows flat">
-        {theirs.map((a) => (
-          <div key={a.id} className="ask-row">
-            <Icon name="lockOpen" className="c-primary" />
-            <span className="text">
-              <span className="t-bl">{a.who} asks to {what(a)}</span>
-              <span className="t-bs c-muted">Strict Mode on {a.where} · {ago(a.asked_at)}</span>
-            </span>
-            <span className="ask-btns">
-              <Btn kind="text" disabled={busy === a.id} onClick={() => answer(a, false)}>Don't allow</Btn>
-              <Btn disabled={busy === a.id} onClick={() => answer(a, true)}>Allow</Btn>
-            </span>
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
 
 const CHOICES = [15, 30]
 

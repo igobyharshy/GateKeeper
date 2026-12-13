@@ -164,4 +164,49 @@
   .switch { position: relative; }
   .switch::before { content: ''; position: absolute; inset: -6px -2px; }
   .chip::before { content: ''; position: absolute; inset: -3px 0; }
+
+  /* ---------- Partners: the phone's people on the left, the one you picked in a pane beside them ---------- */
+  .ppd { display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 640px); gap: var(--space-4); align-items: start; }
+  .ppd-list { display: flex; flex-direction: column; min-width: 0; }
+  .ppd-list > .pp-sec:first-child { margin-top: 0; }
+  .ppd-pane { position: sticky; top: var(--space-4); padding: var(--space-5); }
+  .ppd-pane:empty { display: none; }
+  /* Inside the pane (a card), rows and boxes sit one tone up, as in the phone's sheets. */
+  .ppd-pane .pp-level, .ppd-pane .pp-part, .ppd-pane .pp-row, .ppd-pane .pp-card { background: var(--surface-container); }
+  .ppd-pane .pp-link { background: var(--surface-high); }
+  .ppd-pane .pp-link.skeleton { background: linear-gradient(90deg, var(--surface-high), var(--surface-highest), var(--surface-high)); background-size: 200% 100%; }
+  .ppd-pane .pp-person-head { padding: 0 0 var(--space-2); }
+  .ppd-pane > .pp-page { padding: 0; }
+  .ppd-pane .pp-stops { margin-top: var(--space-6); }
+  .ppd-pane .pp-hello { padding-top: var(--space-8); }
+  .ppd-person { gap: var(--space-3); }
+  /* The person or link showing in the pane: tinted, like the profile editor's parts. */
+  .ppd-list .pp-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .ppd-list .pp-row.on .pp-row-sub, .ppd-list .pp-row.on .pp-row-lead { color: var(--on-secondary-container); }
+  .ppd-list .pp-row.on .pp-av { background: var(--surface-lowest); }
+  .ppd-list .pp-need.on { box-shadow: inset 4px 0 0 var(--on-secondary-container); }
+  /* A way in the pane: title and close, the content, then its buttons. */
+  .ppd-way { display: flex; flex-direction: column; gap: var(--space-3); }
+  .ppd-way-head { display: flex; align-items: center; gap: var(--space-2); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0; }
+  .ppd-way-head h2 { margin: 0; }
+  /* Copy and Send sit right under the code they send; what follows the code (what they see, Cancel link) comes after them. */
+  .ppd-way-body { display: contents; }
+  .ppd-way-body > .pp-link ~ * { order: 2; }
+  .ppd-way-actions { order: 1; }
+  .ppd-way-body > .pp-sub-head { margin: var(--space-2) var(--space-1) 0; }
+  .ppd-way-body > .pp-note { margin-top: 0; }
+  /* Someone else's link: the phone's page, centred, its buttons under the content. */
+  .ppd-join { max-width: 560px; margin: 0 auto; }
+  .ppd-join .pp-incoming { min-height: 0; padding-bottom: 0; }
+  .ppd-join .pp-bottom-actions { position: static; padding: var(--space-4) 0 0; background: none; min-height: var(--btn-h); }
+  .ppd-crumb { margin: 0 0 var(--space-4); }
+  .ppd-crumb h1 { margin: 0; }
+  /* The kit's 40 px buttons on a PC (the phone's Partners pages use 44). */
+  .ppd, .ppd-join, .dialog.pp-sheet { --btn-h: 40px; }
+  .ppd-join .pp-root, .ppd-join .pp-page { --btn-h: 40px; }
+  body:has(.ppd) .snackbar { --btn-h: 40px; }
+  /* Days: the phone's divided button, with a hover. */
+  .ppd .pp-days { position: relative; width: 72px; }
+  .ppd .pp-days::before { content: ''; position: absolute; inset: 0; background: currentColor; opacity: 0; transition: opacity var(--pp-press) var(--ease); }
+  .ppd .pp-days:hover::before { opacity: 0.08; }
 }
