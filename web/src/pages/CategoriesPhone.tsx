@@ -217,20 +217,27 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
       inherit={parent ? { name: parent.name, rating: ratingOf(parent.id, catIndex) } : null}
       alsoIn={(rule) => categories.filter((c) => c.id !== draft?.id && (c.rules ?? []).some((r) => sameRule(r, rule))).map((c) => ({ id: c.id, name: c.name }))}
       onChange={change}
-      onRemoveRule={(rule) => {
+      onRemoveRules={(gone) => {
         if (!draft) return
         const before = draft.rules
-        change({ rules: draft.rules.filter((r) => r !== rule) })
-        toast(`${rule.label || rule.value} removed`, { action: { label: 'Undo', run: () => change({ rules: before }) } })
+        change({ rules: draft.rules.filter((r) => !gone.includes(r)) })
+        const what = gone.length === 1 ? gone[0].label || gone[0].value : `${gone.length} rules`
+        toast(`${what} removed`, { action: { label: 'Undo', run: () => change({ rules: before }) } })
       }}
-      onMoveRule={async (rule, toId) => {
+      onMoveRules={async (moved, toId) => {
         if (!draft) return
         const target = catIndex.byId.get(toId)
         if (!target) return
-        change({ rules: draft.rules.filter((r) => r !== rule) })
-        if (!target.rules.some((r) => sameRule(r, rule)) && !(await setRules(toId, [...target.rules, rule]))) return
+        const before = draft.rules, beforeThere = target.rules
+        change({ rules: draft.rules.filter((r) => !moved.includes(r)) })
+        const add = moved.filter((r) => !target.rules.some((x) => sameRule(x, r)))
+        if (add.length && !(await setRules(toId, [...target.rules, ...add]))) return
         await reload()
-        toast(`${rule.label || rule.value} moved to ${target.name}`)
+        const what = moved.length === 1 ? moved[0].label || moved[0].value : `${moved.length} rules`
+        toast(`${what} moved to ${target.name}`, { action: { label: 'Undo', run: async () => {
+          await setRules(toId, beforeThere)
+          change({ rules: before })
+        } } })
       }}
       onTakeRule={async (rule, fromId) => {
         if (!draft) return

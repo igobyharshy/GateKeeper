@@ -130,7 +130,7 @@ function Headline({ it, a }: { it: Item; a: AppData }) {
   return (
     <div className="ad-numbers">
       <div className="ad-total"><span className="ad-big t-num">{fmtDuration(it.seconds)}</span><span className="ad-sub">{phrase}</span></div>
-      {per.span === 'day' && <span className="ad-usual">{usual}</span>}
+      {per.span === 'day' && usual && <span className="ad-usual">{usual}</span>}
     </div>
   )
 }

@@ -190,6 +190,8 @@ a.state, button.state { cursor: pointer; }
 @media (hover: hover) { .cat-node:hover { background: var(--hover); } }
 .cat-node.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
 .cat-node .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
+.cat-move-menu { min-width: 260px; }
+.cat-move-menu .sw { width: 12px; height: 12px; border-radius: 4px; flex: none; }
 .cat-node .t-bm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cat-node .tw { width: 20px; height: 20px; display: grid; place-items: center; flex: none; color: var(--on-surface-variant); }
 .cat-node .tw .icon { width: 18px; height: 18px; }

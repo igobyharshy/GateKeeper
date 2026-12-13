@@ -1,5 +1,6 @@
 /* Phones: the app sheet (activity/AppSheet.tsx). Tokens only. */
-.ad .dialog-body { gap: var(--section-gap); }
+/* Cards sit 16 px apart; the headline and its tiles closer. */
+.ad .dialog-body { gap: var(--space-4); }
 .ad-sec.card { padding: var(--card-pad); border-radius: var(--r-lg); background: var(--surface-container); }
 .ad-pill { align-self: flex-start; max-width: 100%; min-height: 32px; gap: var(--space-2); }
 button.ad-pill::before { content: ''; position: absolute; inset: calc((32px - var(--target)) / 2) 0; }
@@ -10,11 +11,11 @@ button.ad-pill::before { content: ''; position: absolute; inset: calc((32px - va
 .ad-sec { display: flex; flex-direction: column; gap: var(--space-3); }
 .ad-h { margin: 0; font: var(--t-title-s); color: var(--on-surface); }
 
-.ad-numbers { display: flex; flex-direction: column; gap: var(--space-2); }
+.ad-numbers { display: flex; flex-direction: column; gap: var(--space-1); }
 .ad-total { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; }
 .ad-big { font: var(--t-display); color: var(--on-surface); }
 .ad-sub { font: var(--t-body-m); color: var(--on-surface-variant); }
-.ad-usual { min-height: 20px; font: var(--t-body-m); color: var(--on-surface); }
+.ad-usual { font: var(--t-body-m); color: var(--on-surface); }
 
 .ad-timeline { min-width: 0; }
 .ad-timeline .tl2 { margin: 0; }
@@ -64,11 +65,12 @@ button.ad-pill::before { content: ''; position: absolute; inset: calc((32px - va
 .ad-tile { flex: 1 1 auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--space-3); border-radius: var(--r-md); background: var(--surface-container); }
 .ad-tile dt { font: var(--t-body-s); color: var(--on-surface-variant); white-space: nowrap; }
 .ad-tile dd { margin: 0; font: var(--t-title-s); color: var(--on-surface); white-space: nowrap; }
-.ad-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.ad-sec.ad-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
 .ad-limit-card .ad-limit-row { margin: 0 calc(-1 * var(--space-2)); }
 /* Today: the timeline alone, no zoom bar. */
 .ad-chart .tl2-zoom { display: none; }
-.ad-chart { min-height: 160px; }
+/* Each view is as tall as it is: no empty band under a one- or two-lane timeline. */
+.ad-chart { min-width: 0; }
 /* Bars: the day's card floats over their top. */
 .ad-bars-box { position: relative; padding-top: var(--space-2); }
 .ad-bars-box .ad-bars.seven { margin: 0 calc(-1 * var(--space-3)); }

@@ -1,11 +1,13 @@
 // One category on a phone: name, how its time feels, what goes in it, what landed there in the last
 // 7 days, and where it sits. Every change saves as it's made (the page debounces the writes).
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule, type Cond, type Field, type Op, type Rule } from '../../../../shared/rules'
 import { bandOf, fmtDuration } from '../../../../shared/stats'
 import { STEPS } from '../../activity/worth'
 import { Icon } from '../../ui/Icon'
-import { Btn, Confirm, Dialog, Empty, IBtn, ListGroup, ListRow, SectionHeader, Select, Skeleton, TopBar, cx } from '../../ui/kit'
+import { Btn, Confirm, Dialog, Empty, IBtn, ListGroup, ListRow, SectionHeader, Select, Skeleton, TopBar, cx, useBackCloses } from '../../ui/kit'
+import { SelAction, SelectionBar } from '../../blocking/SelectionBar'
+import { useLongPressFor } from '../../blocking/longPress'
 import { haptic } from '../../ui/haptic'
 import { AutoField, Dot, Note, PickSheet, SaveError } from '../parts'
 import type { SaveState } from '../You'
@@ -28,11 +30,11 @@ export interface CategoryEditorProps {
   alsoIn: (rule: Rule) => { id: string; name: string }[]
   preview: ItemRow[] | null
   onChange: (patch: Partial<CatDraft>) => void
-  /** Moves a rule from here to another category. */
-  onMoveRule: (rule: Rule, toId: string) => void
+  /** Moves rules from here to another category. */
+  onMoveRules: (rules: Rule[], toId: string) => void
   /** Takes a rule another category has: it leaves there and comes here. */
   onTakeRule: (rule: Rule, fromId: string) => void
-  onRemoveRule: (rule: Rule) => void
+  onRemoveRules: (rules: Rule[]) => void
   onDelete: () => void
   /** How many categories sit inside this one (said before deleting). */
   insideCount: number
@@ -43,12 +45,28 @@ export interface CategoryEditorProps {
 export function CategoryEditor(p: CategoryEditorProps) {
   const { cat, status, locked } = p
   const [asking, setAsking] = useState(false)
+  // Long-press a rule to pick rules (their indexes); the top bar becomes the selection bar.
+  const [sel, setSel] = useState<Set<number> | null>(null)
+  const [moving, setMoving] = useState<Rule[] | null>(null)
   const isNew = !cat?.id
   const title = status === 'gone' ? 'Category' : cat?.name.trim() || (isNew ? 'New category' : 'Untitled')
+  const picked = cat && sel ? cat.rules.filter((_, i) => sel.has(i)) : []
+  const exit = () => setSel(null)
   return (
     <>
-      <TopBar title={title} back={p.onBack}
-        actions={!isNew && !locked && status === 'ready' ? <IBtn icon="trash" label="Delete category" onClick={() => setAsking(true)} /> : null} />
+      {sel && cat ? (
+        <>
+          <SelectionBar count={sel.size} onExit={exit} actions={<>
+            <SelAction icon="selectAll" label="Select all" disabled={sel.size >= cat.rules.length} onClick={() => setSel(new Set(cat.rules.map((_, i) => i)))} />
+            {p.others.length > 0 && <SelAction icon="move" label="Move" onClick={() => setMoving(picked)} />}
+            <SelAction icon="trash" label="Delete" onClick={() => { exit(); p.onRemoveRules(picked) }} />
+          </>} />
+          <BackExits onExit={exit} />
+        </>
+      ) : (
+        <TopBar title={title} back={p.onBack}
+          actions={!isNew && !locked && status === 'ready' ? <IBtn icon="trash" label="Delete category" onClick={() => setAsking(true)} /> : null} />
+      )}
       {p.notice}
       {status === 'loading' || !cat ? (
         status === 'gone' ? <div className="set-page"><Empty icon="category" title="This category isn’t there any more." action={<Btn kind="tonal" onClick={p.onBack}>Back to categories</Btn>} /></div>
@@ -67,10 +85,10 @@ export function CategoryEditor(p: CategoryEditorProps) {
           </div>
 
           <SectionHeader title="What goes here" />
-          <Rules rules={cat.rules} locked={locked} others={p.others} alsoIn={p.alsoIn}
+          <Rules rules={cat.rules} locked={locked} others={p.others} alsoIn={p.alsoIn} sel={sel} onSel={setSel}
             onAdd={(r) => p.onChange({ rules: [...cat.rules, r] })}
             onChange={(i, r) => p.onChange({ rules: cat.rules.map((x, j) => (j === i ? r : x)) })}
-            onRemove={p.onRemoveRule} onMove={p.onMoveRule} onTake={p.onTakeRule} />
+            onRemove={(r) => p.onRemoveRules([r])} onMove={(r, to) => p.onMoveRules([r], to)} onTake={p.onTakeRule} />
 
           <SectionHeader title="Last 7 days" />
           <Preview rows={p.preview} />
@@ -92,6 +110,11 @@ export function CategoryEditor(p: CategoryEditorProps) {
             </div>
           </div>
         </div>
+      )}
+      {moving && (
+        <PickSheet title={moving.length === 1 ? 'Move to' : `Move ${moving.length} rules to`} onClose={() => setMoving(null)} value={null}
+          onPick={(id) => { haptic('tick'); const r = moving; setMoving(null); exit(); p.onMoveRules(r, id) }}
+          options={p.others.map((o) => ({ value: o.id, label: o.label, sub: o.feeling, indent: o.depth, lead: <Dot color={o.color} /> }))} />
       )}
       {asking && cat?.id && (
         <Confirm danger title={`Delete ${cat.name || 'this category'}?`} confirm="Delete" onClose={() => setAsking(false)}
@@ -126,8 +149,15 @@ export function Feelings({ value, inherit, disabled, onChange }: { value: number
 const ruleTitle = (r: Rule) => r.label || r.value
 const ruleKind = (r: Rule) => [`${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]}`, ...(r.and ?? []).map((a) => `and ${FIELD_LABELS[a.field].toLowerCase()} ${OP_LABELS[a.op]} “${a.value}”`)].join(' ')
 
-function Rules({ rules, locked, others, alsoIn, onAdd, onChange, onRemove, onMove, onTake }: {
+/** While rules are picked, the system Back button stops picking (not the page). */
+function BackExits({ onExit }: { onExit: () => void }) {
+  useBackCloses(onExit)
+  return null
+}
+
+function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onRemove, onMove, onTake }: {
   rules: Rule[]; locked: boolean; others: CatOption[]; alsoIn: (r: Rule) => { id: string; name: string }[]
+  sel: Set<number> | null; onSel: (s: Set<number> | null) => void
   onAdd: (r: Rule) => void; onChange: (i: number, r: Rule) => void; onRemove: (r: Rule) => void; onMove: (r: Rule, to: string) => void; onTake: (r: Rule, from: string) => void
 }) {
   const [field, setField] = useState<Field>('domain')
@@ -146,6 +176,17 @@ function Rules({ rules, locked, others, alsoIn, onAdd, onChange, onRemove, onMov
     onAdd(rule)
     setValue('')
     setNote(null)
+  }
+  const selecting = !!sel
+  // Indexes shift when the list changes underneath (an add, a remove elsewhere): stop picking.
+  const count = rules.length
+  useEffect(() => { onSel(null) }, [count]) // eslint-disable-line react-hooks/exhaustive-deps
+  const press = useLongPressFor<number>(!locked && !selecting ? (i) => { setOpen(null); onSel(new Set([i])) } : null)
+  const toggle = (i: number) => {
+    const next = new Set(sel)
+    if (next.has(i)) next.delete(i)
+    else next.add(i)
+    onSel(next.size ? next : null)
   }
   const needle = q.trim().toLowerCase()
   const shown = rules.map((r, i) => ({ r, i })).reverse().filter(({ r }) => !needle || [r.value, r.label ?? '', FIELD_LABELS[r.field]].some((x) => x.toLowerCase().includes(needle)))
@@ -175,9 +216,21 @@ function Rules({ rules, locked, others, alsoIn, onAdd, onChange, onRemove, onMov
           <ListGroup className="cat-rules">
             {shown.map(({ r, i }) => {
               const also = alsoIn(r)
+              const on = !!sel?.has(i)
+              // Picking keeps every row where it is: the remove button's place shows the tick.
               return (
-                <ListRow key={i} title={ruleTitle(r)} sub={<>{ruleKind(r)}{also.length > 0 && <span className="cat-also"> · also in {also.map((a) => a.name).join(', ')}</span>}</>}
-                  onClick={() => setOpen(i)} trail={locked ? 'chev' : <IBtn icon="close" label={`Remove ${ruleTitle(r)}`} onClick={() => onRemove(r)} />} />
+                <div key={i} className={cx('lrow two cat-rule', on && 'sel')}>
+                  <button type="button" className="lrow-main" {...press(i)} aria-pressed={selecting ? on : undefined}
+                    onClick={() => (selecting ? toggle(i) : setOpen(i))}>
+                    <span className="lrow-text">
+                      <span className="lrow-title">{ruleTitle(r)}</span>
+                      <span className="lrow-sub">{ruleKind(r)}{also.length > 0 && <span className="cat-also"> · also in {also.map((a) => a.name).join(', ')}</span>}</span>
+                    </span>
+                  </button>
+                  {selecting ? <span className="lrow-trail cat-rule-tick" aria-hidden><Icon name={on ? 'checkCircle' : 'radioOff'} /></span>
+                    : locked ? <Icon name="chevRight" className="lrow-chev" />
+                    : <span className="lrow-trail"><IBtn icon="close" label={`Remove ${ruleTitle(r)}`} onClick={() => onRemove(r)} /></span>}
+                </div>
               )
             })}
           </ListGroup>
