@@ -602,7 +602,8 @@ export function StrictChip() {
   const nav = useNavigate()
   if (!st.enabled) return null
   return (
-    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav(STRICT_PATH)}>
+    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav(STRICT_PATH)}
+      aria-label={`Strict Mode: ${locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}`}>
       <Icon name={locked ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>

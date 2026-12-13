@@ -13,6 +13,7 @@ import './styles/partners-phone.css'
 import './styles/settings-phone.css'
 import './styles/blocking-phone.css'
 import './styles/dashboard-phone.css'
+import './styles/desktop.css'
 import App from './App'
 import { inPhoneApp } from './phone'
 

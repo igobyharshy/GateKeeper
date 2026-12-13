@@ -168,7 +168,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     return out
   }, [locate, keys, dsm])
 
-  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}>{span === 'week' ? 'Last 7 days' : span === 'month' ? 'This month' : 'Today'}</button>
+  // "Today" in every span, as on the phone (owner's answer, r2); its name says where it goes.
+  const nowChip = !isNow && <button type="button" className="now-chip state" onClick={() => go(span === 'custom' ? 'day' : span, today)}
+    aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined} data-tip="Back to today (T)">Today</button>
   // Phones (F-001, F-006): the period is named once, in the top bar. The bar's right end is one fixed
   // slot: "Today" (in every span) to come back, or on the current period its dates in grey.
   const back = () => go(span === 'custom' ? 'day' : span, today)
@@ -178,6 +180,24 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         : <button type="button" className="now-chip state" onClick={back} aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined}>Today</button>}
     </span>
   )
+  // Computers: ← and → step the period, T goes back to today (not while typing, not with a modifier).
+  const keys_ = useRef({ back: () => {}, forward: () => {}, today: () => {} })
+  useEffect(() => {
+    if (phone) return
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('[role="dialog"], [role="menu"], [role="slider"], .tl2'))) return
+      if (e.key === 'ArrowLeft') keys_.current.back()
+      else if (e.key === 'ArrowRight') keys_.current.forward()
+      else if (e.key === 't' || e.key === 'T') keys_.current.today()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [phone])
+  keys_.current.today = () => { if (!isNow) go(span === 'custom' ? 'day' : span, today) }
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
@@ -190,7 +210,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
       </div>
       <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
       <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
-        onGo={(k) => go(span, k)} onRange={goRange} />
+        onGo={(k) => go(span, k)} onRange={goRange} keys={phone ? undefined : keys_.current} />
     </div>
   )
   // Phones: the period is the top bar's title (a partner's day is a sub-page named after them); S2
@@ -320,8 +340,10 @@ function phoneDates(span: Span, start: string, last: string, today: string): str
 }
 
 /** Two arrows, always in the same place: one period back, one forward. */
-function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
+function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange, keys }: {
   span: Span; start: string; last: string; n: number; today: string; isNow: boolean; onGo: (k: string) => void; onRange: (a: string, b: string) => void
+  /** Computers: the ← / → keys do what the arrows do, and their tooltips say so. */
+  keys?: { back: () => void; forward: () => void }
 }) {
   const word = span === 'day' ? 'Day' : span === 'week' ? '7 days' : span === 'custom' ? `${n} days` : 'Month'
   const back = () => (span === 'custom' ? onRange(addKey(start, -n), addKey(start, -1)) : onGo(addKey(start, -1)))
@@ -332,10 +354,11 @@ function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange }: {
       onRange(addKey(b, -(n - 1)), b)
     } else onGo(span === 'day' ? addKey(start, 1) : span === 'week' ? addKey(last, 7) : addKey(last, 1))
   }
+  if (keys) { keys.back = back; keys.forward = () => { if (!isNow) forward() } }
   return (
     <div className="daynav">
-      <IBtn icon="chevLeft" label={`${word} before`} onClick={back} />
-      <IBtn icon="chevRight" label={`${word} after`} onClick={forward} disabled={isNow} />
+      <IBtn icon="chevLeft" label={`${word} before`} onClick={back} data-tip={keys ? `${word} before (←)` : `${word} before`} />
+      <IBtn icon="chevRight" label={`${word} after`} onClick={forward} disabled={isNow} data-tip={keys ? `${word} after (→)` : `${word} after`} />
     </div>
   )
 }
@@ -418,6 +441,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   worth: Worth | null; onWorth: (w: Worth | null) => void
 }) {
   const { devices } = useLens()
+  const phone = useNarrow()
   const [sealPlays] = useState(() => !!seal && firstSeal(seal.owner, seal.key))
   const all = !!totals && per > 1
   const k = all ? 1 : 1 / Math.max(1, per)
@@ -479,7 +503,9 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
         })}
         {device === 'all' && (rated ? machines.length > 1 : false) && (
           <span className="hero-devs">
-            {machines.map((m) => <span key={m.d.id} className="row gap-4 c-muted" title={shortDevice(m.d)}><Icon name={deviceIcon(m.d.kind)} size={16} />{fmtDuration(m.s)}</span>)}
+            {(phone ? machines : machines.slice(0, 3)).map((m) => <span key={m.d.id} className="row gap-4 c-muted" title={phone ? shortDevice(m.d) : undefined} data-tip={phone ? undefined : shortDevice(m.d)}><Icon name={deviceIcon(m.d.kind)} size={16} />{fmtDuration(m.s)}</span>)}
+            {/* Computers: the top three, then how many more (their names and times on hover), as the phone's rule (r2). */}
+            {!phone && machines.length > 3 && <span className="c-muted t-num" tabIndex={0} data-tip={machines.slice(3).map((m) => `${shortDevice(m.d)} ${fmtDuration(m.s)}`).join(' · ')}>+{machines.length - 3}</span>}
           </span>
         )}
         {device === 'all' && same >= 60 && (

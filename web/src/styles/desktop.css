@@ -1,0 +1,112 @@
+/* Computers only (desktop sweep). Everything here is inside min-width: 861px, so phones (and the Android
+   app, ≤ 860 px) can never change. Tokens only. */
+@media (min-width: 861px) {
+  /* ---------- Shell: a navigation rail in narrow windows (861–1100 px) ---------- */
+  @media (max-width: 1100px) {
+    .side { --nav-w: 88px; align-items: stretch; padding: 8px 4px; }
+    .side-top { justify-content: center; padding: 0; }
+    .side-brand { flex: none; justify-content: center; padding: 0; width: 48px; }
+    .side-brand > .t-ts { display: none; }
+    .side .nav { margin-top: var(--space-3); gap: var(--space-1); }
+    .side .nav-item { flex-direction: column; justify-content: center; gap: var(--space-1); height: auto; min-height: 56px; padding: var(--space-1) 0;
+      background: none; font: var(--t-label-m); text-align: center; }
+    .side .nav-item::after { display: none; }
+    .side .nav-item .nav-ico, .side .nav-item > .icon { display: grid; place-items: center; box-sizing: content-box; width: 24px; height: 24px; padding: 4px 16px;
+      border-radius: var(--r-full); position: relative; transition: background-color var(--motion-short) var(--ease); }
+    .side .nav-item .nav-ico > .icon { width: 24px; height: 24px; }
+    .side .nav-item.on .nav-ico, .side .nav-item.on > .icon { background: var(--secondary-container); color: var(--on-secondary-container); }
+    .side .nav-item.on { color: var(--on-surface); font-weight: 500; }
+    .side .nav-item .nav-dot { top: 2px; right: 12px; }
+    .side .strict-chip { flex-direction: column; justify-content: center; gap: var(--space-1); min-height: 56px; margin: 0 0 var(--space-1); padding: var(--space-2) 0; font: var(--t-label-m); text-align: center; }
+    .side .strict-chip .col { padding: 0 !important; align-items: center; }
+    .side .strict-chip .t-bs { display: none; }
+    @media (hover: hover) {
+      .side .nav-item:hover .nav-ico, .side .nav-item:hover > .icon { background: var(--hover); }
+      .side .nav-item.on:hover .nav-ico, .side .nav-item.on:hover > .icon { background: var(--secondary-container); }
+    }
+    .side .nav-item:focus-visible { outline: none; }
+    .side .nav-item:focus-visible .nav-ico, .side .nav-item:focus-visible > .icon { outline: 2px solid var(--primary); outline-offset: 2px; }
+  }
+
+  /* ---------- Dashboard header: the date line never wraps (the controls stay put) ---------- */
+  .page-head.v2 .title > .t-bm { white-space: nowrap; }
+  .page-head.v2 .title > .t-bm > :first-child { overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- Timeline: "Zoom to now" ↔ "Show the whole day", beside − and + (F-004) ---------- */
+  .tl2-zoom .zbtns > .zfit { display: inline-grid; }
+
+  /* ---------- Device dropdown: busiest first, a share bar under each name ---------- */
+  .menu-item.dev-item { min-height: 44px; }
+  .dev-item-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+  .dev-item .pick-bar { display: block; height: 2px; border-radius: var(--r-full); background: var(--surface-container-high); overflow: hidden; }
+  .dev-item .pick-bar > b { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+
+  /* ---------- Where your time went: the pane stays beside the list while there's room ---------- */
+  .card:has(> .where) { container-type: inline-size; }
+  @media (max-width: 1000px) {
+    @container (min-width: 600px) {
+      .where { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+      .where-detail { border-top: 0; border-left: 1px solid var(--surface-container); }
+    }
+  }
+
+  /* The list's head: the title stays on one line; Apps · Categories and the tools wrap under it when narrow. */
+  .where-list > .card-head { flex-wrap: wrap; row-gap: var(--space-2); }
+  .where-list > .card-head > .t-tm { flex: 1 0 auto; white-space: nowrap; }
+
+  /* ---------- The app pane (the phone's app detail, F-009, at desktop density) ---------- */
+  .ad-pane { gap: var(--space-4); }
+  .pane-usual { color: var(--on-surface); }
+  .ad-pane .ad-pill { min-height: 32px; }
+  .ad-pane .ad-pill .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
+  .ad-pane .cat-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
+  .ad-pane .ad-pill.unsorted { color: var(--on-surface); }
+  .ad-pane .ad-tiles { flex-wrap: nowrap; }
+  .ad-pane .ad-tile { flex: 1 1 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md); }
+  .ad-pane .ad-tile dd { font: var(--t-title-m); }
+  .ad-pane .ad-sec.card { padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
+  .ad-pane .ad-sec.ad-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+  .ad-pane .ad-limit-row { min-height: 48px; font: var(--t-body-m); }
+  /* The chart's switch: the desktop's compact segmented control, as in every card head. */
+  .pane-chart .seg { align-self: stretch; height: 32px; border: 0; background: var(--surface-high); border-radius: var(--r-lg); padding: 2px; gap: 2px; }
+  .pane-chart .seg > button { border: 0 !important; border-radius: 14px; padding: 0 14px; color: var(--on-surface-variant); }
+  .pane-chart .seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: var(--shadow-thumb); }
+  .pane-chart .seg > button .icon { display: none; }
+  /* Dark: the pane itself is surface-container, so what sits on it goes one step up (dark raises with lighter surfaces). */
+  [data-theme='dark'] .ad-pane .ad-tile, [data-theme='dark'] .ad-pane .ad-sec.card { background: var(--surface-high); }
+  [data-theme='dark'] .pane-chart .seg { background: var(--surface-container); }
+  [data-theme='dark'] .pane-chart .seg > button.on { background: var(--surface-highest); box-shadow: none; }
+  .pane-chart .ad-chart { min-height: 152px; }
+  .ad-pane .ad-bars { height: 120px; }
+  .ad-pane .ad-bars.seven { margin: 0; }
+  .ad-pane .ad-bars.thirty { gap: 2px; }
+  .ad-pane .ad-bars.thirty .ad-bar-track > i { width: 100%; max-width: 12px; }
+  .ad-pane .ad-bar { cursor: pointer; }
+  .ad-pane .ad-bar-label { min-height: 16px; }
+  .ad-pane .ad-bars:has(.on) .ad-bar:not(.on) .ad-bar-track > i { background: var(--primary-container); }
+  .ad-pane .ad-bars .ad-bar.on .ad-bar-track > i { background: var(--primary); }
+  .ad-pane .ad-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .ad-pane .ad-pop { pointer-events: none; min-height: 48px; padding: var(--space-1) var(--space-3); }
+  .ad-pane .ad-pattern-line { font: var(--t-body-m); }
+  .ad-pane .ad-hours { height: 96px; }
+  .pane-skel { height: 316px; border-radius: var(--r-md); }
+
+  /* The category step, in the pane: a header with Back, then the phone's lists at pointer density. */
+  .pane-step { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+  .pane-step h3 { margin: 0; outline: none; }
+  .ad-pane .ad-h { font: var(--t-title-s); }
+  .ad-pane .t-ts:has(+ .worth-steps) { display: none; }
+  .ad-pane .pick-list { display: flex; flex-direction: column; gap: 1px; }
+  .ad-pane .pick-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--r-sm);
+    background: none; color: var(--on-surface); text-align: left; font: var(--t-body-m); }
+  .ad-pane .pick-row > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
+  .ad-pane .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .ad-pane .pick-row.sel > .icon { color: inherit; }
+  .ad-pane .pick-text { flex: 1; min-width: 0; }
+  .ad-pane .pick-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ad-pane .pick-time { flex: none; color: var(--on-surface-variant); }
+  .ad-pane .pick-row.sel .pick-time { color: inherit; }
+  .ad-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
+  .ad-pane .pick-check .icon { width: 18px; height: 18px; }
+  .ad-pane .pick-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+}

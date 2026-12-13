@@ -48,9 +48,16 @@ export function DeviceMenu({ value, onChange, stats, compact }: { value: string;
       </button>
       {open && (
         <div className="menu" role="menu">
-          {[{ id: 'all', label: 'All devices', icon: 'devices' as const, s: stats?.totalS }, ...machines.map((d) => ({ id: d.id, label: shortDevice(d), icon: deviceIcon(d.kind), s: stats?.byMachine.get(d.id) }))].map((o) => (
-            <button key={o.id} type="button" role="menuitemradio" aria-checked={value === o.id} className={cx('menu-item', value === o.id && 'sel')} onClick={() => { onChange(o.id); setOpen(false) }}>
-              <Icon name={o.icon} /><span className="grow">{o.label}</span>
+          {/* As on the phone: busiest first, each with a thin bar for its share of the whole. */}
+          {[{ id: 'all', label: 'All devices', icon: 'devices' as const, s: stats?.totalS, share: undefined as number | undefined },
+            ...[...machines].sort((a, b) => (stats?.byMachine.get(b.id) ?? 0) - (stats?.byMachine.get(a.id) ?? 0))
+              .map((d) => ({ id: d.id, label: shortDevice(d), icon: deviceIcon(d.kind), s: stats?.byMachine.get(d.id), share: stats?.totalS ? (stats.byMachine.get(d.id) ?? 0) / stats.totalS : undefined }))].map((o) => (
+            <button key={o.id} type="button" role="menuitemradio" aria-checked={value === o.id} className={cx('menu-item dev-item', value === o.id && 'sel')} onClick={() => { onChange(o.id); setOpen(false) }}>
+              <Icon name={o.icon} />
+              <span className="grow dev-item-text">
+                <span className="ellipsis">{o.label}</span>
+                {o.share != null && <i className="pick-bar" aria-hidden><b style={{ width: `${Math.min(100, o.share * 100)}%` }} /></i>}
+              </span>
               {o.s != null && <span className="t-bs c-muted t-num">{fmtDuration(o.s)}</span>}
             </button>
           ))}

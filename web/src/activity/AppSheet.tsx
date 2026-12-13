@@ -44,7 +44,7 @@ function rulesFor(it: Item): Rule[] {
 }
 
 /** Saving from the sheet: a category's rating, moving this thing between categories, its profile. */
-function useSheetActions() {
+export function useSheetActions() {
   const { categories, catIndex, reload, toast, blockSets, blockSetsChanged } = useStore()
   const { locked } = useStrict()
   const nav = useNavigate()
@@ -96,10 +96,10 @@ function useSheetActions() {
     },
   }
 }
-type Actions = ReturnType<typeof useSheetActions>
+export type Actions = ReturnType<typeof useSheetActions>
 
 /** The category chip: tap it to change the category (the sheet turns into the list). */
-function CatChip({ it, onOpen }: { it: Item; onOpen?: () => void }) {
+export function CatChip({ it, onOpen }: { it: Item; onOpen?: () => void }) {
   const { catIndex, scope } = useLens()
   const sorted = it.categoryId !== UNCATEGORIZED
   const band = bandOf(it.rating)
@@ -123,10 +123,15 @@ function usePeriodPhrase(): string {
 }
 
 /** The total, and what a usual same weekday came to (by this time of day, today). */
+/** "Most Saturdays: 32m by this time": a usual same weekday (the phone's sheet and the computer's pane). */
+export function usualLine(a: AppData, today: boolean): string {
+  return a.usual ? `Most ${a.usual.weekday}s: ${fmtDuration(a.usual.s)}${today ? ' by this time' : ''}` : ''
+}
+
 function Headline({ it, a }: { it: Item; a: AppData }) {
   const per = useContext(DashPeriod)!
   const phrase = usePeriodPhrase()
-  const usual = a.usual ? `Most ${a.usual.weekday}s: ${fmtDuration(a.usual.s)}${per.start === per.today ? ' by this time' : ''}` : ''
+  const usual = usualLine(a, per.start === per.today)
   return (
     <div className="ad-numbers">
       <div className="ad-total"><span className="ad-big t-num">{fmtDuration(it.seconds)}</span><span className="ad-sub">{phrase}</span></div>
@@ -136,7 +141,7 @@ function Headline({ it, a }: { it: Item; a: AppData }) {
 }
 
 /** Three filled tiles: an average session, the longest, and when you mostly use it. */
-function Tiles({ a }: { a: AppData }) {
+export function Tiles({ a }: { a: AppData }) {
   const lengths = a.sessions.map((x) => (x.e - x.s) / 1000)
   const n = lengths.length
   const tiles: [string, string][] = [
@@ -148,12 +153,14 @@ function Tiles({ a }: { a: AppData }) {
 }
 
 /** Its limit (tap: that profile), else the profile that blocks it, else a way to add one; and its blocks. */
-function Limit({ it, a, act }: { it: Item; a: AppData; act: Actions }) {
+export function Limit({ it, a, act, add = true }: { it: Item; a: AppData; act: Actions
+  /** "Add a limit for …" when there's none (computers have the Block menu for that instead). */
+  add?: boolean }) {
   const { deviceMap } = useLens()
   const rule = appRules(it, deviceMap).block
   const l = a.limit
   const maxS = (l?.set.config.allowanceMinutes ?? 0) * 60
-  if (!l && !a.profile && !rule && !a.blocks) return null
+  if (!l && !a.profile && !(rule && add) && !a.blocks) return null
   return (
     <div className="ad-sec card ad-limit-card">
       <div className="ad-limit">
@@ -166,7 +173,7 @@ function Limit({ it, a, act }: { it: Item; a: AppData; act: Actions }) {
           <button type="button" className="ad-limit-row state" onClick={() => act.openProfile(a.profile!.id)}>
             <Icon name="block" /><span className="grow">Blocked by {a.profile.name}</span><Icon name="chevRight" />
           </button>
-        ) : rule && (
+        ) : rule && add && (
           <button type="button" className="ad-limit-row add state" onClick={() => act.newProfile(rule, it.label)}>
             <Icon name="timer" /><span className="grow">Add a limit for {it.label}</span><Icon name="chevRight" />
           </button>
@@ -191,7 +198,9 @@ function AppTimeline({ a }: { a: AppData }) {
 }
 
 /** One bar a day; a tapped bar shows that day in a small card over the chart (Open goes to it). Thirty: drag to pick. */
-function Bars({ a, n }: { a: AppData; n: 7 | 30 }) {
+export function Bars({ a, n, pointer }: { a: AppData; n: 7 | 30
+  /** Computers: hovering a bar shows its day, clicking it opens that day (no picking step, no Open button). */
+  pointer?: boolean }) {
   const per = useContext(DashPeriod)!
   const xs = a.history.slice(-n)
   const max = Math.max(60, ...xs.map((x) => x.s))
@@ -220,23 +229,26 @@ function Bars({ a, n }: { a: AppData; n: 7 | 30 }) {
   return (
     <div ref={wrap} className="ad-bars-box">
       <div ref={bars} className={cx('ad-bars', n === 7 ? 'seven' : 'thirty')} role="group" aria-label={`The last ${n} days`}
-        {...(n === 30 ? { onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { pickAt(e); e.currentTarget.setPointerCapture?.(e.pointerId) }, onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => e.buttons && pickAt(e) } : {})}>
+        onMouseLeave={pointer ? () => setSel(null) : undefined}
+        {...(n === 30 && !pointer ? { onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { pickAt(e); e.currentTarget.setPointerCapture?.(e.pointerId) }, onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => e.buttons && pickAt(e) } : {})}>
         {xs.map((x, i) => (
           <button key={x.key} type="button" className={cx('ad-bar state', i === sel && 'on', x.key === per.start && per.span === 'day' && 'cur')}
-            aria-expanded={i === sel} onClick={() => setSel(n === 7 && i === sel ? null : i)}
+            {...(pointer ? { onMouseEnter: () => setSel(i), onFocus: () => setSel(i), onBlur: () => setSel(null), onClick: () => per.goDay(x.key) }
+              : { 'aria-expanded': i === sel, onClick: () => setSel(n === 7 && i === sel ? null : i) })}
             aria-label={`${dateOf(x.key)}: ${x.tracked ? fmtDuration(x.s) : 'nothing tracked'}`}>
             <span className="ad-bar-track"><i className={cx(!x.tracked && 'none')} style={{ height: `${x.tracked ? Math.max(2, (x.s / max) * 100) : 0}%` }} /></span>
             {n === 7 && <span className="ad-bar-label">{parseIso(x.key).toLocaleDateString([], { weekday: 'narrow' })}</span>}
+            {n === 30 && pointer && <span className="ad-bar-label" aria-hidden>{(xs.length - 1 - i) % 7 === 0 ? parseIso(x.key).getDate() : ''}</span>}
           </button>
         ))}
       </div>
       {cur && (
-        <div className="ad-pop" style={{ left, width: POP_W }} role="group" aria-label={dateOf(cur.key)}>
+        <div className="ad-pop" style={{ left, width: pointer ? POP_W - 64 : POP_W }} role={pointer ? undefined : 'group'} aria-hidden={pointer || undefined} aria-label={pointer ? undefined : dateOf(cur.key)}>
           <span className="col grow">
             <span className="ad-pop-date">{dateOf(cur.key)}</span>
             <span className="ad-pop-time t-num">{cur.tracked ? fmtDuration(cur.s) : 'Nothing tracked'}{cur.sessions ? ` · ${cur.sessions} ${cur.sessions === 1 ? 'session' : 'sessions'}` : ''}</span>
           </span>
-          <Btn kind="text" onClick={() => per.goDay(cur.key)}>Open</Btn>
+          {!pointer && <Btn kind="text" onClick={() => per.goDay(cur.key)}>Open</Btn>}
         </div>
       )}
     </div>
@@ -245,7 +257,7 @@ function Bars({ a, n }: { a: AppData; n: 7 | 30 }) {
 const POP_W = 224
 
 /** When you usually use it: minutes an hour over the last 30 days, and its busiest three hours. */
-function Pattern({ a }: { a: AppData }) {
+export function Pattern({ a }: { a: AppData }) {
   const max = Math.max(1, ...a.pattern)
   const line = a.busiest == null ? 'Too little in the last 30 days to see a pattern' : `Mostly ${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`
   return (
@@ -282,7 +294,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** The category step: how its category is rated, then every category to put it in, or a new one. */
-function CategoryStep({ it, act, onDone, onNew }: { it: Item; act: Actions; onDone: () => void; onNew: () => void }) {
+export function CategoryStep({ it, act, onDone, onNew }: { it: Item; act: Actions; onDone: () => void; onNew: () => void }) {
   const { catIndex } = useLens()
   const flat = useMemo(() => {
     const out: { c: Category; depth: number }[] = []
@@ -336,7 +348,7 @@ function CategoryStep({ it, act, onDone, onNew }: { it: Item; act: Actions; onDo
 }
 
 /** A new category: its name, then its rating; picking the rating makes it and puts this in it. */
-function NewCategoryStep({ it, act, onDone }: { it: Item; act: Actions; onDone: () => void }) {
+export function NewCategoryStep({ it, act, onDone }: { it: Item; act: Actions; onDone: () => void }) {
   const [name, setName] = useState('')
   return (
     <div className="col gap-16 ad-new">
