@@ -30,7 +30,7 @@ class SettingsGuard(private val ownAppName: String, private val granted: (Permis
         if (strict.settingsProtection == SettingsProtection.ALL_SETTINGS) return block("Settings", "Settings")
 
         // Gatekeeper's own App info page (Force stop, Uninstall, Permissions).
-        if (strict.blockOwnAppInfo && s.entityHeader()?.equals(ownAppName, ignoreCase = true) == true) {
+        if (strict.blockOwnAppInfo && AppInfoPage.isFor(s, ownAppName)) {
             return block("App info", "Settings")
         }
         if (strict.settingsProtection == SettingsProtection.OFF) return null

@@ -32,6 +32,15 @@ class QuickStrictTest {
         LockClock.boot = { LockClock.bootCount }
     }
 
+    @Test fun notOfferedWhileStrictModeIsLocked() {
+        assertTrue(StrictModeManager.quickOffered(StrictMode(enabled = false), start))
+        assertFalse(StrictModeManager.quickOffered(StrictMode(enabled = true), start))
+        // Unlocked for a while: offered again.
+        assertTrue(StrictModeManager.quickOffered(StrictMode(enabled = true, unlockedUntil = start + 5 * min), start))
+        // A Quick Strict lock that's running keeps showing its end time.
+        assertTrue(StrictModeManager.quickOffered(StrictModeManager.lockedFor(StrictMode(enabled = true), 15, start), start))
+    }
+
     @Test fun locksEvenWhenStrictIsOff() {
         val s = StrictModeManager.lockedFor(StrictMode(enabled = false), 15, start)
         assertTrue(s.quickActive(start))

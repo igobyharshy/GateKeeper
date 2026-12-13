@@ -63,6 +63,13 @@ object StrictModeManager {
         return strict.copy(quick = if (keep) cur else next, unlockedUntil = null, pending = null)
     }
 
+    /**
+     * Whether a block or wait screen offers Quick Strict: not while Strict Mode is already locked,
+     * where it would add nothing. A Quick Strict lock that's running still shows its end time.
+     */
+    fun quickOffered(strict: com.igobyharshy.gatekeeper.model.StrictMode, now: Long = System.currentTimeMillis()): Boolean =
+        !strict.isLocked(now) || strict.quickActive(now)
+
     /** When the Quick Strict lock ends, or null when none is running. */
     fun quickUntil(strict: com.igobyharshy.gatekeeper.model.StrictMode, now: Long = System.currentTimeMillis()): Long? =
         strict.quick?.takeIf { it.active(now) }?.until

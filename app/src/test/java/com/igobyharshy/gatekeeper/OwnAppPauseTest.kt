@@ -2,6 +2,7 @@ package com.igobyharshy.gatekeeper
 
 import com.igobyharshy.gatekeeper.engine.OwnAppPause
 import com.igobyharshy.gatekeeper.engine.OwnAppPause.Kind
+import com.igobyharshy.gatekeeper.engine.Label
 import com.igobyharshy.gatekeeper.engine.Screen
 import com.igobyharshy.gatekeeper.util.Permission
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ class OwnAppPauseTest {
         private val title: String? = null,
         private val visible: List<String> = emptyList(),
         override val className: String? = null,
+        private val labels: List<Label> = emptyList(),
     ) : Screen {
         override val eventTexts: List<String> = emptyList()
         override val windowChange = true
@@ -25,12 +27,19 @@ class OwnAppPauseTest {
         override fun hasViewId(fullId: String) = false
         override fun isTabSelected(label: String) = false
         override fun entityHeader() = header
+        override fun labels() = labels
     }
 
     private val pause = OwnAppPause("Gatekeeper")
     private val settings = "com.android.settings"
 
     @Test fun ownAppInfo() = assertEquals(Kind.APP_INFO, pause.check(S(settings, header = "Gatekeeper")))
+    /** Newer Android draws App info without the header view: the name stands alone above Uninstall and Force stop. */
+    private fun newAppInfo(name: String) = S(settings, labels = listOf(Label("app info", null, 0.05f), Label(name.lowercase(), null, 0.2f), Label("open", null, 0.3f), Label("uninstall", null, 0.3f), Label("force stop", null, 0.3f)))
+    @Test fun ownAppInfoOnNewerAndroid() = assertEquals(Kind.APP_INFO, pause.check(newAppInfo("Gatekeeper")))
+    @Test fun anotherAppsInfoOnNewerAndroid() = assertNull(pause.check(newAppInfo("YouTube")))
+    @Test fun appListWithGatekeeperInItIsNotAppInfo() =
+        assertNull(pause.check(S(settings, labels = listOf(Label("all apps", null, 0.05f), Label("gatekeeper", null, 0.3f), Label("youtube", null, 0.4f)))))
     @Test fun anotherAppsInfo() = assertNull(pause.check(S(settings, header = "YouTube")))
     @Test fun uninstallDialog() =
         assertEquals(Kind.UNINSTALL, pause.check(S("com.google.android.packageinstaller", visible = listOf("Do you want to uninstall Gatekeeper?"))))
