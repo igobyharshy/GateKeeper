@@ -9,6 +9,7 @@ import { Icon, type IconName } from './ui/Icon'
 import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
+import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
 import { AFTER_UNLOCK, METHODS, PARTNER_LINE, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, STRICT_INTRO } from './blocking/strictWords'
 import { StrictComputers } from './blocking/StrictComputers'
@@ -49,12 +50,39 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+/**
+ * Is Strict Mode locked on the device I'm using right now? Every control that loosens protection asks this
+ * (never useStrict().locked, which only knows the computers' lock). In the phone app: this phone's own lock
+ * (from the app, refreshed every 15 s, when the app comes to the front and after an unlock) or the
+ * computers' (the database refuses those writes anyway). On a computer or in a browser: the computers' lock.
+ */
+export function useLock() {
+  const { locked: account } = useStrict()
+  const info = usePhoneInfo()
+  const by: LockedBy = lockedBy({ account, inPhoneApp: inPhoneApp(), phone: info?.strict })
+  return { locked: by !== null, by, why: LOCK_WHY }
+}
+
 /** Shown on pages Strict Mode protects. [lockedLine] says what's allowed here while locked (default: adding, not removing). */
 export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lockedLine?: string } = {}) {
   const { st, locked, line, apply } = useStrict()
+  const { by } = useLock()
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
   const temp = !locked && (st.unlockedUntil ?? 0) > Date.now()
+  // This phone's own lock: it is unlocked on the phone's Strict Mode screen.
+  if (by === 'phone') {
+    return (
+      <div className="lock-banner locked">
+        <Icon name="lock" />
+        <div className="col grow">
+          <span className="t-tm">Strict Mode is on</span>
+          <span className="t-bs c-muted">{lockedLine}</span>
+        </div>
+        <Btn icon="lockOpen" onClick={() => openPhone('/phone/strict')}>Unlock</Btn>
+      </div>
+    )
+  }
   // Only when it changes what you can do here: locked, or unlocked for a few minutes.
   if (!st.enabled || (!locked && !temp)) return null
   return (
@@ -72,6 +100,19 @@ export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lock
       {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
     </>
   )
+}
+
+/**
+ * One calm line when you edit on a device that is free while another phone is locked: the edit is allowed,
+ * and that phone keeps every block it has until it is unlocked there. Nothing when this device is locked too.
+ */
+export function OtherLockNote() {
+  const { devices } = useStore()
+  const { locked } = useLock()
+  const info = usePhoneInfo()
+  if (locked) return null
+  const line = otherLockLine(otherLockedPhones(devices, inPhoneApp() ? info?.deviceId : null), devices.filter((d) => d.kind === 'android'))
+  return line ? <p className="row gap-8 t-bs c-muted other-lock" role="note"><Icon name="lock" size={16} />{line}</p> : null
 }
 
 export const STRICT_PATH = '/blocking/strict'

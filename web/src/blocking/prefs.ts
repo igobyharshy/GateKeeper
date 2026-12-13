@@ -2,8 +2,8 @@
 // to every device: the 10-second pause (on unless false). (An old "Hide distractions on phones"
 // value may still be stored; it is ignored: Hide distractions is always on the phone Blocking page.)
 import { useStore } from '../store'
-import { useStrict } from '../strict'
-import { inPhoneApp, usePhoneInfo } from '../phone'
+import { useLock } from '../strict'
+import { inPhoneApp } from '../phone'
 import { useEffect } from 'react'
 import { pauseOn } from '../../../shared/profiles'
 
@@ -27,11 +27,9 @@ export function useTellPhonePause() {
   }, [on])
 }
 
-/** The pause can't change while either Strict Mode is locked: your computers' (account-wide) or, in the app, this phone's own. */
+/** The pause can't change while Strict Mode is locked on this device (see useLock). */
 export function usePauseLocked(): boolean {
-  const { locked } = useStrict()
-  const info = usePhoneInfo()
-  return locked || !!(inPhoneApp() && info?.strict?.locked)
+  return useLock().locked
 }
 
 export const PAUSE_TITLE = '10-second pause'

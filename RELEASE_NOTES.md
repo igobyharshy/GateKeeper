@@ -1,3 +1,11 @@
+## Gatekeeper Build 41 (phone app + web; install the new phone app)
+
+**Strict Mode on your phone now locks everything**
+- While this phone's Strict Mode is locked, including Lock for 15 min from a block screen, nothing that loosens blocking can be changed on the phone: profiles stay on, Adult content and Hide distractions stay on, categories, devices and Sign out stay locked. Each locked control says why.
+- A change made on another device that would loosen blocking waits until you unlock this phone, then it arrives. Anything that makes blocking stricter arrives right away.
+- Your other devices show a short line when a phone is locked: "Your phone is locked. It keeps blocking until you unlock it there."
+- Nothing else changes from Build 40.
+
 ## Gatekeeper Build 40 (phone app + web; install the new phone app)
 
 **Lock right from a block screen**

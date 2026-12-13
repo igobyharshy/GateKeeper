@@ -50,7 +50,7 @@ import java.time.LocalDate
 object ProfileSync {
     private val mutex = Mutex()
     private val json = Store.json
-    const val HIDE_ID = "hide-distractions"
+    const val HIDE_ID = LockedMerge.HIDE_ID
 
     /** Returns true when the profiles this phone enforces changed. */
     suspend fun sync(context: Context): Boolean = withContext(Dispatchers.IO) {
@@ -102,12 +102,7 @@ object ProfileSync {
         }
 
         val before = store.current
-        val next = store.updateNow(touch = false) { st ->
-            val incoming = sets + listOfNotNull(hide)
-            val locked = st.strict.isLocked()
-            val profiles = if (locked) keepWhileLocked(st.profiles, incoming) else incoming
-            st.copy(profiles = profiles, adult = adult || (locked && st.adult))
-        }
+        val next = store.updateNow(touch = false) { st -> LockedMerge.applyPull(st, sets, hide, adult) }
         report(context, cloud, next.strict, next.stats.blocks)
         cloud.lastSyncAt = System.currentTimeMillis()
         return next.profiles != before.profiles || next.adult != before.adult
@@ -123,31 +118,8 @@ object ProfileSync {
         }
     }
 
-    /**
-     * While this phone's Strict Mode is locked: everything new is taken, nothing is given up. A
-     * profile gone or turned off elsewhere keeps blocking here; a profile keeps every rule it had.
-     */
-    fun keepWhileLocked(old: List<Profile>, incoming: List<Profile>): List<Profile> {
-        val byId = incoming.associateBy { it.id }
-        val merged = incoming.map { p ->
-            val o = old.firstOrNull { it.id == p.id } ?: return@map p
-            val items = (p.items + o.items).groupBy { it::class }.map { (_, list) -> list.reduce(::mergeItems) }
-            p.copy(items = items, pausedUntil = if (o.isPaused()) p.pausedUntil else null, conditions = if (o.isPaused()) p.conditions else o.conditions)
-        }
-        val kept = old.filter { it.id !in byId && it.id != HIDE_ID && !it.isPaused() }
-        return merged + kept
-    }
-
-    private fun mergeItems(a: Item, b: Item): Item = when {
-        a is Item.Keywords && b is Item.Keywords -> a.copy(words = (a.words + b.words).distinct())
-        a is Item.Apps && b is Item.Apps -> a.copy(packages = (a.packages + b.packages).distinct())
-        a is Item.Websites && b is Item.Websites -> a.copy(entries = (a.entries + b.entries).distinct())
-        a is Item.Sections && b is Item.Sections -> a.copy(sections = (a.sections + b.sections).distinctBy { it.sectionId })
-        a is Item.Sites && b is Item.Sites -> a.copy(rules = (a.rules + b.rules).distinct())
-        a is Item.Channels && b is Item.Channels -> a.copy(names = (a.names + b.names).distinct())
-        a is Item.Communities && b is Item.Communities -> a.copy(names = (a.names + b.names).distinct())
-        else -> a
-    }
+    /** While this phone's Strict Mode is locked, a sync only adds blocking; see [LockedMerge]. */
+    fun keepWhileLocked(old: List<Profile>, incoming: List<Profile>): List<Profile> = LockedMerge.keepWhileLocked(old, incoming)
 
     // An account profile, as the phone enforces it -------------------------------------------------
 

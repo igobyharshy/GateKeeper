@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { StrictBanner, useStrict } from '../strict'
+import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
 import type { Category } from '../../../shared/model'
 import { describeRule, ruleMatches, sameRule, specificity, type Rule } from '../../../shared/rules'
@@ -53,7 +53,7 @@ function useOptions(exclude: Set<string> = new Set()): CatOption[] {
 
 function ListPhone({ usage }: { usage: Usage }) {
   const { catIndex, categories, settings, loaded, reload } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const back = useBack('/settings')
   const [save, fail] = useFailure()
@@ -112,7 +112,7 @@ const clean = (rules: Rule[]) => rules
 
 function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
   const { categories, catIndex, loaded, reload, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const loc = useLocation()
   const back = useBack('/categories')
@@ -260,7 +260,7 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
 
 function NotSortedPhone({ usage }: { usage: Usage }) {
   const { settings, saveSettings, catIndex, reload, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const back = useBack('/categories')
   const [save, fail] = useFailure()

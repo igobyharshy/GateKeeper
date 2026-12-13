@@ -44,9 +44,10 @@ export function Chip({ children, icon, sel, onClick, title, kind, label }: {
   )
 }
 
-export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+/** [why] is the reason a disabled switch is disabled (shown on hover, read aloud with it). */
+export function Switch({ on, onChange, label, disabled, why }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean; why?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled}
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} title={disabled ? why : undefined} aria-description={disabled ? why : undefined}
       className={cx('switch', on && 'on')} onClick={(e) => { e.stopPropagation(); onChange(!on) }} style={disabled ? { opacity: 0.38 } : undefined}>
       <span className="thumb">{on && <Icon name="check" />}</span>
     </button>
@@ -347,7 +348,8 @@ export function Meter({ value, max, label, valueText, sub }: { value: number; ma
  * The page's main create action on phones (an extended FAB above the navigation bar). It shrinks
  * to its icon while the page scrolls down and grows back on the way up.
  */
-export function Fab({ icon, label, onClick }: { icon: IconName; label: string; onClick: () => void }) {
+/** [why] disables it and says why (Strict Mode). */
+export function Fab({ icon, label, onClick, why }: { icon: IconName; label: string; onClick: () => void; why?: string }) {
   const [small, setSmall] = useState(false)
   useEffect(() => {
     const el = scroller()
@@ -363,8 +365,8 @@ export function Fab({ icon, label, onClick }: { icon: IconName; label: string; o
     return () => el.removeEventListener('scroll', h)
   }, [])
   return createPortal(
-    <button type="button" className={cx('fab state', small && 'collapsed')} onClick={onClick} aria-label={label}>
-      <Icon name={icon} /><span className="fab-label" aria-hidden>{label}</span>
+    <button type="button" className={cx('fab state', small && 'collapsed')} onClick={onClick} aria-label={label} disabled={!!why} title={why} aria-description={why}>
+      <Icon name={why ? 'lock' : icon} /><span className="fab-label" aria-hidden>{label}</span>
     </button>,
     document.body,
   )

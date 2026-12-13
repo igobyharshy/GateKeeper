@@ -40,3 +40,12 @@ Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard
 - **Quick Strict "Computers and browsers" and "other phones"** need the database change in `docs/work/blocking-r3/quick-strict-migration.md` (parts 1-5, and part 6 for other phones). Until then Quick Strict locks this phone only, and the "Where" choice isn't shown.
 - **Quick Strict after a restart with the clock moved ahead** can end early: across a restart only the wall clock is known.
 - **CI artifact storage is full** (96 artifacts, about 2.2 GB): the upload step now continues, so releases publish, but Roborazzi images can't be downloaded from pull-request runs until old artifacts are deleted or expire. Main publishes them to the `screenshots` release and the `ci-screenshots` branch.
+
+## Strict Mode enforcement (branch strict-enforcement) leftovers
+
+- **Devices page shifts on load** (CLS 0.087 at 360–600 px): the same on `main` and with nothing locked, so not from this work. Reserve the list's height before devices load.
+- **Categories banner line repeats the title** ("Strict Mode is on" / "Categories can't change while Strict Mode is on."): could be "Categories stay as they are."
+- **Disabled controls drop out of the tab order**: screen readers still read them (with the reason), keyboard users skip them. If that matters, switch to aria-disabled and refuse the click instead.
+- **Allow-only switched on elsewhere waits for the unlock** on a locked phone (mode changes are held either way; see the decision list in docs/work/strict-enforcement/report.md).
+- **Two different hours and two different day sets** merged on a locked phone block the union of both (a little more than either), until the unlock.
+- **The phone's lock reaches the dashboard's device list** only on its next report (2 s after a Strict change with the app open, else at the next sync, about 10 min).

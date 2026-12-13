@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
-import { StrictBanner, useStrict } from '../strict'
+import { OtherLockNote, StrictBanner, useLock } from '../strict'
+import { LOCK_WHY } from '../strictLock'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
@@ -17,7 +18,7 @@ import { AppMark } from '../ui/AppMark'
 /** Reads and saves settings.distractions; tells the extension in this browser to pick it up now. */
 export function useDistractions() {
   const { settings, session, patchSettings, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const d: Distractions = settings?.distractions ?? {}
   const latest = useRef(d)
   latest.current = d
@@ -72,7 +73,7 @@ export function AdultCard() {
           <span className={cx('lead-icon', on && 'on')}><Icon name="shield" /></span>
           <span className="t-bl grow">Block adult sites and pages</span>
           {locked && on && <Icon name="lock" size={18} className="c-faint" />}
-          <Switch on={on} label="Block adult content" disabled={locked && on} onChange={(v) => save('adult', { on: v })} />
+          <Switch on={on} label="Block adult content" disabled={locked && on} why={LOCK_WHY} onChange={(v) => save('adult', { on: v })} />
         </div>
         {on && (
           <div className="row gap-8 wrap opt-row">
@@ -109,7 +110,7 @@ export function DistractionCards() {
               </span>
               {/* Phones: with nothing chosen yet there is nothing to switch, so the tile just opens. */}
               {phoneUi && !n ? <Icon name="chevRight" className="c-faint" /> : <span onClick={(e) => e.stopPropagation()}>
-                <Switch on={on && n > 0} label={`Hide distractions on ${s.name}`} disabled={(locked && on && n > 0) || n === 0}
+                <Switch on={on && n > 0} label={`Hide distractions on ${s.name}`} disabled={(locked && on && n > 0) || n === 0} why={locked && on && n > 0 ? LOCK_WHY : undefined}
                   onChange={(v) => save(s.id, { on: v })} />
               </span>}
             </div>
@@ -219,7 +220,7 @@ export function HideSiteEditor() {
   const on = siteOn(d, site.id)
   const n = hiddenCount(d, site)
   const status = !n ? 'Nothing hidden yet' : on ? `${n} of ${total(site)} hidden` : 'Off'
-  const master = <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} onChange={(v) => save(site.id, { on: v })} />
+  const master = <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} why={LOCK_WHY} onChange={(v) => save(site.id, { on: v })} />
   const optOf = (k?: string) => (k ? optionsOf(site).find((p) => p.key === k) : undefined)
   const the = (o: HideOption) => o.label.replace(/^(Hide|Block) (the )?/, 'the ')
 
@@ -241,7 +242,7 @@ export function HideSiteEditor() {
         </span>
         <span className="end">
           {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
-          <Switch on={value} label={o.label} disabled={lockedOn || (waiting && !value)}
+          <Switch on={value} label={o.label} disabled={lockedOn || (waiting && !value)} why={lockedOn ? LOCK_WHY : undefined}
             onChange={(v) => save(site.id, v && !on ? { [o.key]: v, on: true } : { [o.key]: v })} />
         </span>
       </div>
@@ -280,6 +281,7 @@ export function HideSiteEditor() {
       </div>
       )}
       <StrictBanner />
+      <OtherLockNote />
 
       <div ref={groups} className={cx('hide-groups', !on && 'off')}>
         {site.groups.map((g) => (

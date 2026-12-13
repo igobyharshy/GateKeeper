@@ -8,7 +8,7 @@ import { supabase } from '../supabase'
 import { useIsDark } from '../theme'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
-import { clock12, useStrict } from '../strict'
+import { clock12, useLock } from '../strict'
 import type { Device, NotifyMode, Settings } from '../../../shared/model'
 import { rememberCount, useBack } from '../ui/kit'
 import { SettingsHome, ThisPhone, type HomeGroup } from '../settings/Home'
@@ -111,7 +111,7 @@ type AccentList = Parameters<typeof AppearancePage>[0]['accents']
 
 function AccountPhone() {
   const { settings, session } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const back = useBack('/settings')
   const { save, state } = useSettingsSaver()
   return (
@@ -141,7 +141,7 @@ function syncedLine(iso: string | null | undefined): { line: string; stale: bool
 
 function DevicesPhone() {
   const { devices, reload, toast, loaded } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const back = useBack('/settings')
   const [failed, setFailed] = useState<{ msg: string; retry: () => void } | null>(null)
   const isBrowser = (d: Device) => d.kind === 'chrome' || d.kind === 'firefox' || d.kind === 'edge'

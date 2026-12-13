@@ -37,8 +37,9 @@ export function usePhoneInfo(): PhoneInfo | null {
     const vis = () => document.visibilityState === 'visible' && read()
     window.addEventListener('gatekeeper:synced', read)
     document.addEventListener('visibilitychange', vis)
+    window.addEventListener('focus', read)
     const t = window.setInterval(read, 15_000)
-    return () => { window.removeEventListener('gatekeeper:synced', read); document.removeEventListener('visibilitychange', vis); window.clearInterval(t) }
+    return () => { window.removeEventListener('gatekeeper:synced', read); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', read); window.clearInterval(t) }
   }, [])
   return info
 }

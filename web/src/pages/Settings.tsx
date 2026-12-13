@@ -5,7 +5,8 @@ import { supabase } from '../supabase'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { useIsDark } from '../theme'
-import { STRICT_PATH, clock12, useStrict } from '../strict'
+import { STRICT_PATH, clock12, useLock } from '../strict'
+import { lockProps } from '../strictLock'
 import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../shared/model'
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
@@ -213,7 +214,7 @@ function Devices() {
   const [edit, setEdit] = useState<Device | null>(null)
   const [name, setName] = useState('')
   const [parent, setParent] = useState('')
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const isBrowser = (d: Device) => d.kind === 'chrome' || d.kind === 'firefox' || d.kind === 'edge'
   const computers = devices.filter((d) => d.kind === 'windows')
   return (
@@ -248,7 +249,7 @@ function Devices() {
       </div>
       {edit && (
         <Dialog title="Device" onClose={() => setEdit(null)} actions={<>
-          <Btn kind="error-text" icon="trash" disabled={locked} title={locked ? 'Strict Mode is on' : undefined} onClick={async () => { const r = await supabase.from('devices').delete().eq('id', edit.id); if (r.error) { toast(r.error.message); return } setEdit(null); await reload(); toast('Device removed with its history') }}>Remove</Btn>
+          <Btn kind="error-text" icon="trash" disabled={locked} {...lockProps(locked)} onClick={async () => { const r = await supabase.from('devices').delete().eq('id', edit.id); if (r.error) { toast(r.error.message); return } setEdit(null); await reload(); toast('Device removed with its history') }}>Remove</Btn>
           <Btn kind="text" onClick={() => setEdit(null)}>Cancel</Btn>
           <Btn onClick={async () => {
             const patch: Partial<Device> = { name: name.trim() || edit.name }
@@ -371,7 +372,7 @@ function Tracking() {
 
 function Account() {
   const { session } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   return (
     <div className="set-card">
       <h3 className="t-tm">Account</h3>
@@ -381,7 +382,7 @@ function Account() {
           <span className="t-bl">{session?.user.email}</span>
           <span className="t-bs c-muted">{locked ? 'Strict Mode is on, so you can\'t sign out until you unlock it' : 'Signed in on this device'}</span>
         </div>
-        <Btn kind="outlined" icon={locked ? 'lock' : 'logout'} disabled={locked} onClick={() => supabase.auth.signOut()}>Sign out</Btn>
+        <Btn kind="outlined" icon={locked ? 'lock' : 'logout'} disabled={locked} {...lockProps(locked)} onClick={() => supabase.auth.signOut()}>Sign out</Btn>
       </div>
     </div>
   )

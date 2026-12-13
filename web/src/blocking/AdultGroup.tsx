@@ -5,6 +5,7 @@
 // says why it doesn't move.
 import { Switch, cx } from '../ui/kit'
 import { Icon, type IconName } from '../ui/Icon'
+import { LOCK_WHY } from '../strictLock'
 
 export type AdultKey = 'on' | 'safeSearch' | 'redditNsfw'
 
@@ -20,7 +21,7 @@ export function AdultGroup({ on, safeSearch, redditNsfw, locked, onChange }: {
           <span className="lrow-text"><span className="lrow-title">{title}</span><span className="lrow-sub">{lockedOn ? 'Strict Mode keeps this on' : sub}</span></span>
         </button>
         <span className="lrow-trail">
-          <Switch on={value} label={title} disabled={lockedOn} onChange={(v) => onChange(key, v)} />
+          <Switch on={value} label={title} disabled={lockedOn} why={LOCK_WHY} onChange={(v) => onChange(key, v)} />
         </span>
       </div>
     )

@@ -2,7 +2,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store'
-import { StrictBanner, useStrict } from '../strict'
+import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
 import { addKey, dayData, todayKey, useDays } from '../data'
 import type { Category } from '../../../shared/model'
@@ -30,7 +30,7 @@ export default function Categories() {
   // Last 7 days of apps and sites, to preview what a category catches.
   const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
-  const { locked } = useStrict()
+  const { locked } = useLock()
   // A phone: the list, and a category on its own page (not an editor far down the list).
   const phone = useNarrow()
   const toSettings = useBack('/settings')
@@ -194,7 +194,7 @@ function Editor({ id, items, usagePending }: { id: string; items: Item[]; usageP
 
 function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; usagePending: boolean }) {
   const { categories, catIndex, reload, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const isNew = id === NEW
   const existing = categories.find((c) => c.id === id)
@@ -324,7 +324,7 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
 /** Time nobody categorized: rate it, or drop items (and the YouTube channels inside) into a category with one tap. */
 function UncategorizedPane({ items }: { items: Item[] }) {
   const { settings, saveSettings, categories, catIndex, reload, toast } = useStore()
-  const { locked } = useStrict()
+  const { locked } = useLock()
   const nav = useNavigate()
   const ruleFor = (it: Item): Rule => (it.source === 'web' && it.domain ? { field: 'domain', op: 'equals', value: it.domain } : { field: 'app', op: 'equals', value: it.app })
   const channelRule = (ch: ChannelTime): Rule => {
