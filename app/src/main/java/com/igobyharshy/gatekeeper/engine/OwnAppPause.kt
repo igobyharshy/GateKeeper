@@ -19,7 +19,7 @@ class OwnAppPause(private val ownAppName: String, private val granted: (Permissi
         if (s.pkg in SettingsGuard.INSTALLERS && s.containsText(ownAppName)) return Kind.UNINSTALL
         if (s.pkg !in SettingsGuard.SETTINGS) return null
         // App info: the app's name in the page's header.
-        if (s.entityHeader()?.equals(ownAppName, ignoreCase = true) == true) return Kind.APP_INFO
+        if (AppInfoPage.isFor(s, ownAppName)) return Kind.APP_INFO
         // Its page in Accessibility ("Use Gatekeeper") is titled with the app's name.
         if (s.title() == ownAppName.lowercase() && granted(Permission.ACCESSIBILITY)) return Kind.APP_INFO
         // Its device admin page, once it is an admin (before that, the page only adds protection).

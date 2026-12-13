@@ -173,6 +173,21 @@ class RuleEngineTest {
         assertNull(engine.decide(FakeScreen("com.android.settings", title = "Display"), state(strict = strict)))
     }
 
+    @Test fun strict_mode_closes_gatekeepers_app_info_on_newer_android_too() {
+        // Newer Settings draw App info without the header view the older check looked for.
+        fun appInfo(name: String) = FakeScreen("com.android.settings", labels = listOf(
+            Label("app info", null, 0.05f), Label(name, null, 0.2f), Label("open", null, 0.3f), Label("uninstall", null, 0.3f), Label("force stop", null, 0.3f),
+        ))
+        val strict = StrictMode(enabled = true, settingsProtection = com.igobyharshy.gatekeeper.model.SettingsProtection.OFF)
+        val d = engine.decide(appInfo("gatekeeper"), state(strict = strict))
+        assertTrue(d is Decision.Block)
+        assertEquals(BlockReason.Kind.PROTECTED_SETTING, (d as Decision.Block).reason.kind)
+        // Another app's App info stays open, and so does Gatekeeper's with the switch off or Strict Mode off.
+        assertNull(engine.decide(appInfo("youtube"), state(strict = strict)))
+        assertNull(engine.decide(appInfo("gatekeeper"), state(strict = strict.copy(blockOwnAppInfo = false))))
+        assertNull(engine.decide(appInfo("gatekeeper"), state(strict = StrictMode(enabled = false))))
+    }
+
     @Test fun strict_mode_lets_gatekeeper_be_made_device_admin_but_not_unmade() {
         val strict = StrictMode(enabled = true)
         val adminScreen = FakeScreen("com.android.settings", title = "Device admin app", className = "com.android.settings.DeviceAdminAdd", visible = listOf("Gatekeeper"))
