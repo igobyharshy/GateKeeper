@@ -20,12 +20,16 @@ import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/
 import { useAsks, useUnseenBlocks } from './asks'
 import { usePhoneInfo } from './phone'
 import { useTellPhonePause } from './blocking/prefs'
+import AnchorsRoute from './anchors/AnchorsPage'
+import JournalRoute from './anchors/JournalPage'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
 /** /dev/blocking/<screen>: the phone's Blocking screens with fake data. Unlinked, no sign-in, no network.
  *  Dev server and Vercel preview builds only (never production), like the dashboard's were. */
 const DevBlocking = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/blocking/DevBlocking')) : null
+/** /dev/anchors/<screen>: "When you're blocked" (the block screen with it, the page, the journal) with fake data. Same gate. */
+const DevAnchors = import.meta.env.DEV || (import.meta.env as { VITE_VERCEL_ENV?: string }).VITE_VERCEL_ENV === 'preview' ? lazy(() => import('./dev/anchors/DevAnchors')) : null
 /** /dev/hero/<n> and /dev/app/<n>: the Dashboard's hero and app detail variations with made-up days (F-008, F-009). Same gate. */
 
 /** Each page's icon, outlined, and filled while you're on it. */
@@ -174,6 +178,12 @@ function Shell() {
       <TooltipLayer />
     </div>
   )
+  if (DevAnchors && pathname.startsWith('/dev/anchors')) return (
+    <div className="app dev-blocking">
+      <main className="main"><div className="content"><Suspense><Routes><Route path="/dev/anchors/:screen?" element={<DevAnchors />} /></Routes></Suspense></div></main>
+      <TooltipLayer />
+    </div>
+  )
   if (!ready) return <div className="loading">Loading…</div>
   if (!session) return <Login />
   return (
@@ -203,6 +213,8 @@ function Shell() {
             <Route path="/blocking/browser/:id" element={<ProfileEditor />} />
             <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
             <Route path="/blocking/strict" element={<StrictPage />} />
+            <Route path="/blocking/anchors" element={<AnchorsRoute />} />
+            <Route path="/blocking/anchors/journal" element={<JournalRoute />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />
             {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />

@@ -1,3 +1,11 @@
+## Gatekeeper Build 44 (phone app + web; install the new phone app)
+
+**When you're blocked**
+- New in Blocking on your phone: **When you're blocked**. Choose what the block screen shows while Close counts down: a breathing guide, a note to yourself, a few lines that think it through, something small to do, or a link or app your profiles allow. One shows at a time; **Another** shows the next.
+- The block screen can also ask **What's going on?** One tap keeps it in a **Journal** on this phone, with a short look at your week.
+- The short pause before you change a profile and the Strict Mode wait show the same card, without links or apps.
+- Nothing changes until you set it up, and Close never waits longer than before. It all stays on this phone: nothing goes to your account or to partners.
+
 ## Gatekeeper Build 43 (phone app + web; install the new phone app)
 
 **Lock for 15 min on the pause**

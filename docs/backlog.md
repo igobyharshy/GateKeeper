@@ -49,3 +49,13 @@ Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard
 - **Allow-only switched on elsewhere waits for the unlock** on a locked phone (mode changes are held either way; see the decision list in docs/work/strict-enforcement/report.md).
 - **Two different hours and two different day sets** merged on a locked phone block the union of both (a little more than either), until the unlock.
 - **The phone's lock reaches the dashboard's device list** only on its next report (2 s after a Strict change with the app open, else at the next sync, about 10 min).
+
+## When you're blocked (branch `anchors`) leftovers
+
+Left over after the two critique rounds in `docs/work/anchors/self-critique.md` (PR #26).
+
+- **App icon fallback on the block screen** (F7): when an app's icon can't load, the native Instead card shows an empty circle. It should show a first-letter mark, as the web pages do. Seen only in Robolectric, since an app that isn't installed is never shown.
+- **Pause screen buttons** (F8): "Never mind" is a little wider than "Continue in 10" on the profile-edit pause. This predates the work, and `PauseScreen.tsx` is a collision file.
+- **Very small phones**: with Quick Strict and What's going on? both on, the Instead card shows only its top until you scroll (the bottom fade says there's more). A two-column feelings row, or feelings shown after the card, needs a design.
+- **The Dashboard card** `web/src/anchors/AnchorWeekCard.tsx` is built but not placed, because Dashboard pages were out of scope. Embed it as `<AnchorWeekCard />` (from `web/src/anchors/AnchorWeekCard`; it links to the journal itself) in the phone Dashboard's card list. It renders nothing outside the Android app.
+- **The extension and Windows block pages** could show the same card later. They need the plan synced or kept per device, which in turn needs a migration (see `docs/work/anchors/db-options.md`).

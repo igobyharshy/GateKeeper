@@ -71,6 +71,8 @@ fun BlockScreen(
     seconds: Int,
     quick: QuickStrict? = null,
     startOpen: Boolean = false,
+    /** "When you're blocked" (block/anchors): the person's own plan, or null until they set it up. */
+    anchors: (@Composable () -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var whyOpen by remember { mutableStateOf(false) }
@@ -90,9 +92,12 @@ fun BlockScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            ShapeIcon(Icons.Rounded.Shield, 96.dp, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, 48.dp)
-            Spacer(Modifier.height(24.dp))
-            Text(headline, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            // A smaller shield when the person's plan is below it, so the plan gets the room.
+            val icon = if (anchors != null) 56.dp else 96.dp
+            ShapeIcon(Icons.Rounded.Shield, icon, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, icon / 2)
+            Spacer(Modifier.height(if (anchors != null) 16.dp else 24.dp))
+            // One size down with a plan, so the headline stays on one line on small phones.
+            Text(headline, style = if (anchors != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             if (reason != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(reason.where, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
@@ -108,6 +113,8 @@ fun BlockScreen(
                     }
                 }
             }
+            // Fills the rest of the middle, top-aligned: changing what it shows never moves anything else.
+            if (anchors != null) Box(Modifier.padding(top = 24.dp).weight(1f)) { anchors() }
         }
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
