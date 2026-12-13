@@ -83,3 +83,29 @@ Questions skipped: the owner's process goes straight on to fix everything under 
 - **F5:** "Only on this phone." now appears only under the open field. The closed row is just "Add a few words".
 - **F6:** the journal's day labels use a smaller label style than the section headers.
 - **Polish (360 px walk):** "Ask on the block screen" was cut to "Ask on the block scr…". The title now wraps.
+- **New finding during the walk (F9, P1):** on a 360×640 phone with What's going on? turned on, the Instead card sat entirely under the fade (Roborazzi 10q). The headline wrapped to two lines. With a plan, the block screen now uses a headline one step smaller: 24 sp fits on one line at 360 dp (296 of 312 dp, measured in Roboto). Today's 26 sp wraps. Screens without a plan are unchanged.
+
+## Round 2
+
+Checked against:
+- the CI images for `321fb8a`, where dark images are now dark and the fade shows at 130%;
+- the preview build at 360, 412 and 600 px, light and dark.
+
+| Screen | Round 1 | Round 2 | Note |
+|---|---|---|---|
+| Native block screen with Instead and What's going on? | 8 | 9 | F1, F5 and F9 fixed. The card's top stays visible on small phones, and the fade says there's more. |
+| Blocking card | 9 | 9 | |
+| When you're blocked page | 9 | 9 | The Ask title wraps at 360 px. |
+| Its sheets | 8 | 9 | F3 and F4 fixed. |
+| Journal | 8.5 | 9 | F6 fixed. |
+| Pause card | 9 | 9 | |
+| Strict cooldown card | 9 | 9 | |
+| The page outside the Android app | 9 | 9 | |
+
+Nielsen, whole feature: 1 → 4, 2 → 4, 4 → 4, 6 → 4, 8 → 4. Heuristics 3 and 5 stay at 4; 7, 9 and 10 stay at 3. **Total: 37/40, Excellent.**
+
+### Left for the backlog
+
+- **F7:** a first-letter mark when an app's icon can't load (native).
+- **F8:** the pause screen's "Never mind" is wider than "Continue in 10". It predates this work.
+- **Very small phones:** with Quick Strict and What's going on? both on, the card shows only its top until you scroll. It works, but it's tight.

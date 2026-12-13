@@ -96,7 +96,8 @@ fun BlockScreen(
             val icon = if (anchors != null) 56.dp else 96.dp
             ShapeIcon(Icons.Rounded.Shield, icon, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, icon / 2)
             Spacer(Modifier.height(if (anchors != null) 16.dp else 24.dp))
-            Text(headline, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+            // One size down with a plan, so the headline stays on one line on small phones.
+            Text(headline, style = if (anchors != null) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
             if (reason != null) {
                 Spacer(Modifier.height(8.dp))
                 Text(reason.where, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center)
