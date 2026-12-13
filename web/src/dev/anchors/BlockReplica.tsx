@@ -2,7 +2,7 @@
 // for review at 412 px: the shield, the headline, where, Why, the Quick Strict place, Close in N, and in
 // the middle "What's going on?" and the Instead card. The real one is native (Roborazzi images in CI);
 // this copy follows it, same order, same words, same sizes.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { allFeelings, pickOrder, type Anchor, type AnchorPlan, type Feeling, type JournalEntry } from '../../../../shared/anchors'
 import { InsteadCard } from '../../anchors/InsteadCard'
 import { Icon } from '../../ui/Icon'
@@ -25,6 +25,19 @@ export function BlockReplica({ plan, journal, seconds = 7, quick = false, why = 
   const [feeling, setFeeling] = useState<string | null>(startFeeling)
   const now = useMemo(() => new Date(), [])
   const order = useMemo(() => (plan ? pickOrder(plan, { now, feeling: feeling ?? undefined, journal, blocked }) : []), [plan, now, feeling, journal, blocked])
+  // As on the phone: the bottom edge fades while there is more below (a long note, big text).
+  const panel = useRef<HTMLDivElement>(null)
+  const [more, setMore] = useState(false)
+  const check = () => { const el = panel.current; setMore(!!el && el.scrollTop + el.clientHeight < el.scrollHeight - 1) }
+  useEffect(() => {
+    const el = panel.current
+    if (!el) return
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    if (el.firstElementChild) ro.observe(el.firstElementChild)
+    return () => ro.disconnect()
+  })
   useEffect(() => {
     if (left <= 0) return
     const t = window.setTimeout(() => setLeft(left - 1), 1000)
@@ -48,7 +61,7 @@ export function BlockReplica({ plan, journal, seconds = 7, quick = false, why = 
           </div>
         )}
         {anchors && (
-          <div className="bsr-panel">
+          <div className="bsr-panel" ref={panel} data-more={more || undefined} onScroll={check}>
             {feelings.length > 0 && <Feelings feelings={feelings} picked={feeling} onPick={setFeeling} words={words} />}
             {order.length > 0 && (
               <InsteadCard order={order} reducedMotion={reducedMotion}
@@ -100,7 +113,6 @@ function Feelings({ feelings, picked, onPick, words }: { feelings: Feeling[]; pi
         </div>
       ) : (
         <div className="bsr-only">
-          <span>Only on this phone.</span>
           <Btn kind="text" onClick={() => setEditing(true)}>Add a few words</Btn>
         </div>
       )}

@@ -87,6 +87,7 @@ class AnchorScreenshotTest {
     private fun capture(name: String) {
         captureScreenRoboImage("build/outputs/roborazzi/${name}_light.png")
         dark.value = true
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         captureScreenRoboImage("build/outputs/roborazzi/${name}_dark.png")
         dark.value = false

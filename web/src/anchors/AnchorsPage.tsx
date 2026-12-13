@@ -91,7 +91,7 @@ export function AnchorsPageView({ plan, here, saved, change, journal, blockedBy,
 
         <SectionHeader title="What's going on?" />
         <ListGroup>
-          <ListRow box lead={<Icon name="mood" />} title="Ask on the block screen" sub="One tap. Kept in your journal on this phone."
+          <ListRow className="an-ask" box lead={<Icon name="mood" />} title="Ask on the block screen" sub="One tap. Kept in your journal on this phone."
             onClick={() => setAsk(!plan.ask)} trail={<Switch on={plan.ask} label="Ask what's going on" onChange={setAsk} />} />
         </ListGroup>
         {plan.ask && <Feelings plan={plan} change={change} toast={toast} />}

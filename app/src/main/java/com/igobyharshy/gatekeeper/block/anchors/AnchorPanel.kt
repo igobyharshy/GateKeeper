@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -53,9 +54,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -79,9 +87,9 @@ import androidx.compose.ui.unit.dp
 import com.igobyharshy.gatekeeper.ui.components.AppIcon
 import com.igobyharshy.gatekeeper.ui.components.GkCard
 import com.igobyharshy.gatekeeper.ui.components.IconCircle
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlinx.coroutines.delay
 
 /*
  * The block screen's panel: "What's going on?" (when the person turned it on), then the Instead card
@@ -140,7 +148,8 @@ fun BlockAnchors(s: BlockAnchorState, modifier: Modifier = Modifier, reduceMotio
         }
     }
 
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val scroll = rememberScrollState()
+    Column(modifier.fillMaxWidth().fadeWhenMoreBelow(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (feelings.isNotEmpty()) {
             FeelingSection(
                 feelings = feelings,
@@ -439,7 +448,6 @@ private fun FeelingSection(
     onNoteDone: () -> Unit,
     inOverlay: Boolean,
 ) {
-    val c = MaterialTheme.colorScheme
     var editing by remember { mutableStateOf(false) }
     val view = LocalView.current
     val focus = remember { FocusRequester() }
@@ -492,10 +500,22 @@ private fun FeelingSection(
                     },
             )
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
-                Text("Only on this phone.", style = MaterialTheme.typography.bodySmall, color = c.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically))
-                TextButton(onClick = { editing = true }) { Text("Add a few words") }
-            }
+            // "Only on this phone." is the field's supporting text, where words are typed.
+            TextButton(onClick = { editing = true }) { Text("Add a few words") }
         }
     }
 }
+
+/** Fades the bottom edge while there is more below, so a long note (or big text) shows that it scrolls. */
+private fun Modifier.fadeWhenMoreBelow(scroll: ScrollState): Modifier = this
+    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+    .drawWithContent {
+        drawContent()
+        if (scroll.canScrollForward) {
+            val h = 40.dp.toPx().coerceAtMost(size.height / 3)
+            drawRect(
+                Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
+                topLeft = Offset(0f, size.height - h), size = Size(size.width, h), blendMode = BlendMode.DstIn,
+            )
+        }
+    }

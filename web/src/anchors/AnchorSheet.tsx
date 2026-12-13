@@ -238,7 +238,7 @@ function ForFields({ a, plan, commit }: { a: Anchor; plan: AnchorPlan; commit: C
       <div className="an-chips" role="group" aria-labelledby="an-for">
         {ids.map((id) => <Chip key={id} kind="filter" sel={picked.includes(id)} onClick={() => toggle(id)}>{feelingLabel(plan, id)}</Chip>)}
       </div>
-      <span className="an-help">{picked.length ? 'Shown first when you tap one of these, and not for other feelings.' : 'Any feeling.'}</span>
+      <span className="an-help">{picked.length ? 'Comes first when you tap one of these. Left out for other feelings.' : 'Any feeling.'}</span>
     </div>
   )
 }
@@ -246,5 +246,13 @@ function ForFields({ a, plan, commit }: { a: Anchor; plan: AnchorPlan; commit: C
 function Stats({ a, journal }: { a: Anchor; journal: JournalEntry[] }) {
   const s = useMemo(() => helpedStats(journal, Date.now()).get(a.id), [journal, a.id])
   if (!s?.shown) return null
-  return <p className="an-help">No block in the next 10 minutes: {s.helped} of {s.shown}.</p>
+  return <p className="an-help">{helpedLine(s.shown, s.helped)}</p>
+}
+
+/** How it went after you chose it: a block within 10 minutes, or not. Plain counts, no score. */
+export function helpedLine(shown: number, helped: number): string {
+  if (shown === 1) return helped ? 'Chosen once. No block in the 10 minutes after.' : 'Chosen once. Another block came within 10 minutes.'
+  if (helped === shown) return `Chosen ${shown} times. No block in the 10 minutes after, each time.`
+  if (helped === 0) return `Chosen ${shown} times. Another block came within 10 minutes each time.`
+  return `Chosen ${shown} times. No block in the 10 minutes after ${helped} of them.`
 }
