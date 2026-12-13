@@ -100,10 +100,11 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         }.onFailure { o.stop() }
     }
 
-    /** Quick Strict, except on Strict Mode's own protected screens, where it's already locked. */
+    /** Quick Strict, except where this phone is already locked: Strict Mode's own screens, or Strict Mode locked. */
     private fun quickFor(reason: BlockReason?): QuickStrict? {
         if (reason?.kind == BlockReason.Kind.PROTECTED_SETTING) return null
         val store = com.igobyharshy.gatekeeper.data.Store.get(service)
+        if (!StrictModeManager.quickOffered(store.current.strict)) return null
         return QuickStrict(
             minutes = QuickStrictPrefs.minutes(service),
             lockedUntil = StrictModeManager.quickUntil(store.current.strict),
