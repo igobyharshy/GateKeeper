@@ -1,6 +1,6 @@
 """Phone screenshots of every Partners flow, in every state (412 px, Android embed mode).
 
-Usage: python3 partners.py OUTDIR [name-regex] [--dark]
+Usage: python3 partners.py OUTDIR [name-regex] [--dark] [--width=412]   (a width over 860 shoots the desktop layout)
 Needs the preview server on :4173 and fixture.json (see README.md). Writes OUTDIR/<flow>.png and
 OUTDIR/contact.png (all shots, labelled). All people are made up.
 """
@@ -43,6 +43,7 @@ PEEK_GIVE = {"kind": "give", "from": "Robin", "mine": False, "scope": SCOPE_CAT}
 PEEK_ASK = {"kind": "ask", "from": "Robin", "mine": False}
 
 ERR = ("error", "Failed to fetch")
+WIDTH = next((int(a.split("=", 1)[1]) for a in sys.argv if a.startswith("--width=")), 412)
 
 # name, path, rpc overrides, actions (playwright steps), viewport-only (sheets/dialogs)
 def C(sel): return ("click", sel)
@@ -110,7 +111,7 @@ def run(p, out, name, path, rpcs, steps, vp_only, dark):
     state = {k: S.FX[k] for k in ("devices", "categories", "block_sets", "phone_profiles")}
     state["settings"] = [dict(S.FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})]
     state["usage_events"] = S.FX["events"]
-    ctx = p.new_context(viewport={"width": 412, "height": 915}, timezone_id="Asia/Calcutta", device_scale_factor=2, has_touch=True)
+    ctx = p.new_context(viewport={"width": WIDTH, "height": 915}, timezone_id="Asia/Calcutta", device_scale_factor=2 if WIDTH < 861 else 1, has_touch=WIDTH < 861)
     base = S.handle(state)
     defaults = dict(S.RPC_DEFAULTS)
 
@@ -126,13 +127,14 @@ def run(p, out, name, path, rpcs, steps, vp_only, dark):
         return base(route)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), h)
     theme = json.dumps("dark" if dark else "light")
-    ctx.add_init_script(S.INIT % (S.NOW_MS, "true", json.dumps(S.SESSION), theme, "true", "true"))
+    embed = WIDTH < 861
+    ctx.add_init_script(S.INIT % (S.NOW_MS, "true", json.dumps(S.SESSION), theme, "true" if embed else "false", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true" if embed else "false"))
     extra = EXTRA.get(name, {})
     if "init" in extra: ctx.add_init_script(extra["init"])
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
-    page.goto(S.BASE + path + "?embed=android")
+    page.goto(S.BASE + path + ("?embed=android" if WIDTH < 861 else ""))
     page.wait_for_timeout(extra.get("wait", 1500))
     for st in steps:
         if st[0] == "click": page.locator(st[1]).first.click()
@@ -141,7 +143,7 @@ def run(p, out, name, path, rpcs, steps, vp_only, dark):
     if not vp_only:
         full = page.evaluate("() => { const m = document.querySelector('.main'); return m ? m.scrollHeight - m.clientHeight : 0 }")
         if full > 0:
-            page.set_viewport_size({"width": 412, "height": min(915 + full, 4000)})
+            page.set_viewport_size({"width": WIDTH, "height": min(915 + full, 4000)})
             page.wait_for_timeout(400)
     fn = f"{out}/{name}{'_dark' if dark else ''}.png"
     page.screenshot(path=fn)
