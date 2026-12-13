@@ -2,7 +2,7 @@
 // extension (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
 // Block adult content lives here too (settings.distractions.adult), with the same Strict Mode rules.
 // Strict Mode: while locked, a switch can be turned on but not off (the database enforces it too).
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
@@ -11,7 +11,7 @@ import { LOCK_WHY } from '../strictLock'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon } from '../ui/Icon'
-import { IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
+import { Dialog, IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
 
 
@@ -125,12 +125,16 @@ export function DistractionCards() {
  *  is the hidden feed there, and in browsers the feed plus the Subscriptions redirect. */
 const PHONE_ALSO: Partial<Record<SiteId, Record<string, string[]>>> = { youtube: { feed: ['homeToSubs'] } }
 
-/** Phones (F-011): one card per app. What works in the app comes first, with the phone's own words; the rest of
- *  the site's switches (browsers with the extension) are folded into "More in browsers" in the same card. Every
- *  row is its own switch, and saves at once. */
+/** Phones (F-011): one card per app, folded so every app fits on one screen. Its header opens what works in the
+ *  app, with the phone's own words; "More in browsers" opens a sheet with the rest of the site's switches
+ *  (browsers with the extension). An app with nothing for the phone opens that sheet from its header. Every row
+ *  is its own switch, and saves at once. */
 export function HideCardsPhone() {
   const { d, save, locked } = useDistractions()
   const { loaded } = useStore()
+  const [open, setOpen] = useState<Set<SiteId>>(new Set())
+  const [sheet, setSheet] = useState<SiteId | null>(null)
+  const toggle = (id: SiteId) => setOpen((cur) => { const next = new Set(cur); if (!next.delete(id)) next.add(id); return next })
   // There is no main switch on phones: turning one on while the site is off turns on just that one.
   const flip = (site: HideSite, key: string, v: boolean) => {
     const also = Object.fromEntries((PHONE_ALSO[site.id]?.[key] ?? []).map((k) => [k, v]))
@@ -152,7 +156,7 @@ export function HideCardsPhone() {
         <span className="hd-text"><span className="t-bl">{label}</span>{line && <span className="t-bs c-muted">{line}</span>}</span>
         {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
         {/* Until the first load says what is on, no switch shows (or takes) a wrong state. */}
-        <span className={cx('hd-sw', !loaded && 'wait')}><Switch on={v} label={label} disabled={lockedOn || disabled} onChange={(x) => flip(site, key, x)} /></span>
+        <span className={cx('hd-sw', !loaded && 'wait')}><Switch on={v} label={label} disabled={lockedOn || disabled} why={lockedOn ? LOCK_WHY : undefined} onChange={(x) => flip(site, key, x)} /></span>
       </div>
     )
   }
@@ -164,42 +168,46 @@ export function HideCardsPhone() {
     const line = covered ? `Hidden with ${parent!.label.replace(/^(Hide|Block) (the )?/, 'the ')}` : waiting ? `Needs \u201c${needs!.label}\u201d` : ''
     return row(site, o.key, o.label, waiting && !value(site, o.key), line)
   }
+  const nameOf = (s: HideSite) => (s.id === 'twitter' ? 'X' : s.name)
+  const sheetSite = sheet ? siteById(sheet) : undefined
   return (
     <section className="col gap-8">
       <h2 className="sec-label">Hide distractions</h2>
       {HIDE_SITES.map((s) => {
         const phone = ON_PHONE[s.id] ?? []
-        const name = s.id === 'twitter' ? 'X' : s.name
+        const name = nameOf(s)
         const n = phone.filter((k) => value(s, k)).length
-        const sub = !phone.length ? 'Works in browsers only' : !loaded ? '\u00A0' : n ? `${n} on this phone` : 'Nothing hidden on this phone'
+        const b = folded(s).filter((o) => value(s, o.key)).length
+        const sub = !loaded ? '\u00A0' : !phone.length ? (b ? `${b} on in browsers` : 'Works in browsers only') : n ? `${n} on this phone` : 'Nothing hidden on this phone'
+        const isOpen = open.has(s.id)
+        const browsersOnly = !phone.length
         return (
-          <div key={s.id} className="hd-card">
-            <div className="hd-head">
+          <div key={s.id} className={cx('hd-card', isOpen && 'open')}>
+            <button type="button" className="hd-head state" aria-expanded={browsersOnly ? undefined : isOpen}
+              aria-haspopup={browsersOnly ? 'dialog' : undefined} onClick={() => (browsersOnly ? setSheet(s.id) : toggle(s.id))}>
               <AppMark label={name} domain={SITE_DOMAIN[s.id]} size={36} />
               <span className="hd-text"><span className="t-bl">{name}</span><span className="t-bs c-muted">{sub}</span></span>
-            </div>
-            {phone.map((k) => row(s, k, PHONE_LABEL[s.id]?.[k] ?? k))}
-            <Fold title="More in browsers" sub={phone.length ? undefined : 'With the extension on a computer'}>
-              {folded(s).map((o) => browserRow(s, o))}
-            </Fold>
+              <Icon name={browsersOnly ? 'chevRight' : isOpen ? 'chevUp' : 'chevDown'} className="c-faint" />
+            </button>
+            {isOpen && !browsersOnly && (
+              <div className="hd-body">
+                {phone.map((k) => row(s, k, PHONE_LABEL[s.id]?.[k] ?? k))}
+                <button type="button" className="hd-more state" aria-haspopup="dialog" onClick={() => setSheet(s.id)}>
+                  <span className="hd-text"><span className="t-bl">More in browsers</span>{b > 0 && <span className="t-bs c-muted">{b} on</span>}</span>
+                  <Icon name="chevRight" className="c-faint" />
+                </button>
+              </div>
+            )}
           </div>
         )
       })}
+      {sheetSite && (
+        <Dialog title={`${nameOf(sheetSite)} in browsers`} close onClose={() => setSheet(null)}>
+          <p className="t-bs c-muted hd-sheet-line">With the extension on a computer</p>
+          <div className="hd-sheet">{folded(sheetSite).map((o) => browserRow(sheetSite, o))}</div>
+        </Dialog>
+      )}
     </section>
-  )
-}
-
-/** A row that folds out more rows in place, inside its card. */
-function Fold({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <div className={cx('hd-fold', open && 'open')}>
-      <button type="button" className="hd-fold-h state" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span className="hd-text"><span className="t-bl">{title}</span>{sub && <span className="t-bs c-muted">{sub}</span>}</span>
-        <Icon name={open ? 'chevUp' : 'chevDown'} className="c-faint" />
-      </button>
-      {open && <div className="hd-fold-b">{children}</div>}
-    </div>
   )
 }
 
