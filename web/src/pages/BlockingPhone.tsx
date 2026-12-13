@@ -6,10 +6,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { supabase } from '../supabase'
 import { STRICT_PATH, useLock, useStrict } from '../strict'
 import { inPhoneApp, usePhoneInfo } from '../phone'
-import { archivePatch, copyName, isArchived, pauseNeeded, profileLine, restorePatch } from '../../../shared/profiles'
+import { isArchived, profileLine } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { HideCardsPhone, useDistractions } from './Distractions'
@@ -17,32 +16,21 @@ import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
 import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
-import { PauseScreen } from '../blocking/PauseScreen'
-import { usePauseSetting } from '../blocking/prefs'
+import { PAUSE_OFF, useProfileActions } from '../blocking/useProfileActions'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
-import { Confirm, Fab, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
+import { Fab, Skeleton, TopBar, lastCount, lastHeight, rememberCount, rememberHeight, useBackCloses } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 
-/** Plain words for a failed write. */
-export function saveError(message: string): string {
-  return /strict/i.test(message) ? "Strict Mode is locked, so that can't change until you unlock it." : "Couldn't save. Check your connection."
-}
-
-const nameOf = (list: BlockSet[]) => (list.length === 1 ? list[0].name : `${list.length} profiles`)
-
-interface Pause { title: string; line: string; run: () => void }
 interface Sel { scope: Scope; ids: Set<string> }
 
 export default function BlockingPhone() {
-  const { blockSets, blockSetsChanged, toast, loaded, devices } = useStore()
+  const { blockSets, loaded, devices } = useStore()
   const { st } = useStrict()
   const { locked } = useLock()
   const info = usePhoneInfo()
   const nav = useNavigate()
   const [sel, setSel] = useState<Sel | null>(null)
-  const [pause, setPause] = useState<Pause | null>(null)
-  const [confirmDel, setConfirmDel] = useState<BlockSet[] | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const strictRef = useRef<HTMLDivElement>(null)
   const adult = useDistractions()
@@ -60,60 +48,7 @@ export default function BlockingPhone() {
   }, [blockSets]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const byIds = (ids: Iterable<string>) => [...ids].map((id) => blockSets.find((b) => b.id === id)).filter(Boolean) as BlockSet[]
-  const pauseSetting = usePauseSetting()
-  const needPause = (list: BlockSet[]) => list.some((b) => pauseNeeded(b, { locked, pauseOff: !pauseSetting.on }))
-  /** Runs [run] now, or after the pause when [list] holds something that protects you. */
-  const gate = (list: BlockSet[], line: string, run: () => void) => (needPause(list) ? setPause({ title: nameOf(list), line, run }) : run())
-
-  const update = async (b: BlockSet, row: Partial<BlockSet>) => {
-    const r = await supabase.from('block_sets').update(row).eq('id', b.id)
-    if (r.error) { toast(saveError(r.error.message)); return false }
-    return true
-  }
-  const setOn = async (list: BlockSet[], on: boolean, undo = true) => {
-    const ok = (await Promise.all(list.map((b) => update(b, { enabled: on })))).every(Boolean)
-    await blockSetsChanged()
-    if (ok && !on && undo) toast(`${nameOf(list)} ${list.length === 1 ? 'is' : 'are'} off`, { action: { label: 'Undo', run: () => void setOn(list, true, false) } })
-  }
-  const archive = async (list: BlockSet[]) => {
-    const ok = (await Promise.all(list.map((b) => update(b, archivePatch(b))))).every(Boolean)
-    await blockSetsChanged()
-    if (ok) toast(`Archived ${nameOf(list)}`, { action: { label: 'Undo', run: () => void restore(list.map((b) => ({ ...b, ...archivePatch(b) })), false) } })
-  }
-  const restore = async (list: BlockSet[], say = true) => {
-    const ok = (await Promise.all(list.map((b) => update(b, restorePatch(b))))).every(Boolean)
-    await blockSetsChanged()
-    if (ok && say) toast(`Restored ${nameOf(list)}`)
-  }
-  const remove = async (list: BlockSet[]) => {
-    const r = await supabase.from('block_sets').delete().in('id', list.map((b) => b.id))
-    if (r.error) { toast(saveError(r.error.message)); return }
-    await blockSetsChanged()
-    toast(`Deleted ${nameOf(list)}`, {
-      action: {
-        label: 'Undo',
-        run: async () => {
-          const back = await supabase.from('block_sets').insert(list.map(({ id, name, enabled, position, config }) => ({ id, name, enabled, position, config })))
-          if (back.error) toast(saveError(back.error.message))
-          await blockSetsChanged()
-        },
-      },
-    })
-  }
-  const duplicate = async (list: BlockSet[]) => {
-    const names = blockSets.map((b) => b.name)
-    let pos = Math.max(0, ...blockSets.map((b) => b.position)) + 1
-    const rows = list.map((b) => {
-      const { archived: _a, ...config } = b.config
-      const name = copyName(b.name, names)
-      names.push(name)
-      return { name, enabled: false, position: pos++, config }
-    })
-    const r = await supabase.from('block_sets').insert(rows)
-    if (r.error) { toast(saveError(r.error.message)); return }
-    await blockSetsChanged()
-    toast(list.length === 1 ? `Made ${rows[0].name}. It's off for now.` : `Made ${rows.length} copies. They're off for now.`)
-  }
+  const { gate, pauseFor, setOn, restore, duplicate, toggle, askArchive, askDelete, overlays } = useProfileActions()
 
   // Selection.
   const exit = () => setSel(null)
@@ -132,13 +67,13 @@ export default function BlockingPhone() {
   const selActions = sel && (sel.scope === 'active' ? (
     <>
       <SelAction icon="copy" label="Duplicate" onClick={done(duplicate)} />
-      <SelAction icon="archive" label="Archive" disabled={locked} onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you put this away.', () => void archive(l)) }} />
-      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); gate(l, 'A short pause before you delete this.', () => setConfirmDel(l)) }} />
+      <SelAction icon="archive" label="Archive" disabled={locked} onClick={() => { const l = picked; exit(); askArchive(l) }} />
+      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); askDelete(l) }} />
       <MoreMenu label="More actions" trigger={({ onClick, expanded }) => <SelAction icon="moreV" label="More" onClick={onClick} aria-expanded={expanded} />}>
         {inScope.length > picked.length && <button type="button" className="menu-item" onClick={() => setSel({ scope: 'active', ids: new Set(inScope.map((b) => b.id)) })}><Icon name="selectAll" />Select all</button>}
         {picked.some((b) => !b.enabled) && <button type="button" className="menu-item" onClick={done((l) => setOn(l.filter((b) => !b.enabled), true))}><Icon name="play" />Turn on</button>}
         {!locked && picked.some((b) => b.enabled) && (
-          <button type="button" className="menu-item" onClick={() => { const l = picked.filter((b) => b.enabled); exit(); gate(l, 'A short pause before turning this off.', () => void setOn(l, false)) }}><Icon name="pause" />Turn off</button>
+          <button type="button" className="menu-item" onClick={() => { const l = picked.filter((b) => b.enabled); exit(); gate(l, PAUSE_OFF, () => void setOn(l, false)) }}><Icon name="pause" />Turn off</button>
         )}
       </MoreMenu>
     </>
@@ -146,7 +81,7 @@ export default function BlockingPhone() {
     <>
       <SelAction icon="selectAll" label="Select all" disabled={inScope.length <= picked.length} onClick={() => setSel({ scope: 'archived', ids: new Set(inScope.map((b) => b.id)) })} />
       <SelAction icon="unarchive" label="Restore" disabled={locked} onClick={done(restore)} />
-      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); setConfirmDel(l) }} />
+      <SelAction icon="trash" label="Delete" disabled={locked} onClick={() => { const l = picked; exit(); askDelete(l) }} />
     </>
   ))
 
@@ -193,9 +128,7 @@ export default function BlockingPhone() {
         onOpen={(id) => nav(`/blocking/browser/${id}`)}
         onToggle={(id, on) => {
           const b = blockSets.find((x) => x.id === id)
-          if (!b) return
-          if (on) void setOn([b], true)
-          else gate([b], 'A short pause before turning this off.', () => void setOn([b], false))
+          if (b) toggle(b, on)
         }}
         onLongPress={onLongPress} onSelect={onSelect} onNew={() => nav('/blocking/browser/new')} />
 
@@ -203,18 +136,12 @@ export default function BlockingPhone() {
         onChange={(key, v) => {
           const run = () => void adult.save('adult', { [key]: v })
           // Turning adult blocking off gets the same pause as turning a profile off.
-          if (key === 'on' && !v && pauseSetting.on && !locked) setPause({ title: 'Block adult sites', line: 'A short pause before turning this off.', run })
+          if (key === 'on' && !v) pauseFor('Block adult sites', PAUSE_OFF, run)
           else run()
         }} />
       <HideCardsPhone />
 
-      {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
-      {confirmDel && (
-        <Confirm title={`Delete ${nameOf(confirmDel)}?`} danger confirm="Delete"
-          body={confirmDel.length === 1 ? `Its ${confirmDel[0].config.block.length} rule${confirmDel[0].config.block.length === 1 ? '' : 's'} go too, on every device.` : 'Their rules go too, on every device.'}
-          alt={confirmDel.some((b) => !isArchived(b)) ? { label: 'Archive instead', run: () => void archive(confirmDel.filter((b) => !isArchived(b))) } : undefined}
-          onConfirm={() => void remove(confirmDel)} onClose={() => setConfirmDel(null)} />
-      )}
+      {overlays}
     </>
   )
 }

@@ -27,7 +27,7 @@ import { usePauseSetting } from '../blocking/prefs'
 import { ProfileHeader } from '../blocking/ProfileHeader'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { MoveView } from '../blocking/MoveView'
-import { saveError } from './BlockingPhone'
+import { saveError } from '../blocking/useProfileActions'
 import { ProfileDevices, choosable, devicesLine } from '../blocking/ProfileDevices'
 
 type GroupId = 'sites' | 'keywords' | 'channels' | 'reddit' | 'apps' | 'sections' | 'advanced'

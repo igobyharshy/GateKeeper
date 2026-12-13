@@ -10,7 +10,7 @@ import { OtherLockNote, StrictBanner, useLock } from '../strict'
 import { LOCK_WHY } from '../strictLock'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
-import { Icon } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
 import { Dialog, IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
 
@@ -50,41 +50,44 @@ export function useDistractions() {
 const hiddenCount = (d: Distractions, site: HideSite) => optionsOf(site).filter((o) => !o.needs && d[site.id]?.[o.key]).length
 const total = (site: HideSite) => optionsOf(site).filter((o) => !o.needs).length
 
-/** Block adult content: one switch, its two extras as chips under it. */
-export function AdultCard() {
+/** Block adult content on a computer: the phone's three rows and words (AdultGroup), in the PC's list rows.
+ *  The extras show while the main switch is on. Turning it off waits for the pause ([pauseFor]). */
+export function AdultCard({ pauseFor }: { pauseFor: (title: string, line: string, run: () => void) => void }) {
   const { d, save, locked } = useDistractions()
   const a = d.adult ?? {}
   const on = a.on === true
-  const part = (key: 'safeSearch' | 'redditNsfw', label: string, tip: string) => {
-    const value = a[key] !== false
+  const row = (key: 'on' | 'safeSearch' | 'redditNsfw', icon: IconName, title: string, sub: string, value: boolean) => {
     const lockedOn = locked && on && value
+    const change = (v: boolean) => {
+      const run = () => void save('adult', { [key]: v })
+      if (key === 'on' && !v) pauseFor('Block adult sites', 'A short pause before turning this off.', run)
+      else run()
+    }
     return (
-      <button type="button" className={cx('opt-chip state', on && value && 'on')} disabled={!on || lockedOn} data-tip={tip}
-        aria-pressed={on && value} onClick={() => save('adult', { [key]: !value })}>
-        <Icon name={on && value ? (lockedOn ? 'lock' : 'check') : 'add'} size={16} />{label}
-      </button>
+      <div key={key} className="r adult-row">
+        <span className={cx('lead-icon', value && on && 'on')}><Icon name={icon} /></span>
+        <span className="text"><span className="t-bl">{title}</span><span className="t-bs c-muted">{lockedOn ? 'Strict Mode keeps this on' : sub}</span></span>
+        <span className="end">
+          {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
+          <Switch on={value} label={title} disabled={lockedOn} why={LOCK_WHY} onChange={change} />
+        </span>
+      </div>
     )
   }
   return (
-    <section className="col gap-8">
-      <h2 className="sec-label">Adult content</h2>
-      <div className="card adult-card">
-        <div className="row gap-12">
-          <span className={cx('lead-icon', on && 'on')}><Icon name="shield" /></span>
-          <span className="t-bl grow">Block adult sites and pages</span>
-          {locked && on && <Icon name="lock" size={18} className="c-faint" />}
-          <Switch on={on} label="Block adult content" disabled={locked && on} why={LOCK_WHY} onChange={(v) => save('adult', { on: v })} />
-        </div>
-        {on && (
-          <div className="row gap-8 wrap opt-row">
-            {part('safeSearch', 'SafeSearch everywhere', 'Google, Bing, DuckDuckGo, Brave and others')}
-            {part('redditNsfw', 'No NSFW on Reddit', 'Hidden in feeds and search, and won’t open')}
-          </div>
-        )}
+    <section className="col gap-8" aria-labelledby="adult-h">
+      <h2 className="sec-label" id="adult-h">Adult content</h2>
+      <div className="rows">
+        {row('on', 'shield', 'Block adult sites', 'Porn and other adult sites, in every browser', on)}
+        {on && row('safeSearch', 'search', 'Safe search', 'On Google, Bing, DuckDuckGo and more', a.safeSearch !== false)}
+        {on && row('redditNsfw', 'visibilityOff', 'Hide NSFW on Reddit', "Not in feeds or search, and won't open", a.redditNsfw !== false)}
       </div>
     </section>
   )
 }
+
+/** The name shown for a site: X is called X now (the extension keeps its own word). */
+export const siteName = (s: HideSite) => (s.id === 'twitter' ? 'X' : s.name)
 
 const SITE_DOMAIN: Record<SiteId, string> = { youtube: 'youtube.com', instagram: 'instagram.com', reddit: 'reddit.com', twitter: 'x.com' }
 
@@ -103,14 +106,14 @@ export function DistractionCards() {
           return (
             <div key={s.id} className={cx('hide-tile click state', (!on || !n) && 'paused')} role="link" tabIndex={0}
               onClick={() => nav(`/blocking/hide/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/blocking/hide/${s.id}`)}>
-              <AppMark label={s.name} domain={SITE_DOMAIN[s.id]} size={36} />
+              <AppMark label={siteName(s)} domain={SITE_DOMAIN[s.id]} size={36} />
               <span className="col grow" style={{ minWidth: 0 }}>
-                <span className="t-bl">{s.name}</span>
-                <span className="t-bs c-muted ellipsis">{!n ? (phoneUi ? 'Choose what to hide' : 'Nothing hidden') : on ? `${n} hidden` : 'Off'}</span>
+                <span className="t-bl">{siteName(s)}</span>
+                <span className="t-bs c-muted ellipsis">{!n ? 'Choose what to hide' : on ? `${n} hidden` : 'Off'}</span>
               </span>
               {/* Phones: with nothing chosen yet there is nothing to switch, so the tile just opens. */}
               {phoneUi && !n ? <Icon name="chevRight" className="c-faint" /> : <span onClick={(e) => e.stopPropagation()}>
-                <Switch on={on && n > 0} label={`Hide distractions on ${s.name}`} disabled={(locked && on && n > 0) || n === 0} why={locked && on && n > 0 ? LOCK_WHY : undefined}
+                <Switch on={on && n > 0} label={`Hide distractions on ${siteName(s)}`} disabled={(locked && on && n > 0) || n === 0} why={locked && on && n > 0 ? LOCK_WHY : undefined}
                   onChange={(v) => save(s.id, { on: v })} />
               </span>}
             </div>
@@ -168,7 +171,7 @@ export function HideCardsPhone() {
     const line = covered ? `Hidden with ${parent!.label.replace(/^(Hide|Block) (the )?/, 'the ')}` : waiting ? `Needs \u201c${needs!.label}\u201d` : ''
     return row(site, o.key, o.label, waiting && !value(site, o.key), line)
   }
-  const nameOf = (s: HideSite) => (s.id === 'twitter' ? 'X' : s.name)
+  const nameOf = siteName
   const sheetSite = sheet ? siteById(sheet) : undefined
   return (
     <section className="col gap-8">
@@ -266,6 +269,28 @@ export function HideSiteEditor() {
     </>
   )
 
+  // A computer: the same, under its own header (the switch waits too).
+  const desktopHead = (
+    <div className="page-head v2 editor-head">
+      <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
+      <AppMark label={siteName(site)} domain={SITE_DOMAIN[site.id]} size={36} />
+      <div className="title">
+        <h1 className="t-hl">Hide on {siteName(site)}</h1>
+        <span className="t-bm c-muted">{loaded ? status : '\u00A0'}</span>
+      </div>
+      <div className="actions">
+        {loaded && locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}
+        {loaded && master}
+      </div>
+    </div>
+  )
+  if (!loaded) return (
+    <>
+      {desktopHead}
+      <Skeleton variant="box" height={lastHeight(`hide-${site.id}`) ? `${lastHeight(`hide-${site.id}`)}px` : `calc(${optionsOf(site).length} * var(--skel-hide-option) + ${site.groups.length} * var(--skel-hide-group))`} />
+    </>
+  )
+
   return (
     <>
       {phoneUi ? (
@@ -274,20 +299,7 @@ export function HideSiteEditor() {
             actions={<>{locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}{master}</>} />
           <span className="t-bm c-muted">{status}</span>
         </>
-      ) : (
-      <div className="page-head v2 editor-head">
-        <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
-        <AppMark label={site.name} domain={SITE_DOMAIN[site.id]} size={36} />
-        <div className="title">
-          <h1 className="t-hl">{site.name}</h1>
-          <span className="t-bm c-muted">{status}</span>
-        </div>
-        <div className="actions">
-          {locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}
-          {master}
-        </div>
-      </div>
-      )}
+      ) : desktopHead}
       <StrictBanner />
       <OtherLockNote />
 

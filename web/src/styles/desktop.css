@@ -116,4 +116,43 @@
   .ad-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
   .ad-pane .pick-check .icon { width: 18px; height: 18px; }
   .ad-pane .pick-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+  /* ── Blocking (desktop sweep) ── */
+  :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; }
+  /* Skeleton rows in the PC's row sizes (the phone's are in phone.css). */
+  .skel-list { display: flex; flex-direction: column; gap: 2px; }
+  .skel-list > .skeleton { height: 64px; border-radius: var(--r-xs); }
+  .skel-list > .skeleton:first-child { border-top-left-radius: var(--card-r); border-top-right-radius: var(--card-r); }
+  .skel-list > .skeleton:last-child { border-bottom-left-radius: var(--card-r); border-bottom-right-radius: var(--card-r); }
+
+  /* Strict Mode card: one cell per device. */
+  .strict-row { min-height: var(--skel-strict-row); }
+  .sr-devs { display: flex; flex-wrap: nowrap; gap: var(--space-6); min-width: 0; margin-top: 2px; overflow: hidden; }
+  .sr-dev { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; font: var(--t-body-s); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .sr-dev > .icon { flex: none; }
+  .sr-name { min-width: 0; }
+  .sr-state { display: inline-flex; align-items: center; gap: 2px; flex: none; font-weight: 500; color: var(--on-surface); }
+  .sr-dev.locked .sr-state, .sr-dev.unlocked .sr-state, .sr-dev.on .sr-state { color: var(--primary); }
+  .strict-row.locked .sr-dev, .strict-row.locked .sr-state { color: inherit; }
+  .sr-dev.more { flex: none; }
+
+  /* Profile rows: the ⋮ sits after the switch, the same size everywhere. */
+  .rows > .r.blk-row .end { gap: var(--space-2); }
+  .rows > .r.blk-row .end .switch { margin-right: var(--space-1); }
+  .rows > .r.blk-row:focus-visible, .rows > .r.blk-arch-head:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .blk-archived { margin-top: var(--space-2); }
+  .rows > .r.blk-arch-head { min-height: 56px; padding: 8px 12px 8px 12px; border: 0; font: inherit; }
+  .rows > .r.blk-arch-head .end { gap: var(--space-2); padding-right: var(--space-2); }
+
+  /* Adult content: the phone's three rows, in PC rows. */
+  .rows > .r.adult-row { min-height: 64px; padding: 10px 16px 10px 12px; gap: 14px; }
+  .rows > .r.adult-row .end { gap: var(--space-3); }
+
+  /* The pause on a PC: the same calm page, with pointer-sized buttons. */
+  .pause { justify-content: center; }
+  .pause-body { flex: none; }
+  .pause-actions { max-width: 360px; margin-top: var(--space-8); }
+  .pause-go { height: 48px; }
+  .pause-never { height: 40px; }
+  .pause-go:focus-visible, .pause-never:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 }
