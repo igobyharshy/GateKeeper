@@ -505,7 +505,7 @@ export function StrictPage() {
   }
   const rows: StrictDev[] = [
     ...(thisPhone ? [phoneRow(thisPhone)] : []),
-    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: pcWords(st).word, sub: pcNames.length ? `${pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')} · one Strict Mode` : 'One Strict Mode for all' }] : []),
+    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: pcWords(st).word, sub: pcNames.length ? (pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')) : 'Every computer and browser you add' }] : []),
     ...phones.filter((p) => p !== thisPhone).map(phoneRow),
   ]
   useEffect(() => { if (loaded) rememberCount('strict', rows.length) }, [loaded, rows.length])

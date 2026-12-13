@@ -44,7 +44,7 @@ Hide distractions
 - Opening a profile that protects you right now → the pause first (same rule, once per visit).
 - Header line: `whenLine()` / "Add something to block" / "Off" / "Archived". Archived: **Restore** instead of the switch.
 - ⋮: Archive, Export, Delete. Delete → the same Confirm as the phone → back to Blocking with Undo. (Fixes the dead Delete.)
-- Switch off → the pause → Undo.
+- The header switch works as on the phone: the pause already happened when the profile opened, so it doesn't pause twice.
 - **New profile** opens a draft: the name is selected and ready to type, nothing is saved until the first rule,
   and it is made **on**, like the phone. No stray empty profiles.
 

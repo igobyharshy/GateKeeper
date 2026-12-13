@@ -49,3 +49,10 @@ Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard
 - **Allow-only switched on elsewhere waits for the unlock** on a locked phone (mode changes are held either way; see the decision list in docs/work/strict-enforcement/report.md).
 - **Two different hours and two different day sets** merged on a locked phone block the union of both (a little more than either), until the unlock.
 - **The phone's lock reaches the dashboard's device list** only on its next report (2 s after a Strict change with the app open, else at the next sync, about 10 min).
+
+## Desktop sweep (branch desktop-sweep) leftovers
+
+- **Dashboard, hero "+N" devices** isn't a button that opens the device menu (the phone's sheet does); on a PC the menu sits right above it.
+- **Blocking on a PC, multi-select**: the phone selects several profiles with a long press; the PC has a ⋮ per row. A checkbox column would earn its place only with many profiles.
+- **Phone hide page title** still says "Hide on Twitter" (the PC and the phone's Blocking card say X). Phone UI was out of scope for the sweep.
+- **`blocking_flows.py` (phone)** has 6 stale selectors (select-more, rule-move, hide tiles and the old Strict card clips); they fail the same way on `main`.

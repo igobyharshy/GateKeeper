@@ -10,7 +10,7 @@ import { openPath } from '../nav'
 import { AppChooser, appKinds } from '../activity/apps'
 import { RuleList } from '../components/RuleEditor'
 import { canTransfer, downloadProfiles } from '../components/ProfileTransfer'
-import { OtherLockNote, StrictBanner, clock12, useLock } from '../strict'
+import { OtherLockNote, StrictBanner, useLock } from '../strict'
 import { LOCK_WHY } from '../strictLock'
 import { MoveMenu, NewProfileDialog } from './Blocking'
 import { DEFAULT_BLOCK_CONFIG, isPhoneApp, normalizeBlockConfig, type BlockSetConfig, type KeywordApps, type PhoneExtras } from '../../../shared/model'
@@ -80,14 +80,6 @@ const preview = (rules: Rule[]) => {
   const n = rules.map(label)
   return n.length <= 2 ? n.join(', ') : `${n.slice(0, 2).join(', ')} +${n.length - 2}`
 }
-function daysLine(c: BlockSetConfig) {
-  const all = c.days.every(Boolean)
-  const wk = c.days.slice(0, 5).every(Boolean) && !c.days[5] && !c.days[6]
-  const we = !c.days.slice(0, 5).some(Boolean) && c.days[5] && c.days[6]
-  const d = all ? 'Every day' : wk ? 'Weekdays' : we ? 'Weekends' : c.days.map((on, i) => (on ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i] : '')).filter(Boolean).join(', ') || 'No days'
-  return `${d} · ${c.from === c.to ? 'all day' : `${clock12(c.from)}–${clock12(c.to)}`}`
-}
-const allowanceLine = (c: BlockSetConfig) => (c.allowanceMinutes ? `${c.allowanceMinutes} min a day, then blocked` : 'Blocked right away')
 
 /**
  * /blocking/browser/new: a draft on every device. Nothing is made until something is added, so a stray
@@ -388,7 +380,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
             <span className="pnav-label">Blocks</span>
             {visibleGroups.map((g) => navRow(g.id, g.icon, g.title, count(g.id) ? groupLine(g) : '', count(g.id), g.phoneOnly))}
             <span className="pnav-label">When</span>
-            {navRow('when', 'schedule', 'Schedule and limits', `${daysLine(cfg)} · ${allowanceLine(cfg)}`)}
+            {navRow('when', 'schedule', 'Schedule and limits', whenLine(cfg))}
             <span className="pnav-label">Exceptions</span>
             {navRow('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : '', cfg.allow.length)}
             {manyDevices && <><span className="pnav-label">Where</span>{navRow('devices', 'devices', 'Devices', devicesLine(devices, cfg))}</>}

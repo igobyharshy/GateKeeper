@@ -302,7 +302,7 @@ def run(b, out, group, state, path, o):
     ctx = b.new_context(viewport={"width": w, "height": H}, timezone_id="Asia/Calcutta", device_scale_factor=2 if nav else 1, has_touch=False,
                         reduced_motion="reduce" if o.get("reduced") else "no-preference")
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true" if embed else "false", "true" if embed else "false"))
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true" if embed else "false", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true" if embed else "false"))
     if o.get("init"): ctx.add_init_script(o["init"])
     page = ctx.new_page()
     dialogs = []

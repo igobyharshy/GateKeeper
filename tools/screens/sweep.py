@@ -1,6 +1,7 @@
 """Desktop sweep screenshots: pages x widths x light/dark, desktop layout (not embed).
 
-Usage: python3 sweep.py OUTDIR [page-regex] [--widths=900,1280,1440,1920] [--light-only] [--strict] [--viewport]
+Usage: python3 sweep.py OUTDIR [page-regex] [--widths=900,1280,1440,1920] [--light-only] [--strict] [--viewport] [--nopause]
+--nopause: the 10-second pause turned off (Settings → Blocking), so a protecting profile opens straight away.
 GK_FIXTURE=fixture_worst.json for the worst case. Files: <page>_<width>[_dark][_strict].png
 Needs the preview server on :4173 and fixture.json (see README.md).
 """
@@ -40,6 +41,7 @@ if __name__ == "__main__":
             if only and not re.search(only, name): continue
             for w in widths:
                 for dark in themes:
-                    print(shoot(P, name, path, w, dark=dark, signed=name != "login", strict=strict,
+                    fx = {"settings": [dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"}, protection={"method": "none", "pause": False})]} if "--nopause" in sys.argv else None
+                    print(shoot(P, name, path, w, dark=dark, signed=name != "login", strict=strict, fx_override=fx,
                                 height=900 if "--viewport" in sys.argv else None))
         b.close()

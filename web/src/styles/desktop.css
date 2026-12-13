@@ -127,14 +127,13 @@
 
   /* Strict Mode card: one cell per device. */
   .strict-row { min-height: var(--skel-strict-row); }
-  .sr-devs { display: flex; flex-wrap: nowrap; gap: var(--space-6); min-width: 0; margin-top: 2px; overflow: hidden; }
-  .sr-dev { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 0 1 auto; font: var(--t-body-s); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+  .sr-devs { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: var(--space-1) var(--space-6); min-width: 0; margin-top: 2px; }
+  .sr-dev { display: flex; align-items: center; gap: var(--space-2); min-width: 0; font: var(--t-body-s); letter-spacing: 0.25px; color: var(--on-surface-variant); }
   .sr-dev > .icon { flex: none; }
   .sr-name { min-width: 0; }
   .sr-state { display: inline-flex; align-items: center; gap: 2px; flex: none; font-weight: 500; color: var(--on-surface); }
   .sr-dev.locked .sr-state, .sr-dev.unlocked .sr-state, .sr-dev.on .sr-state { color: var(--primary); }
   .strict-row.locked .sr-dev, .strict-row.locked .sr-state { color: inherit; }
-  .sr-dev.more { flex: none; }
 
   /* Profile rows: the ⋮ sits after the switch, the same size everywhere. */
   .rows > .r.blk-row .end { gap: var(--space-2); }
@@ -160,4 +159,9 @@
   .strict-act { flex: none; align-items: flex-end; text-align: right; max-width: 220px; }
   .strict-fixed { align-items: flex-start; padding: var(--space-2) 0; }
   .strict-fixed > .icon { margin-top: 2px; }
+
+  /* Pointer targets: switches (40 × 24) and chips (28 tall) answer over 32 px without growing, as on the phone (phone.css). */
+  .switch { position: relative; }
+  .switch::before { content: ''; position: absolute; inset: -6px -2px; }
+  .chip::before { content: ''; position: absolute; inset: -3px 0; }
 }
