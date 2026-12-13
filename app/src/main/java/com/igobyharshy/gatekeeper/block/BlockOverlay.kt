@@ -42,8 +42,10 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
         // Not focusable: Gatekeeper's own Back press must reach the app underneath. Touches still
         // land on the block screen, so Close is the only way out.
+        // "When you're blocked" (block/anchors): null, and the block screen as it was, until it's set up.
+        val anchors = com.igobyharshy.gatekeeper.block.anchors.Anchors.forBlock(service, reason, ::hide)
         add(focusable = false, onBack = null) {
-            BlockScreen(headline, reason, showWhy, seconds, quick = quickFor(reason), onClose = this@BlockOverlay::hide)
+            BlockScreen(headline, reason, showWhy, seconds, quick = quickFor(reason), anchors = anchors, onClose = this@BlockOverlay::hide)
         }
     }
 

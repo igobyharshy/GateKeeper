@@ -719,11 +719,13 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
     val c = MaterialTheme.colorScheme
     val progress = (1f - left.toFloat() / total).coerceIn(0f, 1f)
     val length = Describe.durationLong(state.settings.unlockAgainMinutes)
+    // "When you're blocked" (block/anchors): something to do while you wait, once the person set it up.
+    val anchors = com.igobyharshy.gatekeeper.block.anchors.rememberCooldownAnchors()
     Column(Modifier.fillMaxSize().background(c.surface).statusBarsPadding()) {
         Column(
-            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp).padding(top = if (anchors.isEmpty()) 0.dp else 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(16.dp, if (anchors.isEmpty()) Alignment.CenterVertically else Alignment.Top),
         ) {
             Text(if (pending.action == UnlockAction.TURN_OFF) "Turning Strict Mode off" else "Unlocking for $length", style = MaterialTheme.typography.titleMedium, color = c.onSurfaceVariant)
             val long = left >= 3_600_000L
@@ -745,6 +747,7 @@ fun CooldownScreen(vm: AppViewModel, onDone: () -> Unit) {
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 300.dp),
             )
+            if (anchors.isNotEmpty()) com.igobyharshy.gatekeeper.block.anchors.CooldownAnchors(anchors, Modifier.padding(top = 8.dp).weight(1f))
         }
         BottomActions(divider = false) { BigTonalButton("Stay locked", ::cancel) }
     }

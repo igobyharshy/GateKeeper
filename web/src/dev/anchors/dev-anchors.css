@@ -1,0 +1,22 @@
+/* /dev/anchors: the phone's block screen redrawn for review (block/BlockScreen.kt). Dev pages only. */
+.bsr { display: flex; flex-direction: column; height: 100dvh; margin: 0 calc(-1 * var(--gutter)); background: var(--surface); color: var(--on-surface); }
+.bsr-mid { display: flex; flex-direction: column; align-items: center; flex: 1; min-height: 0; padding: var(--space-6) var(--space-6) 0; text-align: center; justify-content: center; }
+.bsr-mid:has(> .bsr-panel) { justify-content: flex-start; }
+.bsr-icon { display: grid; place-items: center; flex: none; width: 96px; height: 96px; margin-bottom: var(--space-6); border-radius: 40%; background: var(--primary-container); color: var(--primary); }
+.bsr-icon .icon { width: 48px; height: 48px; }
+.bsr-icon.small { width: 56px; height: 56px; margin-bottom: var(--space-4); }
+.bsr-icon.small .icon { width: 28px; height: 28px; }
+.bsr-head { margin: 0; font: 400 28px/36px var(--font); }
+.bsr-where { margin: var(--space-2) 0 0; font: var(--t-body-l); letter-spacing: 0.5px; color: var(--on-surface-variant); }
+.bsr-why { align-self: stretch; margin-top: var(--space-8); text-align: start; }
+/* Fills the rest of the middle, top-aligned; scrolls on its own. */
+.bsr-panel { display: flex; flex-direction: column; gap: var(--space-4); flex: 1; min-height: 0; align-self: stretch; margin-top: var(--space-6); overflow-y: auto; padding-bottom: var(--space-2); }
+.bsr-feel { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+.bsr-feel-h { margin: 0; font: var(--t-title-s); letter-spacing: 0.1px; }
+.bsr-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); padding: var(--space-1) 0; }
+.bsr-only { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--space-1); font: var(--t-body-s); letter-spacing: 0.4px; color: var(--on-surface-variant); }
+.bsr-words { align-self: stretch; text-align: start; }
+.bsr-bottom { display: flex; flex-direction: column; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6) var(--space-6); }
+.bsr-bottom .pause-go { width: 100%; }
+.bsr-bottom .pause-go.ready.tonal { background: var(--secondary-container); color: var(--on-secondary-container); }
+.bsr-quick { display: flex; align-items: center; justify-content: center; gap: var(--space-2); width: 100%; height: 56px; border: 0; border-radius: var(--r-full); background: var(--primary); color: var(--on-primary); font: var(--t-title-m); cursor: pointer; }

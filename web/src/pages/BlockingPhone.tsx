@@ -15,6 +15,8 @@ import { ImportButton, canTransfer, downloadProfiles } from '../components/Profi
 import { HideCardsPhone, useDistractions } from './Distractions'
 import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
+import { WhenBlockedCard } from '../anchors/WhenBlockedCard'
+import { ANCHORS_PATH } from '../anchors/paths'
 import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { PauseScreen } from '../blocking/PauseScreen'
@@ -173,6 +175,7 @@ export default function BlockingPhone() {
     <>
       <TopBar title="Blocking" actions={transfer} />
       <Skeleton variant="box" height={lastHeight('strict-card') ? `${lastHeight('strict-card')}px` : 'var(--skel-strict)'} />
+      <WhenBlockedCard onOpen={() => nav(ANCHORS_PATH)} />
       <section className="col"><div className="sec-head"><h2>Profiles</h2></div><Skeleton variant="list" rows={lastCount('profiles', 2)} /></section>
       <section className="col"><div className="sec-head"><h2>Adult content</h2></div><Skeleton variant="list" rows={3} /></section>
     </>
@@ -185,6 +188,7 @@ export default function BlockingPhone() {
       {!sel && active.length > 0 && <Fab icon="add" label="New profile" onClick={() => nav('/blocking/browser/new')} />}
 
       <div ref={strictRef}><StrictCard devices={strictDevices} onOpen={() => nav(STRICT_PATH)} /></div>
+      <WhenBlockedCard onOpen={() => nav(ANCHORS_PATH)} />
 
       <ProfileList
         items={blockSets.map((b) => ({ id: b.id, name: b.name, enabled: b.enabled, archived: isArchived(b), line: profileLine(b) }))}

@@ -18,6 +18,8 @@ import {
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
+// "When you're blocked" (anchors/): breathing, feelings, a note to self, thinking it through, something to do, the journal.
+import { MdAir, MdOutlineBook, MdOutlineLightbulb, MdOutlineMood, MdOutlineStickyNote2, MdOutlineTaskAlt } from 'react-icons/md'
 
 /**
  * "Block" for the page you're on. Material has no filled form of this glyph (a filled disc reads as a
@@ -32,6 +34,7 @@ const BlockFilled: IconType = (p) => (
 )
 
 const MAP = {
+  air: MdAir, mood: MdOutlineMood, note: MdOutlineStickyNote2, idea: MdOutlineLightbulb, task: MdOutlineTaskAlt, book: MdOutlineBook,
   add: MdAdd, back: MdArrowBack, bar: MdBarChart, block: MdBlock, check: MdCheck, checkCircle: MdCheckCircle,
   chevLeft: MdChevronLeft, chevRight: MdChevronRight, close: MdClose, copy: MdContentCopy, trash: MdDeleteOutline,
   devices: MdDevices, drag: MdDragIndicator, chevUp: MdExpandLess, chevDown: MdExpandMore, filter: MdFilterList,

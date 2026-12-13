@@ -327,6 +327,25 @@ class DashboardWeb(context: Context) {
         fun syncNow() {
             view.post { syncProfiles() }
         }
+
+        // "When you're blocked" (block/anchors): the plan and the journal live on this phone only.
+
+        /** The plan, as JSON (web/src/anchors/bridge.ts). */
+        @JavascriptInterface
+        fun getAnchors(): String = com.igobyharshy.gatekeeper.block.anchors.AnchorStore.planJson(app)
+
+        /** Saves the page's plan (sizes clamped). Returns what was saved, or "" when it couldn't be read. */
+        @JavascriptInterface
+        fun setAnchors(json: String): String = com.igobyharshy.gatekeeper.block.anchors.AnchorStore.setPlanJson(app, json)
+
+        /** The journal from [sinceMs] on, oldest first. */
+        @JavascriptInterface
+        fun getAnchorJournal(sinceMs: Double): String =
+            com.igobyharshy.gatekeeper.block.anchors.AnchorStore.journalJson(app, sinceMs.toLong())
+
+        /** Fixes, deletes or puts back journal entries (AnchorStore.edit). */
+        @JavascriptInterface
+        fun editAnchorEntry(json: String): Boolean = com.igobyharshy.gatekeeper.block.anchors.AnchorStore.edit(app, json)
     }
 }
 

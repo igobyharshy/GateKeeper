@@ -10,6 +10,7 @@ import { PAUSE_SECONDS } from '../../../shared/profiles'
 import { Icon } from '../ui/Icon'
 import { Btn, cx, useBackCloses, useEsc } from '../ui/kit'
 import { canQuickLock, QuickStrictSlot } from './QuickStrict'
+import { PauseAnchor } from '../anchors/PauseAnchor'
 
 const PHONE = '(max-width: 860px)'
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -44,6 +45,7 @@ export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotio
         <span className="pause-icon"><Icon name="hourglass" /></span>
         <h2 id={titleId} className="pause-title">{title}</h2>
         <p id={lineId} className="pause-line">{line}</p>
+        <PauseAnchor />
         <span className="sr-only" aria-live="polite">{ready ? 'Ready. You can continue.' : ''}</span>
       </div>
       <div className="pause-actions" ref={actions}>
