@@ -1,3 +1,13 @@
+## Gatekeeper Build 42 (phone app + web; install the new phone app)
+
+**Strict Mode**
+- **Block Gatekeeper's App info** works again on newer Android: the page closes as soon as it opens while Strict Mode is locked. Other apps' App info stays open.
+- Block screens no longer offer **Lock for 15 min** while Strict Mode is already locked. A Quick Strict lock that's running still shows when it ends.
+
+**Hide distractions on the phone**
+- Each app is one row, so they all fit on one screen. Tap an app to see what you can hide in it.
+- **More in browsers** opens a sheet with that app's browser settings.
+
 ## Gatekeeper Build 41 (phone app + web; install the new phone app)
 
 **Strict Mode on your phone now locks everything**
