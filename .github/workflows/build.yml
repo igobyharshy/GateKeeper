@@ -86,6 +86,22 @@ jobs:
           echo "::notice title=Screenshots::$(ls app/build/outputs/roborazzi 2>/dev/null | wc -l) images"
           exit 0
 
+      # Pull requests from this repository: the screenshots also go to an orphan branch,
+      # ci-screenshots-pr-<number>, so a review can read them with git (as ci-screenshots does for main).
+      - name: Share PR screenshots
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          ls app/build/outputs/roborazzi/*.png >/dev/null 2>&1 || exit 0
+          rm -rf /tmp/prshots && mkdir /tmp/prshots && cp app/build/outputs/roborazzi/*.png /tmp/prshots/
+          cd /tmp/prshots && git init -q -b "ci-screenshots-pr-$PR" && git add -A \
+            && git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -q -m "Screenshots for PR $PR at $HEAD_SHA" \
+            && git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "ci-screenshots-pr-$PR"
+
       - name: Name APK
         run: |
           # Builds are numbered: Build 4, Build 5, … (versionCode).
