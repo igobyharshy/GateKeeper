@@ -21,10 +21,21 @@ export interface Device {
   meta?: PhoneMeta | null
 }
 
+/** A phone's Strict Mode as it reports it. [free]: on, but outside its hours (Build 44+). */
+export interface PhoneStrict {
+  on: boolean
+  locked: boolean
+  method?: string
+  unlockedUntil?: number | null
+  quickUntil?: number | null
+  schedule?: StrictSchedule
+  free?: boolean
+}
+
 /** What a phone tells the dashboard about itself (devices.meta). */
 export interface PhoneMeta {
   apps?: { pkg: string; label: string }[]
-  strict?: { on: boolean; locked: boolean; method?: string; unlockedUntil?: number | null }
+  strict?: PhoneStrict
   /** Blocks per profile id in the last 7 days. */
   blocks?: Record<string, number>
   profilesAt?: number
@@ -273,6 +284,8 @@ export interface StrictSettings {
   /** Partner unlock: who gets the ask (ids from strict_partners). Empty or missing = every partner. */
   partners?: string[]
   pending?: { action: 'unlock' | 'off'; at: number; readyAt: number }
+  /** Quick Strict: locked until this time (ms) on top of everything else, even while off. */
+  quickUntil?: number
 }
 
 export const DEFAULT_STRICT: StrictSettings = { enabled: false, method: 'cooldown', cooldownMinutes: 15, typingWords: 30, unlockMinutes: 15 }
@@ -307,6 +320,7 @@ function whenLabel(d: Date, now: Date): string {
 
 /** Same rule as public.strict_locked_for() on the server. */
 export function strictLocked(st: StrictSettings | null | undefined, now = new Date()): boolean {
+  if ((st?.quickUntil ?? 0) > now.getTime()) return true
   if (!st?.enabled) return false
   if (st.method === 'timer') return (st.lockedUntil ?? 0) > now.getTime()
   if ((st.unlockedUntil ?? 0) > now.getTime()) return false
@@ -315,8 +329,9 @@ export function strictLocked(st: StrictSettings | null | undefined, now = new Da
 
 /** One line on the state: "Locked", "Unlocked for 12 more min", "Locks at 9:00 AM"… */
 export function strictLine(st: StrictSettings | null | undefined, now = new Date()): string {
-  if (!st?.enabled) return 'Off'
   const t = now.getTime()
+  if ((st?.quickUntil ?? 0) > t) return `Locked until ${new Date(st!.quickUntil!).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+  if (!st?.enabled) return 'Off'
   if (st.method === 'timer') return (st.lockedUntil ?? 0) > t ? `Locked until ${new Date(st.lockedUntil!).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'Timer ended'
   if ((st.unlockedUntil ?? 0) > t) return `Unlocked · locks again in ${Math.ceil((st.unlockedUntil! - t) / 60_000)} min`
   if (!inSchedule(st.schedule, now)) {

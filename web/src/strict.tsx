@@ -11,7 +11,8 @@ import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { openPath } from './nav'
 import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
-import { AFTER_UNLOCK, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, unlockLine, STRICT_INTRO } from './blocking/strictWords'
+import { AFTER_UNLOCK, KEEPS_TITLE, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, STATUS_TITLES, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO } from './blocking/strictWords'
+import { PhoneStrictActions, PhoneStrictPane } from './blocking/PhoneStrictControls'
 import { StrictComputers, dayList } from './blocking/StrictComputers'
 import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
@@ -84,7 +85,7 @@ export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lock
     )
   }
   // Only when it changes what you can do here: locked, or unlocked for a few minutes.
-  if (!st.enabled || (!locked && !temp)) return null
+  if (!locked && !temp) return null
   return (
     <>
       <div className={cx('lock-banner', locked && 'locked')}>
@@ -93,8 +94,8 @@ export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lock
           <span className="t-tm">{locked ? 'Strict Mode is on' : line}</span>
           <span className="t-bs c-muted">{locked ? lockedLine : 'Changes are allowed until it locks again.'}</span>
         </div>
-        {locked && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
-        {locked && st.method === 'timer' && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
+        {locked && st.method !== 'timer' && !quickOn(st) && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
+        {locked && (st.method === 'timer' || quickOn(st)) && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
         {temp && <Btn kind="text" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
       </div>
       {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
@@ -325,14 +326,12 @@ export function useStrictDraft() {
 /** The computers' Strict Mode on a computer (the pane beside the device list). The phone's decisions and words
  *  (StrictComputers.tsx) in the PC's cards: the state in the shared words, the one action beside it, what stays
  *  while it's locked, and, locked, the choices folded into how you unlock. */
-const STATUS_TITLES = { off: 'Strict Mode is off', locked: 'Strict Mode is locked', unlocked: 'Strict Mode is unlocked', on: 'Strict Mode is on', unknown: 'Strict Mode is off' }
-
 export function StrictSection() {
   const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow } = useStrictDraft()
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   const words = pcWords(st)
-  const statusLine = words.state === 'off' ? 'Choose how you unlock, then turn it on.' : words.state === 'locked' ? 'Your blocks stay in place.' : words.line
+  const quick = quickOn(st)
   const needsPin = draft.method === 'pin' && !st.hasPin && pin.length < 4
   const needsTime = draft.method === 'timer' && !(draft.lockedUntil && draft.lockedUntil > Date.now())
   return (
@@ -342,26 +341,26 @@ export function StrictSection() {
           <span className="hero-icon"><Icon name={words.icon} size={28} /></span>
           <div className="col grow" aria-live="polite">
             <span className="t-tl">{STATUS_TITLES[words.state]}</span>
-            {statusLine && <span className="t-bm">{statusLine}</span>}
+            <span className="t-bm">{statusLine(words, st)}</span>
             <span className="t-bs c-muted">Covers every computer and browser on your account. Each phone has its own.</span>
           </div>
           <div className="col gap-4 strict-act">
             {words.state === 'off' && <Btn icon="lock" disabled={needsPin || needsTime} onClick={() => setConfirmOn(true)}>Turn on</Btn>}
-            {words.state === 'locked' && st.method !== 'timer' && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
+            {words.state === 'locked' && st.enabled && st.method !== 'timer' && !quick && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
             {words.state === 'unlocked' && <div className="row gap-8"><Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn><Btn icon="lock" onClick={() => void lockNow()}>Lock now</Btn></div>}
             {words.state === 'on' && <Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn>}
             {words.state === 'off' && (needsPin || needsTime) && <span className="t-bs c-muted">{needsPin ? 'Choose a PIN first.' : 'Pick when the timer ends first.'}</span>}
           </div>
         </div>
         <div className="col gap-4">
-          <span className="t-ls c-muted">While it’s locked</span>
-          <ul className="strict-list keeps">{PC_KEEPS.map((l) => <li key={l} className="t-bm"><Icon name="check" size={18} />{l}</li>)}</ul>
+          <span className="t-ls c-muted">{KEEPS_TITLE}</span>
+          <ul className="strict-list">{PC_KEEPS.map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
         </div>
       </div>
 
       {!editable && (
         <div className="set-card">
-          <h3 className="t-tm">How you unlock</h3>
+          <h3 className="t-tm">Unlock method</h3>
           <div className="row gap-12 strict-fixed">
             <Icon name={METHOD_ICONS[st.method ?? 'cooldown']} className="c-muted" />
             <span className="col"><span className="t-bl">{unlockLine(st)}</span><span className="t-bs c-muted">You can change this after you unlock.</span></span>
@@ -370,7 +369,7 @@ export function StrictSection() {
       )}
 
       {editable && <div className="set-card">
-        <h3 className="t-tm">How you unlock</h3>
+        <h3 className="t-tm">Unlock method</h3>
         <div className="rows flat">
           {METHODS.map((m) => (
             <button key={m.m} type="button" disabled={!editable || (m.m === 'partner' && !partners && draft.method !== 'partner')} className={cx('r click', draft.method === m.m && 'sel')} onClick={() => set({ method: m.m })}>
@@ -381,7 +380,7 @@ export function StrictSection() {
           ))}
         </div>
         {draft.method === 'cooldown' && (
-          <div className="col gap-8"><span className="t-ls c-muted">Wait</span>
+          <div className="col gap-8"><span className="t-ls c-muted">How long</span>
             <div className="row gap-8 wrap">{WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => editable && set({ cooldownMinutes: n })}>{n} min</Chip>)}</div>
           </div>
         )}
@@ -516,11 +515,12 @@ export function StrictPage() {
     // On a phone the pick is a page of its own, so Back returns to the list.
     setParams({ d: r.id }, { replace: !narrow })
   }
-  const pane = (r: StrictDev) => (r.phone ? <PhoneStrictPane phone={r.phone} here={!!r.here} /> : <StrictSection />)
+  const pane = (r: StrictDev) => (r.phone ? (r.here ? <ThisPhonePane phone={r.phone} /> : <PhoneStrictPane key={r.phone.id} phone={r.phone} />) : <StrictSection />)
   // Phones get their own pages: the computers' page in decision order, and another phone's page with a next step.
   const phonePane = (r: StrictDev) => (r.phone
     ? <StrictPhonePage name={r.phone.name} words={phoneWords(r.phone.meta?.strict)} method={r.phone.meta?.strict?.method}
-        seen={seen(r.phone.last_seen_at)} onComputers={hasPc ? () => setParams({ d: 'pc' }, { replace: true }) : undefined} />
+        seen={seen(r.phone.last_seen_at)} onComputers={hasPc ? () => setParams({ d: 'pc' }, { replace: true }) : undefined}
+        actions={<PhoneStrictActions phone={r.phone} />} />
     : <StrictComputersPhone />)
   // Every device by name: this phone, each computer and browser (one Strict Mode for them all), the other phones.
   const machines = choosable(devices).filter((m) => m.machine.kind !== 'android')
@@ -589,24 +589,20 @@ export function StrictPage() {
   )
 }
 
-/** A phone's Strict Mode: set on the phone itself (it guards the phone), shown here. */
-function PhoneStrictPane({ phone, here }: { phone: Device; here: boolean }) {
+/** This phone's Strict Mode, on a wide screen in the phone app: it's set on the app's own Strict Mode screen. */
+function ThisPhonePane({ phone }: { phone: Device }) {
   const info = usePhoneInfo()
-  const s = here && info?.strict ? info.strict : phone.meta?.strict
-  const locked = !!s?.on && !!s?.locked
+  const words = phoneWords(info?.strict ?? phone.meta?.strict)
   return (
-    <div className={cx('set-card strict-hero', s?.on && 'on', locked && 'locked')}>
+    <div className={cx('set-card strict-hero', words.state !== 'off' && 'on', words.state === 'locked' && 'locked')}>
       <div className="row gap-16">
-        <span className="hero-icon"><Icon name={locked ? 'lock' : s?.on ? 'lockOpen' : 'shield'} size={28} /></span>
+        <span className="hero-icon"><Icon name={words.icon} size={28} /></span>
         <div className="col grow">
-          <span className="t-tl">{!s ? 'Not reported yet' : !s.on ? 'Strict Mode is off' : locked ? 'Strict Mode is on' : 'Unlocked for now'}</span>
-          <span className="t-bm c-muted">{here ? 'For this phone.' : `For ${phone.name}. Change it on that phone.`}</span>
+          <span className="t-tl">{STATUS_TITLES[words.state]}</span>
+          <span className="t-bm">{statusLine(words)}</span>
+          <span className="t-bs c-muted">For this phone.</span>
         </div>
-        {here && <Btn icon={locked ? 'lockOpen' : 'lock'} onClick={() => openPhone('/phone/strict')}>{s?.on ? 'Open' : 'Set up'}</Btn>}
-      </div>
-      <div className="col gap-4">
-        <span className="t-ls c-muted">While it's locked, on this phone you can't</span>
-        <ul className="strict-list">{['Let the phone drop a rule or a profile', 'Get around blocking in Settings', 'Uninstall Gatekeeper or stop it', 'Change Strict Mode itself'].map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
+        <Btn icon={words.state === 'locked' ? 'lockOpen' : 'lock'} onClick={() => openPhone('/phone/strict')}>{words.state === 'off' || words.state === 'unknown' ? 'Set up' : 'Open'}</Btn>
       </div>
     </div>
   )

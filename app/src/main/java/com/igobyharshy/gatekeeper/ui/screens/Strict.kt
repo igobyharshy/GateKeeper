@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Splitscreen
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
@@ -156,6 +157,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
     var pinFor by remember { mutableStateOf<UnlockAction?>(null) }
     var notice by remember { mutableStateOf<Pair<String, String?>?>(null) }
     var unlockLength by remember { mutableStateOf(false) }
+    var hoursSheet by remember { mutableStateOf(false) }
 
     // A partner decides (Build 35): ask, and it unlocks when one allows it (the service checks every 15 s).
     fun askPartner(action: UnlockAction, minutes: Int) {
@@ -203,6 +205,15 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                     GkListItem("Unlock method", Describe.method(strict.method), leading = { PlainIcon(methodIcon(strict.method)) }, trailing = { Chevron() }, onClick = { nav.navigate(Routes.UNLOCK_METHOD) })
                 }
                 item {
+                    // Like the computers': locked during these hours, free outside them. A Timer ignores hours.
+                    val timer = strict.method is UnlockMethod.Timer
+                    GkListItem(
+                        "Only at certain hours",
+                        when { timer -> "Not with a timer"; strict.hours.on -> Describe.strictHours(strict.hours); else -> "Off: locked whenever it's on" },
+                        leading = { PlainIcon(Icons.Rounded.Schedule) }, trailing = { Chevron() }, enabled = !locked && !timer, onClick = { hoursSheet = true },
+                    )
+                }
+                item {
                     GkListItem(
                         "Unlock length", "Unlocking lasts ${Describe.duration(state.settings.unlockAgainMinutes)}",
                         leading = { PlainIcon(Icons.Rounded.Timer) }, trailing = { Chevron() }, enabled = !locked, onClick = { unlockLength = true },
@@ -226,6 +237,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
             when {
                 strict.quickActive(now) -> BigTonalButton("Unlock", { request(UnlockAction.UNLOCK_FOR_A_WHILE) }, icon = Icons.Rounded.LockOpen)
                 !strict.enabled -> BigButton("Turn on", { confirmOn = true }, icon = Icons.Rounded.Lock)
+                strict.outsideHours(now) -> BigTonalButton("Turn off", { StrictModeManager.apply(vm.store, UnlockAction.TURN_OFF) }, icon = Icons.Rounded.PowerSettingsNew)
                 locked -> BigTonalButton("Unlock", {
                     if (strict.method is UnlockMethod.Timer) request(UnlockAction.TURN_OFF) else unlockSheet = true
                 }, icon = Icons.Rounded.LockOpen)
@@ -237,6 +249,9 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
         }
     }
 
+    if (hoursSheet) {
+        StrictHoursSheet(strict.hours, { h -> vm.store.updateStrict { it.copy(hours = h) } }, { hoursSheet = false })
+    }
     if (unlockLength) {
         val minutes = state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK)
         GkSheet({ unlockLength = false }, "Unlock length") {
@@ -320,6 +335,7 @@ private fun StrictStatusCard(strict: StrictMode, locked: Boolean, now: Long) {
     val look = when {
         quickUntil != null -> Look("On", "Locked until ${Describe.clockAt(quickUntil)}.", c.primaryContainer, c.primary, c.onPrimary, true)
         !strict.enabled -> Look("Off", "Locks your profiles so they can't be changed.", c.surfaceContainerHigh, c.surfaceContainerHighest, c.onSurfaceVariant, true)
+        strict.outsideHours(now) -> Look("On", "Free outside its hours. Locked ${Describe.strictHours(strict.hours)}.", c.secondaryContainer, c.secondary, c.onSecondary, false)
         locked -> Look(
             "On",
             if (timer != null) "Locked until ${Describe.clockAt(timer.lockedUntil)}." else "Your profiles are locked.",

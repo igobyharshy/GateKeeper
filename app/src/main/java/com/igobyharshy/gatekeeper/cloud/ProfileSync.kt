@@ -89,6 +89,8 @@ object ProfileSync {
         }
         // Unlocks a partner allowed (Build 35), each handed out once.
         PartnerUnlock.apply(context, pulled["strict_grants"] as? JsonArray)
+        // Turn on, lock now or Quick Strict, sent from a computer: only ever tighter.
+        StrictCommands.apply(context, pulled["strict_commands"] as? JsonArray)
         val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let { b -> toProfile(b, cloud.deviceId) } }
         val distractions = pulled["distractions"] as? JsonObject
         val adult = (distractions?.get("adult") as? JsonObject)?.bool("on") == true
@@ -321,6 +323,14 @@ object ProfileSync {
                 put("method", methodName(strict.method))
                 put("unlockedUntil", strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() })
                 put("quickUntil", com.igobyharshy.gatekeeper.strict.StrictModeManager.quickUntil(strict))
+                // Only at certain hours, in the computers' shape (days Monday first).
+                putJsonObject("schedule") {
+                    put("on", strict.hours.on)
+                    put("days", buildJsonArray { (1..7).forEach { add(JsonPrimitive(it in strict.hours.days)) } })
+                    put("from", strict.hours.from)
+                    put("to", strict.hours.to)
+                }
+                put("free", strict.outsideHours())
             }
             put("blocks", buildJsonObject { perProfile.forEach { (k, v) -> put(k, v) } })
             put("profilesAt", System.currentTimeMillis())

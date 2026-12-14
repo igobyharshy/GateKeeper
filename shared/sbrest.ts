@@ -81,6 +81,11 @@ export async function patch(token: string, table: string, filter: string, values
   await call(`/rest/v1/${table}?${filter}`, { method: 'PATCH', token, headers: { Prefer: 'return=minimal' }, body: JSON.stringify(values) })
 }
 
+/** Calls a database function (POST /rest/v1/rpc/[fn]) as the signed-in user. */
+export async function rpc<T = any>(token: string, fn: string, args: object = {}): Promise<T> {
+  return call(`/rest/v1/rpc/${fn}`, { method: 'POST', token, body: JSON.stringify(args) })
+}
+
 export function uuid(): string {
   return crypto.randomUUID()
 }

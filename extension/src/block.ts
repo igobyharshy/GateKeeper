@@ -3,31 +3,22 @@ import { applyTheme, initTheme } from './theme'
 
 declare const chrome: any
 
-const QUOTES = [
-  'You decided this earlier, when you were thinking clearly.',
-  'The urge passes in a few minutes. Let it.',
-  'What did you open the browser to do?',
-  'Future you will be glad you stopped here.',
-  'Attention is the thing you spend. Spend it on purpose.',
-]
-
 /**
- * Back to where you were before the blocked page: two steps back (the block page replaced the
- * blocked page in the tab's history). A tab that opened straight onto a blocked page has nowhere
- * to go back to, so it closes.
+ * The block page: the phone's block screen shaped for a computer. It says why (profile, what matched,
+ * when), lets you go back, and offers Quick Strict: lock Strict Mode on every computer and browser for
+ * a while, in one click. It never offers to change the profile.
  */
-function actions(): string {
-  const canBack = history.length > 2
-  return `<div class="actions"><button class="btn filled big state" id="back">${icon('back')}${canBack ? 'Go back' : 'Close tab'}</button></div>`
+
+interface Quick { signedIn: boolean; locked: boolean; until: number | null; minutes: number }
+
+const LENGTHS = [5, 15, 60]
+
+/** "5 min", "1 hour", "1 h 30 min", "24 hours" (the phone's words). */
+function length(m: number): string {
+  const h = Math.floor(m / 60), r = m % 60
+  return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min`
 }
-function wireBack() {
-  document.getElementById('back')!.onclick = async () => {
-    if (history.length > 2) { history.go(-2); return }
-    const t = await chrome.tabs.getCurrent()
-    if (t) chrome.tabs.remove(t.id)
-    else window.close()
-  }
-}
+const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
 function cookiePath(lobes: number, depth: number): string {
   const pts: string[] = []
@@ -40,11 +31,10 @@ function cookiePath(lobes: number, depth: number): string {
 }
 
 function whenText(until: number | null): string {
-  if (until == null) return 'Blocked whenever this profile is on.'
+  if (until == null) return 'Blocked whenever this profile is on'
   const d = new Date(until)
   const sameDay = d.toDateString() === new Date().toDateString()
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  return `Opens again ${sameDay ? 'at' : d.toLocaleDateString([], { weekday: 'long' }) + ' at'} ${time}.`
+  return `Opens again ${sameDay ? 'at' : d.toLocaleDateString([], { weekday: 'long' }) + ' at'} ${clockAt(until)}`
 }
 
 const ADULT_WHY: Record<string, string> = {
@@ -57,27 +47,116 @@ const ADULT_WHY: Record<string, string> = {
   reddit: 'This Reddit post is marked NSFW.',
 }
 
-function renderAdult(why: string, term: string, host: string, info: any) {
+const row = (value: string, label: string) => `<div class="r"><div><span class="v">${esc(value)}</span><span class="l">${esc(label)}</span></div></div>`
+
+/** Back to where you were (the block page replaced the blocked page in the tab's history); a fresh tab closes. */
+const canBack = () => history.length > 2
+async function goBack() {
+  if (canBack()) { history.go(-2); return }
+  const t = await chrome.tabs.getCurrent()
+  if (t) chrome.tabs.remove(t.id)
+  else window.close()
+}
+
+/** Quick Strict's slot: the split button, or once locked, a note in the same place so nothing moves. */
+function quickHtml(q: Quick | undefined): string {
+  if (!q?.signedIn) return ''
+  if (q.until) return note(q.until)
+  if (q.locked) return '' // Strict Mode is already locked: Quick Strict would add nothing.
+  return `<div class="qs" id="qs">
+    <button type="button" class="qs-lock state" id="qs-lock">${icon('lock')}<span id="qs-label">Lock for ${length(q.minutes)}</span></button>
+    <button type="button" class="qs-more state" id="qs-more" aria-label="Change how long" aria-haspopup="dialog" aria-expanded="false" aria-controls="qs-pop">${icon('chev')}</button>
+    <div class="qs-pop" id="qs-pop" role="dialog" aria-label="How long" hidden>
+      <h2>How long</h2>
+      <div class="qs-lens" role="radiogroup" aria-label="How long">
+        ${LENGTHS.map((m) => `<button type="button" role="radio" class="state" data-m="${m}">${length(m)}</button>`).join('')}
+        <button type="button" role="radio" class="state" data-m="other">Other</button>
+      </div>
+      <div class="qs-other" id="qs-other" hidden>
+        <label>Hours<input type="number" id="qs-h" min="0" max="24" inputmode="numeric" /></label>
+        <label>Minutes<input type="number" id="qs-mm" min="0" max="59" step="5" inputmode="numeric" /></label>
+        <span class="small muted">Up to 24 hours</span>
+      </div>
+    </div>
+  </div>`
+}
+const note = (until: number) => `<div class="qs-note" role="status">${icon('lock')}Strict Mode is on until ${clockAt(until)}</div>`
+
+function wireQuick(q: Quick | undefined) {
+  const box = document.getElementById('qs')
+  if (!box || !q) return
+  let minutes = q.minutes
+  let other = !LENGTHS.includes(minutes)
+  const label = document.getElementById('qs-label')!
+  const more = document.getElementById('qs-more')!
+  const pop = document.getElementById('qs-pop')!
+  const otherBox = document.getElementById('qs-other')!
+  const hIn = document.getElementById('qs-h') as HTMLInputElement
+  const mIn = document.getElementById('qs-mm') as HTMLInputElement
+  const err = document.getElementById('err')!
+  const paint = () => {
+    label.textContent = `Lock for ${length(minutes)}`
+    pop.querySelectorAll<HTMLButtonElement>('[role=radio]').forEach((b) => {
+      const sel = b.dataset.m === 'other' ? other : !other && Number(b.dataset.m) === minutes
+      b.setAttribute('aria-checked', String(sel))
+      b.innerHTML = `${sel ? icon('check') : ''}${b.dataset.m === 'other' ? 'Other' : length(Number(b.dataset.m))}`
+    })
+    otherBox.hidden = !other
+    hIn.value = String(Math.floor(minutes / 60))
+    mIn.value = String(minutes % 60)
+  }
+  const pick = (m: number) => { minutes = Math.min(1440, Math.max(1, m)); void chrome.runtime.sendMessage({ t: 'quickPick', minutes }) }
+  const open = (on: boolean) => {
+    pop.hidden = !on
+    more.setAttribute('aria-expanded', String(on))
+    if (on) (pop.querySelector<HTMLButtonElement>('[aria-checked=true]') ?? pop.querySelector('button'))?.focus()
+  }
+  more.onclick = () => open(!!pop.hidden)
+  pop.querySelectorAll<HTMLButtonElement>('[role=radio]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.m === 'other') { other = true; paint(); hIn.focus(); return }
+      other = false
+      pick(Number(b.dataset.m))
+      paint()
+      open(false)
+      more.focus()
+    }
+  })
+  const typed = () => pick((Number(hIn.value) || 0) * 60 + (Number(mIn.value) || 0))
+  hIn.oninput = () => { typed(); label.textContent = `Lock for ${length(minutes)}` }
+  mIn.oninput = hIn.oninput
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) { open(false); more.focus() } })
+  document.addEventListener('pointerdown', (e) => { if (!pop.hidden && !box.contains(e.target as Node)) open(false) })
+  document.getElementById('qs-lock')!.onclick = async () => {
+    open(false)
+    err.textContent = ''
+    const r = await chrome.runtime.sendMessage({ t: 'quickStrict', minutes }).catch((e: any) => ({ error: String(e?.message ?? e) }))
+    if (!r || r.error) { err.textContent = r?.error ?? 'That didn’t work. Try again.'; return }
+    box.outerHTML = note(r.until)
+  }
+  paint()
+}
+
+function render(o: { title: string; headline: string; where: string; rows: string[]; quick?: Quick }) {
   const app = document.getElementById('app')!
   app.innerHTML = `
     <div class="badge cookie">${icon('shield')}</div>
-    <h1>Adult content blocked</h1>
-    <div class="why">${esc(ADULT_WHY[why] ?? ADULT_WHY.page)}</div>
-    <span class="tag url ellipsis">${esc(host)}</span>
-    <div class="card">
-      <span class="ic">${icon('shield')}</span>
-      <div class="grow"><div class="t-bl">Blocked by <b>Block adult content</b></div>
-      <div class="muted small">${term ? `Matched: ${esc(term)}` : 'Switched on in Gatekeeper'}</div></div>
+    <h1>${esc(o.headline)}</h1>
+    <div class="where">${o.where}</div>
+    <div class="rows why">${o.rows.join('')}</div>
+    <div class="acts">
+      ${quickHtml(o.quick)}
+      <button type="button" class="btn tonal big state" id="back">${icon('back')}${canBack() ? 'Go back' : 'Close tab'}</button>
     </div>
-    ${actions()}
-    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
-  wireBack()
-  document.title = 'Adult content blocked · Gatekeeper'
+    <p class="err" id="err" role="alert"></p>`
+  document.getElementById('back')!.onclick = () => void goBack()
+  wireQuick(o.quick)
+  document.title = o.title
 }
 
 async function main() {
   await initTheme()
-  document.getElementById('cookie-path')!.setAttribute('d', cookiePath(9, 0.04))
+  document.getElementById('cookie-path')!.setAttribute('d', cookiePath(12, 0.035))
   const q = new URLSearchParams(location.search)
   const url = q.get('u') ?? ''
   const setId = q.get('s') ?? ''
@@ -91,38 +170,30 @@ async function main() {
     host = new URL(url).hostname.replace(/^www\./, '')
   } catch {}
 
-  // Block adult content (?a=why&t=what): its own page, no block set or allowance.
+  // Block adult content (?a=why&t=what): its own words, no profile or allowance.
   const adult = q.get('a')
   if (adult) {
-    renderAdult(adult, q.get('t') ?? '', host, info)
+    const term = q.get('t') ?? ''
+    render({
+      title: 'Adult content blocked · Gatekeeper',
+      headline: 'Adult content blocked',
+      where: esc(host),
+      rows: [row('Block adult content', 'Turned on in Gatekeeper'), row(ADULT_WHY[adult] ?? ADULT_WHY.page, 'Why'), ...(term ? [row(term, 'What matched')] : [])],
+      quick: info?.quick,
+    })
     return
   }
 
-  const name = info?.found ? info.name : 'a profile'
   const rule = q.get('r') ?? ''
-  const why =
-    info?.found && info.allowanceMinutes > 0
-      ? `You've used your ${fmt(info.allowanceMinutes * 60)} for today.`
-      : ''
-  const allowance = info?.found && info.allowanceMinutes > 0 ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)} today` : 'No daily allowance: blocked whenever it\u2019s on'
-  const app = document.getElementById('app')!
-  app.innerHTML = `
-    <div class="badge cookie">${icon('shield')}</div>
-    <h1>Not now</h1>
-    <div class="why">${esc(why)} ${esc(whenText(info?.until ?? null))}</div>
-    <span class="tag url ellipsis">${esc(host)}</span>
-    <div class="card why-card">
-      <div class="why-row"><span class="ic">${icon('shield')}</span>
-        <div class="grow"><div class="muted small">Profile</div><div class="t-bl">${esc(name)}</div></div></div>
-      ${rule ? `<div class="why-row"><span class="ic">${icon('block')}</span>
-        <div class="grow"><div class="muted small">What matched</div><div class="t-bl">${esc(rule)}</div></div></div>` : ''}
-      <div class="why-row"><span class="ic">${icon('timer')}</span>
-        <div class="grow"><div class="muted small">When</div><div class="t-bl">${esc(allowance)}</div></div></div>
-    </div>
-    ${actions()}
-    <p class="quote t-bm">${QUOTES[Math.floor(Math.random() * QUOTES.length)]}</p>`
-  wireBack()
-  document.title = `${host} blocked · Gatekeeper`
+  const allowance = info?.found && info.allowanceMinutes > 0
+  const when = allowance ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)} today · ${whenText(info?.until ?? null)}` : whenText(info?.until ?? null)
+  render({
+    title: `${host} blocked · Gatekeeper`,
+    headline: 'Gatekeeper kept this closed',
+    where: esc(host),
+    rows: [row(info?.found ? info.name : 'A profile', 'Profile'), ...(rule ? [row(rule, 'What matched')] : []), row(when, 'When')],
+    quick: info?.quick,
+  })
 
   // Come back on its own when the block lifts.
   if (info?.until) {

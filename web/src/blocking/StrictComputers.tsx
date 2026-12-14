@@ -8,7 +8,7 @@ import { Icon } from '../ui/Icon'
 import { Btn, Chip, Field, Switch, cx } from '../ui/kit'
 import { PartnerPick, type PartnerChoice } from './PartnerPick'
 import { DateTimeField, TimeField } from '../ui/TimeField'
-import { AFTER_UNLOCK, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, unlockLine, type StrictWords } from './strictWords'
+import { AFTER_UNLOCK, KEEPS_TITLE, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, STATUS_TITLES, TYPING_CHOICES, WAIT_CHOICES, quickOn, statusLine, unlockLine, type StrictWords } from './strictWords'
 
 type Schedule = NonNullable<StrictSettings['schedule']>
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
@@ -42,13 +42,10 @@ export interface StrictComputersProps {
   onLockNow: () => void
 }
 
-const TITLES = { off: 'Strict Mode is off', locked: 'Strict Mode is locked', unlocked: 'Strict Mode is unlocked', on: 'Strict Mode is on', unknown: 'Strict Mode is off' }
-
 export function StrictComputers(p: StrictComputersProps) {
   const { st, draft, words, editable } = p
   const sch: Schedule = draft.schedule ?? { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
-  // Locked, "how you unlock" is right below; the status says what that means instead of repeating it.
-  const line = words.state === 'off' ? 'Choose how you unlock, then turn it on.' : words.state === 'locked' ? 'Your blocks stay in place.' : words.line
+  const line = statusLine(words, st)
   const needsPin = draft.method === 'pin' && !st.hasPin && p.pin.length < 4
   const needsTime = draft.method === 'timer' && !(draft.lockedUntil && draft.lockedUntil > Date.now())
   return (
@@ -56,14 +53,14 @@ export function StrictComputers(p: StrictComputersProps) {
       <section className={cx('sx-status', words.state)} aria-live="polite">
         <span className="sx-status-icon"><Icon name={words.icon} size={28} /></span>
         <span className="sx-status-text">
-          <span className="sx-status-title">{TITLES[words.state]}</span>
+          <span className="sx-status-title">{STATUS_TITLES[words.state]}</span>
           {line && <span className="sx-status-line">{line}</span>}
           <span className="sx-status-scope">Covers every computer and browser on your account.</span>
         </span>
       </section>
 
       <section className="col" aria-labelledby="sx-how">
-        <div className="sec-head"><h2 id="sx-how">How you unlock</h2></div>
+        <div className="sec-head"><h2 id="sx-how">Unlock method</h2></div>
         {editable ? (
           <div className="lgroup" role="radiogroup" aria-labelledby="sx-how">
             {METHODS.map((m) => {
@@ -124,7 +121,7 @@ export function StrictComputers(p: StrictComputersProps) {
       )}
 
       <section className="col" aria-labelledby="sx-keeps">
-        <div className="sec-head"><h2 id="sx-keeps">While it’s locked</h2></div>
+        <div className="sec-head"><h2 id="sx-keeps">{KEEPS_TITLE}</h2></div>
         <ul className="sx-keeps">{PC_KEEPS.map((k) => <li key={k}>{k}</li>)}</ul>
       </section>
 
@@ -135,7 +132,7 @@ export function StrictComputers(p: StrictComputersProps) {
             <Btn icon="lock" disabled={needsPin || needsTime} onClick={p.onTurnOn}>Turn on Strict Mode</Btn>
           </>
         )}
-        {words.state === 'locked' && st.method !== 'timer' && <Btn icon="lockOpen" onClick={p.onUnlock}>Unlock</Btn>}
+        {words.state === 'locked' && st.enabled && st.method !== 'timer' && !quickOn(st) && <Btn icon="lockOpen" onClick={p.onUnlock}>Unlock</Btn>}
         {words.state === 'unlocked' && (
           <div className="sx-act-two">
             <Btn kind="tonal" onClick={p.onTurnOff}>Turn off</Btn>

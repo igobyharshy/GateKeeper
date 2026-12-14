@@ -85,6 +85,8 @@ interface State {
   strict?: StrictSettings | null
   /** Hide distractions on YouTube/Instagram (from the dashboard); declutter.ts reads it. */
   distractions?: Distractions
+  /** Quick Strict on the block page: the last length picked, in minutes. */
+  quickMinutes?: number
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -644,10 +646,31 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         })
         return { hide }
       }
+      case 'quickStrict': {
+        // Quick Strict from the block page: lock Strict Mode on every computer and browser for a while.
+        const st = await load()
+        const s = await session(st)
+        if (!s) return { error: 'Sign in to Gatekeeper first' }
+        const minutes = Math.min(1440, Math.max(1, Math.round(Number(msg.minutes) || 15)))
+        const strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
+        await save({ strict, quickMinutes: minutes })
+        return { until: strict?.quickUntil ?? Date.now() + minutes * 60_000 }
+      }
+      case 'quickPick':
+        await save({ quickMinutes: Math.min(1440, Math.max(1, Math.round(Number(msg.minutes) || 15))) })
+        return { ok: true }
       case 'blockInfo': {
         const st = await load()
+        const now = Date.now()
+        // Quick Strict is offered while signed in and not already locked; a running one shows its end.
+        const quick = {
+          signedIn: !!st.session,
+          locked: strictLocked(st.strict),
+          until: (st.strict?.quickUntil ?? 0) > now ? st.strict!.quickUntil! : null,
+          minutes: st.quickMinutes ?? 15,
+        }
         const set = (st.sets ?? []).find((s) => s.id === msg.setId)
-        if (!set) return { found: false }
+        if (!set) return { found: false, quick, appearance: st.appearance ?? null }
         const url: string = msg.url
         const v = evaluate([set], subjectFor(url, undefined, undefined), st.usage ?? {}, new Date())[0]
         const c = normalizeBlockConfig(set.config)
@@ -659,6 +682,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           // Rules on page text can't be re-checked here, so assume it still applies.
           blocked: v ? v.blocked : true,
           until: v?.until ?? null,
+          quick,
           appearance: st.appearance ?? null,
           web: sb.WEB_APP_URL,
         }

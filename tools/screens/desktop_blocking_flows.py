@@ -210,12 +210,12 @@ with sync_playwright() as p:
 
     # 13. Strict Mode page: words, Lock now, the locked fold, Turn on waiting for a PIN.
     ctx, page, writes, errs = open_page(b, "/blocking/strict", settings={"strict": {**LOCKED, "unlockedUntil": NOW_MS + 12 * 60000}})
-    check("unlocked: 'Strict Mode is unlocked', Locks again in …", page.locator(".strict-hero .t-tl").inner_text() == "Strict Mode is unlocked" and "Locks again in" in page.locator(".strict-hero").inner_text())
+    check("unlocked: 'Unlocked' (the phone's word), Locks again in …", page.locator(".strict-hero .t-tl").inner_text() == "Unlocked" and "Locks again in" in page.locator(".strict-hero").inner_text())
     check("unlocked: Turn off and Lock now", page.locator(".strict-act button", has_text="Lock now").count() == 1 and page.locator(".strict-act button", has_text="Turn off").count() == 1)
-    check("what stays, not what you can't", "Profiles stay on. You can still add new ones." in page.locator(".strict-hero").inner_text() and "you can't" not in page.locator(".strict-hero").inner_text())
+    check("the phone's list: When it's on, you can't", "When it\u2019s on, you can\u2019t" in page.locator(".strict-hero").inner_text() and "Change these settings" in page.locator(".strict-hero").inner_text())
     ctx.close()
     ctx, page, writes, errs = open_page(b, "/blocking/strict", settings={"strict": LOCKED})
-    check("locked: how you unlock in one line", "Wait 15 min to unlock" in page.locator(".strict-fixed").inner_text() and page.locator(".set-card .r.click", has_text="PIN").count() == 0)
+    check("locked: how you unlock in one line", "15 min cooldown to unlock" in page.locator(".strict-fixed").inner_text() and page.locator(".set-card .r.click", has_text="PIN").count() == 0)
     check("locked: device list says Locked", "Locked" in page.locator(".sd-row").first.inner_text())
     page.screenshot(path=f"{OUT}/strict-locked.png")
     ctx.close()

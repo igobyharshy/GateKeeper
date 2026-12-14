@@ -15,7 +15,7 @@ import { Icon } from '../ui/Icon'
 import { Btn, Dialog, IBtn, Seg, cx, useEsc, useNarrow } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
-import { AppSheet, Bars, CatChip, CategoryStep, Limit, NewCategoryStep, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
+import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
 import { useAppData } from './appData'
 import { DashPeriod } from './period'
 
@@ -231,7 +231,7 @@ export function appRules(it: Item, devices: Map<string, Device>): { exe: string 
  * (hover one to see it on the timeline). Its category changes right here, the pane turning into the list
  * (Back or Esc returns), and saves at once. A partner's only reads.
  */
-type PaneStep = 'app' | 'category' | 'new'
+type PaneStep = 'app' | 'category'
 type PaneView = 'week' | 'month' | 'pattern'
 const PANE_VIEWS: { value: PaneView; label: string }[] = [{ value: 'week', label: '7 days' }, { value: 'month', label: '30 days' }, { value: 'pattern', label: 'Pattern' }]
 
@@ -247,7 +247,7 @@ function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: 
   const byMachine = new Map<string, number>()
   for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
   const { exe, block } = appRules(it, devices)
-  const back = useCallback(() => setStep((x) => (x === 'new' ? 'category' : 'app')), [])
+  const back = useCallback(() => setStep('app'), [])
   useEsc(back, step !== 'app')
   // The step's heading takes focus; coming back, the category chip does.
   useEffect(() => {
@@ -257,18 +257,17 @@ function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: 
   // Leaving the item (or the whole detail) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
   if (step !== 'app') return (
-    <div className="detail ad-pane">
+    <div className="detail apd-pane">
       <div className="pane-step">
         <IBtn icon="back" label="Back" onClick={back} />
-        <h3 className="t-tm grow ellipsis" tabIndex={-1} ref={head}>{step === 'category' ? `Category of ${it.label}` : 'New category'}</h3>
+        <h3 className="t-tm grow ellipsis" tabIndex={-1} ref={head}>{`Category of ${it.label}`}</h3>
       </div>
-      {step === 'category' ? <CategoryStep it={it} act={act} onDone={() => setStep('app')} onNew={() => setStep('new')} />
-        : <NewCategoryStep it={it} act={act} onDone={() => setStep('app')} />}
+      <CategoryStep it={it} act={act} onDone={() => setStep('app')} />
     </div>
   )
   const usual = per.span === 'day' && a.usual ? usualLine(a, per.start === per.today) : null
   return (
-    <div className="detail ad-pane" onMouseLeave={() => onLocate?.(null)}>
+    <div className="detail apd-pane" onMouseLeave={() => onLocate?.(null)}>
       <div className="detail-head">
         <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={44} />
         <div className="col grow" style={{ minWidth: 0 }}>
@@ -289,9 +288,9 @@ function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: 
         <>
           <Tiles a={a} />
           {!readOnly && <Limit it={it} a={a} act={act} add={false} />}
-          <section className="ad-sec card pane-chart">
+          <section className="apd-sec card pane-chart">
             <Seg<PaneView> full value={view} onChange={setView} items={PANE_VIEWS} />
-            <div className="ad-chart">
+            <div className="apd-chart">
               {view === 'pattern' ? <Pattern a={a} /> : <Bars key={view} a={a} n={view === 'week' ? 7 : 30} pointer />}
             </div>
           </section>

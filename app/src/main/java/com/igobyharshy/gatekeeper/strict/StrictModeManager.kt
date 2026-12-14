@@ -32,12 +32,15 @@ object StrictModeManager {
         data object AskPartner : Result
     }
 
-    fun turnOn(store: Store) = store.updateStrict {
-        val method = when (val m = it.method) {
-            is UnlockMethod.Timer -> m.copy(lockedUntil = System.currentTimeMillis() + m.minutes * 60_000L)
+    fun turnOn(store: Store) = store.updateStrict { turnedOn(it, System.currentTimeMillis()) }
+
+    /** [strict] turned on at [now] (a Timer starts counting then). Pure, for tests. */
+    fun turnedOn(strict: com.igobyharshy.gatekeeper.model.StrictMode, now: Long): com.igobyharshy.gatekeeper.model.StrictMode {
+        val method = when (val m = strict.method) {
+            is UnlockMethod.Timer -> m.copy(lockedUntil = now + m.minutes * 60_000L)
             else -> m
         }
-        it.copy(enabled = true, method = method, unlockedUntil = null, pending = null)
+        return strict.copy(enabled = true, method = method, unlockedUntil = null, pending = null)
     }
 
     fun setMethod(store: Store, method: UnlockMethod) = store.updateStrict { it.copy(method = method) }

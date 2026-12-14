@@ -168,6 +168,8 @@ data class StrictMode(
     val partners: List<String> = emptyList(),
     /** Quick Strict: locked for a set time from a block or wait screen, on top of everything else. */
     val quick: QuickLock? = null,
+    /** Only at certain hours: locked during these hours, free outside them (not with a Timer). */
+    val hours: StrictHours = StrictHours(),
 ) {
     /** Quick Strict is running: nothing unlocks early, even when Strict Mode itself is off. */
     fun quickActive(now: Long = System.currentTimeMillis()): Boolean = quick?.active(now) == true
@@ -177,12 +179,40 @@ data class StrictMode(
         if (!enabled) return false
         val until = unlockedUntil
         if (until != null && until > now) return false
+        if (method !is UnlockMethod.Timer && !hours.covers(now)) return false
         return true
     }
+
+    /** On, and free right now only because it's outside its hours. */
+    fun outsideHours(now: Long = System.currentTimeMillis()): Boolean =
+        enabled && !quickActive(now) && method !is UnlockMethod.Timer && (unlockedUntil ?: 0L) <= now && !hours.covers(now)
 
     /** A Timer lock that has run out turns Strict Mode off by itself. */
     fun timerExpired(now: Long = System.currentTimeMillis()) =
         enabled && method is UnlockMethod.Timer && method.lockedUntil in 1..now
+}
+
+/**
+ * Strict Mode's hours, like the computers' "Only at certain hours". [days] 1 = Monday … 7 = Sunday;
+ * [from] and [to] are minutes since midnight; equal means all day, [to] before [from] runs overnight.
+ */
+@Serializable
+data class StrictHours(val on: Boolean = false, val days: Set<Int> = WEEKDAYS, val from: Int = 9 * 60, val to: Int = 18 * 60) {
+    fun covers(now: Long): Boolean = !on ||
+        covers(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(now), java.time.ZoneId.systemDefault()))
+
+    fun covers(t: java.time.LocalDateTime): Boolean {
+        if (!on) return true
+        val m = t.hour * 60 + t.minute
+        val day = t.dayOfWeek.value
+        if (day !in days) {
+            // An overnight range that started yesterday still counts.
+            val yesterday = if (day == 1) 7 else day - 1
+            return from > to && m < to && yesterday in days
+        }
+        if (from == to) return true
+        return if (from < to) m >= from && m < to else m >= from || m < to
+    }
 }
 
 /**

@@ -7,19 +7,48 @@
   <link rel="icon" href="icons/icon32.png" />
   <link rel="stylesheet" href="styles.css" />
   <style>
-    body { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
-    main { width: min(560px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; }
-    .badge { width: 112px; height: 112px; display: grid; place-items: center; background: var(--error-container); color: var(--on-error-container); }
-    .badge svg { width: 52px; height: 52px; }
-    h1 { font: 400 36px/44px var(--font); margin: 28px 0 10px; }
-    .why { font: 400 16px/24px var(--font); color: var(--on-surface-variant); }
-    .url { max-width: 100%; margin-top: 12px; }
-    .card { margin-top: 28px; width: 100%; text-align: left; display: flex; align-items: center; gap: 14px; padding: 16px 18px; }
-    .card .ic { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-high); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
-    .why-card { flex-direction: column; align-items: stretch; gap: 12px; }
-    .why-row { display: flex; align-items: center; gap: 14px; }
-    .actions { display: flex; gap: 12px; margin-top: 28px; flex-wrap: wrap; justify-content: center; }
-    .quote { margin-top: 28px; max-width: 440px; color: var(--on-surface-variant); }
+    /* The phone's block screen, shaped for a computer: the same mark, words and order, in one centred column. */
+    body { min-height: 100vh; display: grid; place-items: center; padding: var(--space-6); }
+    main { width: min(520px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; }
+    .badge { width: 96px; height: 96px; display: grid; place-items: center; background: var(--primary-container); color: var(--primary); }
+    .badge svg { width: 48px; height: 48px; }
+    h1 { font: 400 32px/40px var(--font); margin: var(--space-6) 0 var(--space-2); text-wrap: balance; }
+    .where { font: var(--t-body-l); color: var(--on-surface-variant); max-width: 100%; overflow-wrap: anywhere; }
+    .why { width: 100%; margin-top: var(--space-7); text-align: left; }
+    .why .r { min-height: 56px; padding: var(--space-2) var(--space-4); align-items: center; }
+    .why .r > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .why .v { font: var(--t-body-l); color: var(--on-surface); overflow-wrap: anywhere; }
+    .why .l { font: var(--t-body-m); color: var(--on-surface-variant); }
+    .acts { display: flex; gap: var(--space-3); margin-top: var(--space-7); justify-content: center; flex-wrap: wrap; width: 100%; }
+    .acts .btn.big { height: 48px; border-radius: 24px; padding: 0 var(--space-6); font: var(--t-title-s); }
+    /* Quick Strict: one tap locks for the last length; the chevron opens the lengths right above it. */
+    .qs { position: relative; display: flex; min-width: 248px; }
+    .qs-lock { flex: 1; height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      padding: 0 var(--space-5); border-radius: 24px 0 0 24px; background: var(--primary); color: var(--on-primary); font: var(--t-title-s); }
+    .qs-more { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 0 24px 24px 0; background: var(--primary); color: var(--on-primary);
+      box-shadow: inset 1px 0 0 color-mix(in srgb, var(--on-primary) 30%, transparent); }
+    .qs-more svg { transform: rotate(180deg); transition: transform var(--motion-short) var(--ease); }
+    .qs-more[aria-expanded="true"] svg { transform: none; }
+    .qs-lock:hover, .qs-more:hover { background: color-mix(in srgb, var(--primary) 92%, var(--on-primary)); }
+    .qs-note { min-width: 248px; height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      padding: 0 var(--space-5); border-radius: 24px; background: var(--secondary-container); color: var(--on-secondary-container); font: var(--t-title-s); }
+    .qs-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); min-width: 360px; padding: var(--space-4); border-radius: var(--r-xl);
+      background: var(--surface-container-high); box-shadow: var(--elev-2); text-align: left; display: flex; flex-direction: column; gap: var(--space-3); z-index: 2; }
+    .qs-pop[hidden] { display: none; }
+    .qs-pop h2 { font: var(--t-title-s); color: var(--on-surface-variant); padding: 0 var(--space-1); }
+    .qs-lens { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+    .qs-lens button { height: 40px; border-radius: var(--r-sm); border: 1px solid var(--outline); color: var(--on-surface-variant); font: var(--t-label-l);
+      display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap; }
+    .qs-lens button[aria-checked="true"] { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
+    .qs-lens button svg { width: 18px; height: 18px; }
+    .qs-other { display: flex; gap: var(--space-3); align-items: end; }
+    .qs-other[hidden] { display: none; }
+    .qs-other label { display: flex; flex-direction: column; gap: var(--space-1); font: var(--t-body-s); color: var(--on-surface-variant); flex: 1; }
+    .qs-other input { height: 40px; padding: 0 var(--space-3); border-radius: var(--r-xs); border: 1px solid var(--outline); background: transparent;
+      color: var(--on-surface); font: var(--t-body-l); width: 100%; }
+    .qs-other .small { flex: none; padding-bottom: 10px; }
+    .err { margin-top: var(--space-3); font: var(--t-body-m); color: var(--error); }
+    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   </style>
 </head>
 <body>

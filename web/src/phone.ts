@@ -10,7 +10,7 @@ export interface PhoneInfo {
   version?: string
   /** Permissions still to grant for blocking to work everywhere. */
   permissionsLeft?: number
-  strict?: { on: boolean; locked: boolean; method?: string; unlockedUntil?: number | null; quickUntil?: number | null }
+  strict?: import('../../shared/model').PhoneStrict
   blockSeconds?: number
   browsers?: number
   /** Accessibility or Display over apps is missing, so blocking doesn't work (newer apps; design.md §5). */

@@ -307,6 +307,13 @@ class DashboardWeb(context: Context) {
                     put("method", ProfileSync.methodName(st.strict.method))
                     st.strict.unlockedUntil?.takeIf { it > System.currentTimeMillis() }?.let { put("unlockedUntil", it) }
                     com.igobyharshy.gatekeeper.strict.StrictModeManager.quickUntil(st.strict)?.let { put("quickUntil", it) }
+                    put("free", st.strict.outsideHours())
+                    if (st.strict.hours.on) put("schedule", JSONObject().apply {
+                        put("on", true)
+                        put("days", org.json.JSONArray().apply { (1..7).forEach { d -> put(d in st.strict.hours.days) } })
+                        put("from", st.strict.hours.from)
+                        put("to", st.strict.hours.to)
+                    })
                 })
             }.toString()
         }

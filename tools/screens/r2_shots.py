@@ -52,11 +52,11 @@ SHEET = [
     ("sheet", "/", {"sheet": True, "tall": 2600, "acts": _I}),
     ("sheet-first", "/", {"sheet": True, "tall": 2600, "acts": [scroll_to(".where"), tap(".wl-row", 0), wait(900)]}),
     ("sheet-open", "/", {"sheet": True, "acts": _I}),
-    ("sheet-7days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("7 days"), wait(400), tap(".ad-bars-box .ad-bar", 2), wait(300)]}),
-    ("sheet-30days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("30 days"), wait(400), tap(".ad-bars-box .ad-bar", 24), wait(300)]}),
+    ("sheet-7days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("7 days"), wait(400), tap(".apd-bars-box .apd-bar", 2), wait(300)]}),
+    ("sheet-30days", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("30 days"), wait(400), tap(".apd-bars-box .apd-bar", 24), wait(300)]}),
     ("sheet-pattern", "/", {"sheet": True, "tall": 2600, "acts": _I + [text("Pattern"), wait(400)]}),
-    ("sheet-category", "/", {"sheet": True, "acts": _I + [tap(".ad .ad-pill"), wait(500)]}),
-    ("sheet-new", "/", {"sheet": True, "acts": _I + [tap(".ad .ad-pill"), wait(500), text("New category"), wait(500)]}),
+    ("sheet-category", "/", {"sheet": True, "acts": _I + [tap(".ad .apd-pill"), wait(500)]}),
+    ("sheet-new", "/", {"sheet": True, "acts": _I + [tap(".ad .apd-pill"), wait(500), text("New category"), wait(500)]}),
 ]
 DESKTOP = [("d-day", "/"), ("d-day-past", "/day/2026-11-26"), ("d-week", "/week"), ("d-month", "/month"), ("d-app", "/")]
 

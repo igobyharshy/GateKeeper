@@ -73,9 +73,9 @@ def run():
             ctx.close()
             ctx, p = page_for(b, BASE + "/", "normal", w)
             scroll(p, ".where"); p.get_by_text("Instagram", exact=True).first.click(); p.wait_for_timeout(900)
-            targets(p, [".ad-pill", ".ad .seg > button", ".ad-limit-row", ".sheet-x-above"], f"app sheet {w}")
-            p.get_by_text("7 days", exact=True).click(); p.wait_for_timeout(400); targets(p, [".ad-bars.seven .ad-bar"], f"7 days {w}")
-            p.locator(".ad-bar").nth(2).click(); p.wait_for_timeout(300); targets(p, [".ad-pop .btn"], f"day card {w}")
+            targets(p, [".apd-pill", ".ad .seg > button", ".apd-limit-row", ".sheet-x-above"], f"app sheet {w}")
+            p.get_by_text("7 days", exact=True).click(); p.wait_for_timeout(400); targets(p, [".apd-bars.seven .apd-bar"], f"7 days {w}")
+            p.locator(".apd-bar").nth(2).click(); p.wait_for_timeout(300); targets(p, [".apd-pop .btn"], f"day card {w}")
             ctx.close()
 
         print("\nSHIFT (boxes of the controls; nothing may move)")
@@ -123,7 +123,7 @@ def run():
         back_test(BASE + "/day/2026-11-26", [lambda p: p.locator(".span-btn").click()], "period sheet")
         back_test(BASE + "/day/2026-11-26", [lambda p: p.locator(".span-btn").click(), lambda p: p.locator(".pick-row").nth(3).click(), lambda p: (p.go_back(), p.wait_for_timeout(600))], "period sheet, custom range, Back twice")
         back_test(BASE + "/", [lambda p: scroll(p, ".where"), lambda p: p.get_by_text("Instagram", exact=True).first.click()], "app sheet", "normal")
-        back_test(BASE + "/", [lambda p: scroll(p, ".where"), lambda p: p.get_by_text("Instagram", exact=True).first.click(), lambda p: p.locator(".ad .ad-pill").click(), lambda p: (p.go_back(), p.wait_for_timeout(600))], "app sheet, category step, Back twice", "normal")
+        back_test(BASE + "/", [lambda p: scroll(p, ".where"), lambda p: p.get_by_text("Instagram", exact=True).first.click(), lambda p: p.locator(".ad .apd-pill").click(), lambda p: (p.go_back(), p.wait_for_timeout(600))], "app sheet, category step, Back twice", "normal")
 
         print("\nNAMES")
         ctx, p = page_for(b, BASE + "/day/2026-11-26", "worst", 360)

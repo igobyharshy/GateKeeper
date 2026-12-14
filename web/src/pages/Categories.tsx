@@ -100,6 +100,8 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
     if (err?.error) toast(err.error.message)
     await reload()
   }
+  // Arrows only when something is nested; otherwise names start at the card's edge.
+  const nested = categories.some((c) => c.parent_id && catIndex.byId.has(c.parent_id))
   const rows: ReactNode[] = []
   const walk = (parent: string | null, depth: number) => {
     for (const c of catIndex.children.get(parent) ?? []) {
@@ -108,7 +110,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
       const sibling = drag && drag !== c.id && parentOf(drag) === parentOf(c.id)
       rows.push(
         <div key={c.id} className={cx('cat-node state', selected === c.id && 'sel', drag === c.id && 'dragging', drop?.id === c.id && (drop.after ? 'drop-after' : 'drop-before'))}
-          style={{ paddingLeft: 8 + depth * 18 }} role="button" tabIndex={0} draggable
+          style={{ paddingLeft: `calc(var(--space-3) + ${depth * 18}px)` }} role="button" tabIndex={0} draggable
           onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id) }}
           onDragEnd={() => { setDrag(null); setDrop(null) }}
           onDragOver={(e) => {
@@ -121,14 +123,14 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
           onDrop={(e) => { e.preventDefault(); if (drag && drop) void move(drag, drop.id, drop.after); setDrag(null); setDrop(null) }}
           onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
           <Icon name="drag" size={16} className="grip" />
-          <span className="tw" onClick={(e) => {
+          {nested && <span className="tw" onClick={(e) => {
             if (!kids) return
             e.stopPropagation()
             const n = new Set(closed)
             if (isClosed) n.delete(c.id)
             else n.add(c.id)
             setClosed(n)
-          }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>
+          }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>}
           <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
           <span className="t-bm">{c.name}</span>
           <span className="t-bs band-word" style={{ '--band': bandOf(ratingOf(c.id, catIndex)).color } as CSSProperties}>{bandOf(ratingOf(c.id, catIndex)).name}</span>
@@ -147,11 +149,10 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
   )
   return (
     <div className="cat-tree">
-      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
+      <div className="row t-bs c-muted cat-tree-head"><span className="grow" /><span>Last 7 days</span></div>
       {rows}
-      <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} style={{ marginTop: 6 }}>
-        <span className="grip-space" />
-        <span className="tw" />
+      <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} onKeyDown={(e) => e.key === 'Enter' && onPick(UNCATEGORIZED)} style={{ paddingLeft: 'var(--space-3)' }}>
+        {nested && <span className="tw" />}
         <span className="sw" style={{ background: 'var(--outline-variant)' }} />
         <span className="t-bm">Not sorted</span>
         <span className="t-bs band-word" style={{ '--band': bandOf(settings?.uncategorized_rating ?? 5).color } as CSSProperties}>{bandOf(settings?.uncategorized_rating ?? 5).name}</span>

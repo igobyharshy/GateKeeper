@@ -153,6 +153,10 @@ object Describe {
 
     // Strict Mode ----------------------------------------------------------------------------
 
+    /** Strict Mode's hours: "9:00 AM to 6:00 PM, overnight, Weekdays". */
+    fun strictHours(h: com.igobyharshy.gatekeeper.model.StrictHours): String =
+        (if (h.from == h.to) "All day" else "${clock(h.from)} to ${clock(h.to)}${if (h.from > h.to) ", overnight" else ""}") + ", " + days(h.days)
+
     fun method(m: UnlockMethod): String = when (m) {
         is UnlockMethod.Cooldown -> "Cooldown · ${duration(m.minutes)}"
         is UnlockMethod.Timer -> "Timer · ${duration(m.minutes)}"

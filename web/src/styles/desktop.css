@@ -62,60 +62,60 @@
   .where-list > .card-head > .t-tm { flex: 1 0 auto; white-space: nowrap; }
 
   /* ---------- The app pane (the phone's app detail, F-009, at desktop density) ---------- */
-  .ad-pane { gap: var(--space-4); }
+  .apd-pane { gap: var(--space-4); }
   .pane-usual { color: var(--on-surface); }
-  .ad-pane .ad-pill { min-height: 32px; }
-  .ad-pane .ad-pill .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
-  .ad-pane .cat-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
-  .ad-pane .ad-pill.unsorted { color: var(--on-surface); }
-  .ad-pane .ad-tiles { flex-wrap: nowrap; }
-  .ad-pane .ad-tile { flex: 1 1 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md); }
-  .ad-pane .ad-tile dd { font: var(--t-title-m); }
-  .ad-pane .ad-sec.card { padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
-  .ad-pane .ad-sec.ad-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
-  .ad-pane .ad-limit-row { min-height: 48px; font: var(--t-body-m); }
+  .apd-pane .apd-pill { min-height: 32px; }
+  .apd-pane .apd-pill .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
+  .apd-pane .cat-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
+  .apd-pane .apd-pill.unsorted { color: var(--on-surface); }
+  .apd-pane .apd-tiles { flex-wrap: nowrap; }
+  .apd-pane .apd-tile { flex: 1 1 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md); }
+  .apd-pane .apd-tile dd { font: var(--t-title-m); }
+  .apd-pane .apd-sec.card { padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
+  .apd-pane .apd-sec.apd-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
+  .apd-pane .apd-limit-row { min-height: 48px; font: var(--t-body-m); }
   /* The chart's switch: the desktop's compact segmented control, as in every card head. */
   .pane-chart .seg { align-self: stretch; height: 32px; border: 0; background: var(--surface-high); border-radius: var(--r-lg); padding: 2px; gap: 2px; }
   .pane-chart .seg > button { border: 0 !important; border-radius: 14px; padding: 0 14px; color: var(--on-surface-variant); }
   .pane-chart .seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: var(--shadow-thumb); }
   .pane-chart .seg > button .icon { display: none; }
   /* Dark: the pane itself is surface-container, so what sits on it goes one step up (dark raises with lighter surfaces). */
-  [data-theme='dark'] .ad-pane .ad-tile, [data-theme='dark'] .ad-pane .ad-sec.card { background: var(--surface-high); }
+  [data-theme='dark'] .apd-pane .apd-tile, [data-theme='dark'] .apd-pane .apd-sec.card { background: var(--surface-high); }
   [data-theme='dark'] .pane-chart .seg { background: var(--surface-container); }
   [data-theme='dark'] .pane-chart .seg > button.on { background: var(--surface-highest); box-shadow: none; }
-  .pane-chart .ad-chart { min-height: 152px; }
-  .ad-pane .ad-bars { height: 120px; }
-  .ad-pane .ad-bars.seven { margin: 0; }
-  .ad-pane .ad-bars.thirty { gap: 2px; }
-  .ad-pane .ad-bars.thirty .ad-bar-track > i { width: 100%; max-width: 12px; }
-  .ad-pane .ad-bar { cursor: pointer; }
-  .ad-pane .ad-bar-label { min-height: 16px; }
-  .ad-pane .ad-bars:has(.on) .ad-bar:not(.on) .ad-bar-track > i { background: var(--primary-container); }
-  .ad-pane .ad-bars .ad-bar.on .ad-bar-track > i { background: var(--primary); }
-  .ad-pane .ad-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .ad-pane .ad-pop { pointer-events: none; min-height: 48px; padding: var(--space-1) var(--space-3); }
-  .ad-pane .ad-pattern-line { font: var(--t-body-m); }
-  .ad-pane .ad-hours { height: 96px; }
+  .pane-chart .apd-chart { min-height: 152px; }
+  .apd-pane .apd-bars { height: 120px; }
+  .apd-pane .apd-bars.seven { margin: 0; }
+  .apd-pane .apd-bars.thirty { gap: 2px; }
+  .apd-pane .apd-bars.thirty .apd-bar-track > i { width: 100%; max-width: 12px; }
+  .apd-pane .apd-bar { cursor: pointer; }
+  .apd-pane .apd-bar-label { min-height: 16px; }
+  .apd-pane .apd-bars:has(.on) .apd-bar:not(.on) .apd-bar-track > i { background: var(--primary-container); }
+  .apd-pane .apd-bars .apd-bar.on .apd-bar-track > i { background: var(--primary); }
+  .apd-pane .apd-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .apd-pane .apd-pop { pointer-events: none; min-height: 48px; padding: var(--space-1) var(--space-3); }
+  .apd-pane .apd-pattern-line { font: var(--t-body-m); }
+  .apd-pane .apd-hours { height: 96px; }
   .pane-skel { height: 316px; border-radius: var(--r-md); }
 
   /* The category step, in the pane: a header with Back, then the phone's lists at pointer density. */
   .pane-step { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
   .pane-step h3 { margin: 0; outline: none; }
-  .ad-pane .ad-h { font: var(--t-title-s); }
-  .ad-pane .t-ts:has(+ .worth-steps) { display: none; }
-  .ad-pane .pick-list { display: flex; flex-direction: column; gap: 1px; }
-  .ad-pane .pick-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--r-sm);
+  .apd-pane .apd-h { font: var(--t-title-s); }
+  .apd-pane .t-ts:has(+ .worth-steps) { display: none; }
+  .apd-pane .pick-list { display: flex; flex-direction: column; gap: 1px; }
+  .apd-pane .pick-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--r-sm);
     background: none; color: var(--on-surface); text-align: left; font: var(--t-body-m); }
-  .ad-pane .pick-row > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
-  .ad-pane .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
-  .ad-pane .pick-row.sel > .icon { color: inherit; }
-  .ad-pane .pick-text { flex: 1; min-width: 0; }
-  .ad-pane .pick-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ad-pane .pick-time { flex: none; color: var(--on-surface-variant); }
-  .ad-pane .pick-row.sel .pick-time { color: inherit; }
-  .ad-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
-  .ad-pane .pick-check .icon { width: 18px; height: 18px; }
-  .ad-pane .pick-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .apd-pane .pick-row > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
+  .apd-pane .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
+  .apd-pane .pick-row.sel > .icon { color: inherit; }
+  .apd-pane .pick-text { flex: 1; min-width: 0; }
+  .apd-pane .pick-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apd-pane .pick-time { flex: none; color: var(--on-surface-variant); }
+  .apd-pane .pick-row.sel .pick-time { color: inherit; }
+  .apd-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
+  .apd-pane .pick-check .icon { width: 18px; height: 18px; }
+  .apd-pane .pick-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 
   /* ── Blocking (desktop sweep) ── */
   :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; }
@@ -247,4 +247,10 @@
   .set-add .lead-icon { color: var(--primary); }
   .set-account { padding-top: var(--space-5); }
   .set-account .field { max-width: 360px; }
+
+  /* Categories list: names start at the card's edge; the drag handle shows in the edge on hover, taking no room. */
+  .cat-tree { padding: var(--space-2); }
+  .cat-tree-head { padding: var(--space-1) var(--space-3); }
+  .cat-node { position: relative; }
+  .cat-node .grip { position: absolute; left: calc(-1 * var(--space-1)); top: 50%; transform: translateY(-50%); }
 }
