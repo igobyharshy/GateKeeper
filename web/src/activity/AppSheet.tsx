@@ -25,6 +25,7 @@ import { BackgroundChoice } from './apps'
 import { ItemInside, appRules } from './Where'
 import { totalWord } from './PeriodList'
 import { DashPeriod } from './period'
+import { InsideWhen, type InsideOpen } from './InsideWhen'
 import { clockOf, useAppData, type AppData } from './appData'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
@@ -334,7 +335,7 @@ export function CategoryStep({ it, act, onDone }: { it: Item; act: Actions; onDo
   )
 }
 
-type Step = 'app' | 'category'
+type Step = 'app' | 'category' | 'inside'
 type View = 'day' | 'week' | 'month' | 'pattern'
 
 export function AppSheet({ it, onClose }: { it: Item; onClose: () => void }) {
@@ -344,6 +345,8 @@ export function AppSheet({ it, onClose }: { it: Item; onClose: () => void }) {
   const act = useSheetActions()
   const [step, setStep] = useState<Step>('app')
   const [view, setView] = useState<View>(per.span === 'day' ? 'day' : 'week')
+  // An Inside row: when it was used (a step of this sheet; Back returns).
+  const [when, setWhen] = useState<InsideOpen | null>(null)
   const inside = scope.titles && (!!it.pages?.length || [...it.titles.keys()].some((t) => t && t !== it.label))
   const exe = readOnly ? null : appRules(it, deviceMap).exe
   const views: { value: View; label: string }[] = [
@@ -352,11 +355,12 @@ export function AppSheet({ it, onClose }: { it: Item; onClose: () => void }) {
   ]
   const title = step === 'app'
     ? <span className="row gap-12"><AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={32} /><span className="ellipsis">{it.label}</span></span>
-    : 'Category'
+    : step === 'inside' ? 'Sessions' : 'Category'
   return (
     <Dialog full closeAbove className="sheet-detail apd" onClose={onClose} title={title} view={step}
       onBack={step === 'app' ? undefined : () => setStep('app')}>
       {step === 'category' ? <CategoryStep it={it} act={act} onDone={() => setStep('app')} />
+        : step === 'inside' && when ? <InsideWhen it={it} open={when} a={a} view={view} canDay={per.span === 'day'} />
         : <>
           <CatChip it={it} onOpen={readOnly ? undefined : () => setStep('category')} />
           {a.loading ? <div className="skeleton apd-skel" /> : <>
@@ -369,7 +373,7 @@ export function AppSheet({ it, onClose }: { it: Item; onClose: () => void }) {
                 {view === 'day' ? <AppTimeline a={a} /> : view === 'week' ? <Bars key="7" a={a} n={7} /> : view === 'month' ? <Bars key="30" a={a} n={30} /> : <Pattern a={a} />}
               </div>
             </section>
-            {inside && <Section title="Inside"><ItemInside it={it} /></Section>}
+            {inside && <Section title="Inside"><ItemInside it={it} onOpen={(o) => { setWhen(o); setStep('inside') }} /></Section>}
             {a.byMachine.length > 1 && <Section title="Devices"><Devices a={a} /></Section>}
             {exe && <section className="apd-sec card"><BackgroundChoice app={exe} name={it.label} /></section>}
           </>}

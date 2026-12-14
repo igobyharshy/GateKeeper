@@ -9,8 +9,9 @@ import { useStore } from '../store'
 import { addKey, parseIso, useActivity, type ActDay } from '../data'
 import { blockOf } from './Timeline'
 import { DashPeriod } from './period'
-import { evRow, type Activity, type Piece } from '../../../shared/overlap'
-import { makeCategorizer, machineOf, type Item } from '../../../shared/stats'
+import { evRow, pieceRow, type Activity, type Piece } from '../../../shared/overlap'
+import { computeDay, makeCategorizer, machineOf, type CategoryIndex, type Item } from '../../../shared/stats'
+import type { Device, UsageRow } from '../../../shared/model'
 import { anyRuleMatches } from '../../../shared/rules'
 import type { BlockSet } from '../../../shared/model'
 
@@ -53,6 +54,11 @@ const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); cons
 
 export interface AppData {
   loading: boolean
+  /** Every loaded day (up to 35 ending on [end]), for the Inside rows' sessions. */
+  days: ActDay[]
+  /** The last day shown (the period's, or today while it runs). */
+  end: string
+  keyOf: KeyOf
   /** The period's days (the dashboard's day, week or month). */
   period: ActDay[]
   /** The viewed day (a day's dashboard), for its timeline. */
@@ -156,7 +162,22 @@ export function useAppData(it: Item): AppData {
     return () => { alive = false }
   }, [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { loading: loading && !days.length, ...data, dayStartMs: parseIso(end).getTime() + dsm * 60_000, blocks, dsm }
+  return { loading: loading && !days.length, days, end, keyOf, ...data, dayStartMs: parseIso(end).getTime() + dsm * 60_000, blocks, dsm }
+}
+
+/**
+ * This app or site over some days ([keys]), worked out like the dashboard's own line for it: its
+ * titles with when each was in front, its pages (YouTube, Reddit…). For an Inside row's sessions.
+ */
+export function itemOver(a: Pick<AppData, 'days' | 'keyOf'>, itKey: string, keys: string[], idx: CategoryIndex, devices: Map<string, Device>): Item | null {
+  const want = new Set(keys)
+  const cat = makeCategorizer(idx)
+  const rows = a.days.filter((d) => want.has(d.key)).flatMap((d) => appPieces(d.act, itKey, a.keyOf).map((p) => {
+    const e = d.act.events[p.i]
+    return pieceRow(e, p, d.act.machine.get(e.device_id) ?? e.device_id)
+  }))
+  if (!rows.length) return null
+  return computeDay(rows, idx, devices, cat, { resolved: true, machine: (r) => (r as UsageRow & { machine: string }).machine }).items.find((x) => x.key === itKey) ?? null
 }
 
 /** "11 PM" for hour [h] counted from the day's start. */

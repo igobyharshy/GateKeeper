@@ -18,6 +18,7 @@ import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
 import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
 import { useAppData } from './appData'
 import { DashPeriod } from './period'
+import { InsideWhenDialog, type InsideOpen } from './InsideWhen'
 
 type Mode = 'items' | 'categories'
 
@@ -241,6 +242,8 @@ function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: 
   const act = useSheetActions()
   const [step, setStep] = useState<PaneStep>('app')
   const [view, setView] = useState<PaneView>('week')
+  // An Inside row's sessions (a dialog over the dashboard).
+  const [when, setWhen] = useState<InsideOpen | null>(null)
   const head = useRef<HTMLHeadingElement>(null)
   const pill = useRef<HTMLDivElement>(null)
   const wasStep = useRef(false)
@@ -297,13 +300,16 @@ function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: 
         </>
       )}
       {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
-      <ItemInside it={it} latest={latest} onLocate={onLocate} />
+      <ItemInside it={it} latest={latest} onLocate={onLocate} onOpen={setWhen} />
+      {when && <InsideWhenDialog it={it} open={when} a={a} view={per.span === 'day' ? 'day' : view} canDay={per.span === 'day'} onClose={() => setWhen(null)} />}
     </div>
   )
 }
 
 /** What happened inside an app or site: its pages (YouTube, Reddit…) or window titles. A partner's only if they share titles. */
-export function ItemInside({ it, latest, onLocate }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void }) {
+export function ItemInside({ it, latest, onLocate, onOpen }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void
+  /** A row opens when it was used (activity/InsideWhen.tsx). */
+  onOpen?: (o: InsideOpen) => void }) {
   const { scope } = useLens()
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
@@ -314,14 +320,15 @@ export function ItemInside({ it, latest, onLocate }: { it: Item; latest?: (ms?: 
   const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <>
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
-            <div key={t} className="tt" {...locate(it.spans?.get(t))}>
+            <button key={t} type="button" className="tt state" {...locate(it.spans?.get(t))} disabled={!onOpen}
+              onClick={() => onOpen?.({ ref: { kind: 'title', title: t }, label: t, sub: it.label })}>
               <span className="ellipsis" title={t}>{t}</span>
               <span className="t-num">{latest && lastOf(t) > 0 && <span className="c-faint last-in">{latest(lastOf(t))}</span>}{fmtDuration(s)}</span>
               <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
-            </div>
+            </button>
           ))}
           {titles.length > 10 && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - 10} more`}</button>}
         </div>

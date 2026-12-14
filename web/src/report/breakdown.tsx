@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { SOCIAL_LABEL, siteBreakdown, youTubeVideoId, type BNode, type ChannelGuess, type PageTime, type SocialSite } from '../../../shared/breakdown'
 import { fmtDuration } from '../../../shared/stats'
 import { Icon, type IconName } from '../ui/Icon'
-import { cx } from '../ui/kit'
+import { IBtn, cx } from '../ui/kit'
+import type { InsideOpen } from '../activity/InsideWhen'
 
 // YouTube channels for videos recorded without one (extension builds that missed it), from
 // YouTube's public oEmbed (it allows this page to ask). Remembered in this browser.
@@ -38,7 +39,7 @@ async function lookUp(id: string): Promise<void> {
 }
 
 /** Fills in channels for up to 60 unknown videos at a time, 4 at once; re-renders as they arrive. */
-function useYtGuesses(pages: PageTime[] | undefined, on: boolean) {
+export function useYtGuesses(pages: PageTime[] | undefined, on: boolean) {
   const [, bump] = useState(0)
   const missing = useMemo(() => {
     if (!on || !pages) return []
@@ -81,7 +82,9 @@ const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search
 /** When a node last happened (its own moments and its children's), ms; 0 when not known. */
 const lastOf = (n: BNode): number => Math.max(0, ...(n.spans ?? []).map((x) => x[1]), ...n.children.map(lastOf))
 
-export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void; latest?: (ms?: number) => string }) {
+export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest, onOpen }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void; latest?: (ms?: number) => string
+  /** Every row opens when it was used (activity/InsideWhen.tsx); a row's videos or posts open from its own button. */
+  onOpen?: (o: InsideOpen) => void }) {
   const guess = useYtGuesses(pages, site === 'youtube')
   const b0 = siteBreakdown(site, pages, guess)
   // "Latest first": channels, feeds and videos by when they were last watched.
@@ -93,20 +96,42 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest }: { si
   const hover = (spans?: [number, number][]) => (onLocate && spans?.length ? { onMouseEnter: () => onLocate(spans), onMouseLeave: () => onLocate(null), onFocus: () => onLocate(spans), onBlur: () => onLocate(null) } : {})
   const groups = all ? b.groups : b.groups.slice(0, limit)
   const max = Math.max(1, ...b.pages.map((n) => n.seconds), ...b.groups.map((n) => n.seconds), b.unknown?.seconds ?? 0)
-  const row = (n: BNode, icon: IconName, kind: 'page' | 'group') => {
+  const row = (n: BNode, icon: IconName, kind: 'page' | 'group' | 'unknown') => {
     const id = `${kind}:${n.key}`
     const kids = n.children.filter((c) => !(n.children.length === 1 && c.key === 'page'))
     const isOpen = open === id
-    const count = kind === 'group' ? n.children.filter((c) => c.key !== 'page').length : 0
+    const count = kind !== 'page' ? n.children.filter((c) => c.key !== 'page').length : 0
     const sub = [n.sub, count ? `${count} ${count === 1 ? L.item : L.items}` : ''].filter(Boolean).join(' · ')
+    const toggle = () => kids.length && setOpen(isOpen ? null : id)
+    const inner = (
+      <>
+        <Icon name={icon} size={18} className="c-muted" />
+        <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
+        <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
+        <span className="t-bs t-num c-muted time">{latest && lastOf(n) > 0 && <span className="c-faint last-in">{latest(lastOf(n))}</span>}{fmtDuration(n.seconds)}</span>
+      </>
+    )
+    if (onOpen) {
+      const where = kind === 'page' ? 'pages' : kind === 'unknown' ? 'unknown' : 'groups'
+      return (
+        <div key={id} className="bd-node">
+          <div className="bd-line">
+            <button type="button" className="bd-row opens click state" {...hover(n.spans)}
+              onClick={() => onOpen({ ref: { kind: 'node', site, where, key: n.key }, label: n.label, sub: n.sub ?? (kind === 'group' ? L.group[0].toUpperCase() + L.group.slice(1) : undefined), href: n.href })}>
+              {inner}
+            </button>
+            {kids.length > 0 ? <IBtn className="bd-tog" icon={isOpen ? 'chevUp' : 'chevDown'} label={`${isOpen ? 'Hide' : 'Show'} ${L.items} in ${n.label}`} aria-expanded={isOpen} onClick={toggle} />
+              : <span className="bd-tog-gap" />}
+          </div>
+          {isOpen && <Kids n={n} hover={hover} latest={latest} onOpen={onOpen && ((c) => onOpen({ ref: { kind: 'node', site, where, key: n.key, child: c.key }, label: c.label, sub: [c.sub, n.label].filter(Boolean).join(' · '), href: c.href }))} />}
+        </div>
+      )
+    }
     return (
       <div key={id} className="bd-node">
-        <button type="button" className={cx('bd-row', kids.length > 0 && 'click')} aria-expanded={kids.length ? isOpen : undefined} onClick={() => kids.length && setOpen(isOpen ? null : id)}
+        <button type="button" className={cx('bd-row', kids.length > 0 && 'click')} aria-expanded={kids.length ? isOpen : undefined} onClick={toggle}
           {...hover(n.spans)}>
-          <Icon name={icon} size={18} className="c-muted" />
-          <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
-          <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
-          <span className="t-bs t-num c-muted time">{latest && lastOf(n) > 0 && <span className="c-faint last-in">{latest(lastOf(n))}</span>}{fmtDuration(n.seconds)}</span>
+          {inner}
           {kids.length > 0 ? <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" /> : <span style={{ width: 18 }} />}
         </button>
         {isOpen && <Kids n={n} hover={hover} latest={latest} />}
@@ -129,19 +154,25 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest }: { si
           {b.groups.length > limit && (
             <button type="button" className="btn text bd-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${b.groups.length}`}</button>
           )}
-          {b.unknown && row({ ...b.unknown, sub: 'Channel not noted at the time' }, 'info', 'group')}
+          {b.unknown && row({ ...b.unknown, sub: 'Channel not noted at the time' }, 'info', 'unknown')}
         </div>
       )}
     </div>
   )
 }
 
-function Kids({ n, hover, latest }: { n: BNode; hover: (spans?: [number, number][]) => object; latest?: (ms?: number) => string }) {
+function Kids({ n, hover, latest, onOpen }: { n: BNode; hover: (spans?: [number, number][]) => object; latest?: (ms?: number) => string; onOpen?: (c: BNode) => void }) {
   const [all, setAll] = useState(false)
   const list = all ? n.children : n.children.slice(0, 12)
   return (
     <div className="bd-kids">
-      {list.map((c) => (
+      {list.map((c) => onOpen ? (
+        <button key={c.key} type="button" className="bd-kid opens state" {...hover(c.spans)} onClick={() => onOpen(c)}>
+          <span className="ellipsis" title={c.label}>{c.label}</span>
+          {c.sub ? <span className="t-bs c-faint">{c.sub}</span> : <span />}
+          <span className="t-num">{latest && lastOf(c) > 0 && <span className="c-faint last-in">{latest(lastOf(c))}</span>}{fmtDuration(c.seconds)}</span>
+        </button>
+      ) : (
         <div key={c.key} className="bd-kid" {...hover(c.spans)}>
           {c.href ? <a href={c.href} target="_blank" rel="noreferrer" className="ellipsis" title={c.label}>{c.label}</a> : <span className="ellipsis" title={c.label}>{c.label}</span>}
           {c.sub && <span className="t-bs c-faint">{c.sub}</span>}
