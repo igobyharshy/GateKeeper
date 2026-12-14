@@ -1,3 +1,21 @@
+## Gatekeeper Build 45 (phone app + web + browser extension; not released yet)
+
+**When you used it**
+- In an app's sheet, tap any row under **Inside** to see each time you used it: the day, start and end, how long, and a small timeline of the day or the week. Works on your computer and your phone.
+
+**Categories**
+- Drag a category onto another to put it inside; drag it left to take it out. Parents fold and unfold. Three levels at most, and a category can't go inside its own subcategory. **Move to…** in a category's menu does the same without dragging.
+- On the phone, hold a row (or drag its handle) to move it. The separate sort mode is gone.
+- **Where would this go?** replaces Test and Where does it go?. It names the category and the exact rule that matched, or says Not sorted.
+- **YouTube channel** and **Subreddit** rules search every channel and subreddit you've used, with the time spent and the category each lands in now. You can still type one it hasn't seen.
+- New rule **Adult content**: add it to any category. It runs on your device from a list of adult sites and careful title checks. **This isn't adult** fixes a wrong match.
+
+**Phone**
+- The pause screen has a close button at the top right instead of Never mind.
+- The Dashboard shows a card when a permission Gatekeeper needs is off, says what stops working, and opens the right settings page. It goes away by itself once fixed.
+- Blocked subreddits now block in the Reddit app: on the subreddit's page and on posts from it, never in your home feed or search suggestions. In a browser they block by address, as on a computer.
+- The youtube.com sheet scrolls again.
+
 ## Gatekeeper Build 43 (phone app + web; install the new phone app)
 
 **Lock for 15 min on the pause**
