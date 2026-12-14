@@ -49,13 +49,13 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 
     /**
      * The 10-second pause over Gatekeeper's own App info or uninstall dialog. Focusable, so Back
-     * means Never mind, like the pause in the app. [onContinue] and [onLeave] run after it's gone.
+     * means close (the X), like the pause in the app. [onContinue] and [onLeave] run after it's gone.
      */
     fun showPause(title: String, line: String, seconds: Int, onContinue: () -> Unit, onLeave: () -> Unit) {
         if (view != null) return
         com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
         val leave = { hide(); onLeave() }
-        // Locking is the opposite of going ahead: once locked, the pause leaves as Never mind does.
+        // Locking is the opposite of going ahead: once locked, the pause leaves as the close button does.
         val quick = quickFor(null)?.let { q -> q.copy(onLock = { m -> q.onLock(m).also { android.os.Handler(android.os.Looper.getMainLooper()).post(leave) } }) }
         add(focusable = true, onBack = leave) {
             PauseScreen(title, line, seconds, quick = quick, onContinue = { hide(); onContinue() }, onLeave = leave)

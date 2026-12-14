@@ -149,11 +149,12 @@
 
   /* The pause on a PC: the same calm page, with pointer-sized buttons. */
   .pause { justify-content: center; }
+  .pause-top { position: absolute; top: var(--space-4); right: var(--space-4); height: auto; margin: 0; }
+  .pause-top + .pause-body { margin-bottom: 0; }
   .pause-body { flex: none; }
   .pause-actions { max-width: 360px; margin-top: var(--space-8); }
   .pause-go { height: 48px; }
-  .pause-never { height: 40px; }
-  .pause-go:focus-visible, .pause-never:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .pause-go:focus-visible, .pause-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
   /* Strict Mode pane: the action beside the state; locked, how you unlock in one line. */
   .strict-act { flex: none; align-items: flex-end; text-align: right; max-width: 220px; }

@@ -61,11 +61,11 @@ with sync_playwright() as p:
     check("hide tile says X", page.locator(".hide-tile .t-bl").all_inner_texts()[-1] == "X")
     check("no Save button", page.locator("button", has_text=re.compile(r"^Save$")).count() == 0)
 
-    # 2. Turning off waits for the pause; Never mind and Esc leave with nothing written.
+    # 2. Turning off waits for the pause; the close button and Esc leave with nothing written.
     row(page, "YouTube rabbit holes").locator(".switch").click(); page.wait_for_timeout(300)
     check("switch off → the pause", page.locator(".pause").count() == 1)
     check("Continue starts disabled", page.locator(".pause-go").is_disabled())
-    check("focus starts on Never mind", page.evaluate("document.activeElement?.classList.contains('pause-never')"))
+    check("focus starts on the close button", page.evaluate("document.activeElement?.classList.contains('pause-x')"))
     page.screenshot(path=f"{OUT}/pause.png")
     page.keyboard.press("Escape"); page.wait_for_timeout(200)
     check("Esc closes the pause, nothing written", page.locator(".pause").count() == 0 and not [w for w in writes if w[0] == "PATCH"])
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     row(page, "YouTube rabbit holes").locator(".pop-wrap .ibtn").click(); page.wait_for_timeout(150)
     page.locator(".menu:visible .menu-item", has_text="Archive").click(); page.wait_for_timeout(300)
     check("archiving a protecting profile waits", page.locator(".pause").count() == 1 and "put this away" in page.locator(".pause-line").inner_text())
-    page.locator(".pause-never").click(); page.wait_for_timeout(200)
+    page.locator(".pause-x").click(); page.wait_for_timeout(200)
     writes.clear()
     row(page, "Anime on Pinterest").locator(".pop-wrap .ibtn").click(); page.wait_for_timeout(150)
     page.locator(".menu:visible .menu-item", has_text="Delete").click(); page.wait_for_timeout(300)
@@ -121,8 +121,8 @@ with sync_playwright() as p:
     check("Tab order: menu, Strict card, row, switch, row menu", any(o.startswith("Strict Mode") for o in order) and "YouTube rabbit holes" in order and "More for YouTube rabbit holes" in order, str(order))
     row(page, "YouTube rabbit holes").focus(); page.keyboard.press("Enter"); page.wait_for_timeout(500)
     check("Enter opens the profile, behind the pause", f"/blocking/browser/{P1}" in page.url and page.locator(".pause").count() == 1)
-    page.locator(".pause-never").click(); page.wait_for_timeout(500)
-    check("Never mind goes back to Blocking", page.url.endswith("/blocking"), page.url)
+    page.locator(".pause-x").click(); page.wait_for_timeout(500)
+    check("Close goes back to Blocking", page.url.endswith("/blocking"), page.url)
     check("no page errors (page)", not errs, str(errs))
     ctx.close()
 

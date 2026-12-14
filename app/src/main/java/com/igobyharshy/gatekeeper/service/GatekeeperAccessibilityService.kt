@@ -345,7 +345,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
     /**
      * The 10-second pause before Gatekeeper's own App info, Accessibility page or uninstall dialog,
-     * when the pause is on (Settings › Blocking). Never mind goes back; Continue leaves you there,
+     * when the pause is on (Settings › Blocking). Close (the X) goes back; Continue leaves you there,
      * and the pause stays away until you leave Settings. True when the pause just opened.
      */
     private fun checkOwnAppPause(screen: Screen, rootPkg: String): Boolean {

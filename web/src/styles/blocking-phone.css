@@ -4,7 +4,10 @@
 
 /* ---------- The pause (full screen, over everything; phones only open it) ---------- */
 .pause { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); color: var(--on-surface);
-  padding: var(--inset-top, 0px) var(--gutter) calc(var(--inset-bottom, 0px) + var(--space-4)); animation: fade var(--motion-medium) var(--ease); }
+  padding: var(--inset-top, 0px) var(--gutter) calc(var(--inset-bottom, 0px) + var(--space-6)); animation: fade var(--motion-medium) var(--ease); }
+/* ✕ in the top bar's place, at its end (under the status bar); the body stays centred on the screen. */
+.pause-top { display: flex; justify-content: flex-end; align-items: center; height: var(--top-h, 64px); margin-right: calc(var(--space-1) - var(--gutter)); }
+.pause-top + .pause-body { margin-bottom: var(--top-h, 64px); }
 .pause-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; max-width: 420px; width: 100%; margin: 0 auto; }
 .pause-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
 .pause-icon > .icon { width: 28px; height: 28px; }
@@ -18,7 +21,6 @@
 .pause-go:disabled { cursor: default; }
 .pause-fill { position: absolute; inset: 0; background: var(--primary); opacity: 0.35; transform-origin: left center; transform: scaleX(0); animation: pause-fill linear forwards; }
 .pause-go-label { position: relative; }
-.pause-never { width: 100%; height: 48px; }
 @keyframes pause-fill { to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .pause { animation: none; } .pause-fill { display: none; } }
 

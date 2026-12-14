@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,13 +22,14 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.HourglassEmpty
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -85,8 +87,8 @@ fun CountdownButton(label: String, seconds: Int, tonal: Boolean, onClick: () -> 
 
 /**
  * The 10-second pause, natively: before Gatekeeper's App info, its Accessibility page or uninstalling
- * it, the same as before changing a profile. Continue works only at zero; Never mind (and Back)
- * always leaves at once.
+ * it, the same as before changing a profile. Continue works only at zero; the close button at the
+ * top right (and Back) always leaves at once, changing nothing.
  */
 @Composable
 fun PauseScreen(
@@ -102,7 +104,13 @@ fun PauseScreen(
     var screenHeight by remember { mutableIntStateOf(0) }
     val c = MaterialTheme.colorScheme
     Box(Modifier.fillMaxSize().background(c.surface).onSizeChanged { screenHeight = it.height }) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 24.dp)) {
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            // The way out sits where every phone puts it: top right, under the status bar.
+            Row(Modifier.fillMaxWidth().height(64.dp).padding(end = 8.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onLeave, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close without changing anything")
+                }
+            }
             Column(
                 Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -117,12 +125,11 @@ fun PauseScreen(
                 Text(line, style = MaterialTheme.typography.bodyLarge, color = c.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 320.dp))
             }
             Column(
-                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
+                Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (ui != null) QuickStrictSlot(ui)
                 CountdownButton("Continue", seconds, tonal = ui != null, onClick = onContinue)
-                TextButton(onClick = onLeave, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Never mind") }
             }
         }
         if (ui != null) QuickStrictLayer(ui, screenHeight)
