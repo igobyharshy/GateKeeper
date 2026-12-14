@@ -1,7 +1,8 @@
 import type { Cond, Field, Op, Rule } from '../../../shared/rules'
 import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
+import { ADULT_RULE, FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
+import { ADULT_HELP, AdultRuleInfo, adultLine } from '../settings/categories/AdultRule'
 import { YT_CATEGORIES } from '../../../shared/ytCategories'
 import { Icon } from '../ui/Icon'
 import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
@@ -12,10 +13,12 @@ import { ValueInput } from '../settings/categories/ValueInput'
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
 
 /** A YouTube category is one of YouTube's own names: picked from the list, and matched as "is". */
-const opsFor = (f: Field): Op[] => (f === 'ytCategory' ? ['equals'] : OPS)
+const opsFor = (f: Field): Op[] => (f === 'ytCategory' || f === 'adult' ? ['equals'] : OPS)
 /** The condition with its kind changed; a category starts as "is" with nothing picked. */
 const withField = <C extends Cond>(c: C, field: Field): C =>
-  field === 'ytCategory' ? { ...c, field, op: 'equals', value: c.field === 'ytCategory' ? c.value : '' } : { ...c, field }
+  field === 'adult' ? { ...c, ...ADULT_RULE }
+    : field === 'ytCategory' ? { ...c, field, op: 'equals', value: c.field === 'ytCategory' ? c.value : '' }
+    : c.field === 'adult' ? { ...c, field, op: 'contains', value: '' } : { ...c, field }
 
 /** YouTube's categories to pick from; those already in [taken] say so. An older name a rule holds stays listed. */
 function CategoryPick({ value, onChange, taken = [], disabled }: { value: string; onChange: (v: string) => void; taken?: string[]; disabled?: boolean }) {
@@ -130,8 +133,8 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
         <div className="col gap-4">
           <form className="rule-add" onSubmit={(e) => { e.preventDefault(); add() }}>
             <Select<Field> value={draft.field} onChange={(field) => { setDraft(withField(draft, field)); setNote('') }} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-            <Select<Op> value={draft.op} onChange={(op) => setDraft({ ...draft, op })} options={opsFor(draft.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />
-            {draft.field === 'ytCategory' ? (
+            {draft.field !== 'adult' && <Select<Op> value={draft.op} onChange={(op) => setDraft({ ...draft, op })} options={opsFor(draft.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />}
+            {draft.field === 'adult' ? <span className="t-bm c-muted rule-add-adult">Built-in detection</span> : draft.field === 'ytCategory' ? (
               <div className="pick-slot">
                 <CategoryPick value={draft.value} taken={rules.filter((r) => r.field === 'ytCategory' && !(r.and ?? []).length).map((r) => r.value)}
                   onChange={(v) => { setDraft({ ...draft, value: v }); setNote('') }} />
@@ -145,6 +148,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           </form>
           {bad && <span className="field-help err">That regex isn't valid.</span>}
           {note && <span className="field-help">{note}</span>}
+          {draft.field === 'adult' && <span className="field-help adult-rule-help">{ADULT_HELP}</span>}
         </div>
       )}
       {rules.length > 8 && (
@@ -188,11 +192,12 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
                 onChange={(c) => set(i, { ...r, ...c, label: c.value === r.value && c.field === r.field ? r.label : undefined })}
                 onPick={(value, label) => set(i, { ...r, value, label })}
                 onRemove={() => { setEditing(null); onChange(rules.filter((_, j) => j !== i)) }} />
-              {r.label && <span className="field-help"><Icon name="video" size={14} style={{ verticalAlign: -2 }} /> {r.label}</span>}
+              {r.field === 'adult' && <AdultRuleInfo rule={r} disabled={disabled} onChange={(nr) => set(i, nr)} />}
+              {r.label && r.field !== 'adult' && <span className="field-help"><Icon name="video" size={14} style={{ verticalAlign: -2 }} /> {r.label}</span>}
               {(r.and ?? []).map((c, k) => (
                 <div key={k} className="col gap-4">
                   <span className="and-tag">AND</span>
-                  <CondRow cond={c} fields={fields} disabled={disabled}
+                  <CondRow cond={c} fields={fields.filter((f) => f !== 'adult')} disabled={disabled}
                     onChange={(nc) => set(i, { ...r, and: (r.and ?? []).map((x, j) => (j === k ? nc : x)) })}
                     onRemove={() => set(i, { ...r, and: (r.and ?? []).filter((_, j) => j !== k) })} />
                 </div>
@@ -223,10 +228,10 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
                   <Icon name={sel.has(i) ? 'checkBox' : 'checkBoxOff'} size={18} />
                 </span>
               )}
-              {!plain && <span className="k">{FIELD_LABELS[r.field]} {OP_LABELS[r.op]}</span>}
+              {!plain && <span className="k">{FIELD_LABELS[r.field]}{r.field === 'adult' ? '' : ` ${OP_LABELS[r.op]}`}</span>}
               <span className="v">
-                <span className="val">{r.label || r.value || <i className="c-muted">empty</i>}</span>
-                {r.label && r.label !== r.value && <span className="sub mono">{r.value}</span>}
+                <span className="val">{r.field === 'adult' ? adultLine(r) : r.label || r.value || <i className="c-muted">empty</i>}</span>
+                {r.label && r.label !== r.value && r.field !== 'adult' && <span className="sub mono">{r.value}</span>}
                 {(r.and ?? []).map((a, k) => <span key={k} className="and"><b>and</b> {FIELD_LABELS[a.field]} {OP_LABELS[a.op]} <span className="mono">{a.value}</span></span>)}
               </span>
               {!disabled ? <IBtn icon="close" label="Remove" onClick={(e) => { e.stopPropagation(); onChange(rules.filter((_, j) => j !== i)) }} /> : <span />}
@@ -251,8 +256,8 @@ function CondRow({ cond, fields, onChange, onPick, onRemove, disabled }: { cond:
     <div className="col gap-4">
       <div className="cond">
         <Select<Field> value={cond.field} disabled={disabled} onChange={(field) => onChange(withField(cond, field))} options={fields.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-        <Select<Op> value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={opsFor(cond.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />
-        {cond.field === 'ytCategory' ? (
+        {cond.field === 'adult' ? <span /> : <Select<Op> value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={opsFor(cond.field).map((o) => ({ value: o, label: OP_LABELS[o] }))} />}
+        {cond.field === 'adult' ? <span className="t-bm c-muted rule-add-adult">Built-in detection</span> : cond.field === 'ytCategory' ? (
           <div className="pick-slot"><CategoryPick value={cond.value} disabled={disabled} onChange={(value) => onChange({ ...cond, value })} /></div>
         ) : (
           <ValueInput field={cond.field} className={bad ? 'err' : undefined} value={cond.value} disabled={disabled} placeholder={placeholder(cond.field, cond.op)} ariaLabel="What to match"

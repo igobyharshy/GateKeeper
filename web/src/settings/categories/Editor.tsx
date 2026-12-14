@@ -1,7 +1,7 @@
 // One category on a phone: name, how its time feels, what goes in it, what landed there in the last
 // 7 days, and where it sits. Every change saves as it's made (the page debounces the writes).
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { FIELD_LABELS, OP_LABELS, isValidRegex, sameRule, type Cond, type Field, type Op, type Rule } from '../../../../shared/rules'
+import { ADULT_RULE, FIELD_LABELS, OP_LABELS, isValidRegex, sameRule, type Cond, type Field, type Op, type Rule } from '../../../../shared/rules'
 import { bandOf, fmtDuration } from '../../../../shared/stats'
 import { STEPS } from '../../activity/worth'
 import { Icon } from '../../ui/Icon'
@@ -12,6 +12,7 @@ import { haptic } from '../../ui/haptic'
 import { AutoField, Dot, Note, PickSheet, SaveError } from '../parts'
 import type { SaveState } from '../You'
 import { ValueInput } from './ValueInput'
+import { ADULT_HELP, AdultRuleInfo, adultLine } from './AdultRule'
 import { KINDS, OPS, defaultOp, placeholder, type CatDraft, type CatOption, type ItemRow } from './model'
 import type { MoveTarget } from './tree'
 
@@ -159,8 +160,8 @@ export function Feelings({ value, inherit, disabled, onChange }: { value: number
   )
 }
 
-const ruleTitle = (r: Rule) => r.label || r.value
-const ruleKind = (r: Rule) => [`${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]}`, ...(r.and ?? []).map((a) => `and ${FIELD_LABELS[a.field].toLowerCase()} ${OP_LABELS[a.op]} “${a.value}”`)].join(' ')
+const ruleTitle = (r: Rule) => (r.field === 'adult' ? FIELD_LABELS.adult : r.label || r.value)
+const ruleKind = (r: Rule) => [r.field === 'adult' ? adultLine(r) : `${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]}`, ...(r.and ?? []).map((a) => `and ${FIELD_LABELS[a.field].toLowerCase()} ${OP_LABELS[a.op]} “${a.value}”`)].join(' ')
 
 /** While rules are picked, the system Back button stops picking (not the page). */
 function BackExits({ onExit }: { onExit: () => void }) {
@@ -180,9 +181,9 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
   const [open, setOpen] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const add = () => {
-    const v = value.trim()
+    const v = field === 'adult' ? ADULT_RULE.value : value.trim()
     if (!v) return
-    const rule: Rule = { field, op: defaultOp(field), value: v, ...(label ? { label } : {}) }
+    const rule: Rule = field === 'adult' ? { ...ADULT_RULE } : { field, op: defaultOp(field), value: v, ...(label ? { label } : {}) }
     if (rules.some((r) => sameRule(r, rule))) { setNote({ text: 'Already here.' }); return }
     const elsewhere = alsoIn(rule)[0]
     if (elsewhere) { setNote({ text: `${elsewhere.name} already has this rule.`, take: { rule, from: elsewhere } }); return }
@@ -211,10 +212,13 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
         <div className="set-fields cat-add">
           <form className="cat-add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
             <Select<Field> label="Kind" value={field} onChange={(f) => { setField(f); setNote(null) }} options={KINDS.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-            <ValueInput field={field} value={value} placeholder={placeholder(field)} ariaLabel="What to match" mono={false}
-              onChange={(v) => { setValue(v); setLabel(undefined); setNote(null) }} onPick={(v, l) => { setValue(v); setLabel(l); setNote(null) }} />
-            <Btn kind="tonal" icon="add" type="submit" disabled={!value.trim()}>Add</Btn>
+            {field === 'adult' ? <span className="t-bm c-muted cat-add-adult">Built-in detection</span> : (
+              <ValueInput field={field} value={value} placeholder={placeholder(field)} ariaLabel="What to match" mono={false}
+                onChange={(v) => { setValue(v); setLabel(undefined); setNote(null) }} onPick={(v, l) => { setValue(v); setLabel(l); setNote(null) }} />
+            )}
+            <Btn kind="tonal" icon="add" type="submit" disabled={field !== 'adult' && !value.trim()}>Add</Btn>
           </form>
+          {field === 'adult' && <span className="t-bm c-muted adult-rule-help">{ADULT_HELP}</span>}
           {note && (
             <span className="cat-add-note t-bm">
               {note.text}
@@ -279,8 +283,10 @@ export function RuleSheet({ rule, locked, others, onChange, onRemove, onMove, on
   }
   return (
     <Dialog title="Rule" onClose={onClose}>
-      <Cond cond={draft} disabled={locked} onChange={(c) => set({ ...draft, ...c })} onPick={(value, label) => set({ ...draft, value, label })} />
-      {draft.label && <span className="field-help"><Icon name="video" size={14} /> {draft.label}</span>}
+      {draft.field === 'adult' ? <AdultRuleInfo rule={draft} disabled={locked} onChange={set} /> : <>
+        <Cond cond={draft} disabled={locked} onChange={(c) => set({ ...draft, ...c })} onPick={(value, label) => set({ ...draft, value, label })} />
+        {draft.label && <span className="field-help"><Icon name="video" size={14} /> {draft.label}</span>}
+      </>}
       {(draft.and ?? []).map((c, k) => (
         <div key={k} className="col gap-8 cat-and">
           <span className="row gap-8"><span className="and-tag">AND</span><span className="grow" />
@@ -304,7 +310,7 @@ function Cond({ cond, disabled, onChange, onPick }: { cond: Cond; disabled?: boo
   return (
     <div className="col gap-8">
       <div className="cat-cond">
-        <Select<Field> label="Kind" value={cond.field} disabled={disabled} onChange={(field) => onChange({ ...cond, field })} options={KINDS.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
+        <Select<Field> label="Kind" value={cond.field} disabled={disabled} onChange={(field) => onChange({ ...cond, field })} options={KINDS.filter((f) => f !== 'adult').map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
         <Select<Op> label="Match" value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={OPS.map((o) => ({ value: o, label: OP_LABELS[o] }))} />
       </div>
       <ValueInput field={cond.field} className={cx(bad && 'err', disabled && 'disabled')} value={cond.value} disabled={disabled} placeholder={placeholder(cond.field)} ariaLabel="What to match"

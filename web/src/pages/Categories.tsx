@@ -257,7 +257,7 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
       </div>
       <div className="col gap-8" inert={locked}>
         <span className="t-ts">Rules</span>
-        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => change({ rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
+        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => change({ rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit', 'adult']}
           emptyText="No rules yet."
           bulk={existing && !locked ? (picked, done) => <CatMoveMenu exclude={existing.id} onPick={(to) => void moveRules(picked, to, done)} /> : undefined} />
       </div>

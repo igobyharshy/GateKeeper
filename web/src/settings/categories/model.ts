@@ -23,7 +23,9 @@ export interface NotSortedSummary { seconds: number | null; feeling: string }
 
 /** "Where would this go?": the category that wins (and its rule), and the others that also match. */
 export interface TestResult {
-  winner: { id: string; path: string; rule: string; feeling: string; color: string } | null
+  winner: { id: string; path: string; rule: string; feeling: string; color: string
+    /** The built-in Adult content rule decided: say it isn't (the category remembers). */
+    notAdult?: () => void } | null
   others: { path: string; rule: string; why: string }[]
 }
 
@@ -49,7 +51,7 @@ export interface ItemRow {
 }
 
 /** Kinds of rule offered on a phone, most used first. */
-export const KINDS: Field[] = ['any', 'app', 'domain', 'title', 'url', 'ytChannel', 'ytCategory', 'reddit']
+export const KINDS: Field[] = ['any', 'app', 'domain', 'title', 'url', 'ytChannel', 'ytCategory', 'reddit', 'adult']
 export const OPS: Op[] = ['equals', 'contains', 'prefix', 'suffix', 'regex']
 /** A new rule's match: apps and sites are matched whole, the rest by a word in them. */
 export const defaultOp = (f: Field): Op => (f === 'domain' || f === 'app' ? 'equals' : 'contains')
@@ -63,6 +65,7 @@ export function placeholder(f: Field): string {
     case 'ytChannel': return '@handle'
     case 'ytCategory': return 'Gaming'
     case 'reddit': return 'r/AskReddit'
+    case 'adult': return ''
     default: return 'A word or name'
   }
 }

@@ -2,12 +2,13 @@
 // category it lands in and the rule that decides, or that nothing catches it. One component for
 // the PC card and the phone section; useWhereTest is the one test both use.
 import { useState } from 'react'
-import { describeRule, ruleMatches, specificity } from '../../../../shared/rules'
+import { adultKey, describeRule, ruleMatches, specificity } from '../../../../shared/rules'
+import { supabase } from '../../supabase'
 import type { Category } from '../../../../shared/model'
 import { bandOf, categorize, pathOf, ratingOf, UNCATEGORIZED } from '../../../../shared/stats'
 import { useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
-import { Field, SectionHeader } from '../../ui/kit'
+import { Btn, Field, SectionHeader } from '../../ui/kit'
 import { Dot } from '../parts'
 import type { TestResult } from './model'
 
@@ -18,7 +19,16 @@ export function subjectFor(q: string) {
 }
 
 export function useWhereTest(): (q: string) => TestResult {
-  const { catIndex } = useStore()
+  const { catIndex, reload, toast } = useStore()
+  // "This isn't adult": remembered on that category's Adult content rule (as its site, app or title).
+  const clear = async (cat: Category, key: string) => {
+    const before = cat.rules
+    const rules = before.map((r) => (r.field === 'adult' ? { ...r, except: [...new Set([...(r.except ?? []), key])] } : r))
+    const res = await supabase.from('categories').update({ rules }).eq('id', cat.id)
+    if (res.error) { toast(res.error.message); return }
+    await reload()
+    toast(`${key} won’t count as adult content`, { action: { label: 'Undo', run: async () => { await supabase.from('categories').update({ rules: before }).eq('id', cat.id); await reload() } } })
+  }
   return (q) => {
     const subject = subjectFor(q)
     const win = categorize(subject, catIndex)
@@ -31,7 +41,9 @@ export function useWhereTest(): (q: string) => TestResult {
       .map(({ c, r }) => ({ path: path(c.id), rule: describeRule(r!),
         why: specificity(r!) < specificity(wr) ? `less specific than ${w.name}’s rule` : (catIndex.depth.get(c.id) ?? 0) < (catIndex.depth.get(win) ?? 0) ? `${w.name} sits deeper` : `${w.name} is listed first` }))
     const r = ratingOf(win, catIndex)
-    return { winner: { id: win, path: path(win), rule: describeRule(wr), feeling: bandOf(r).name, color: w.color ?? bandOf(r).color }, others }
+    const key = adultKey(subject)
+    const notAdult = wr.field === 'adult' && key ? () => void clear(w, key) : undefined
+    return { winner: { id: win, path: path(win), rule: describeRule(wr), feeling: bandOf(r).name, color: w.color ?? bandOf(r).color, notAdult }, others }
   }
 }
 
@@ -50,6 +62,7 @@ export function WhereWouldThisGo({ test, frame }: { test: (q: string) => TestRes
           <div className="cat-test-result">
             <span className="cat-test-line"><Dot color={res.winner.color} /><span className="t-bl grow">{res.winner.path}</span><span className="t-bm c-muted">{res.winner.feeling}</span></span>
             <span className="t-bm c-muted">Rule: {res.winner.rule}</span>
+            {res.winner.notAdult && <Btn kind="text" className="cat-test-fix" onClick={res.winner.notAdult}>This isn’t adult</Btn>}
             {res.others.length > 0 && (
               <div className="cat-test-others">
                 <span className="t-ll">Also matches</span>

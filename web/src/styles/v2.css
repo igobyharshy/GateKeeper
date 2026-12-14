@@ -615,3 +615,10 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 .combo-opt .text { display: flex; flex-direction: column; min-width: 0; }
 .combo-note { display: block; padding: var(--space-2) var(--space-3); text-wrap: pretty; }
 @media (pointer: coarse) { .combo-opt { min-height: var(--row-1); } }
+
+/* The built-in Adult content rule: its explanation and what you said isn't adult. */
+.adult-rule-help { text-wrap: pretty; max-width: 60ch; }
+.adult-except { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.adult-except-chip { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid var(--outline-variant); border-radius: var(--space-2); }
+.cat-test-fix { align-self: flex-start; margin-left: calc(-1 * var(--space-3)); }

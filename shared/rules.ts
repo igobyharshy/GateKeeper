@@ -1,3 +1,5 @@
+import { adultVerdict } from './adult'
+
 /**
  * Rule matching shared by the web app (categories), the browser extension (block sets) and,
  * in Kotlin form, the Android app. A rule is one condition plus optional "and" conditions:
@@ -13,7 +15,8 @@ export type Field =
   | 'ytChannel' // YouTube channel name or handle (read from the page)
   | 'ytCategory' // YouTube video category, e.g. "Gaming"
   | 'reddit' // Reddit community or user: "r/AskReddit", "u/spez"
-  | 'any' // any of the above
+  | 'adult' // built-in: a known adult site, or explicit words in the address or title (shared/adult.ts)
+  | 'any' // any of the above (not adult)
 
 export type Op = 'contains' | 'equals' | 'prefix' | 'suffix' | 'regex'
 
@@ -28,6 +31,8 @@ export interface Rule extends Cond {
   and?: Cond[]
   /** What to call it, when the value alone says little (a channel's name for its @handle). */
   label?: string
+  /** Adult content: what you said isn't adult (sites, apps or titles, lower case). */
+  except?: string[]
 }
 
 /** Something to test: an app session, a window, a tab. Missing fields never match. */
@@ -53,6 +58,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   ytChannel: 'YouTube channel',
   ytCategory: 'YouTube category',
   reddit: 'Reddit community or user',
+  adult: 'Adult content',
   any: 'Anything',
 }
 
@@ -99,6 +105,7 @@ function values(s: Subject, field: Field): string[] {
     case 'ytCategory': return pick(s.ytCategory)
     case 'reddit': return redditValues(s)
     case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory, ...redditValues(s))
+    default: return [] // 'adult' is decided by adultHit; an unknown kind matches nothing
   }
 }
 
@@ -137,6 +144,7 @@ export function redditOf(url: string): string[] {
 }
 
 export function testCond(c: Cond, s: Subject): boolean {
+  if (c.field === 'adult') return adultHit(s)
   const needle = c.field === 'reddit' && c.op !== 'regex' ? normReddit(c.value) : c.value.trim()
   if (!needle) return false
   const hay = values(s, c.field)
@@ -159,8 +167,38 @@ export function testCond(c: Cond, s: Subject): boolean {
 }
 
 export function ruleMatches(r: Rule, s: Subject): boolean {
+  if (r.field === 'adult' && notAdult(r, s)) return false
   return (testCond(r, s) || channelByName(r, s)) && (r.and ?? []).every((c) => testCond(c, s))
 }
+
+// ---- Adult content -----------------------------------------------------------------------------
+
+/**
+ * The built-in "Adult content" rule: the same detector as Block adult content (shared/adult.ts),
+ * run here on what was tracked: the site (a known adult site, or an adult word in its name), and
+ * explicit words in the address or the title. Conservative: one mild word is never enough. It runs
+ * where the rule is checked (this device, or your account's own server function for partners);
+ * nothing is sent anywhere else.
+ */
+export function adultHit(s: Subject): boolean {
+  const url = /^https?:\/\//i.test(s.url ?? '') ? s.url! : s.domain ? `https://${s.domain}/` : 'https://app.invalid/'
+  return adultVerdict({ url, title: s.title ?? s.appName ?? '' }).block
+}
+
+/** What "This isn't adult" remembers for a moment: its site, else its app, else its title. */
+export function adultKey(s: Subject): string {
+  return (s.domain?.replace(/^www\./, '') || s.app || s.title || '').trim().toLowerCase()
+}
+
+function notAdult(r: Rule, s: Subject): boolean {
+  if (!r.except?.length) return false
+  const keys = [s.domain?.replace(/^www\./, ''), s.app, s.appName, s.title].filter(Boolean).map((x) => x!.trim().toLowerCase())
+  // A site you cleared covers its subdomains too.
+  return r.except.some((e) => keys.includes(e) || (!!s.domain && s.domain.toLowerCase().endsWith('.' + e)))
+}
+
+/** The value an Adult content rule stores (rules need one). */
+export const ADULT_RULE: Rule = { field: 'adult', op: 'equals', value: 'detected' }
 
 /**
  * "YouTube channel is UC… (Asmongold TV)": YouTube doesn't always show a channel's UC… id or
@@ -179,10 +217,12 @@ export function anyRuleMatches(rules: Rule[] | undefined, s: Subject): Rule | un
  * How specific a rule is, so the most specific match wins: page text, titles, URLs and YouTube
  * details beat a whole site, which beats a whole app. Extra "and" conditions add to it.
  */
-const FIELD_WEIGHT: Record<Field, number> = { app: 1, domain: 2, any: 3, title: 3, url: 3, page: 3, ytChannel: 3, ytCategory: 3, reddit: 3 }
+// Adult content sits between a whole site and a title: it beats "Site is reddit.com" but a rule
+// you wrote for a title or channel still wins.
+const FIELD_WEIGHT: Record<Field, number> = { app: 1, domain: 2, adult: 2.5, any: 3, title: 3, url: 3, page: 3, ytChannel: 3, ytCategory: 3, reddit: 3 }
 
 export function specificity(r: Rule): number {
-  return FIELD_WEIGHT[r.field] * 10 + (r.op === 'equals' ? 2 : 0) + (r.and ?? []).length * 5
+  return (FIELD_WEIGHT[r.field] ?? 0) * 10 + (r.op === 'equals' ? 2 : 0) + (r.and ?? []).length * 5
 }
 
 export function describeCond(c: Cond): string {
@@ -190,6 +230,7 @@ export function describeCond(c: Cond): string {
 }
 
 export function describeRule(r: Rule): string {
+  if (r.field === 'adult') return ['Adult content (built in)', ...(r.and ?? []).map(describeCond)].join(' and ')
   const first = r.label && r.label !== r.value ? `${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]} “${r.label}” (${r.value})` : describeCond(r)
   return [first, ...(r.and ?? []).map(describeCond)].join(' and ')
 }
