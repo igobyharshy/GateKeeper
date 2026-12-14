@@ -21,7 +21,7 @@ PAGES = [
     ("categories", "/categories"), ("category", f"/categories/{CAT}"),
     ("settings", "/settings"), ("set-general", "/settings/general"), ("set-devices", "/settings/devices"),
     ("set-tracking", "/settings/tracking"), ("set-notifications", "/settings/notifications"), ("set-appearance", "/settings/appearance"),
-    ("set-account", "/settings/account"), ("login", "/"),
+    ("set-account", "/settings/account"), ("set-blocking", "/settings/blocking"), ("login", "/"),
 ]
 
 if __name__ == "__main__":

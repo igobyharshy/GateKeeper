@@ -59,3 +59,5 @@ Left over from the two polish rounds of `docs/work/dashboard-r2/` (PR `dashboard
 - **Join page with a `null` peek answer** (only the harness's default RPC table gives one; the server raises instead) throws on `info.mine` on both devices. A guard would treat it as a dead link.
 - **Partners, a second ask from the same person** waits behind the first on the row (phone and PC alike); the PC pane could list every open ask for the picked person.
 - **`partners.py` on a PC width**: the flows that tap the phone's FAB time out there; `desktop_partners_flows.py` covers the PC.
+- **Settings → Devices, first visit**: the skeleton shows 3 rows, so with more devices the downloads move down once (CLS 0.011 at 1280). Later visits remember the count (phone alike).
+- **`settings_flows.py` (phone)**: `editor-rule-dup` and `editor-regex-bad` time out on `select_option` (stale selector; same on the old build).
