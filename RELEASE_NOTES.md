@@ -1,4 +1,4 @@
-## Gatekeeper Build 45 (phone app + web + browser extension; not released yet)
+## Gatekeeper Build 45 (phone app, web, browser extension Build 25, Windows app Build 26: install all three)
 
 **When you used it**
 - In an app's sheet, tap any row under **Inside** to see each time you used it: the day, start and end, how long, and a small timeline of the day or the week. Works on your computer and your phone.
