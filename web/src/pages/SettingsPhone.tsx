@@ -25,10 +25,9 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
 
-/** The sections and what's set in each. */
-function HomePhone() {
-  const { settings, devices, categories, appearance, session, loaded } = useStore()
-  const nav = useNavigate()
+/** The sections in their groups, each with what's set in it: the phone's Settings list and the computer's section list. */
+export function useSettingsGroups(): HomeGroup[] {
+  const { settings, devices, categories, appearance, session } = useStore()
   const info = usePhoneInfo()
   const t = settings?.tracking ?? {}
   const counted = [t.calls !== false && 'calls', t.media !== false && 'background play', t.inApps !== false && 'inside apps', t.privateTabs && 'private tabs'].filter(Boolean) as string[]
@@ -56,6 +55,14 @@ function HomePhone() {
       { id: 'account', label: 'Account', icon: 'person', sub: [settings?.display_name, session?.user.email].filter(Boolean).join(' · ') },
     ] },
   ]
+  return groups
+}
+
+/** The sections and what's set in each. */
+function HomePhone() {
+  const { loaded } = useStore()
+  const nav = useNavigate()
+  const groups = useSettingsGroups()
   return <SettingsHome groups={groups} loading={!loaded} onOpen={(id) => nav(id === 'categories' ? '/categories' : `/settings/${id}`)} />
 }
 
@@ -80,7 +87,7 @@ function FloatingTimerPhone() {
 }
 
 /** Saves settings and remembers a failure, with a retry of the same change. */
-function useSettingsSaver(): { save: (patch: Partial<Settings>) => Promise<void>; state: SaveState } {
+export function useSettingsSaver(): { save: (patch: Partial<Settings>) => Promise<void>; state: SaveState } {
   const { saveSettings } = useStore()
   const [failed, setFailed] = useState<{ msg: string; patch: Partial<Settings> } | null>(null)
   const save = async (patch: Partial<Settings>) => {
@@ -121,7 +128,7 @@ function AccountPhone() {
 }
 
 const REPO = 'https://github.com/igobyharshy/GateKeeper/releases'
-const DOWNLOADS: Download[] = [
+export const DOWNLOADS: Download[] = [
   { key: 'android', icon: 'phone', title: 'Android', line: 'Phone time and blocking', href: `${REPO}/download/latest/Gatekeeper.apk` },
   { key: 'windows', icon: 'pc', title: 'Windows', line: 'App and window time', href: `${REPO}/download/desktop-latest/Gatekeeper-Setup.exe` },
   { key: 'chrome', icon: 'web', title: 'Chrome, Edge, Brave, Vivaldi', line: 'Site time and blocking. Unzip, then add it on the browser’s Extensions page.', href: `${REPO}/download/extension-latest/gatekeeper-chrome.zip` },
@@ -129,7 +136,7 @@ const DOWNLOADS: Download[] = [
 ]
 const DAY_MS = 86_400_000
 /** "Synced 4 min ago"; after 3 days without a sync, "Not synced for 9 days". */
-function syncedLine(iso: string | null | undefined): { line: string; stale: boolean } {
+export function syncedLine(iso: string | null | undefined): { line: string; stale: boolean } {
   if (!iso) return { line: 'Never synced', stale: false }
   const s = (Date.now() - new Date(iso).getTime()) / 1000
   if (s < 90) return { line: 'Synced just now', stale: false }
