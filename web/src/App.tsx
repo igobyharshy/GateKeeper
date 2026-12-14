@@ -61,7 +61,7 @@ function Sidebar() {
       <div className="grow" />
       <StrictChip />
       <nav className="nav">
-        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')}><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />Settings</NavLink>
+        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined}><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />Settings</NavLink>
       </nav>
     </aside>
   )
