@@ -271,7 +271,8 @@
   .sheet-scrim .dialog.close-above.full { height: min(90dvh, calc(100dvh - var(--inset-top, 0px) - var(--target) - var(--space-6))); }
   .sheet-x-above { position: absolute; left: 50%; top: calc(-1 * (var(--target) + var(--space-3))); transform: translateX(-50%);
     width: var(--target); height: var(--target); border-radius: var(--r-full); background: var(--surface-high); color: var(--on-surface); box-shadow: var(--elev-2); }
-  .sheet-scrim .dialog-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
+  /* position: anything placed inside scrolls with the sheet and never covers it from outside the scroller. */
+  .sheet-scrim .dialog-body { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain;
     padding: var(--space-2) var(--gutter) calc(var(--space-4) + var(--inset-bottom)); }
   .sheet-scrim .dialog:has(> .dialog-actions) > .dialog-body { padding-bottom: var(--space-2); }
   .dialog-body.view-push { animation: page-push var(--motion-medium) var(--ease); }
