@@ -606,3 +606,12 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 @keyframes seal-settle { 50% { transform: scale(1.04); } }
 @keyframes seal-fade { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .seal.play .seal-on, .seal.play .seal-stars, .seal.play .seal-line { animation: none; } }
+
+/* A rule's value box that searches your channels or subreddits (settings/categories/ValueInput.tsx). */
+.field.combo { position: relative; }
+.combo-list { position: absolute; z-index: 30; top: calc(100% + var(--space-1)); left: 0; min-width: max(100%, 300px); max-width: min(420px, calc(100vw - 2 * var(--space-4))); max-height: 336px; padding: var(--space-1) 0; }
+.combo-opt { min-height: 48px; padding: var(--space-1) var(--space-3); }
+.combo-opt.on { background: var(--hover); }
+.combo-opt .text { display: flex; flex-direction: column; min-width: 0; }
+.combo-note { display: block; padding: var(--space-2) var(--space-3); text-wrap: pretty; }
+@media (pointer: coarse) { .combo-opt { min-height: var(--row-1); } }

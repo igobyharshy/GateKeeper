@@ -21,6 +21,9 @@ def match(row, key, expr):
         return str(cur).lower() == val.lower() if isinstance(cur, bool) else str(cur) == val
     if op == "in":
         return str(cur) in [x.strip('"') for x in val.strip("()").split(",")]
+    if op == "not" and val == "is.null": return cur is not None
+    if op == "is" and val == "null": return cur is None
+    if op not in ("gte", "gt", "lt", "lte"): return True  # or=(…), ilike…: not modelled, keep the row
     a, b = ts(str(cur)) if cur else None, ts(val)
     if a is None or b is None: a, b = cur, val
     return {"gte": a >= b, "gt": a > b, "lt": a < b, "lte": a <= b}.get(op, True)

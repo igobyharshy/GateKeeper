@@ -11,6 +11,7 @@ import { useLongPressFor } from '../../blocking/longPress'
 import { haptic } from '../../ui/haptic'
 import { AutoField, Dot, Note, PickSheet, SaveError } from '../parts'
 import type { SaveState } from '../You'
+import { ValueInput } from './ValueInput'
 import { KINDS, OPS, defaultOp, placeholder, type CatDraft, type CatOption, type ItemRow } from './model'
 import type { MoveTarget } from './tree'
 
@@ -174,19 +175,21 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
 }) {
   const [field, setField] = useState<Field>('domain')
   const [value, setValue] = useState('')
+  const [label, setLabel] = useState<string | undefined>()
   const [note, setNote] = useState<{ text: string; take?: { rule: Rule; from: { id: string; name: string } } } | null>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const add = () => {
     const v = value.trim()
     if (!v) return
-    const rule: Rule = { field, op: defaultOp(field), value: v }
+    const rule: Rule = { field, op: defaultOp(field), value: v, ...(label ? { label } : {}) }
     if (rules.some((r) => sameRule(r, rule))) { setNote({ text: 'Already here.' }); return }
     const elsewhere = alsoIn(rule)[0]
     if (elsewhere) { setNote({ text: `${elsewhere.name} already has this rule.`, take: { rule, from: elsewhere } }); return }
     haptic('tick')
     onAdd(rule)
     setValue('')
+    setLabel(undefined)
     setNote(null)
   }
   const selecting = !!sel
@@ -208,8 +211,8 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
         <div className="set-fields cat-add">
           <form className="cat-add-row" onSubmit={(e) => { e.preventDefault(); add() }}>
             <Select<Field> label="Kind" value={field} onChange={(f) => { setField(f); setNote(null) }} options={KINDS.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
-            <div className="field"><input value={value} placeholder={placeholder(field)} aria-label="What to match" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-              onChange={(e) => { setValue(e.target.value); setNote(null) }} /></div>
+            <ValueInput field={field} value={value} placeholder={placeholder(field)} ariaLabel="What to match" mono={false}
+              onChange={(v) => { setValue(v); setLabel(undefined); setNote(null) }} onPick={(v, l) => { setValue(v); setLabel(l); setNote(null) }} />
             <Btn kind="tonal" icon="add" type="submit" disabled={!value.trim()}>Add</Btn>
           </form>
           {note && (
@@ -276,7 +279,7 @@ export function RuleSheet({ rule, locked, others, onChange, onRemove, onMove, on
   }
   return (
     <Dialog title="Rule" onClose={onClose}>
-      <Cond cond={draft} disabled={locked} onChange={(c) => set({ ...draft, ...c })} />
+      <Cond cond={draft} disabled={locked} onChange={(c) => set({ ...draft, ...c })} onPick={(value, label) => set({ ...draft, value, label })} />
       {draft.label && <span className="field-help"><Icon name="video" size={14} /> {draft.label}</span>}
       {(draft.and ?? []).map((c, k) => (
         <div key={k} className="col gap-8 cat-and">
@@ -296,7 +299,7 @@ export function RuleSheet({ rule, locked, others, onChange, onRemove, onMove, on
   )
 }
 
-function Cond({ cond, disabled, onChange }: { cond: Cond; disabled?: boolean; onChange: (c: Cond) => void }) {
+function Cond({ cond, disabled, onChange, onPick }: { cond: Cond; disabled?: boolean; onChange: (c: Cond) => void; onPick?: (value: string, label?: string) => void }) {
   const bad = cond.op === 'regex' && !!cond.value && !isValidRegex(cond.value)
   return (
     <div className="col gap-8">
@@ -304,10 +307,8 @@ function Cond({ cond, disabled, onChange }: { cond: Cond; disabled?: boolean; on
         <Select<Field> label="Kind" value={cond.field} disabled={disabled} onChange={(field) => onChange({ ...cond, field })} options={KINDS.map((f) => ({ value: f, label: FIELD_LABELS[f] }))} />
         <Select<Op> label="Match" value={cond.op} disabled={disabled} onChange={(op) => onChange({ ...cond, op })} options={OPS.map((o) => ({ value: o, label: OP_LABELS[o] }))} />
       </div>
-      <div className={cx('field', bad && 'err', disabled && 'disabled')}>
-        <input className="mono" value={cond.value} disabled={disabled} placeholder={placeholder(cond.field)} aria-label="What to match" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          onChange={(e) => onChange({ ...cond, value: e.target.value })} />
-      </div>
+      <ValueInput field={cond.field} className={cx(bad && 'err', disabled && 'disabled')} value={cond.value} disabled={disabled} placeholder={placeholder(cond.field)} ariaLabel="What to match"
+        onChange={(value) => onChange({ ...cond, value })} onPick={onPick} />
       {bad && <span className="field-help err">That pattern isn’t valid, so it isn’t saved yet.</span>}
       {!bad && !cond.value.trim() && <span className="field-help">Empty: not saved until it has something to match.</span>}
     </div>

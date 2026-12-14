@@ -7,6 +7,7 @@ import { Icon } from '../ui/Icon'
 import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { useLongPressFor } from '../blocking/longPress'
+import { ValueInput } from '../settings/categories/ValueInput'
 
 const OPS: Op[] = ['contains', 'equals', 'prefix', 'suffix', 'regex']
 
@@ -52,7 +53,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   /** Phone: Move (or Copy while Strict Mode is locked) for the selected rules. */
   onMove?: (picked: Rule[], done: () => void) => void
 }) {
-  const [draft, setDraft] = useState<Cond>({ field: fields[0], op: fields[0] === 'domain' || fields[0] === 'app' ? 'equals' : 'contains', value: '' })
+  const [draft, setDraft] = useState<Rule>({ field: fields[0], op: fields[0] === 'domain' || fields[0] === 'app' ? 'equals' : 'contains', value: '' })
   const [editing, setEditing] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [note, setNote] = useState('')
@@ -67,10 +68,10 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const add = () => {
     const value = draft.value.trim()
     if (!value) return
-    const rule: Rule = { ...draft, value }
+    const rule: Rule = { ...draft, value, ...(draft.label ? { label: draft.label } : {}) }
     if (rules.some((r) => sameRule(r, rule))) { setNote('Already in the list.'); return }
     onChange([...rules, rule])
-    setDraft({ ...draft, value: '' })
+    setDraft({ ...draft, value: '', label: undefined })
     setNote('')
   }
   const bad = draft.op === 'regex' && !!draft.value && !isValidRegex(draft.value)
@@ -136,9 +137,9 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
                   onChange={(v) => { setDraft({ ...draft, value: v }); setNote('') }} />
               </div>
             ) : (
-              <div className={`field${bad ? ' err' : ''}`}>
-                <input className="mono" value={draft.value} placeholder={`e.g. ${placeholder(draft.field, draft.op)}`} onChange={(e) => { setDraft({ ...draft, value: e.target.value }); setNote('') }} />
-              </div>
+              <ValueInput field={draft.field} className={bad ? 'err' : undefined} value={draft.value} placeholder={`e.g. ${placeholder(draft.field, draft.op)}`} ariaLabel="What to match"
+                onChange={(v) => { setDraft({ ...draft, value: v, label: undefined }); setNote('') }}
+                onPick={(value, label) => { setDraft({ ...draft, value, label }); setNote('') }} />
             )}
             <Btn kind="tonal" icon="add" type="submit" disabled={!draft.value.trim() || bad}>{addLabel}</Btn>
           </form>
@@ -185,6 +186,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               <CondRow cond={r} fields={fields} disabled={disabled}
                 // A label names what the value stands for (the channel behind an @handle); it goes when the value changes.
                 onChange={(c) => set(i, { ...r, ...c, label: c.value === r.value && c.field === r.field ? r.label : undefined })}
+                onPick={(value, label) => set(i, { ...r, value, label })}
                 onRemove={() => { setEditing(null); onChange(rules.filter((_, j) => j !== i)) }} />
               {r.label && <span className="field-help"><Icon name="video" size={14} style={{ verticalAlign: -2 }} /> {r.label}</span>}
               {(r.and ?? []).map((c, k) => (
@@ -242,7 +244,7 @@ function BackExits({ onExit }: { onExit: () => void }) {
   return null
 }
 
-function CondRow({ cond, fields, onChange, onRemove, disabled }: { cond: Cond; fields: Field[]; onChange: (c: Cond) => void; onRemove: () => void; disabled?: boolean }) {
+function CondRow({ cond, fields, onChange, onPick, onRemove, disabled }: { cond: Cond; fields: Field[]; onChange: (c: Cond) => void; onPick?: (value: string, label?: string) => void; onRemove: () => void; disabled?: boolean }) {
   const bad = cond.op === 'regex' && !!cond.value && !isValidRegex(cond.value)
   const spaces = cond.value !== cond.value.trim()
   return (
@@ -253,9 +255,8 @@ function CondRow({ cond, fields, onChange, onRemove, disabled }: { cond: Cond; f
         {cond.field === 'ytCategory' ? (
           <div className="pick-slot"><CategoryPick value={cond.value} disabled={disabled} onChange={(value) => onChange({ ...cond, value })} /></div>
         ) : (
-          <div className={`field${bad ? ' err' : ''}`}>
-            <input className="mono" value={cond.value} disabled={disabled} placeholder={placeholder(cond.field, cond.op)} onChange={(e) => onChange({ ...cond, value: e.target.value })} />
-          </div>
+          <ValueInput field={cond.field} className={bad ? 'err' : undefined} value={cond.value} disabled={disabled} placeholder={placeholder(cond.field, cond.op)} ariaLabel="What to match"
+            onChange={(value) => onChange({ ...cond, value })} onPick={onPick} />
         )}
         {!disabled ? <IBtn icon="close" label="Remove" onClick={onRemove} /> : <span />}
       </div>
