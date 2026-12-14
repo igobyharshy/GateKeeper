@@ -6,7 +6,7 @@ import { useStore } from '../store'
 import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
 import type { Category } from '../../../shared/model'
-import { describeRule, ruleMatches, sameRule, specificity, type Rule } from '../../../shared/rules'
+import { sameRule, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { SiteBreakdown } from '../report/breakdown'
@@ -14,8 +14,9 @@ import { rememberCount, useBack } from '../ui/kit'
 import { CategoryList } from '../settings/categories/List'
 import { CategoryEditor } from '../settings/categories/Editor'
 import { NotSortedList } from '../settings/categories/NotSorted'
-import { NEW, type CatOption, type CatRow, type ItemRow, type TestResult } from '../settings/categories/model'
+import { NEW, type CatOption, type CatRow, type ItemRow } from '../settings/categories/model'
 import { moveOptions, useMoveCategory } from '../settings/categories/tree'
+import { useWhereTest } from '../settings/categories/WhereWouldThisGo'
 import { CATEGORY_COLORS, cleanRules as clean, useCategoryDraft, useDeleteCategory, useFailure } from '../settings/categories/useCategoryDraft'
 
 const LOCKED_LINE = 'Categories can’t change while Strict Mode is on.'
@@ -64,20 +65,7 @@ function ListPhone({ usage }: { usage: Usage }) {
   }
   walk(null, 0)
   const move = useMoveCategory(fail)
-  const test = (q: string): TestResult => {
-    const subject = { app: q, appName: q, title: q, domain: q.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0], url: q, page: q }
-    const win = categorize(subject, catIndex)
-    if (win === UNCATEGORIZED) return { winner: null, others: [] }
-    const best = (c: Category) => (c.rules ?? []).filter((r) => ruleMatches(r, subject)).sort((a, b) => specificity(b) - specificity(a))[0]
-    const w = catIndex.byId.get(win)!
-    const wr = best(w)!
-    const path = (cid: string) => pathOf(cid, catIndex).map((c) => c.name).join(' › ')
-    const others = [...catIndex.byId.values()].filter((c) => c.id !== win).map((c) => ({ c, r: best(c) })).filter((x) => x.r)
-      .map(({ c, r }) => ({ path: path(c.id), rule: describeRule(r!),
-        why: specificity(r!) < specificity(wr) ? `less specific than ${w.name}’s rule` : (catIndex.depth.get(c.id) ?? 0) < (catIndex.depth.get(win) ?? 0) ? `${w.name} sits deeper` : `${w.name} is listed first` }))
-    const r = ratingOf(win, catIndex)
-    return { winner: { path: path(win), rule: describeRule(wr), feeling: bandOf(r).name, color: w.color ?? bandOf(r).color }, others }
-  }
+  const test = useWhereTest()
   return (
     <CategoryList rows={rows} loading={!loaded} locked={locked} save={save} onBack={back}
       notice={<StrictBanner lockedLine={LOCKED_LINE} />}

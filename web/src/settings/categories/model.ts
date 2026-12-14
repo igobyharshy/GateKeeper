@@ -21,9 +21,9 @@ export interface CatRow {
 
 export interface NotSortedSummary { seconds: number | null; feeling: string }
 
-/** "Where does it go?": the category that wins, and the others that also match. */
+/** "Where would this go?": the category that wins (and its rule), and the others that also match. */
 export interface TestResult {
-  winner: { path: string; rule: string; feeling: string; color: string } | null
+  winner: { id: string; path: string; rule: string; feeling: string; color: string } | null
   others: { path: string; rule: string; why: string }[]
 }
 

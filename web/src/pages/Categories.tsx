@@ -8,16 +8,16 @@ import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
 import { addKey, dayData, todayKey, useDays } from '../data'
 import type { Category } from '../../../shared/model'
-import { describeRule, ruleMatches, sameRule, type Rule } from '../../../shared/rules'
+import { sameRule, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
 import { descendantsOf, visibleRows } from '../../../shared/catTree'
 import { useTreeDrag } from '../settings/categories/useTreeDrag'
 import { moveOptions, useClosed, useMoveCategory } from '../settings/categories/tree'
+import { WhereWouldThisGo, useWhereTest } from '../settings/categories/WhereWouldThisGo'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
 import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useEsc, useNarrow } from '../ui/kit'
-import { RatingChip } from '../report/parts'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { CategoriesPhone } from './CategoriesPhone'
@@ -38,6 +38,7 @@ export default function Categories() {
   const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
   const { locked } = useLock()
+  const whereTest = useWhereTest()
   // A phone: the list, and a category on its own page (not an editor far down the list).
   const phone = useNarrow()
   const toSettings = useBack('/settings')
@@ -72,7 +73,7 @@ export default function Categories() {
           <div className="card">
             <Tree selected={phone ? '' : selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
           </div>
-          <Tester />
+          <WhereWouldThisGo test={whereTest} frame="card" />
         </div>
         {phone ? null : selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
           <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
@@ -148,28 +149,6 @@ export function DragGhost({ name, x, y }: { name: string; x: number; y: number }
 }
 
 const INDENT = 18
-
-/** Type anything and see which category wins, and why. */
-function Tester() {
-  const { catIndex } = useStore()
-  const [q, setQ] = useState('')
-  const subject = { app: q, appName: q, title: q, domain: q.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0], url: q, page: q }
-  const id = q.trim() ? categorize(subject, catIndex) : null
-  const rule = id && id !== UNCATEGORIZED ? catIndex.byId.get(id)!.rules.find((r) => ruleMatches(r, subject)) : null
-  return (
-    <div className="card pad tester">
-      <span className="t-tm">Test</span>
-      <Field value={q} onChange={setQ} placeholder="An app, site or title" sm />
-      {id && (
-        <div className="result">
-          <Icon name={id === UNCATEGORIZED ? 'info' : 'checkCircle'} size={18} className={id === UNCATEGORIZED ? 'c-muted' : 'c-primary'} />
-          <span className="grow">{id === UNCATEGORIZED ? 'Not sorted' : pathOf(id, catIndex).map((c) => c.name).join(' › ')}{rule && <span className="c-muted"> · {describeRule(rule)}</span>}</span>
-          {id !== UNCATEGORIZED && <RatingChip rating={ratingOf(id, catIndex)} />}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /**
  * A category's editor. It mounts only once the category is there (its fields start from it), and

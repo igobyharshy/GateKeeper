@@ -1,15 +1,16 @@
 // Categories on a phone: Not sorted first, then every category as a tree, then "Where would this go?".
 // Hold a row (or press its handle) and drag: up or down to reorder, onto another to put it inside,
 // left to take it out. "Move to…" on a category's page does the same without dragging.
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { fmtDuration } from '../../../../shared/stats'
 import { visibleRows, type Drop, type TreeCat } from '../../../../shared/catTree'
 import { Icon } from '../../ui/Icon'
-import { Btn, Empty, Fab, Field, IBtn, ListGroup, ListRow, SectionHeader, Skeleton, TopBar, cx } from '../../ui/kit'
+import { Btn, Empty, Fab, IBtn, ListGroup, ListRow, SectionHeader, Skeleton, TopBar, cx } from '../../ui/kit'
 import { LOCK_WHY } from '../../strictLock'
 import { Dot, SaveError } from '../parts'
 import type { SaveState } from '../You'
 import type { CatRow, NotSortedSummary, TestResult } from './model'
+import { WhereWouldThisGo } from './WhereWouldThisGo'
 import { useClosed } from './tree'
 import { useTreeDrag } from './useTreeDrag'
 
@@ -86,39 +87,9 @@ export function CategoryList({ rows, notSorted, loading, locked, notice, onOpen,
             {state && <div className="drag-ghost t-ll" style={{ transform: `translate(${state.x - 40}px, ${state.y - 64}px)` }} aria-hidden>{byId.get(state.id)?.name}</div>}
           </>
         )}
-        {!loading && rows.length > 0 && <WhereWouldThisGo test={test} />}
+        {!loading && rows.length > 0 && <WhereWouldThisGo test={test} frame="section" />}
       </div>
       {!loading && rows.length > 0 && <Fab icon="add" label="New category" onClick={onNew} why={locked ? LOCK_WHY : undefined} />}
-    </>
-  )
-}
-
-/** Type an app, site or title: the category it lands in and why, and any others that also match. */
-export function WhereWouldThisGo({ test }: { test: (q: string) => TestResult }) {
-  const [q, setQ] = useState('')
-  const res = q.trim() ? test(q.trim()) : null
-  return (
-    <>
-      <SectionHeader title="Where does it go?" />
-      <div className="set-fields cat-test">
-        <Field value={q} onChange={setQ} placeholder="An app, site or title" />
-        {res && (
-          res.winner ? (
-            <div className="cat-test-result" aria-live="polite">
-              <span className="cat-test-line"><Dot color={res.winner.color} /><span className="t-bl grow">{res.winner.path}</span><span className="t-bm c-muted">{res.winner.feeling}</span></span>
-              <span className="t-bm c-muted">{res.winner.rule}</span>
-              {res.others.length > 0 && (
-                <div className="cat-test-others">
-                  <span className="t-ll">Also matches</span>
-                  {res.others.map((o) => <span key={o.path} className="t-bm"><b>{o.path}</b> · {o.rule} <span className="c-muted">({o.why})</span></span>)}
-                </div>
-              )}
-            </div>
-          ) : (
-            <span className="cat-test-line t-bm c-muted" aria-live="polite"><Icon name="info" size={18} />Not sorted: no category matches it.</span>
-          )
-        )}
-      </div>
     </>
   )
 }

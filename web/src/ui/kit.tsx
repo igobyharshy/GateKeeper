@@ -68,16 +68,17 @@ export function Seg<T extends string>({ items, value, onChange, full }: { items:
   )
 }
 
-export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono }: {
+export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono, ...aria }: {
   label?: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; sm?: boolean; error?: boolean
   autoFocus?: boolean; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; onBlur?: () => void; style?: CSSProperties
   disabled?: boolean; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; mono?: boolean
+  'aria-label'?: string; 'aria-describedby'?: string
 }) {
   return (
     <div className={cx('field', sm && 'sm', error && 'err')} style={{ ...(disabled ? { opacity: 0.6 } : {}), ...style }}>
       {label && <label>{label}</label>}
       <input type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} inputMode={inputMode}
-        className={mono ? 'mono' : undefined} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} />
+        className={mono ? 'mono' : undefined} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} {...aria} />
     </div>
   )
 }
