@@ -369,6 +369,8 @@ class InAppLog private constructor(private val file: File) {
                 "recent" to mine.takeLast(8).map { m -> "${java.time.Instant.ofEpochMilli(m.t)} ${m.section} | ${m.who ?: "-"} | ${m.item?.take(60) ?: ""}" },
                 "samples" to samples.filterKeys { it.startsWith("$pkg|") }.mapKeys { it.key.substringAfter('|') }
                     .mapValues { (_, s) -> mapOf("at" to s.at, "ids" to s.ids, "texts" to s.texts) },
+                // Which Reddit screen subreddit blocking thought each was (no names of what you read).
+                "detector" to if (pkg in com.igobyharshy.gatekeeper.catalog.Catalog.redditApps) RedditScreen.trail().filter { " $pkg " in " $it" } else null,
             )
         } + mapOf("otherApps" to others.groupBy { it.pkg }.mapValues { (_, l) -> mapOf("moments24h" to l.size, "withTitle" to l.count { it.item != null }, "last" to l.last().item) })
     }

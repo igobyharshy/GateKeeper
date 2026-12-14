@@ -57,7 +57,7 @@ export const FIELD_LABELS: Record<Field, string> = {
   page: 'Page text',
   ytChannel: 'YouTube channel',
   ytCategory: 'YouTube category',
-  reddit: 'Reddit community or user',
+  reddit: 'Subreddit',
   adult: 'Adult content',
   any: 'Anything',
 }

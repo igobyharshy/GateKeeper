@@ -47,29 +47,29 @@ export function useValueIndex(field: Searchable, active: boolean): IndexEntry[] 
   }, [active, user, field, rows])
   return useMemo(() => {
     if (!rows) return null
-    const rules = [...categories.flatMap((c) => c.rules ?? []), ...blockSets.flatMap((b) => (b as { rules?: { field: string; value: string; label?: string }[] }).rules ?? [])]
+    const rules = [...categories.flatMap((c) => c.rules ?? []), ...blockSets.flatMap((b) => b.config?.block ?? [])]
       .filter((r) => r.field === field)
     return field === 'ytChannel' ? channelIndex(rows, rules) : redditIndex(rows, rules)
   }, [rows, categories, blockSets, field])
 }
 
-export function ValueInput({ field, value, onChange, onPick, placeholder, disabled, ariaLabel, className, mono = true }: {
+export function ValueInput({ field, value, onChange, onPick, placeholder, disabled, ariaLabel, className, mono = true, autoFocus }: {
   field: Field; value: string; onChange: (v: string) => void
   /** A suggestion picked: the value to store and, for a channel, its name. */
   onPick?: (value: string, label?: string) => void
-  placeholder?: string; disabled?: boolean; ariaLabel?: string; className?: string; mono?: boolean
+  placeholder?: string; disabled?: boolean; ariaLabel?: string; className?: string; mono?: boolean; autoFocus?: boolean
 }) {
   const plain = (
-    <input className={mono ? 'mono' : undefined} value={value} disabled={disabled} placeholder={placeholder} aria-label={ariaLabel}
+    <input className={mono ? 'mono' : undefined} value={value} disabled={disabled} placeholder={placeholder} aria-label={ariaLabel} autoFocus={autoFocus}
       autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
   )
   if (!searchable(field)) return <div className={cx('field', className)}>{plain}</div>
-  return <Combo field={field} value={value} onChange={onChange} onPick={onPick} placeholder={placeholder} disabled={disabled} ariaLabel={ariaLabel} className={className} mono={mono} />
+  return <Combo field={field} value={value} onChange={onChange} onPick={onPick} placeholder={placeholder} disabled={disabled} ariaLabel={ariaLabel} className={className} mono={mono} autoFocus={autoFocus} />
 }
 
-function Combo({ field, value, onChange, onPick, placeholder, disabled, ariaLabel, className, mono }: {
+function Combo({ field, value, onChange, onPick, placeholder, disabled, ariaLabel, className, mono, autoFocus }: {
   field: Searchable; value: string; onChange: (v: string) => void; onPick?: (value: string, label?: string) => void
-  placeholder?: string; disabled?: boolean; ariaLabel?: string; className?: string; mono?: boolean
+  placeholder?: string; disabled?: boolean; ariaLabel?: string; className?: string; mono?: boolean; autoFocus?: boolean
 }) {
   const { catIndex } = useStore()
   const [open, setOpen] = useState(false)
@@ -100,12 +100,13 @@ function Combo({ field, value, onChange, onPick, placeholder, disabled, ariaLabe
     else onChange(e.value)
   }
   const noun = field === 'ytChannel' ? 'channel' : 'subreddit'
+  const seen = field === 'ytChannel' ? 'watched' : 'visited'
   return (
     <div className={cx('field combo', className)} ref={box}>
       <input className={mono ? 'mono' : undefined} value={value} disabled={disabled} placeholder={placeholder} aria-label={ariaLabel}
         role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list"
         aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
-        autoCapitalize="off" autoCorrect="off" spellCheck={false}
+        autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus={autoFocus}
         onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
         onChange={(e) => { onChange(e.target.value); setOpen(true) }}
         onKeyDown={(e) => {
@@ -118,7 +119,7 @@ function Combo({ field, value, onChange, onPick, placeholder, disabled, ariaLabe
       {open && !disabled && (
         <div className="combo-list menu" role="listbox" id={`${id}-list`} aria-label={`Your ${noun}s`}>
           {idx == null ? <span className="combo-note t-bs c-muted">Looking through your history…</span>
-            : hits.length === 0 ? <span className="combo-note t-bs c-muted">{q.trim() ? `No ${noun} you’ve watched matches. It’s kept as you typed it.` : `No ${noun}s tracked yet. Type one.`}</span>
+            : hits.length === 0 ? <span className="combo-note t-bs c-muted">{q.trim() ? `No ${noun} you’ve ${seen} matches. It’s kept as you typed it.` : `No ${noun}s tracked yet. Type one.`}</span>
             : hits.map((e, i) => (
               <button key={e.key} type="button" role="option" id={`${id}-${i}`} aria-selected={i === active} tabIndex={-1}
                 className={cx('menu-item two combo-opt', i === active && 'on')}

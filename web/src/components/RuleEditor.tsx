@@ -280,7 +280,7 @@ function placeholder(f: Field, op: Op): string {
     case 'title': return 'podcast'
     case 'page': return 'spoiler'
     case 'ytChannel': return '@handle'
-    case 'reddit': return 'r/AskReddit or u/spez'
+    case 'reddit': return 'r/AskReddit'
     default: return 'A word or name'
   }
 }

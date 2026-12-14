@@ -20,6 +20,7 @@ import { inPhoneApp, openPhone } from '../phone'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
+import { ValueInput } from '../settings/categories/ValueInput'
 import { Btn, Confirm, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
@@ -40,7 +41,7 @@ const GROUPS: GroupDef[] = [
   { id: 'sites', title: 'Websites', icon: 'globe', noun: 'websites', add: 'Site or page, like reddit.com' },
   { id: 'keywords', title: 'Keywords', icon: 'label', noun: 'keywords', add: 'A word or phrase' },
   { id: 'channels', title: 'YouTube channels', icon: 'video', noun: 'channels', add: 'Channel name or @handle' },
-  { id: 'reddit', title: 'Reddit', icon: 'forum', noun: 'communities', add: 'r/community or u/user' },
+  { id: 'reddit', title: 'Subreddits', icon: 'forum', noun: 'subreddits', add: 'Subreddit, like r/AskReddit' },
   { id: 'apps', title: 'Apps', icon: 'apps', noun: 'apps' },
   { id: 'sections', title: 'Reels, Shorts and more', icon: 'video', noun: 'sections', phoneOnly: true, retired: true },
   { id: 'advanced', title: 'Advanced rules', icon: 'tune', noun: 'rules' },
@@ -499,6 +500,15 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
     const alsoLine = also.length ? ` Also in ${also.length > 2 ? `${also.slice(0, 2).join(', ')} and ${also.length - 2} more` : also.join(' and ')}.` : ''
     setNote(((plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '') + alsoLine).trim())
   }
+  /** A subreddit or channel picked from the suggestions. */
+  const addPicked = (value: string, name?: string) => {
+    const r = ruleFor(def.id, value)
+    if (!r) return
+    if (cfg.block.some((x) => sameRule(x, r))) { setNote('Already here.'); setText(''); return }
+    save({ ...cfg, block: [...cfg.block, name ? { ...r, label: name } : r] })
+    setText('')
+    setNote('')
+  }
   /** The group's rules changed (removed, edited, moved out): put them back among the others. */
   const setGroup = (next: Rule[], quiet = false) => {
     const gone = rules.filter((r) => !next.includes(r))
@@ -628,7 +638,11 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
           setText((v) => [v.trim(), ...t.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)].filter(Boolean).join(', '))
           setNote('')
         }}>
-        <TextField value={text} onChange={(v) => { setText(v); setNote('') }} placeholder={def.add} autoFocus={rules.length === 0} />
+        {def.id === 'reddit' || def.id === 'channels'
+          // Searches the subreddits and channels you've had time in; a pick is added at once.
+          ? <ValueInput field={def.id === 'reddit' ? 'reddit' : 'ytChannel'} value={text} mono={false} placeholder={def.add} ariaLabel={def.add}
+              autoFocus={rules.length === 0} onChange={(v) => { setText(v); setNote('') }} onPick={(v, name) => addPicked(v, name)} />
+          : <TextField value={text} onChange={(v) => { setText(v); setNote('') }} placeholder={def.add} autoFocus={rules.length === 0} />}
         <Btn type="submit" icon="add" disabled={!text.trim()}>Add</Btn>
       </form>
       {note && <span className="field-help">{note}</span>}

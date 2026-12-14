@@ -291,8 +291,8 @@ class RuleEngine(
     private fun keywordLike(name: String) = name.removePrefix("@").length > 3
 
     /**
-     * A blocked Reddit community or user you opened: in a browser by its address, in a Reddit app by
-     * its name at the top of the screen (a community's page or a post from it), not in a feed.
+     * A blocked subreddit (or user) you opened: in a browser by its address, the same rule as on a PC;
+     * in a Reddit app by the screen you're on ([RedditScreen]), never by a post in a feed.
      */
     private fun communityOnScreen(names: Set<String>, s: Screen, state: AppState): String? {
         if (names.isEmpty()) return null
@@ -306,7 +306,11 @@ class RuleEngine(
             return Regex("(?:^|[\\s:(])(r|u)/([\\w-]+)").findAll(title).map { "${it.groupValues[1]}/${it.groupValues[2]}" }.firstOrNull { it in names }
         }
         if (s.pkg !in Catalog.redditApps) return null
-        return s.labels().firstOrNull { l -> l.top < 0.22f && (l.text in names || l.text.removePrefix("/") in names) }?.text
+        // In a Reddit app, only what the screen is about: a community's page or a post from it.
+        // Never a feed card, a search suggestion or a sidebar; a screen it can't read doesn't block.
+        val here = RedditScreen.read(s.pkg, s.views())
+        RedditScreen.note(s.pkg, here)
+        return here.community?.takeIf { here.blockable && it in names }
     }
 
     companion object {

@@ -4,6 +4,7 @@ import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
 import com.igobyharshy.gatekeeper.engine.RuleEngine
 import com.igobyharshy.gatekeeper.engine.Label
+import com.igobyharshy.gatekeeper.engine.ViewInfo
 import com.igobyharshy.gatekeeper.engine.Screen
 import com.igobyharshy.gatekeeper.engine.SettingsGuard
 import com.igobyharshy.gatekeeper.engine.UsageTracker
@@ -42,7 +43,9 @@ private class FakeScreen(
     override val windowChange: Boolean = true,
     private val channel: String? = null,
     private val pageTitle: String? = null,
+    private val views: List<ViewInfo> = emptyList(),
 ) : Screen {
+    override fun views() = views
     override fun pageChannel() = channel?.lowercase()
     override fun pageTitleLower() = pageTitle?.lowercase()
     override fun url() = url?.lowercase()
@@ -283,11 +286,24 @@ class RuleEngineTest {
         assertNull(engine.decide(FakeScreen("org.mozilla.firefox", url = "reddit.com", pageTitle = "Cute : r/aww"), state(reddit)))
     }
 
-    @Test fun a_blocked_community_by_address_or_at_the_top_of_a_reddit_app() {
+    private fun view(text: String?, top: Float, id: String? = null, desc: String? = null) = ViewInfo(id, text, desc, top, top + 0.03f, 0.05f, false, "TextView")
+
+    @Test fun a_blocked_subreddit_by_address_or_by_the_reddit_screen_you_are_on() {
+        // Mobile web: the address, the same rule as on a PC.
         assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "reddit.com/r/Drama/comments/1"), state(reddit)) is Decision.Block)
+        assertTrue(engine.decide(FakeScreen("com.android.chrome", url = "m.reddit.com/r/drama/"), state(reddit)) is Decision.Block)
         assertNull(engine.decide(FakeScreen("com.android.chrome", url = "reddit.com/r/aww"), state(reddit)))
-        assertTrue(engine.decide(FakeScreen("com.reddit.frontpage", labels = listOf(Label("r/drama", null, 0.08f))), state(reddit)) is Decision.Block)
-        assertNull(engine.decide(FakeScreen("com.reddit.frontpage", labels = listOf(Label("r/drama", null, 0.55f))), state(reddit)))
+        // The app: its page, a post from it; never its post in the home feed or a search suggestion.
+        val page = listOf(view(null, 0f, "feed_lazy_column"), view(null, 0.18f, desc = "r/Drama has 2.4M members."))
+        assertTrue(engine.decide(FakeScreen("com.reddit.frontpage", views = page), state(reddit)) is Decision.Block)
+        val post = listOf(view(null, 0f, "comment_lazy_column"), view("r/Drama", 0.1f, "creditBar_primary_nameplate"), view("Big fight", 0.15f, "post_title"))
+        assertTrue(engine.decide(FakeScreen("com.reddit.frontpage", views = post), state(reddit)) is Decision.Block)
+        val feed = listOf(view(null, 0f, "home_tab_bar"), view(null, 0f, "feed_lazy_column"), view("r/Drama", 0.05f), view("Big fight", 0.08f))
+        assertNull(engine.decide(FakeScreen("com.reddit.frontpage", views = feed), state(reddit)))
+        val search = listOf(view("dra", 0.05f, "search_field"), view("r/Drama", 0.19f, "search_suggestion_subreddit"))
+        assertNull(engine.decide(FakeScreen("com.reddit.frontpage", views = search), state(reddit)))
+        val other = listOf(view(null, 0f, "feed_lazy_column"), view(null, 0.18f, desc = "r/aww has 37M members."))
+        assertNull(engine.decide(FakeScreen("com.reddit.frontpage", views = other), state(reddit)))
     }
 
     @Test fun hide_distractions_backs_out_quietly_and_switches_feeds() {
