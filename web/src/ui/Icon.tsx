@@ -1,4 +1,5 @@
 // Material icons (outlined), the same set Ontrack uses.
+import { MdOutlineAccessibilityNew, MdOutlineLayers } from 'react-icons/md'
 import {
   MdOutlineBatteryChargingFull, MdPowerSettingsNew, MdBackspace,
   MdAdd, MdArrowBack, MdBarChart, MdBlock, MdCheck, MdCheckCircle, MdChevronLeft, MdChevronRight, MdClose,
@@ -56,6 +57,8 @@ const MAP = {
   worth: MdOutlineThumbsUpDown,
   // Filled, for the page you're on in the navigation.
   charging: MdOutlineBatteryChargingFull, power: MdPowerSettingsNew, backspace: MdBackspace,
+  // The phone's permissions card.
+  accessibility: MdOutlineAccessibilityNew, layers: MdOutlineLayers,
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,
 } satisfies Record<string, IconType>
 

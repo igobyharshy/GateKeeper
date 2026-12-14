@@ -65,6 +65,13 @@ fun GatekeeperRoot(vm: AppViewModel = viewModel()) {
     val context = LocalContext.current
     val web = remember { DashboardWeb(context) }
     DisposableEffect(web) { onDispose { web.destroy() } }
+    // Back from Settings (or any other app): the permissions card reads the phone again.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(web, lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) web.permissionsChanged() }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     // The phone's own screens, asked for by the page (GatekeeperAndroid.open).
     DisposableEffect(web, nav) {

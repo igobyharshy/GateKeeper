@@ -216,7 +216,27 @@ class DashboardWeb(context: Context) {
         view.evaluateJavascript("window.dispatchEvent(new Event('gatekeeper:synced'))", null)
     }
 
-    fun destroy() = view.destroy()
+    /** The page re-reads this phone's permissions (back from Settings, or one changed). */
+    fun permissionsChanged() {
+        view.evaluateJavascript("window.dispatchEvent(new Event('gatekeeper:permissions'))", null)
+    }
+
+    // Accessibility turned on or off (here, in Settings, or by Android): the card follows at once.
+    private val watcher = object : android.database.ContentObserver(android.os.Handler(android.os.Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = permissionsChanged()
+    }
+
+    init {
+        runCatching {
+            app.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, watcher)
+            app.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ACCESSIBILITY_ENABLED), false, watcher)
+        }
+    }
+
+    fun destroy() {
+        runCatching { app.contentResolver.unregisterContentObserver(watcher) }
+        view.destroy()
+    }
 
     /** What the web app calls (see web/src/supabase.ts and theme.ts). Runs on a WebView thread. */
     inner class Bridge {
@@ -299,6 +319,21 @@ class DashboardWeb(context: Context) {
                 put("lastSyncAt", cloud.lastSyncAt)
                 put("version", version)
                 put("permissionsLeft", left)
+                // The dashboard's permissions card (util/PermissionNudge.kt): the one problem that matters most.
+                val state = com.igobyharshy.gatekeeper.util.PermissionNudge.read(app)
+                val missing = com.igobyharshy.gatekeeper.util.PermissionNudge.missing(state)
+                put("blockingOff", missing.any { com.igobyharshy.gatekeeper.util.PermissionNudge.critical(it) })
+                com.igobyharshy.gatekeeper.util.PermissionNudge.pick(state)?.let { n ->
+                    put("nudge", JSONObject().apply {
+                        put("id", n.id.key)
+                        put("title", n.title)
+                        put("breaks", n.breaks)
+                        put("action", n.action)
+                        put("critical", n.critical)
+                        put("more", n.more)
+                        n.restrictedHelp?.let { put("restrictedHelp", it) }
+                    })
+                }
                 put("blockSeconds", st.settings.blockCountdownSeconds)
                 put("browsers", com.igobyharshy.gatekeeper.catalog.Catalog.browsers.size + st.settings.addedBrowsers.size)
                 put("strict", JSONObject().apply {
@@ -317,6 +352,10 @@ class DashboardWeb(context: Context) {
                 })
             }.toString()
         }
+
+        /** The permissions card's button: the screen that fixes [id] ("accessibility", "overlay", "appInfo"…). */
+        @JavascriptInterface
+        fun openPermission(id: String): Boolean = com.igobyharshy.gatekeeper.util.PermissionNudge.open(app, id)
 
         /** Quick Strict from the web's wait screen: lock this phone for [minutes]. Returns the end time. */
         @JavascriptInterface

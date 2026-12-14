@@ -370,3 +370,18 @@
   .tf-day.on .tf-day-w { color: inherit; }
   .tf-cell:focus-visible, .tf-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 }
+
+/* The permissions card at the top of the phone's dashboard (activity/PermissionCard.tsx): the
+   Strict Mode card's shape; an error-coloured icon while blocking can't work. */
+@media (max-width: 860px) {
+  .perm-card { display: flex; flex-direction: column; gap: var(--space-3); margin: 0 0 var(--space-3); padding: var(--space-4) var(--space-4) var(--space-2);
+    border-radius: var(--r-md); background: var(--surface-high); color: var(--on-surface); }
+  .pc-head { display: flex; align-items: flex-start; gap: var(--space-3); }
+  .pc-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
+  .perm-card.critical .pc-icon { background: var(--error-container); color: var(--on-error-container); }
+  .pc-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; padding-top: var(--space-2); }
+  .pc-title { font: var(--t-title-m); letter-spacing: 0.15px; }
+  .pc-line { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); text-wrap: pretty; }
+  .pc-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0 calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-3)); }
+  .pc-actions > .grow { flex: 1; }
+}

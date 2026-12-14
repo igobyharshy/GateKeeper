@@ -90,6 +90,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        connected = true
         store = Store.get(this)
         store.pruneStats()
         conditions = ConditionEvaluator(this, UsageTracker(this))
@@ -196,6 +197,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         ready = false
+        connected = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
         main.post { if (::timer.isInitialized) timer.stop() }
         syncer.removeCallbacks(syncNow)
@@ -481,13 +483,16 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         return essentials
     }
 
-    private companion object {
-        const val CONTENT_DELAY_MS = 250L
-        const val REPEAT_MS = 2000L
-        const val HOME_DELAY_MS = 300L
-        const val QUIET_REPEAT_MS = 800L
-        const val SYNC_MS = 10 * 60_000L
-        const val SYSTEM_UI = "com.android.systemui"
-        const val MAX_TEXTS = 40
+    companion object {
+        /** Connected and running in this process (the dashboard's permissions card, util/PermissionNudge.kt). */
+        @Volatile var connected = false
+            private set
+        private const val CONTENT_DELAY_MS = 250L
+        private const val REPEAT_MS = 2000L
+        private const val HOME_DELAY_MS = 300L
+        private const val QUIET_REPEAT_MS = 800L
+        private const val SYNC_MS = 10 * 60_000L
+        private const val SYSTEM_UI = "com.android.systemui"
+        private const val MAX_TEXTS = 40
     }
 }

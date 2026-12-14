@@ -15,6 +15,27 @@ export interface PhoneInfo {
   browsers?: number
   /** Accessibility or Display over apps is missing, so blocking doesn't work (newer apps; design.md §5). */
   blockingOff?: boolean
+  /** The one permission problem that matters most now (app/…/util/PermissionNudge.kt); absent when all is well. */
+  nudge?: PermissionNudge
+}
+
+export interface PermissionNudge {
+  id: 'accessibility' | 'stopped' | 'overlay' | 'usage' | 'battery'
+  title: string
+  /** What doesn't work without it. */
+  breaks: string
+  action: string
+  /** Blocking doesn't work until it's fixed: the card can't be put away. */
+  critical: boolean
+  /** Other problems after this one. */
+  more: number
+  /** Accessibility may be greyed out (sideloaded, Android 13+): how to allow it. */
+  restrictedHelp?: string
+}
+
+/** Opens the phone's own screen that fixes a permission ("accessibility", "overlay", "appInfo"…). */
+export const openPermission = (id: string) => {
+  try { return !!(window.GatekeeperAndroid as { openPermission?: (id: string) => boolean } | undefined)?.openPermission?.(id) } catch { return false }
 }
 
 export const inPhoneApp = () => !!window.GatekeeperAndroid
@@ -36,10 +57,12 @@ export function usePhoneInfo(): PhoneInfo | null {
     const read = () => setInfo(phoneInfo())
     const vis = () => document.visibilityState === 'visible' && read()
     window.addEventListener('gatekeeper:synced', read)
+    // Back from Settings, or Accessibility switched: the app says so (Build 45+).
+    window.addEventListener('gatekeeper:permissions', read)
     document.addEventListener('visibilitychange', vis)
     window.addEventListener('focus', read)
     const t = window.setInterval(read, 15_000)
-    return () => { window.removeEventListener('gatekeeper:synced', read); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', read); window.clearInterval(t) }
+    return () => { window.removeEventListener('gatekeeper:synced', read); window.removeEventListener('gatekeeper:permissions', read); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', read); window.clearInterval(t) }
   }, [])
   return info
 }

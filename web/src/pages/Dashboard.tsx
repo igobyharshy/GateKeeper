@@ -20,6 +20,8 @@ import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/Peri
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, WORTH, anyRated, split, worthOf, type Worth } from '../activity/worth'
 import { DashPeriod } from '../activity/period'
+import { PermissionCard } from '../activity/PermissionCard'
+import { usePhoneInfo } from '../phone'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
@@ -92,6 +94,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const [hover, setHover] = useState<string | null>(null)
   const whereRef = useRef<HTMLDivElement>(null)
   const phone = useNarrow()
+  const phoneInfo = usePhoneInfo()
   const toPartners = useBack('/partners')
 
   const n = daysBetween(start, last) + 1
@@ -254,6 +257,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   return (
     <DashPeriod.Provider value={period}>
       {head}
+      {phone && !lens.readOnly && <PermissionCard nudge={phoneInfo?.nudge} />}
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
 
