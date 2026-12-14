@@ -118,7 +118,7 @@ STATES = [
     ("g6-categories", "editor-regex-bad", f"/categories/{CAT['Video']}", {"sheet": True, "acts": [tap(".cat-rules .lrow-main"), wait(300), lambda p: p.locator(".dialog select").nth(1).select_option("regex"), fill(".dialog input", "(shorts"), wait(200)]}),
     ("g6-categories", "editor-long-name", "/categories/00000000-0000-4000-9000-000000000099", {"fx": {"categories": many_categories()}}),
     ("g6-categories", "editor-gone", "/categories/00000000-0000-4000-9000-0000000000ff", {}),
-    ("g6-categories", "list-reorder", "/categories", {"acts": [lambda p: p.get_by_role("button", name="Reorder").click(), wait(300)]}),
+    ("g6-categories", "editor-move-to", "/categories", {"acts": [lambda p: p.locator(".cat-row .lrow-main").first.click(), wait(800), lambda p: p.get_by_role("button", name="Move to…").click(), wait(400)]}),
     ("g6-categories", "editor-locked", f"/categories/{CAT['Social media']}", {"fx": {"settings": settings(strict=LOCKED)}}),
     ("g6-categories", "not-sorted", "/categories/__uncategorized__", {}),
     ("g6-categories", "not-sorted-locked", "/categories/__uncategorized__", {"fx": {"settings": settings(strict=LOCKED)}}),

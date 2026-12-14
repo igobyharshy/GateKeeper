@@ -15,6 +15,7 @@ import { CategoryList } from '../settings/categories/List'
 import { CategoryEditor } from '../settings/categories/Editor'
 import { NotSortedList } from '../settings/categories/NotSorted'
 import { NEW, type CatOption, type CatRow, type ItemRow, type TestResult } from '../settings/categories/model'
+import { moveOptions, useMoveCategory } from '../settings/categories/tree'
 import { CATEGORY_COLORS, cleanRules as clean, useCategoryDraft, useDeleteCategory, useFailure } from '../settings/categories/useCategoryDraft'
 
 const LOCKED_LINE = 'Categories can’t change while Strict Mode is on.'
@@ -45,7 +46,7 @@ function useOptions(exclude: Set<string> = new Set()): CatOption[] {
 }
 
 function ListPhone({ usage }: { usage: Usage }) {
-  const { catIndex, categories, settings, loaded, reload } = useStore()
+  const { catIndex, categories, settings, loaded } = useStore()
   const { locked } = useLock()
   const nav = useNavigate()
   const back = useBack('/settings')
@@ -62,19 +63,7 @@ function ListPhone({ usage }: { usage: Usage }) {
     }
   }
   walk(null, 0)
-  const move = async (id: string, dir: -1 | 1) => {
-    const p = catIndex.byId.get(id)?.parent_id ?? null
-    const list = [...(catIndex.children.get(p && catIndex.byId.has(p) ? p : null) ?? [])]
-    const at = list.findIndex((c) => c.id === id)
-    const to = at + dir
-    if (at < 0 || to < 0 || to >= list.length) return
-    ;[list[at], list[to]] = [list[to], list[at]]
-    const changed = list.map((c, i) => ({ c, i })).filter(({ c, i }) => c.position !== i)
-    const res = await Promise.all(changed.map(({ c, i }) => supabase.from('categories').update({ position: i }).eq('id', c.id)))
-    const err = res.find((r) => r.error)?.error
-    fail(err ? err.message : null, () => void move(id, dir))
-    await reload()
-  }
+  const move = useMoveCategory(fail)
   const test = (q: string): TestResult => {
     const subject = { app: q, appName: q, title: q, domain: q.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0], url: q, page: q }
     const win = categorize(subject, catIndex)
@@ -94,7 +83,7 @@ function ListPhone({ usage }: { usage: Usage }) {
       notice={<StrictBanner lockedLine={LOCKED_LINE} />}
       notSorted={{ seconds: usage.pending ? null : usage.byCategory.get(UNCATEGORIZED) ?? 0, feeling: bandOf(settings?.uncategorized_rating ?? 5).name }}
       onOpen={(id) => nav(`/categories/${id}`)} onNotSorted={() => nav(`/categories/${UNCATEGORIZED}`)} onNew={() => nav(`/categories/${NEW}`)}
-      onMove={(id, dir) => void move(id, dir)} test={test} />
+      onDrop={(id, drop) => void move(id, drop)} test={test} />
   )
 }
 
@@ -112,7 +101,8 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
     if (draft?.id) walk(draft.id)
     return out
   }, [catIndex, draft?.id])
-  const parents = useOptions(new Set([...(draft?.id ? [draft.id] : []), ...descendants]))
+  const move = useMoveCategory(fail)
+  const places = useMemo(() => (draft?.id ? moveOptions(categories, draft.id).map((o) => ({ ...o, key: o.target.kind === 'into' ? `in:${o.target.parent ?? ''}` : o.target.kind })) : []), [categories, draft?.id])
   const others = useOptions(new Set(draft?.id ? [draft.id] : []))
 
   const setRules = async (catId: string, rules: Rule[]) => {
@@ -150,7 +140,7 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
   return (
     <CategoryEditor cat={draft} status={status} locked={locked} save={save} onBack={back} colors={CATEGORY_COLORS}
       notice={<StrictBanner lockedLine={LOCKED_LINE} />}
-      parents={parents} others={others} insideCount={descendants.size} preview={preview}
+      places={places} onPlace={(to) => { if (draft?.id) void move(draft.id, to) }} others={others} insideCount={descendants.size} preview={preview}
       inherit={parent ? { name: parent.name, rating: ratingOf(parent.id, catIndex) } : null}
       alsoIn={(rule) => categories.filter((c) => c.id !== draft?.id && (c.rules ?? []).some((r) => sameRule(r, rule))).map((c) => ({ id: c.id, name: c.name }))}
       onChange={change}

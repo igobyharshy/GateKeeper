@@ -57,9 +57,10 @@ export function useCategoryDraft(id: string) {
       nav(`/categories/${newId}`, { replace: true, state: { editorKey: loc.pathname } })
       return
     }
-    const before = categories.find((c) => c.id === d.id)
-    const moved = before && before.parent_id !== d.parentId
-    const res = await supabase.from('categories').update(moved ? { ...row, position: catIndex.children.get(d.parentId)?.length ?? 0 } : row).eq('id', d.id)
+    // Where it sits is changed only by dragging or "Move to…" (settings/categories/tree.ts), never
+    // here: a write still waiting must not put it back where it was.
+    const { parent_id: _parent, ...fields } = row
+    const res = await supabase.from('categories').update(fields).eq('id', d.id)
     busy.current--
     fail(res.error ? res.error.message : null, () => void write(latest.current ?? d))
     if (busy.current === 0) await reload()

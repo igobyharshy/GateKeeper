@@ -12,6 +12,10 @@ import { haptic } from '../../ui/haptic'
 import { AutoField, Dot, Note, PickSheet, SaveError } from '../parts'
 import type { SaveState } from '../You'
 import { KINDS, OPS, defaultOp, placeholder, type CatDraft, type CatOption, type ItemRow } from './model'
+import type { MoveTarget } from './tree'
+
+/** A place "Move to…" offers (see moveOptions in tree.ts). */
+export interface PlaceOption { key: string; target: MoveTarget; label: string; depth: number; current: boolean; color?: string | null }
 
 export interface CategoryEditorProps {
   cat: CatDraft | null
@@ -20,8 +24,9 @@ export interface CategoryEditorProps {
   locked: boolean
   notice?: ReactNode
   colors: string[]
-  /** Categories it can sit inside (never itself or what's inside it). */
-  parents: CatOption[]
+  /** "Move to…": up or down a place, the top level, or inside another it may go in. */
+  places: PlaceOption[]
+  onPlace: (to: MoveTarget) => void
   /** Every other category, for "Move to…". */
   others: CatOption[]
   /** Set when it sits inside another: that one's name and feeling, which it takes until it has its own. */
@@ -48,6 +53,7 @@ export function CategoryEditor(p: CategoryEditorProps) {
   // Long-press a rule to pick rules (their indexes); the top bar becomes the selection bar.
   const [sel, setSel] = useState<Set<number> | null>(null)
   const [moving, setMoving] = useState<Rule[] | null>(null)
+  const [placing, setPlacing] = useState(false)
   const isNew = !cat?.id
   const title = status === 'gone' ? 'Category' : cat?.name.trim() || (isNew ? 'New category' : 'Untitled')
   const picked = cat && sel ? cat.rules.filter((_, i) => sel.has(i)) : []
@@ -65,7 +71,10 @@ export function CategoryEditor(p: CategoryEditorProps) {
         </>
       ) : (
         <TopBar title={title} back={p.onBack}
-          actions={!isNew && !locked && status === 'ready' ? <IBtn icon="trash" label="Delete category" onClick={() => setAsking(true)} /> : null} />
+          actions={!isNew && !locked && status === 'ready' ? <>
+            <IBtn icon="move" label="Move to…" onClick={() => setPlacing(true)} />
+            <IBtn icon="trash" label="Delete category" onClick={() => setAsking(true)} />
+          </> : null} />
       )}
       {p.notice}
       {status === 'loading' || !cat ? (
@@ -93,12 +102,9 @@ export function CategoryEditor(p: CategoryEditorProps) {
           <SectionHeader title="Last 7 days" />
           <Preview rows={p.preview} />
 
-          <SectionHeader title="Where it sits" />
+          <SectionHeader title="Colour" />
           <div className="set-fields">
-            <Select label="Inside" value={cat.parentId ?? ''} disabled={locked} onChange={(v) => { haptic('tick'); p.onChange({ parentId: v || null }) }}
-              options={[{ value: '', label: 'Nothing (top level)' }, ...p.parents.map((o) => ({ value: o.id, label: o.label }))]} />
             <div className="col gap-4">
-              <span className="t-bm c-muted">Colour</span>
               <div className="color-row" role="radiogroup" aria-label="Colour">
                 {p.colors.map((c, i) => (
                   <button key={c} type="button" role="radio" aria-checked={cat.color === c} aria-label={`Colour ${i + 1}`} disabled={locked}
@@ -110,6 +116,12 @@ export function CategoryEditor(p: CategoryEditorProps) {
             </div>
           </div>
         </div>
+      )}
+      {placing && cat?.id && (
+        <PickSheet title={`Move ${cat.name || 'this category'} to`} onClose={() => setPlacing(false)} value={p.places.find((o) => o.current)?.key ?? null}
+          onPick={(key) => { const o = p.places.find((x) => x.key === key); setPlacing(false); if (o && !o.current) { haptic('tick'); p.onPlace(o.target) } }}
+          options={p.places.map((o) => ({ value: o.key, label: o.label, indent: o.depth, sub: o.target.kind === 'into' && o.target.parent === null ? 'Not inside anything' : undefined,
+            lead: o.target.kind === 'up' ? <Icon name="arrowUp" /> : o.target.kind === 'down' ? <Icon name="arrowDown" /> : o.target.kind === 'into' && o.target.parent === null ? <Icon name="category" /> : <Dot color={o.color ?? 'var(--outline-variant)'} /> }))} />
       )}
       {moving && (
         <PickSheet title={moving.length === 1 ? 'Move to' : `Move ${moving.length} rules to`} onClose={() => setMoving(null)} value={null}

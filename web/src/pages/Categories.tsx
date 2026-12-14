@@ -1,5 +1,5 @@
 // Categories: sort time any way you like and rate how you feel about each one (0–10).
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CATEGORY_COLORS, useCategoryDraft, useDeleteCategory } from '../settings/categories/useCategoryDraft'
 import { SaveError } from '../settings/parts'
@@ -11,6 +11,9 @@ import type { Category } from '../../../shared/model'
 import { describeRule, ruleMatches, sameRule, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
 import { RuleList } from '../components/RuleEditor'
+import { descendantsOf, visibleRows } from '../../../shared/catTree'
+import { useTreeDrag } from '../settings/categories/useTreeDrag'
+import { moveOptions, useClosed, useMoveCategory } from '../settings/categories/tree'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
 import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useEsc, useNarrow } from '../ui/kit'
@@ -80,67 +83,19 @@ export default function Categories() {
 }
 
 function Tree({ selected, week, onPick }: { selected: string; week: Map<string, number>; onPick: (id: string) => void }) {
-  const { catIndex, settings, reload, toast, loaded, categories } = useStore()
+  const { catIndex, settings, loaded, categories } = useStore()
+  const { locked } = useLock()
   const narrow = useNarrow()
   useEffect(() => { if (loaded) rememberCount('categories', categories.length + 1) }, [loaded, categories.length])
-  const [closed, setClosed] = useState<Set<string>>(new Set())
-  // Drag a category up or down among its siblings; the order is yours, not alphabetical.
-  const [drag, setDrag] = useState<string | null>(null)
-  const [drop, setDrop] = useState<{ id: string; after: boolean } | null>(null)
-  const parentOf = (id: string) => catIndex.byId.get(id)?.parent_id ?? null
-  const move = async (id: string, target: string, after: boolean) => {
-    const p = parentOf(id)
-    if (id === target || parentOf(target) !== p) return
-    const list = (catIndex.children.get(p && catIndex.byId.has(p) ? p : null) ?? []).filter((c) => c.id !== id)
-    const at = list.findIndex((c) => c.id === target) + (after ? 1 : 0)
-    list.splice(at, 0, catIndex.byId.get(id)!)
-    const changed = list.map((c, i) => ({ c, i })).filter(({ c, i }) => c.position !== i)
-    const res = await Promise.all(changed.map(({ c, i }) => supabase.from('categories').update({ position: i }).eq('id', c.id)))
-    const err = res.find((r) => r.error)
-    if (err?.error) toast(err.error.message)
-    await reload()
-  }
+  const [closed, toggle] = useClosed()
+  const rows = useMemo(() => visibleRows(categories, closed), [categories, closed])
+  const move = useMoveCategory()
+  // Drag a row: up or down to reorder, onto another to put it inside, left or right to change level.
+  const { box, state, rowDown, handleDown } = useTreeDrag({ cats: categories, rows, indent: INDENT, disabled: locked, onDrop: (id, drop) => void move(id, drop) })
   // Arrows only when something is nested; otherwise names start at the card's edge.
   const nested = categories.some((c) => c.parent_id && catIndex.byId.has(c.parent_id))
-  const rows: ReactNode[] = []
-  const walk = (parent: string | null, depth: number) => {
-    for (const c of catIndex.children.get(parent) ?? []) {
-      const kids = (catIndex.children.get(c.id) ?? []).length > 0
-      const isClosed = closed.has(c.id)
-      const sibling = drag && drag !== c.id && parentOf(drag) === parentOf(c.id)
-      rows.push(
-        <div key={c.id} className={cx('cat-node state', selected === c.id && 'sel', drag === c.id && 'dragging', drop?.id === c.id && (drop.after ? 'drop-after' : 'drop-before'))}
-          style={{ paddingLeft: `calc(var(--space-3) + ${depth * 18}px)` }} role="button" tabIndex={0} draggable
-          onDragStart={(e) => { setDrag(c.id); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.id) }}
-          onDragEnd={() => { setDrag(null); setDrop(null) }}
-          onDragOver={(e) => {
-            if (!sibling) return
-            e.preventDefault()
-            const r = e.currentTarget.getBoundingClientRect()
-            const after = e.clientY > r.top + r.height / 2
-            if (drop?.id !== c.id || drop.after !== after) setDrop({ id: c.id, after })
-          }}
-          onDrop={(e) => { e.preventDefault(); if (drag && drop) void move(drag, drop.id, drop.after); setDrag(null); setDrop(null) }}
-          onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
-          <Icon name="drag" size={16} className="grip" />
-          {nested && <span className="tw" onClick={(e) => {
-            if (!kids) return
-            e.stopPropagation()
-            const n = new Set(closed)
-            if (isClosed) n.delete(c.id)
-            else n.add(c.id)
-            setClosed(n)
-          }}>{kids ? <Icon name={isClosed ? 'chevRight' : 'chevDown'} /> : null}</span>}
-          <span className="sw" style={{ background: c.color ?? bandOf(ratingOf(c.id, catIndex)).color }} />
-          <span className="t-bm">{c.name}</span>
-          <span className="t-bs band-word" style={{ '--band': bandOf(ratingOf(c.id, catIndex)).color } as CSSProperties}>{bandOf(ratingOf(c.id, catIndex)).name}</span>
-          <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
-        </div>,
-      )
-      if (!isClosed) walk(c.id, depth + 1)
-    }
-  }
-  walk(null, 0)
+  const dragging = state?.id ?? null
+  const inside = useMemo(() => (dragging ? descendantsOf(dragging, catIndex.children) : new Set<string>()), [dragging, catIndex])
   if (narrow && !loaded) return (
     <div className="cat-tree">
       <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
@@ -148,9 +103,33 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
     </div>
   )
   return (
-    <div className="cat-tree">
+    <div className={cx('cat-tree', dragging && 'is-dragging')} ref={box}>
       <div className="row t-bs c-muted cat-tree-head"><span className="grow" /><span>Last 7 days</span></div>
-      {rows}
+      {rows.map(({ id, depth }) => {
+        const c = catIndex.byId.get(id)!
+        const kids = (catIndex.children.get(c.id) ?? []).length > 0
+        const isClosed = closed.has(c.id)
+        const band = bandOf(ratingOf(c.id, catIndex))
+        return (
+          <div key={c.id} data-row-id={c.id} role="button" tabIndex={0} aria-current={selected === c.id ? 'true' : undefined}
+            className={cx('cat-node state', selected === c.id && 'sel', (dragging === c.id || inside.has(c.id)) && 'dragging', state?.drop?.kind === 'into' && state.drop.row === c.id && 'drop-into')}
+            style={{ paddingLeft: `calc(var(--space-3) + ${depth * INDENT}px)` }}
+            onPointerDown={rowDown(c.id)} onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
+            {!locked && <span className="grip" onPointerDown={handleDown(c.id)} aria-hidden><Icon name="drag" size={16} /></span>}
+            {nested && (kids ? (
+              <button type="button" className="tw" data-nodrag aria-expanded={!isClosed} aria-label={`${isClosed ? 'Show' : 'Hide'} what’s inside ${c.name}`}
+                onClick={(e) => { e.stopPropagation(); toggle(c.id) }}>
+                <Icon name={isClosed ? 'chevRight' : 'chevDown'} />
+              </button>
+            ) : <span className="tw" />)}
+            <span className="sw" style={{ background: c.color ?? band.color }} />
+            <span className="t-bm">{c.name}</span>
+            <span className="t-bs band-word" style={{ '--band': band.color } as CSSProperties}>{band.name}</span>
+            <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
+          </div>
+        )
+      })}
+      {state?.line && <div className="tree-line" style={{ top: state.line.top, left: `calc(var(--space-3) + ${state.line.left}px)` }} aria-hidden />}
       <div className={cx('cat-node state', selected === UNCATEGORIZED && 'sel')} role="button" tabIndex={0} onClick={() => onPick(UNCATEGORIZED)} onKeyDown={(e) => e.key === 'Enter' && onPick(UNCATEGORIZED)} style={{ paddingLeft: 'var(--space-3)' }}>
         {nested && <span className="tw" />}
         <span className="sw" style={{ background: 'var(--outline-variant)' }} />
@@ -158,9 +137,17 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
         <span className="t-bs band-word" style={{ '--band': bandOf(settings?.uncategorized_rating ?? 5).color } as CSSProperties}>{bandOf(settings?.uncategorized_rating ?? 5).name}</span>
         <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(UNCATEGORIZED) ? fmtDuration(week.get(UNCATEGORIZED)!) : ''}</span>
       </div>
+      {state && <DragGhost name={catIndex.byId.get(state.id)?.name ?? ''} x={state.x} y={state.y} />}
     </div>
   )
 }
+
+/** The category being dragged, under the pointer. */
+export function DragGhost({ name, x, y }: { name: string; x: number; y: number }) {
+  return <div className="drag-ghost t-ll" style={{ transform: `translate(${x + 12}px, ${y + 12}px)` }} aria-hidden>{name}</div>
+}
+
+const INDENT = 18
 
 /** Type anything and see which category wins, and why. */
 function Tester() {
@@ -213,7 +200,6 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
     const walk = (p: string) => (catIndex.children.get(p) ?? []).forEach((k) => { descendants.add(k.id); walk(k.id) })
     walk(existing.id)
   }
-  const parentOptions = [{ value: '', label: 'None (top level)' }, ...categories.filter((x) => x.id !== id && !descendants.has(x.id)).map((x) => ({ value: x.id, label: pathOf(x.id, catIndex).map((p) => p.name).join(' › ') }))]
 
   // Preview with the rules being edited: what would land here.
   const preview = useMemo(() => {
@@ -272,13 +258,13 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
     <div className="card pad cat-ed" style={{ gap: 18 }} ref={card}>
       <div className="card-head">
         <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
+        {!isNew && !locked && <PlaceMenu id={existing!.id} name={existing!.name} />}
         {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={() => setAsking(true)} />}
       </div>
       <SaveError {...save} />
       {/* Locked by Strict Mode: the banner above says why; nothing here can change. */}
-      <div className="grid two" style={{ gap: 12 }} inert={locked}>
+      <div className="cat-name" inert={locked}>
         <Field label="Name" value={c.name ?? ''} onChange={(name) => change({ name })} autoFocus={isNew} />
-        <Select value={c.parent_id ?? ''} onChange={(v) => change({ parentId: v || null })} options={parentOptions} label="Inside" />
       </div>
       <div className="col gap-8" inert={locked}>
         <span className="t-ts">Colour</span>
@@ -387,6 +373,55 @@ function UncategorizedPane({ items }: { items: Item[] }) {
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * "Move to…" for a category: up or down a place, the top level, or inside another (never inside
+ * itself, nor deeper than three levels). The keyboard's way to do what dragging does.
+ */
+function PlaceMenu({ id, name }: { id: string; name: string }) {
+  const { categories, catIndex } = useStore()
+  const move = useMoveCategory()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const first = useRef<HTMLButtonElement>(null)
+  useEsc(() => setOpen(false), open)
+  useEffect(() => {
+    if (!open) return
+    first.current?.focus()
+    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', out, true)
+    return () => document.removeEventListener('pointerdown', out, true)
+  }, [open])
+  const opts = moveOptions(categories, id)
+  const steps = opts.filter((o) => o.target.kind !== 'into')
+  const places = opts.filter((o) => o.target.kind === 'into')
+  const item = (o: (typeof opts)[number], i: number) => {
+    const into = o.target.kind === 'into' ? o.target.parent : undefined
+    return (
+    <button key={o.target.kind === 'into' ? `in:${into}` : o.target.kind} ref={i === 0 ? first : undefined} type="button" role="menuitemradio" aria-checked={o.current}
+      className="menu-item" style={o.depth > 1 ? { paddingLeft: `calc(var(--space-3) + ${(o.depth - 1) * 16}px)` } : undefined}
+      onClick={() => { setOpen(false); if (!o.current) void move(id, o.target) }}>
+      {o.target.kind === 'up' ? <Icon name="arrowUp" size={18} /> : o.target.kind === 'down' ? <Icon name="arrowDown" size={18} />
+        : !into ? <Icon name="category" size={18} /> : <span className="sw" style={{ background: o.color ?? bandOf(ratingOf(into, catIndex)).color }} />}
+      <span className="grow ellipsis">{o.label}</span>
+      {o.current && <Icon name="check" size={18} className="c-primary" />}
+    </button>
+    )
+  }
+  return (
+    <div className="pop-wrap" ref={box}>
+      <IBtn icon="move" label={`Move ${name} to…`} onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" />
+      {open && (
+        <div className="menu cat-move-menu end" role="menu" aria-label={`Move ${name} to`}>
+          {steps.map(item)}
+          {steps.length > 0 && <div className="menu-sep" role="separator" />}
+          <span className="menu-label t-ll c-muted">Inside</span>
+          {places.map((o, i) => item(o, i + steps.length))}
+        </div>
+      )}
     </div>
   )
 }

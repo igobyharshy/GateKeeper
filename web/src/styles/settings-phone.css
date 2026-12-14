@@ -90,8 +90,14 @@
   .cat-rows > .lrow.depth-1 { padding-left: calc(var(--space-4) + var(--space-4)); }
   .cat-rows > .lrow.depth-2 { padding-left: calc(var(--space-4) + 2 * var(--space-4)); }
   .cat-rows > .lrow.depth-3 { padding-left: calc(var(--space-4) + 3 * var(--space-4)); }
-  .cat-move { display: flex; gap: 0; margin-right: calc(-1 * var(--space-2)); }
-  .cat-move .ibtn:disabled { opacity: 0.38; }
+  /* Drag to reorder and nest: a fold button before a parent, a handle at the end (hold the row, or
+     press the handle). The page doesn't scroll while a row is held. */
+  .cat-rows .cat-row { gap: var(--space-3); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  .cat-rows .cat-fold { flex: none; width: 48px; height: 48px; margin: 0 calc(-1 * var(--space-3)) 0 calc(-1 * var(--space-3)); display: grid; place-items: center; }
+  .cat-rows .cat-handle { flex: none; width: 48px; height: 48px; margin-right: calc(-1 * var(--space-3)); display: grid; place-items: center;
+    color: var(--on-surface-variant); touch-action: none; cursor: grab; }
+  .cat-rows .cat-row.dragging { opacity: 0.45; }
+  .cat-rows .cat-row.drop-into { border-radius: var(--r-md); }
   .cat-page .sec-head > .t-bs { margin-right: var(--space-3); }
 
   /* Where does it go? */
