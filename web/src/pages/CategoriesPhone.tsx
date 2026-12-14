@@ -1,6 +1,6 @@
 // Categories on a phone: wires the screens in web/src/settings/categories/ to the store and
 // Supabase. Computers keep their own page (Categories.tsx). Every change saves as it's made.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { StrictBanner, useLock } from '../strict'
@@ -14,10 +14,9 @@ import { rememberCount, useBack } from '../ui/kit'
 import { CategoryList } from '../settings/categories/List'
 import { CategoryEditor } from '../settings/categories/Editor'
 import { NotSortedList } from '../settings/categories/NotSorted'
-import { NEW, type CatDraft, type CatOption, type CatRow, type ItemRow, type TestResult } from '../settings/categories/model'
-import type { SaveState } from '../settings/You'
+import { NEW, type CatOption, type CatRow, type ItemRow, type TestResult } from '../settings/categories/model'
+import { CATEGORY_COLORS, cleanRules as clean, useCategoryDraft, useDeleteCategory, useFailure } from '../settings/categories/useCategoryDraft'
 
-export const CATEGORY_COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
 const LOCKED_LINE = 'Categories can’t change while Strict Mode is on.'
 
 interface Usage { items: Item[]; byCategory: Map<string, number>; pending: boolean }
@@ -28,12 +27,6 @@ export function CategoriesPhone({ id, usage }: { id?: string; usage: Usage }) {
   if (id === UNCATEGORIZED) return <NotSortedPhone usage={usage} />
   // A new category keeps its page (and the field you're typing in) when it's created and gets its address.
   return <EditorPhone key={state?.editorKey ?? id} id={id} usage={usage} />
-}
-
-/** A failed write: its message and a retry of the same thing. */
-function useFailure(): [SaveState, (msg: string | null, retry?: () => void) => void] {
-  const [f, setF] = useState<{ msg: string; retry?: () => void } | null>(null)
-  return [{ error: f?.msg ?? null, onRetry: f?.retry ? () => { setF(null); f.retry!() } : undefined }, (msg, retry) => setF(msg ? { msg, retry } : null)]
 }
 
 /** Every category in tree order, as options to pick. */
@@ -105,29 +98,13 @@ function ListPhone({ usage }: { usage: Usage }) {
   )
 }
 
-const clean = (rules: Rule[]) => rules
-  .map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) }))
-  .filter((r) => r.value)
-  .map((r) => (r.and.length ? r : (({ and: _and, ...rest }) => rest)(r)))
-
 function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
   const { categories, catIndex, loaded, reload, toast } = useStore()
   const { locked } = useLock()
   const nav = useNavigate()
-  const loc = useLocation()
   const back = useBack('/categories')
-  const [save, fail] = useFailure()
-  const seed = (loc.state ?? null) as { name?: string; rule?: Rule } | null
-  const existing = id === NEW ? undefined : categories.find((c) => c.id === id)
-  const fromCat = (c: Category): CatDraft => ({ id: c.id, name: c.name, rating: c.rating, color: c.color ?? CATEGORY_COLORS[6], parentId: c.parent_id, rules: c.rules ?? [] })
-  const [draft, setDraft] = useState<CatDraft | null>(() => (existing ? fromCat(existing)
-    : id === NEW ? { id: null, name: seed?.name ?? '', rating: 5, color: CATEGORY_COLORS[6], parentId: null, rules: seed?.rule ? [seed.rule] : [] } : null))
-  // Writes waiting or on their way: the draft is ahead of the store until they've landed.
-  const busy = useRef(0)
-  const timer = useRef<number | undefined>(undefined)
-  const latest = useRef(draft)
-  latest.current = draft
-  useEffect(() => { if (existing && busy.current === 0 && !timer.current) setDraft(fromCat(existing)) }, [existing]) // eslint-disable-line react-hooks/exhaustive-deps
+  const { draft, change, save, fail, cancelPending } = useCategoryDraft(id)
+  const removeCategory = useDeleteCategory(fail)
 
   const descendants = useMemo(() => {
     const out = new Set<string>()
@@ -137,46 +114,6 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
   }, [catIndex, draft?.id])
   const parents = useOptions(new Set([...(draft?.id ? [draft.id] : []), ...descendants]))
   const others = useOptions(new Set(draft?.id ? [draft.id] : []))
-
-  const write = async (d: CatDraft) => {
-    busy.current++
-    const row = { name: d.name.trim() || 'Untitled', rating: d.rating, color: d.color, parent_id: d.parentId, rules: clean(d.rules) }
-    if (!d.id) {
-      const position = catIndex.children.get(d.parentId)?.length ?? 0
-      const res = await supabase.from('categories').insert({ ...row, position }).select('id').single()
-      busy.current--
-      if (res.error) { fail(res.error.message, () => void write(latest.current ?? d)); return }
-      fail(null)
-      const newId = (res.data as { id: string }).id
-      setDraft((cur) => (cur ? { ...cur, id: newId } : cur))
-      await reload()
-      nav(`/categories/${newId}`, { replace: true, state: { editorKey: loc.pathname } })
-      return
-    }
-    const before = categories.find((c) => c.id === d.id)
-    const moved = before && before.parent_id !== d.parentId
-    const res = await supabase.from('categories').update(moved ? { ...row, position: catIndex.children.get(d.parentId)?.length ?? 0 } : row).eq('id', d.id)
-    busy.current--
-    fail(res.error ? res.error.message : null, () => void write(latest.current ?? d))
-    if (busy.current === 0) await reload()
-  }
-  const creating = useRef(false)
-  const change = (patch: Partial<CatDraft>) => {
-    if (!draft) return
-    const next = { ...draft, ...patch }
-    setDraft(next)
-    // A new category exists once it has a name; until then its choices wait in the draft.
-    if (!next.id) {
-      if (next.name.trim() && !creating.current) { creating.current = true; void write(next).finally(() => { creating.current = false }) }
-      return
-    }
-    window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => { timer.current = undefined; void write(latest.current!) }, 400)
-  }
-  // Leaving with a change still waiting: write it now.
-  useEffect(() => () => { if (timer.current) { window.clearTimeout(timer.current); timer.current = undefined; if (latest.current?.id) void write(latest.current) } }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  // Opened from Not sorted with a name and a rule: it's ready, so it exists.
-  useEffect(() => { if (id === NEW && seed?.name && draft && !draft.id) change({}) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const setRules = async (catId: string, rules: Rule[]) => {
     const res = await supabase.from('categories').update({ rules: clean(rules) }).eq('id', catId)
@@ -248,19 +185,8 @@ function EditorPhone({ id, usage }: { id: string; usage: Usage }) {
       }}
       onDelete={async () => {
         if (!draft?.id) return
-        // Kept for Undo: the category and everything inside it, parents first.
-        const gone = [draft.id, ...descendants].map((cid) => categories.find((c) => c.id === cid)).filter(Boolean) as Category[]
-        gone.sort((a, b) => (catIndex.depth.get(a.id) ?? 0) - (catIndex.depth.get(b.id) ?? 0))
-        window.clearTimeout(timer.current); timer.current = undefined
-        const res = await supabase.from('categories').delete().eq('id', draft.id)
-        if (res.error) { fail(res.error.message); return }
-        await reload()
-        nav('/categories', { replace: true })
-        toast(`${draft.name || 'Category'} deleted`, { action: { label: 'Undo', run: async () => {
-          const r = await supabase.from('categories').insert(gone.map(({ kind: _kind, ...c }) => c))
-          if (r.error) toast(r.error.message)
-          await reload()
-        } } })
+        cancelPending()
+        if (await removeCategory(draft.id, draft.name, descendants)) nav('/categories', { replace: true })
       }} />
   )
 }

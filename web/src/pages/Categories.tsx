@@ -1,6 +1,8 @@
 // Categories: sort time any way you like and rate how you feel about each one (0–10).
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { CATEGORY_COLORS, useCategoryDraft, useDeleteCategory } from '../settings/categories/useCategoryDraft'
+import { SaveError } from '../settings/parts'
 import { useStore } from '../store'
 import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
@@ -17,12 +19,14 @@ import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { CategoriesPhone } from './CategoriesPhone'
 
-const COLORS = ['#c62828', '#e8710a', '#c49000', '#6b7a2a', '#2e7d32', '#00796b', '#0b57d0', '#495d92', '#6750a4', '#c2185b', '#7a5a2e', '#546e7a']
+const COLORS = CATEGORY_COLORS
 const NEW = 'new'
 
 export default function Categories() {
   const { id } = useParams()
   const nav = useNavigate()
+  // A new category keeps its editor (and the field you're typing in) when it's created and gets its address.
+  const editorKey = (useLocation().state as { editorKey?: string } | null)?.editorKey
   const { categories, catIndex, settings, deviceMap, loaded } = useStore()
   const today = todayKey(settings?.day_start_minute ?? 0)
   const { days, loading: usageLoading } = useDays(addKey(today, -6), addKey(today, 1))
@@ -68,7 +72,7 @@ export default function Categories() {
           <Tester />
         </div>
         {phone ? null : selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
-          <Editor key={selected} id={selected} items={week.stats.items} usagePending={usagePending} />
+          <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
         )}
       </div>
     </>
@@ -198,10 +202,10 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   const nav = useNavigate()
   const isNew = id === NEW
   const existing = categories.find((c) => c.id === id)
-  // "Add to… › New category…" in the uncategorized list hands over a name and its first rule.
-  const seed = (useLocation().state ?? null) as { name?: string; rule?: Rule } | null
-  const [c, setC] = useState<Partial<Category>>(existing ?? { name: seed?.name ?? '', rating: 5, rules: seed?.rule ? [seed.rule] : [], parent_id: null, color: COLORS[6] })
-  useEffect(() => { if (existing) setC(existing) }, [existing])
+  // Saved as it changes (the phone's writer): no Save button. A new one exists once it has a name.
+  const { draft, change, save, fail, cancelPending } = useCategoryDraft(id)
+  const removeCategory = useDeleteCategory(fail)
+  const c = { name: draft?.name ?? '', parent_id: draft?.parentId ?? null, color: draft?.color, rating: draft?.rating ?? null, rules: (draft?.rules ?? []) as Rule[], position: existing?.position }
   const parentRating = c.parent_id ? ratingOf(c.parent_id, catIndex) : 5
   const descendants = new Set<string>()
   if (existing) {
@@ -237,21 +241,6 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   const [asking, setAsking] = useState(false)
   if (!existing && !isNew) return null // the gate (Editor) shows the skeleton or the message
 
-  const save = async () => {
-    const row = {
-      name: c.name?.trim() || 'Untitled',
-      rating: c.rating ?? null,
-      color: c.color ?? null,
-      parent_id: c.parent_id || null,
-      rules: (c.rules ?? []).map((r) => ({ ...r, value: r.value.trim(), and: (r.and ?? []).map((a) => ({ ...a, value: a.value.trim() })).filter((a) => a.value) })).filter((r) => r.value),
-      position: c.position ?? (catIndex.children.get(c.parent_id ?? null)?.length ?? 0),
-    }
-    const res = isNew ? await supabase.from('categories').insert(row).select('id').single() : await supabase.from('categories').update(row).eq('id', id)
-    if (res.error) { toast(res.error.message); return }
-    await reload()
-    toast('Saved')
-    if (isNew && res.data) nav(`/categories/${(res.data as { id: string }).id}`, { replace: true })
-  }
   // Picked rules go to another category at once (no Save): they leave here and join it there.
   const moveRules = async (picked: Rule[], toId: string, done: () => void) => {
     const target = catIndex.byId.get(toId)
@@ -260,53 +249,49 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
     const add = picked.filter((r) => r.value.trim() && !target.rules.some((x) => sameRule(x, r)))
     const beforeHere = existing.rules, beforeThere = target.rules
     const there = await supabase.from('categories').update({ rules: [...target.rules, ...add] }).eq('id', target.id)
-    if (there.error) { toast(there.error.message); return }
-    const here = await supabase.from('categories').update({ rules: keep }).eq('id', existing.id)
-    if (here.error) { toast(here.error.message); return }
+    if (there.error) { fail(there.error.message); return }
     done()
-    setC({ ...c, rules: keep })
+    change({ rules: keep })
     await reload()
     const what = picked.length === 1 ? picked[0].label || picked[0].value : `${picked.length} rules`
     toast(`${what} moved to ${target.name}`, { action: { label: 'Undo', run: async () => {
       await supabase.from('categories').update({ rules: beforeThere }).eq('id', target.id)
-      await supabase.from('categories').update({ rules: beforeHere }).eq('id', existing.id)
+      change({ rules: beforeHere })
       await reload()
     } } })
   }
   const remove = async () => {
     if (!existing) return
-    const res = await supabase.from('categories').delete().eq('id', existing.id)
-    if (res.error) { toast(res.error.message); return }
-    await reload()
-    toast(`${existing.name} deleted`)
-    nav('/categories')
+    cancelPending()
+    if (await removeCategory(existing.id, existing.name, descendants)) nav('/categories')
   }
 
   return (
     <>
-    <div className="card pad" style={{ gap: 18 }} ref={card}>
+    <div className="card pad cat-ed" style={{ gap: 18 }} ref={card}>
       <div className="card-head">
         <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
         {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={() => setAsking(true)} />}
-        <Btn onClick={save} icon={locked ? 'lock' : 'check'} disabled={locked}>Save</Btn>
       </div>
-      <div className="grid two" style={{ gap: 12 }}>
-        <Field label="Name" value={c.name ?? ''} onChange={(name) => setC({ ...c, name })} autoFocus={isNew} />
-        <Select value={c.parent_id ?? ''} onChange={(v) => setC({ ...c, parent_id: v || null })} options={parentOptions} label="Inside" />
+      <SaveError {...save} />
+      {/* Locked by Strict Mode: the banner above says why; nothing here can change. */}
+      <div className="grid two" style={{ gap: 12 }} inert={locked}>
+        <Field label="Name" value={c.name ?? ''} onChange={(name) => change({ name })} autoFocus={isNew} />
+        <Select value={c.parent_id ?? ''} onChange={(v) => change({ parentId: v || null })} options={parentOptions} label="Inside" />
       </div>
-      <div className="col gap-8">
+      <div className="col gap-8" inert={locked}>
         <span className="t-ts">Colour</span>
         <div className="swatches">
-          {COLORS.map((col) => <button key={col} type="button" className={cx(c.color === col && 'on')} style={{ background: col }} onClick={() => setC({ ...c, color: col })} aria-label={col}>{c.color === col && <Icon name="check" />}</button>)}
+          {COLORS.map((col) => <button key={col} type="button" className={cx(c.color === col && 'on')} style={{ background: col }} onClick={() => change({ color: col })} aria-label={col}>{c.color === col && <Icon name="check" />}</button>)}
         </div>
       </div>
-      <div className="col gap-8">
-        <WorthPicker value={c.rating ?? parentRating} inherited={c.rating == null} onChange={(rating) => setC({ ...c, rating })} />
-        {c.rating != null && c.parent_id && <Btn kind="text" style={{ alignSelf: 'flex-start' }} onClick={() => setC({ ...c, rating: null })}>Same as its parent</Btn>}
+      <div className="col gap-8" inert={locked}>
+        <WorthPicker value={c.rating ?? parentRating} inherited={c.rating == null} onChange={(rating) => change({ rating })} />
+        {c.rating != null && c.parent_id && <Btn kind="text" style={{ alignSelf: 'flex-start' }} onClick={() => change({ rating: null })}>Same as its parent</Btn>}
       </div>
-      <div className="col gap-8">
+      <div className="col gap-8" inert={locked}>
         <span className="t-ts">Rules</span>
-        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => setC({ ...c, rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
+        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => change({ rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit']}
           emptyText="No rules yet."
           bulk={existing && !locked ? (picked, done) => <CatMoveMenu exclude={existing.id} onPick={(to) => void moveRules(picked, to, done)} /> : undefined} />
       </div>
