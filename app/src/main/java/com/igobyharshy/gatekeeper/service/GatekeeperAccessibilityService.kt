@@ -15,6 +15,8 @@ import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
+import com.igobyharshy.gatekeeper.count.CountReader
+import com.igobyharshy.gatekeeper.count.Counts
 import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
 import com.igobyharshy.gatekeeper.engine.Decision
@@ -93,7 +95,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         connected = true
         store = Store.get(this)
         store.pruneStats()
-        conditions = ConditionEvaluator(this, UsageTracker(this))
+        conditions = ConditionEvaluator(this, UsageTracker(this)) { pkgs, kind -> Counts.get(this).count(pkgs, kind) }
         engine = RuleEngine(
             conditions = conditions,
             guard = SettingsGuard(ownAppName = Apps.label(this, packageName)) { Permissions.granted(this, it) },
@@ -200,6 +202,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         connected = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
         main.post { if (::timer.isInitialized) timer.stop() }
+        runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
         syncThread.quitSafely()
@@ -244,6 +247,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             browser = browser,
             lastAddress = if (browser) log.last(rootPkg)?.let { it.url ?: it.domain } else null,
         )
+        // Reels and posts, counted before blocking so the one past a profile's limit is blocked at once.
+        runCatching { countScreen(rootPkg, screen) }
         if (blocking) {
             when (val d = engine.decide(screen, state)) {
                 is Decision.Block -> { act(d, rootPkg); return }
@@ -274,6 +279,23 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         log.note(pkg, now, m)
         if (app != InApp.App.OTHER && app != InApp.App.CHAT) log.sample(pkg, m.section, screen.views(), now)
     }
+
+    /**
+     * Reels, Shorts and posts that reach the screen (count/Counting.kt), from the screen blocking reads
+     * anyway, at most ~3 times a second. Any other app: the floating counter steps away.
+     */
+    private fun countScreen(pkg: String, screen: NodeScreen) {
+        val counts = Counts.get(this)
+        val app = InApp.appOf(pkg)
+        val now = System.currentTimeMillis()
+        if (app == null || !CountReader.counts(app)) { counts.away(now); return }
+        val nowUp = SystemClock.uptimeMillis()
+        if (nowUp - countedAt < COUNT_EVERY_MS && counts.here?.pkg == pkg) return
+        countedAt = nowUp
+        counts.observe(pkg, app, CountReader.read(app, InApp.read(app, screen), screen.views()), now)
+    }
+
+    private var countedAt = 0L
 
     // Browsers: which ones, and the page each shows -----------------------------------------------
 
@@ -488,6 +510,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         @Volatile var connected = false
             private set
         private const val CONTENT_DELAY_MS = 250L
+        private const val COUNT_EVERY_MS = 300L
         private const val REPEAT_MS = 2000L
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L

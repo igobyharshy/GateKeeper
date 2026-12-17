@@ -187,11 +187,14 @@ object ProfileSync {
         val to = cfg.int("to") ?: 0
         val allowance = cfg.int("allowanceMinutes") ?: 0
         val opens = phone?.int("opens") ?: 0
+        val reels = phone?.int("reels") ?: 0
+        val posts = phone?.int("posts") ?: 0
         val wifi = (phone?.get("wifi") as? JsonArray).arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it.isNotBlank() }.toSet()
         val conditions = buildList {
             if (from != to || days != ALL_DAYS) add(Condition.Time(listOf(TimeRange(from, to)), days))
             if (allowance > 0) add(Condition.UsageLimit(allowance, days = days))
             if (opens > 0) add(Condition.LaunchCount(opens, days = days))
+            if (reels > 0 || posts > 0) add(Condition.Scrolled(reels.coerceAtLeast(0), posts.coerceAtLeast(0), days, counter = phone?.bool("counter") != false))
             if (wifi.isNotEmpty()) add(Condition.Wifi(wifi))
         }
         return Profile(
@@ -244,6 +247,7 @@ object ProfileSync {
         val limit = p.conditions.filterIsInstance<Condition.UsageLimit>().firstOrNull()
         val launch = p.conditions.filterIsInstance<Condition.LaunchCount>().firstOrNull()
         val wifi = p.conditions.filterIsInstance<Condition.Wifi>().firstOrNull()
+        val scrolled = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull()
         val days = time?.days ?: limit?.days ?: ALL_DAYS
         val range = time?.ranges?.firstOrNull()
         val all = p.items.filterIsInstance<Item.Websites>().any { "*" in it.entries }
@@ -277,6 +281,11 @@ object ProfileSync {
                     if (sections.isNotEmpty()) putJsonArray("sections") { sections.forEach { add(JsonPrimitive(it)) } }
                     if (all) put("allSites", true)
                     if (launch != null) put("opens", launch.opens)
+                    if (scrolled != null) {
+                        if (scrolled.reels > 0) put("reels", scrolled.reels)
+                        if (scrolled.posts > 0) put("posts", scrolled.posts)
+                        if (!scrolled.counter) put("counter", false)
+                    }
                     if (wifi != null) putJsonArray("wifi") { wifi.ssids.forEach { add(JsonPrimitive(it)) } }
                     if (p.mode == Mode.ALLOW_ONLY) put("allowOnly", true)
                 }

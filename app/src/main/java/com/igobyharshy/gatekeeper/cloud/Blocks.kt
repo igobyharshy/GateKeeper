@@ -44,6 +44,8 @@ object BlockReport {
         BlockReason.Kind.LAUNCH_COUNT -> "opens"
         BlockReason.Kind.PROTECTED_SETTING -> "settings"
         BlockReason.Kind.ALLOW_ONLY -> "allow_only"
+        BlockReason.Kind.REELS_LIMIT -> "reels"
+        BlockReason.Kind.POSTS_LIMIT -> "posts"
     }
 
     /** A block screen was shown now. */

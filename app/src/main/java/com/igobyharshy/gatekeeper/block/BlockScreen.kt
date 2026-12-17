@@ -140,4 +140,6 @@ fun kindLabel(kind: BlockReason.Kind) = when (kind) {
     BlockReason.Kind.LAUNCH_COUNT -> "Launch limit reached"
     BlockReason.Kind.PROTECTED_SETTING -> "Protected screen"
     BlockReason.Kind.ALLOW_ONLY -> "Not in allowed apps"
+    BlockReason.Kind.REELS_LIMIT -> "Reels limit reached"
+    BlockReason.Kind.POSTS_LIMIT -> "Posts limit reached"
 }

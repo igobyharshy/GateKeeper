@@ -59,6 +59,16 @@ class ProfileSyncTest {
         assertNull(p.pausedUntil)
     }
 
+    @Test fun reelsAndPostsLimitsAndTheirCounter() {
+        val p = ProfileSync.toProfile(obj("""{"id":"r","name":"Reels","enabled":true,"config":{"block":[],"days":[true,true,true,true,true,false,false],"phone":{"sections":["ig_reels"],"reels":30,"posts":100,"counter":false}}}"""))!!
+        val c = p.conditions.filterIsInstance<Condition.Scrolled>().single()
+        assertEquals(30, c.reels); assertEquals(100, c.posts); assertEquals(false, c.counter); assertEquals((1..5).toSet(), c.days)
+        val none = ProfileSync.toProfile(obj("""{"id":"n","name":"None","enabled":true,"config":{"block":[],"phone":{"reels":0}}}"""))!!
+        assertTrue(none.conditions.none { it is Condition.Scrolled })
+        val shown = ProfileSync.toProfile(obj("""{"id":"s","name":"Shown","enabled":true,"config":{"block":[],"phone":{"posts":50}}}"""))!!
+        assertEquals(true, shown.conditions.filterIsInstance<Condition.Scrolled>().single().counter)
+    }
+
     @Test fun offIsPausedAndAllowOnlyIsTheMode() {
         val p = ProfileSync.toProfile(obj("""{"id":"x","name":"Focus","enabled":false,"config":{"block":[],"phone":{"allowOnly":true,"allSites":true}}}"""))!!
         assertEquals(Long.MAX_VALUE, p.pausedUntil)

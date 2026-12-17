@@ -116,11 +116,21 @@ object LockedMerge {
         val ou = old.filterIsInstance<Condition.UsageLimit>().firstOrNull(); val pu = incoming.filterIsInstance<Condition.UsageLimit>().firstOrNull()
         val ol = old.filterIsInstance<Condition.LaunchCount>().firstOrNull(); val pl = incoming.filterIsInstance<Condition.LaunchCount>().firstOrNull()
         val ow = old.filterIsInstance<Condition.Wifi>().firstOrNull(); val pw = incoming.filterIsInstance<Condition.Wifi>().firstOrNull()
+        val os = old.filterIsInstance<Condition.Scrolled>().firstOrNull(); val ps = incoming.filterIsInstance<Condition.Scrolled>().firstOrNull()
         return listOfNotNull(
             if (ot != null && pt != null) Condition.Time((pt.ranges + ot.ranges).distinct(), pt.days + ot.days) else null,
             if (ou != null && pu != null) Condition.UsageLimit(minOf(ou.minutes, pu.minutes), perHour = ou.perHour && pu.perHour, days = pu.days + ou.days, warnMinutesBefore = pu.warnMinutesBefore) else null,
             if (ol != null && pl != null) Condition.LaunchCount(minOf(ol.opens, pl.opens), perHour = ol.perHour && pl.perHour, days = pl.days + ol.days) else null,
             if (ow != null && pw != null) Condition.Wifi(pw.ssids + ow.ssids) else null,
+            // Reels and posts: either limit blocks, so each kind keeps the lower one it has; the counter stays if either kept it.
+            if (os != null && ps != null) Condition.Scrolled(lowest(os.reels, ps.reels), lowest(os.posts, ps.posts), ps.days + os.days, counter = os.counter || ps.counter) else null,
         )
+    }
+
+    /** The lower of two counts where 0 means "no limit of this kind". */
+    private fun lowest(a: Int, b: Int): Int = when {
+        a <= 0 -> b.coerceAtLeast(0)
+        b <= 0 -> a
+        else -> minOf(a, b)
     }
 }

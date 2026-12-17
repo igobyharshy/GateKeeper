@@ -286,9 +286,34 @@ class DashboardWeb(context: Context) {
         /** The floating timer's settings (this phone only; never synced), for Settings → This phone → Floating timer. */
         @JavascriptInterface
         fun getFloatingTimer(): String =
-            com.igobyharshy.gatekeeper.timer.TimerPrefs.toJson(com.igobyharshy.gatekeeper.timer.TimerPrefs.load(app)) {
-                com.igobyharshy.gatekeeper.util.Apps.label(app, it)
-            }
+            com.igobyharshy.gatekeeper.timer.TimerPrefs.toJson(
+                com.igobyharshy.gatekeeper.timer.TimerPrefs.load(app),
+                com.igobyharshy.gatekeeper.timer.TimerStatus.last,
+            ) { com.igobyharshy.gatekeeper.util.Apps.label(app, it) }
+
+        /** "Show it now": the timer shows for a few seconds wherever you are. False when the accessibility service isn't running. */
+        @JavascriptInterface
+        fun previewFloatingTimer(): Boolean {
+            val show = com.igobyharshy.gatekeeper.timer.TimerPrefs.onPreview ?: return false
+            view.post { show() }
+            return true
+        }
+
+        /** This phone's apps you can open, for the floating timer's app list: [{pkg, label}]. */
+        @JavascriptInterface
+        fun phoneApps(): String = org.json.JSONArray().also { a ->
+            runCatching { com.igobyharshy.gatekeeper.util.Apps.launchable(app) }.getOrDefault(emptyList())
+                .filter { it.pkg != app.packageName }
+                .forEach { a.put(org.json.JSONObject().put("pkg", it.pkg).put("label", it.label)) }
+        }.toString()
+
+        /** Today's Reels and posts on this phone, and the counter's settings (Settings → This phone → Reels and posts). */
+        @JavascriptInterface
+        fun getCounts(): String = com.igobyharshy.gatekeeper.count.Counts.get(app).toJson { com.igobyharshy.gatekeeper.util.Apps.label(app, it) }
+
+        /** Changes the counter's settings: {"counter": "limit" | "always" | "never"}, {"diagnostics": true}. */
+        @JavascriptInterface
+        fun setCounting(json: String): Boolean = com.igobyharshy.gatekeeper.count.Counts.get(app).set(json)
 
         /** Changes some of them (a JSON object with only the keys that change); the timer follows at once. */
         @JavascriptInterface

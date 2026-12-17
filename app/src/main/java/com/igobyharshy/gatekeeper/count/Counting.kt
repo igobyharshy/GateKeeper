@@ -1,0 +1,304 @@
+package com.igobyharshy.gatekeeper.count
+
+import com.igobyharshy.gatekeeper.catalog.Catalog
+import com.igobyharshy.gatekeeper.engine.InApp
+import com.igobyharshy.gatekeeper.engine.ViewInfo
+import com.igobyharshy.gatekeeper.model.Condition
+import com.igobyharshy.gatekeeper.model.Item
+import com.igobyharshy.gatekeeper.model.Mode
+import com.igobyharshy.gatekeeper.model.Profile
+import com.igobyharshy.gatekeeper.model.TimeRange
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Reels and posts (17 Dec 2026): what counts on a screen, and the day's book of what reached it.
+ * No Android here, so every rule is unit-tested (CountingTest). The service feeds it the screen it
+ * already reads for blocking; count/Counts.kt keeps the book on the phone.
+ *
+ * A Reel, Short or post counts once a day, the first time it reaches the screen, even when you
+ * scroll past it fast; scrolling back to it never counts it again.
+ */
+enum class CountKind(val id: String) {
+    /** Full-screen short videos you swipe through: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. */
+    REELS("reels"),
+    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines. */
+    POSTS("posts");
+
+    companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } }
+}
+
+/**
+ * One look at the screen: which kind counts here, the items on it now (each as a key that stays the
+ * same while the item is on screen), and whether the keys are the apps' own ids ([exact]) or built
+ * from what the screen says. An empty [items] in a feed means nothing could be read.
+ */
+data class Sighting(val kind: CountKind, val items: List<String>, val exact: Boolean, val section: String)
+
+object CountReader {
+
+    /** The apps whose Reels or posts are counted. */
+    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X
+
+    /** What counts on this screen of [app]; null where nothing does (messages, a profile, search…). */
+    fun read(app: InApp.App, m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (app) {
+        InApp.App.INSTAGRAM -> instagram(m, v)
+        InApp.App.YOUTUBE -> if (m?.section == "shorts") one(CountKind.REELS, m) else null
+        InApp.App.REDDIT -> reddit(m, v)
+        InApp.App.X -> x(m, v)
+        else -> null
+    }
+
+    private fun norm(t: String?) = t?.lowercase()?.replace(Regex("\\s+"), " ")?.trim()?.take(40).orEmpty()
+
+    /** A full-screen item: its author and caption, once the author can be read. */
+    private fun one(kind: CountKind, m: InApp.Moment): Sighting =
+        Sighting(kind, if (m.who == null) emptyList() else listOf("${norm(m.who)}|${norm(m.item)}"), false, m.section)
+
+    // Instagram -----------------------------------------------------------------------------------
+
+    private fun instagram(m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (m?.section) {
+        "reels" -> one(CountKind.REELS, m)
+        "home" -> {
+            // Each post's author line (row_feed_photo_profile_name), with the caption below it when it's on screen.
+            val authors = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_photo_profile_name" in it || ("profile_name" in it && "tray" !in it) } == true }
+            val captions = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "comment_textview" in it || "caption" in it } == true }
+            val items = authors.sortedBy { it.top }.map { a ->
+                val cap = captions.filter { it.top > a.top && it.top < a.top + 0.75f }.minByOrNull { it.top }
+                "${norm(a.words)}|${norm(cap?.words)}"
+            }
+            Sighting(CountKind.POSTS, items.distinct(), false, "home")
+        }
+        else -> null
+    }
+
+    // Reddit --------------------------------------------------------------------------------------
+
+    /** Reddit tags each post's title with its id: feed_post_title_t3_abc12 (classic: feed_classic_post_t3_…). */
+    private val REDDIT_ID = Regex("(?:^|_)(t3_[a-z0-9]{3,12})$")
+    private val COMMUNITY = Regex("^r/[A-Za-z0-9_-]{2,30}$")
+
+    private fun reddit(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in setOf("messages", "notifications", "answers")) return null
+        val ids = v.mapNotNull { it.id?.lowercase() }
+        val video = ids.any { "full_bleed" in it }
+        val kind = if (video) CountKind.REELS else CountKind.POSTS
+        val posts = v.filter { it.id != null }.sortedBy { it.top }.mapNotNull { i -> REDDIT_ID.find(i.id!!.lowercase())?.groupValues?.get(1) }.distinct()
+        if (posts.isNotEmpty()) return Sighting(kind, posts, true, if (video) "video" else section)
+        // A post you opened is counted from the feed it came from; on its own page nothing counts.
+        if (section == "post") return null
+        val feed = video || "feed_lazy_column" in ids || section == "home" || section == "community"
+        if (!feed) return null
+        // No ids (a different version): a community name with the title under it.
+        val names = v.filter { (it.text ?: it.desc)?.trim()?.let(COMMUNITY::matches) == true && it.top > 0.12f }
+        val texts = v.filter { (it.text?.length ?: 0) >= 12 }
+        val items = names.sortedBy { it.top }.map { n ->
+            val title = texts.filter { it.top > n.top && it.top < n.top + 0.2f }.minByOrNull { it.top }
+            "${norm(n.words)}|${norm(title?.text)}"
+        }
+        return Sighting(kind, items.distinct(), false, if (video) "video" else section)
+    }
+
+    // X -------------------------------------------------------------------------------------------
+
+    private val HANDLE = Regex("^@[A-Za-z0-9_]{1,40}$")
+    private val TIME = Regex("^(\\d+[smhd]|now|\\d{1,2} [a-z]{3}|[a-z]{3} \\d{1,2})$", RegexOption.IGNORE_CASE)
+    private val CHROME = Regex("^[\\d.,]+\\s*[kmb]?$|^(reply|replies|repost|reposts|like|likes|views?|share|bookmark|more|show more|translate post|follow|following|subscribe|ad|promoted|·)$", RegexOption.IGNORE_CASE)
+
+    private fun x(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in setOf("messages", "notifications", "grok", "post")) return null
+        if (section == "video") return m?.let { one(CountKind.REELS, it) }
+        val handles = v.filter { it.text?.trim()?.let(HANDLE::matches) == true }.sortedBy { it.top }
+        val items = handles.mapIndexedNotNull { i, h ->
+            val next = handles.getOrNull(i + 1)?.top
+            val inPost = v.filter { it.top >= h.top - 0.02f && it.top < minOf(next ?: 2f, h.top + 0.35f) }
+            val text = inPost.mapNotNull { it.text?.trim() }.filter { it.length >= 8 && !CHROME.matches(it) && !HANDLE.matches(it) }.maxByOrNull { it.length }
+            when {
+                text != null -> "${norm(h.text)}|${norm(text)}"
+                // A post with no words (a photo): by its time, once the next post shows it's whole on screen.
+                next != null -> inPost.mapNotNull { it.text?.trim() }.firstOrNull { TIME.matches(it) }?.let { "${norm(h.text)}|${norm(it)}" }
+                // The last one on screen with its words still below the edge: counted when they show.
+                else -> null
+            }
+        }
+        return Sighting(CountKind.POSTS, items.distinct(), false, section)
+    }
+}
+
+/**
+ * The day's counts on this phone. Items are kept as salted hashes (a new salt every day), never as
+ * text. [observe] counts what's new; [count] is what profiles and the floating counter read.
+ */
+class CountBook(
+    var day: String,
+    private var salt: Long,
+    private val counts: MutableMap<String, Int> = HashMap(),
+    private val seen: MutableMap<String, LinkedHashSet<Long>> = HashMap(),
+    /** Per app: looks at a feed that found nothing to count / something to count (today). */
+    private val misses: MutableMap<String, Int> = HashMap(),
+    private val hits: MutableMap<String, Int> = HashMap(),
+) {
+    /** The last few keys counted per app and kind, in memory only: a post first seen without its text is the same post with it. */
+    private val recent = HashMap<String, ArrayDeque<String>>()
+
+    /** Starts a new day: counts, ids and the salt go. */
+    fun rollTo(today: String, newSalt: Long) {
+        if (today == day) return
+        day = today; salt = newSalt
+        counts.clear(); seen.clear(); misses.clear(); hits.clear(); recent.clear()
+    }
+
+    fun count(pkg: String, kind: CountKind): Int = counts["$pkg|${kind.id}"] ?: 0
+    fun count(pkgs: Collection<String>, kind: CountKind): Int = pkgs.distinct().sumOf { count(it, kind) }
+
+    /** Apps where counting found feeds but never anything in them today: their version isn't read. */
+    fun unavailable(pkg: String): Boolean = (hits[pkg] ?: 0) == 0 && (misses[pkg] ?: 0) >= MISSES_BEFORE_UNAVAILABLE
+
+    /** All of today's counts: pkg to (reels, posts). */
+    fun all(): Map<String, Pair<Int, Int>> =
+        counts.keys.map { it.substringBefore('|') }.distinct().associateWith { count(it, CountKind.REELS) to count(it, CountKind.POSTS) }
+
+    /** Counts what's new on screen. Returns how many items were new. */
+    fun observe(pkg: String, s: Sighting): Int {
+        if (s.items.isEmpty()) { misses[pkg] = (misses[pkg] ?: 0) + 1; return 0 }
+        hits[pkg] = (hits[pkg] ?: 0) + 1
+        val k = "$pkg|${s.kind.id}"
+        val set = seen.getOrPut(k) { LinkedHashSet() }
+        val last = recent.getOrPut(k) { ArrayDeque() }
+        var added = 0
+        for (item in s.items) {
+            val h = hash(item)
+            if (h in set) continue
+            if (!s.exact && sameAsRecent(item, last)) { set += h; remember(last, item); continue }
+            set += h
+            remember(last, item)
+            added++
+            if (set.size > MAX_SEEN) set.remove(set.first())
+        }
+        if (added > 0) counts[k] = (counts[k] ?: 0) + added
+        return added
+    }
+
+    /**
+     * "author|" (its text not on screen yet) and "author|text" are one item when the other was
+     * counted moments ago; so is a reel read again with its caption.
+     */
+    private fun sameAsRecent(item: String, last: ArrayDeque<String>): Boolean {
+        val author = item.substringBefore('|')
+        val text = item.substringAfter('|', "")
+        return last.withIndex().any { (i, r) ->
+            val rt = r.substringAfter('|', "")
+            r.substringBefore('|') == author && when {
+                // Without its words, only the last few by the same author can be the same item.
+                text.isEmpty() || rt.isEmpty() -> i >= last.size - 3
+                // A caption that grew ("… more" opened) or was cut.
+                else -> text.startsWith(rt) || rt.startsWith(text)
+            }
+        }
+    }
+
+    private fun remember(last: ArrayDeque<String>, item: String) {
+        last.addLast(item)
+        while (last.size > RECENT) last.removeFirst()
+    }
+
+    /** FNV-1a over the salt and the key: the same item gives the same number all day, and nothing readable. */
+    private fun hash(key: String): Long {
+        var h = -0x340d631b7bdddcdbL xor salt
+        for (c in key) { h = h xor c.code.toLong(); h *= 0x100000001b3L }
+        return h
+    }
+
+    fun toJson(): String = JSONObject().apply {
+        put("day", day); put("salt", salt)
+        put("counts", JSONObject(counts as Map<*, *>))
+        put("misses", JSONObject(misses as Map<*, *>)); put("hits", JSONObject(hits as Map<*, *>))
+        put("seen", JSONObject().also { o -> seen.forEach { (k, v) -> o.put(k, JSONArray().also { a -> v.forEach(a::put) }) } })
+    }.toString()
+
+    companion object {
+        const val MAX_SEEN = 3_000
+        const val RECENT = 12
+        const val MISSES_BEFORE_UNAVAILABLE = 40
+
+        fun fromJson(json: String?, today: String, newSalt: Long): CountBook {
+            val o = json?.let { runCatching { JSONObject(it) }.getOrNull() }
+            if (o == null || o.optString("day") != today) return CountBook(today, newSalt)
+            fun ints(name: String): MutableMap<String, Int> = HashMap<String, Int>().also { m ->
+                o.optJSONObject(name)?.let { j -> j.keys().forEach { k -> m[k] = j.optInt(k) } }
+            }
+            val seen = HashMap<String, LinkedHashSet<Long>>()
+            o.optJSONObject("seen")?.let { j -> j.keys().forEach { k -> val a = j.optJSONArray(k) ?: return@forEach; seen[k] = LinkedHashSet<Long>().also { s -> for (i in 0 until a.length()) s += a.optLong(i) } } }
+            return CountBook(today, o.optLong("salt", newSalt), ints("counts"), seen, ints("misses"), ints("hits"))
+        }
+    }
+}
+
+/** What profiles ask of the counts, and what the floating counter says. */
+object CountLimits {
+
+    /** The lowest limit of [kind] that applies to [pkg] today, and whether its counter shows. */
+    data class Limit(val count: Int, val counter: Boolean)
+
+    /** Whether [p] covers [pkg]: one of its apps, or one of its app sections. */
+    fun covers(p: Profile, pkg: String): Boolean = p.items.any { i ->
+        when (i) {
+            is Item.Apps -> pkg in i.packages
+            is Item.Sections -> i.sections.any { Catalog.section(it.sectionId)?.covers(pkg) == true }
+            else -> false
+        }
+    }
+
+    /**
+     * The limit for [kind] in [pkg] now: from active blocking profiles that cover the app, on a day
+     * they count and inside their hours. The lowest wins; its profile decides whether the counter shows.
+     */
+    fun limitFor(profiles: List<Profile>, pkg: String, kind: CountKind, dayOfWeek: Int, minuteOfDay: Int, now: Long): Limit? {
+        var best: Limit? = null
+        for (p in profiles) {
+            if (p.isPaused(now) || p.mode != Mode.BLOCK || !covers(p, pkg)) continue
+            val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
+            if (dayOfWeek !in c.days) continue
+            if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
+            val n = if (kind == CountKind.REELS) c.reels else c.posts
+            if (n <= 0) continue
+            if (best == null || n < best.count) best = Limit(n, c.counter)
+        }
+        return best
+    }
+
+    private fun inRange(r: TimeRange, m: Int): Boolean = when {
+        r.startMinute == r.endMinute -> true
+        r.startMinute < r.endMinute -> m >= r.startMinute && m < r.endMinute
+        else -> m >= r.startMinute || m < r.endMinute
+    }
+
+    /** Whether any profile counts Reels or posts at all (so the counts matter for blocking). */
+    fun anyLimit(profiles: List<Profile>): Boolean = profiles.any { p -> p.conditions.any { it is Condition.Scrolled } }
+
+    /** The word for [kind] in [app]: YouTube calls them Shorts. */
+    fun word(kind: CountKind, app: InApp.App?): String = when {
+        kind == CountKind.POSTS -> "posts"
+        app == InApp.App.YOUTUBE -> "Shorts"
+        else -> "Reels"
+    }
+
+    /**
+     * What the counter says: "12/30 Reels" with a limit, "12 posts" without, "–" when this app's
+     * version can't be counted. [where] (diagnostics) puts the part of the app first: "home · 12 posts".
+     */
+    fun text(kind: CountKind, app: InApp.App?, count: Int, limit: Int?, unavailable: Boolean, where: String? = null): String {
+        val n = if (unavailable) "–" else count.toString()
+        val body = if (limit != null) "$n/$limit ${word(kind, app)}" else "$n ${word(kind, app)}"
+        return if (where != null) "$where · $body" else body
+    }
+
+    /** For TalkBack: "12 of 30 Reels today". */
+    fun spoken(kind: CountKind, app: InApp.App?, count: Int, limit: Int?, unavailable: Boolean): String = when {
+        unavailable -> "${word(kind, app)} can't be counted in this version of the app"
+        limit != null -> "$count of $limit ${word(kind, app)} today"
+        else -> "$count ${word(kind, app)} today"
+    }
+}

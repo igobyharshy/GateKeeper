@@ -1,0 +1,186 @@
+package com.igobyharshy.gatekeeper
+
+import com.igobyharshy.gatekeeper.count.CountBook
+import com.igobyharshy.gatekeeper.count.CountKind
+import com.igobyharshy.gatekeeper.count.CountLimits
+import com.igobyharshy.gatekeeper.count.CountReader
+import com.igobyharshy.gatekeeper.count.Sighting
+import com.igobyharshy.gatekeeper.engine.InApp
+import com.igobyharshy.gatekeeper.engine.ViewInfo
+import com.igobyharshy.gatekeeper.model.Condition
+import com.igobyharshy.gatekeeper.model.Item
+import com.igobyharshy.gatekeeper.model.Profile
+import com.igobyharshy.gatekeeper.model.SectionRule
+import com.igobyharshy.gatekeeper.model.TimeRange
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+private fun v(text: String?, top: Float, id: String? = null, desc: String? = null) =
+    ViewInfo(id, text, desc, top, top + 0.03f, 0.05f, false, "TextView")
+
+/** Reels and posts (17 Dec 2026): what counts on a screen, the day's book, and the limits. */
+@RunWith(RobolectricTestRunner::class)
+class CountingTest {
+    private val reddit = "com.reddit.frontpage"
+    private val x = "com.twitter.android"
+    private val ig = "com.instagram.android"
+
+    private fun book() = CountBook("2026-12-17", 42L)
+
+    // Reading screens ---------------------------------------------------------------------------
+
+    @Test fun reddit_posts_are_counted_by_their_own_ids() {
+        val screen = listOf(
+            v("r/example", 0.15f), v("A first post title here", 0.18f, "feed_post_title_t3_1abcd2"),
+            v(null, 0.3f, "feed_post_score_action_bar_t3_1abcd2"),
+            v("Another post title", 0.55f, "feed_post_title_t3_9zz88y"),
+            v(null, 0.95f, "bottom_nav_button_label"),
+        )
+        val s = CountReader.read(InApp.App.REDDIT, InApp.Moment("home"), screen)!!
+        assertEquals(CountKind.POSTS, s.kind)
+        assertTrue(s.exact)
+        assertEquals(listOf("t3_1abcd2", "t3_9zz88y"), s.items)
+    }
+
+    @Test fun reddit_video_feed_counts_reels_and_messages_count_nothing() {
+        val video = CountReader.read(InApp.App.REDDIT, InApp.Moment("other"), listOf(v(null, 0f, "full_bleed_video_feed"), v("t", 0.8f, "feed_post_title_t3_aaa111")))!!
+        assertEquals(CountKind.REELS, video.kind)
+        assertNull(CountReader.read(InApp.App.REDDIT, InApp.Moment("messages"), listOf(v("t", 0.5f, "feed_post_title_t3_aaa111"))))
+    }
+
+    @Test fun reddit_without_ids_falls_back_to_names_and_titles() {
+        val s = CountReader.read(InApp.App.REDDIT, InApp.Moment("community"), listOf(v("r/example", 0.2f), v("A title long enough to read", 0.24f)))!!
+        assertFalse(s.exact)
+        assertEquals(1, s.items.size)
+        // A feed with nothing readable: an empty sighting (counts toward "not counting in this version").
+        assertTrue(CountReader.read(InApp.App.REDDIT, InApp.Moment("home"), listOf(v(null, 0.1f, "feed_lazy_column")))!!.items.isEmpty())
+    }
+
+    @Test fun x_posts_are_a_handle_and_the_text_under_it() {
+        val screen = listOf(
+            v("Someone", 0.10f), v("@someone", 0.10f), v("2h", 0.10f), v("The first post says something here", 0.13f), v("12", 0.2f),
+            v("Other", 0.40f), v("@other", 0.40f), v("5m", 0.40f), v("Second post with its own words", 0.43f),
+        )
+        val s = CountReader.read(InApp.App.X, InApp.Moment("home"), screen)!!
+        assertEquals(listOf("@someone|the first post says something here", "@other|second post with its own words"), s.items)
+        assertNull(CountReader.read(InApp.App.X, InApp.Moment("messages"), screen))
+        // The last post's words are still below the edge: it waits; a photo post between two others counts by its time.
+        val cut = CountReader.read(InApp.App.X, InApp.Moment("home"), listOf(v("@a", 0.2f), v("3h", 0.2f), v("@b", 0.6f), v("1h", 0.6f), v("@c", 0.97f)))!!
+        assertEquals(listOf("@a|3h", "@b|1h"), cut.items)
+    }
+
+    @Test fun instagram_reels_and_feed() {
+        val reel = CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("reels", "someone", "A caption"), emptyList())!!
+        assertEquals(CountKind.REELS, reel.kind)
+        assertEquals(listOf("someone|a caption"), reel.items)
+        // Still loading: nothing to count yet.
+        assertTrue(CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("reels"), emptyList())!!.items.isEmpty())
+        val feed = CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("home"), listOf(
+            v("someone", 0.1f, "row_feed_photo_profile_name"), v("someone A caption", 0.7f, "row_feed_comment_textview_layout"),
+            v("other", 0.85f, "row_feed_photo_profile_name"),
+        ))!!
+        assertEquals(listOf("someone|someone a caption", "other|"), feed.items)
+        assertNull(CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("messages"), emptyList()))
+    }
+
+    @Test fun youtube_counts_shorts_only() {
+        assertEquals(CountKind.REELS, CountReader.read(InApp.App.YOUTUBE, InApp.Moment("shorts", "@chan", "Title"), emptyList())!!.kind)
+        assertNull(CountReader.read(InApp.App.YOUTUBE, InApp.Moment("home"), emptyList()))
+        assertNull(CountReader.read(InApp.App.PINTEREST, InApp.Moment("home"), emptyList()))
+    }
+
+    // The book ------------------------------------------------------------------------------------
+
+    private fun posts(vararg items: String, exact: Boolean = true) = Sighting(CountKind.POSTS, items.toList(), exact, "home")
+
+    @Test fun each_post_counts_once_even_when_scrolled_back_to() {
+        val b = book()
+        assertEquals(2, b.observe(reddit, posts("t3_a", "t3_b")))
+        assertEquals(1, b.observe(reddit, posts("t3_b", "t3_c")))
+        assertEquals(0, b.observe(reddit, posts("t3_a")))
+        assertEquals(3, b.count(reddit, CountKind.POSTS))
+        assertEquals(0, b.count(reddit, CountKind.REELS))
+    }
+
+    @Test fun a_post_seen_before_its_text_is_one_post() {
+        val b = book()
+        b.observe(x, posts("@a|", exact = false))
+        b.observe(x, posts("@a|hello there", exact = false))
+        b.observe(x, posts("@a|hello there", "@b|", exact = false))
+        assertEquals(2, b.count(x, CountKind.POSTS))
+    }
+
+    @Test fun apps_and_kinds_are_counted_apart_and_together() {
+        val b = book()
+        b.observe(ig, Sighting(CountKind.REELS, listOf("a|1", "b|2"), false, "reels"))
+        b.observe(reddit, Sighting(CountKind.REELS, listOf("t3_v"), true, "video"))
+        assertEquals(3, b.count(listOf(ig, reddit), CountKind.REELS))
+        assertEquals(2, b.count(listOf(ig, ig), CountKind.REELS))
+    }
+
+    @Test fun a_new_day_starts_from_zero() {
+        val b = book()
+        b.observe(reddit, posts("t3_a"))
+        b.rollTo("2026-12-18", 7L)
+        assertEquals(0, b.count(reddit, CountKind.POSTS))
+        assertEquals(1, b.observe(reddit, posts("t3_a")))
+    }
+
+    @Test fun feeds_that_never_read_anything_are_not_counted_and_say_so() {
+        val b = book()
+        repeat(CountBook.MISSES_BEFORE_UNAVAILABLE) { b.observe(reddit, posts()) }
+        assertTrue(b.unavailable(reddit))
+        b.observe(reddit, posts("t3_a"))
+        assertFalse(b.unavailable(reddit))
+    }
+
+    @Test fun the_book_is_kept_without_any_text_and_read_back() {
+        val b = book()
+        b.observe(x, posts("@a|secret words", exact = false))
+        val json = b.toJson()
+        assertFalse(json.contains("secret"))
+        assertFalse(json.contains("@a"))
+        val back = CountBook.fromJson(json, "2026-12-17", 1L)
+        assertEquals(1, back.count(x, CountKind.POSTS))
+        assertEquals(0, back.observe(x, posts("@a|secret words", exact = false)))
+        // Yesterday's book is not today's.
+        assertEquals(0, CountBook.fromJson(json, "2026-12-18", 1L).count(x, CountKind.POSTS))
+    }
+
+    // Limits and the counter's words --------------------------------------------------------------
+
+    private val reelsSection = Item.Sections(listOf(SectionRule("ig_reels")))
+
+    @Test fun the_lowest_limit_of_the_profiles_covering_the_app_applies() {
+        val a = Profile(name = "A", items = listOf(reelsSection), conditions = listOf(Condition.Scrolled(reels = 30)))
+        val b = Profile(name = "B", items = listOf(Item.Apps(listOf(ig))), conditions = listOf(Condition.Scrolled(reels = 20, counter = false)))
+        val other = Profile(name = "C", items = listOf(Item.Apps(listOf(reddit))), conditions = listOf(Condition.Scrolled(reels = 5)))
+        val l = CountLimits.limitFor(listOf(a, b, other), ig, CountKind.REELS, 1, 600, 0L)!!
+        assertEquals(20, l.count); assertFalse(l.counter)
+        assertNull(CountLimits.limitFor(listOf(a, b), ig, CountKind.POSTS, 1, 600, 0L))
+        assertNull(CountLimits.limitFor(listOf(a), reddit, CountKind.REELS, 1, 600, 0L))
+    }
+
+    @Test fun limits_outside_their_days_or_hours_or_paused_dont_apply() {
+        val evenings = Profile(name = "E", items = listOf(reelsSection), conditions = listOf(Condition.Time(listOf(TimeRange(18 * 60, 23 * 60))), Condition.Scrolled(reels = 10)))
+        assertNull(CountLimits.limitFor(listOf(evenings), ig, CountKind.REELS, 1, 600, 0L))
+        assertEquals(10, CountLimits.limitFor(listOf(evenings), ig, CountKind.REELS, 1, 19 * 60, 0L)!!.count)
+        val weekdays = Profile(name = "W", items = listOf(reelsSection), conditions = listOf(Condition.Scrolled(reels = 10, days = (1..5).toSet())))
+        assertNull(CountLimits.limitFor(listOf(weekdays), ig, CountKind.REELS, 6, 600, 0L))
+        val paused = weekdays.copy(pausedUntil = Long.MAX_VALUE)
+        assertNull(CountLimits.limitFor(listOf(paused), ig, CountKind.REELS, 1, 600, 0L))
+    }
+
+    @Test fun the_counter_says_count_limit_and_kind_and_never_a_wrong_number() {
+        assertEquals("12/30 Reels", CountLimits.text(CountKind.REELS, InApp.App.INSTAGRAM, 12, 30, false))
+        assertEquals("4 Shorts", CountLimits.text(CountKind.REELS, InApp.App.YOUTUBE, 4, null, false))
+        assertEquals("–/50 posts", CountLimits.text(CountKind.POSTS, InApp.App.X, 12, 50, true))
+        assertEquals("community · 7 posts", CountLimits.text(CountKind.POSTS, InApp.App.REDDIT, 7, null, false, "community"))
+        assertEquals("12 of 30 Reels today", CountLimits.spoken(CountKind.REELS, InApp.App.INSTAGRAM, 12, 30, false))
+    }
+}

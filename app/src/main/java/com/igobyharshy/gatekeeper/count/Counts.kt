@@ -1,0 +1,126 @@
+package com.igobyharshy.gatekeeper.count
+
+import android.content.Context
+import com.igobyharshy.gatekeeper.engine.InApp
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.LocalDate
+import kotlin.random.Random
+
+/**
+ * Today's Reels and posts on this phone (file `counts.json`; never synced, nothing readable in it)
+ * and the counter's own settings. Fed by the service's worker thread; read by blocking (same thread)
+ * and by the floating chip (main thread), so every access is synchronized.
+ */
+class Counts private constructor(private val context: Context) {
+
+    /** Where the floating counter shows for apps no profile limits. */
+    enum class Counter(val id: String) {
+        /** Only where a profile has a Reels or posts limit (and its counter is on). The default. */
+        LIMIT("limit"),
+        /** In every counted app, with or without a limit. */
+        ALWAYS("always"),
+        /** Never, whatever the profiles say. */
+        NEVER("never");
+
+        companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: LIMIT }
+    }
+
+    /** What the screen in front shows, for the chip: the app, the kind that counts there, the part of the app. */
+    data class Here(val pkg: String, val app: InApp.App, val kind: CountKind?, val section: String?, val at: Long)
+
+    private val file = File(context.filesDir, "counts.json")
+    private val prefs get() = context.getSharedPreferences("gk_counting", Context.MODE_PRIVATE)
+    private var book: CountBook = CountBook.fromJson(runCatching { file.readText() }.getOrNull(), today(), Random.nextLong())
+    private var dirty = false
+    private var savedAt = 0L
+
+    @Volatile var here: Here? = null
+        private set
+
+    /** Called on the worker thread when the count or the part of the app changes (the chip follows). */
+    @Volatile var onChange: (() -> Unit)? = null
+
+    val counter: Counter get() = Counter.of(prefs.getString("counter", null))
+    val diagnostics: Boolean get() = prefs.getBoolean("diagnostics", false)
+
+    private fun today() = LocalDate.now().toString()
+
+    @Synchronized private fun current(): CountBook {
+        book.rollTo(today(), Random.nextLong())
+        return book
+    }
+
+    @Synchronized fun count(pkg: String, kind: CountKind): Int = current().count(pkg, kind)
+    @Synchronized fun count(pkgs: Collection<String>, kind: CountKind): Int = current().count(pkgs, kind)
+    @Synchronized fun unavailable(pkg: String): Boolean = current().unavailable(pkg)
+
+    /** One look at [pkg]'s screen ([s] null: nothing counts there). Worker thread. */
+    fun observe(pkg: String, app: InApp.App, s: Sighting?, now: Long) {
+        val added = synchronized(this) { s?.let { current().observe(pkg, it) } ?: 0 }
+        val next = Here(pkg, app, s?.kind, s?.section, now)
+        val prev = here
+        here = next
+        if (added > 0) synchronized(this) { dirty = true; if (now - savedAt > SAVE_MS) save(now) }
+        if (added > 0 || prev == null || prev.pkg != next.pkg || prev.kind != next.kind || prev.section != next.section) onChange?.invoke()
+    }
+
+    /** An app that isn't counted is in front: the chip stops showing a count. */
+    fun away(now: Long) {
+        if (here == null) return
+        here = null
+        onChange?.invoke()
+        synchronized(this) { if (dirty) save(now) }
+    }
+
+    @Synchronized private fun save(now: Long) {
+        runCatching {
+            val tmp = File(file.parentFile, file.name + ".tmp")
+            tmp.writeText(book.toJson())
+            tmp.renameTo(file)
+        }
+        dirty = false; savedAt = now
+    }
+
+    @Synchronized fun flush() { if (dirty) save(System.currentTimeMillis()) }
+
+    /** For Settings → This phone → Reels and posts: today's counts per app, and the settings. */
+    @Synchronized fun toJson(labels: (String) -> String): String {
+        val b = current()
+        return JSONObject().apply {
+            put("counter", counter.id); put("diagnostics", diagnostics)
+            put("apps", JSONArray().also { a ->
+                b.all().forEach { (pkg, rp) ->
+                    a.put(JSONObject().put("pkg", pkg).put("label", labels(pkg)).put("reels", rp.first).put("posts", rp.second)
+                        .put("word", CountLimits.word(CountKind.REELS, InApp.appOf(pkg))).put("unavailable", b.unavailable(pkg)))
+                }
+                // Apps where counting can't read the screen, even with nothing counted.
+                KNOWN.filter { it !in b.all().keys && b.unavailable(it) }.forEach { pkg ->
+                    a.put(JSONObject().put("pkg", pkg).put("label", labels(pkg)).put("reels", 0).put("posts", 0).put("unavailable", true))
+                }
+            })
+        }.toString()
+    }
+
+    /** From the page: {"counter": "always"} and/or {"diagnostics": true}. */
+    fun set(json: String): Boolean {
+        val o = runCatching { JSONObject(json) }.getOrNull() ?: return false
+        val e = prefs.edit()
+        if (o.has("counter")) e.putString("counter", Counter.of(o.optString("counter")).id)
+        if (o.has("diagnostics")) e.putBoolean("diagnostics", o.optBoolean("diagnostics"))
+        e.apply()
+        onChange?.invoke()
+        return true
+    }
+
+    companion object {
+        private const val SAVE_MS = 5_000L
+        private val KNOWN = listOf("com.instagram.android", "com.google.android.youtube", "com.reddit.frontpage", "com.twitter.android")
+
+        @Volatile private var instance: Counts? = null
+        fun get(context: Context): Counts = instance ?: synchronized(this) {
+            instance ?: Counts(context.applicationContext).also { instance = it }
+        }
+    }
+}

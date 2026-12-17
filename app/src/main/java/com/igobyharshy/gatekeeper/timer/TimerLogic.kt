@@ -21,11 +21,14 @@ enum class TimerMode(val id: String) {
 }
 
 enum class TimerApps(val id: String) {
-    /** Only apps a profile gives a daily allowance. */
-    LIMITED("limited"),
-    ALL("all");
+    /** Every app, except the ones switched off ([TimerSettings.hiddenApps]). The default. */
+    ALL("all"),
+    /** Only the apps switched on ([TimerSettings.onlyApps]). */
+    CHOSEN("chosen"),
+    /** Only apps a profile gives a daily allowance (and not switched off). */
+    LIMITED("limited");
 
-    companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: LIMITED }
+    companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: ALL }
 }
 
 enum class TimerFormat(val id: String) {
@@ -41,7 +44,7 @@ enum class TimerFormat(val id: String) {
 data class TimerSettings(
     val enabled: Boolean = false,
     val mode: TimerMode = TimerMode.APP,
-    val apps: TimerApps = TimerApps.LIMITED,
+    val apps: TimerApps = TimerApps.ALL,
     /** How solid the timer is, 30 to 100 percent. */
     val opacityPct: Int = 85,
     /** Text size, 80 to 160 percent. */
@@ -52,9 +55,23 @@ data class TimerSettings(
     /** Where it sits, in dp from the top-left corner. */
     val xDp: Int = 16,
     val yDp: Int = 160,
-    /** Packages where "Hide in this app" was chosen. */
+    /** Apps switched off (Every app, Apps with a limit; also "Hide in this app" on the timer). */
     val hiddenApps: Set<String> = emptySet(),
+    /** Apps switched on (Only apps you choose). */
+    val onlyApps: Set<String> = emptySet(),
 ) {
+    /** Whether the person's choice of apps lets the timer show in [pkg] (its limit aside). */
+    fun chosen(pkg: String): Boolean = when (apps) {
+        TimerApps.CHOSEN -> pkg in onlyApps
+        else -> pkg !in hiddenApps
+    }
+
+    /** Switch the timer on or off for one app: the same meaning whatever [apps] is. */
+    fun withApp(pkg: String, on: Boolean): TimerSettings = when (apps) {
+        TimerApps.CHOSEN -> copy(onlyApps = if (on) onlyApps + pkg else onlyApps - pkg)
+        else -> copy(hiddenApps = if (on) hiddenApps - pkg else hiddenApps + pkg)
+    }
+
     fun clamped() = copy(
         opacityPct = opacityPct.coerceIn(30, 100),
         textPct = textPct.coerceIn(80, 160),
@@ -122,17 +139,47 @@ object TimerLogic {
         val screenOn: Boolean = true,
         /** Gatekeeper's own screens, the phone's bars and launcher, keyboards (InApp.appOf == null). */
         val notAnApp: Boolean = false,
+        /** "Show it now" on the settings page: shown anywhere until then, even over Gatekeeper. */
+        val previewUntil: Long = 0,
     )
 
-    /** Whether the timer may be on screen. Every reason to stay away is listed here. */
-    fun visible(s: TimerSettings, now: Situation): Boolean = when {
-        !s.enabled -> false
-        !now.screenOn || now.locked -> false
-        now.pkg == null || now.notAnApp -> false
-        now.pkg in s.hiddenApps -> false
-        now.now < now.hiddenUntil -> false
-        now.keyboardOpen || now.fullscreen -> false
-        s.apps == TimerApps.LIMITED && !now.hasLimit -> false
-        else -> true
+    /**
+     * Why the timer is or isn't on screen, in the order the reasons are checked. The settings page
+     * shows the last one seen in an app, so a timer that doesn't show says why.
+     */
+    enum class Why(val id: String) {
+        SHOWN("shown"), PREVIEW("preview"), OFF("off"), SCREEN_OFF("screen"), NOT_AN_APP("notAnApp"),
+        NOT_CHOSEN("notChosen"), NO_LIMIT("noLimit"), HIDDEN_FOR_A_WHILE("hiddenForAWhile"),
+        KEYBOARD("keyboard"), FULLSCREEN("fullscreen"),
     }
+
+    fun why(s: TimerSettings, now: Situation): Why {
+        val preview = now.now < now.previewUntil
+        return when {
+            !now.screenOn || now.locked -> Why.SCREEN_OFF
+            preview -> Why.PREVIEW
+            !s.enabled -> Why.OFF
+            now.pkg == null || now.notAnApp -> Why.NOT_AN_APP
+            !s.chosen(now.pkg) -> Why.NOT_CHOSEN
+            s.apps == TimerApps.LIMITED && !now.hasLimit -> Why.NO_LIMIT
+            now.now < now.hiddenUntil -> Why.HIDDEN_FOR_A_WHILE
+            now.keyboardOpen -> Why.KEYBOARD
+            now.fullscreen -> Why.FULLSCREEN
+            else -> Why.SHOWN
+        }
+    }
+
+    /** Whether the timer may be on screen. Every reason to stay away is in [why]. */
+    fun visible(s: TimerSettings, now: Situation): Boolean = why(s, now).let { it == Why.SHOWN || it == Why.PREVIEW }
+
+    /**
+     * Whether the Reels and posts counter may be on screen ([countText] is what it would say, null
+     * where nothing counts). Same places as the timer, whatever the timer's own settings.
+     */
+    fun countVisible(now: Situation, countText: String?): Boolean =
+        countText != null && now.screenOn && !now.locked && now.pkg != null && !now.notAnApp &&
+            now.now >= now.hiddenUntil && !now.keyboardOpen && !now.fullscreen
+
+    /** What the chip says: the timer, the count, or both ("0:08:42 · 12/30"). */
+    fun chipText(timer: String?, count: String?): String = listOfNotNull(timer, count).joinToString(" · ")
 }

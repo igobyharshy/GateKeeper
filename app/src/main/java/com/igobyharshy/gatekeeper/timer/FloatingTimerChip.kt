@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The floating timer: a small, quiet pill. Neutral colours only (inverse surface), never a rating
+ * The floating timer (and the Reels and posts count): a small, quiet pill. Neutral colours only (inverse surface), never a rating
  * colour, no animation. A tap opens a tiny menu in place; a double tap is a shortcut for its first
  * item, so no gesture is hidden. Dragging moves it.
  */
@@ -41,6 +41,8 @@ fun FloatingTimerChip(
     textScale: Float,
     hideMinutes: Int,
     menuOpen: Boolean,
+    /** Only while the timer itself shows: the count follows its profile, not this list. */
+    canHideInApp: Boolean = true,
     onTap: () -> Unit,
     onHideForAWhile: () -> Unit,
     onHideInApp: () -> Unit,
@@ -62,9 +64,9 @@ fun FloatingTimerChip(
                     contentDescription = spoken
                     role = Role.Button
                     onClick(label = "Show options") { onTap(); true }
-                    customActions = listOf(
+                    customActions = listOfNotNull(
                         CustomAccessibilityAction(hideLabel) { onHideForAWhile(); true },
-                        CustomAccessibilityAction("Hide in this app") { onHideInApp(); true },
+                        if (canHideInApp) CustomAccessibilityAction("Hide in this app") { onHideInApp(); true } else null,
                     )
                 },
             contentAlignment = Alignment.Center,
@@ -85,7 +87,7 @@ fun FloatingTimerChip(
             Surface(shape = RoundedCornerShape(12.dp), color = c.surfaceContainerHigh, tonalElevation = 0.dp, shadowElevation = 3.dp) {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     TextButton(onClick = onHideForAWhile, modifier = Modifier.heightIn(min = 48.dp)) { Text(hideLabel) }
-                    TextButton(onClick = onHideInApp, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hide in this app") }
+                    if (canHideInApp) TextButton(onClick = onHideInApp, modifier = Modifier.heightIn(min = 48.dp)) { Text("Hide in this app") }
                 }
             }
         }

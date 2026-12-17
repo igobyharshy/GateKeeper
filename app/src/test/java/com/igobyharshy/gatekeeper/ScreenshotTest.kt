@@ -110,15 +110,19 @@ class ScreenshotTest {
     }
 
     /** The floating timer (F-002), on its own and with its tap menu open, at 100% and 160% text. */
-    private fun timer(menu: Boolean, scale: Float) = @Composable {
+    private fun timer(menu: Boolean, scale: Float, text: String = "0:08:42", timerShown: Boolean = true) = @Composable {
         Box(Modifier.padding(16.dp)) {
-            FloatingTimerChip(text = "0:08:42", spoken = "8 minutes in this app today", opacity = 0.85f, textScale = scale, hideMinutes = 5,
-                menuOpen = menu, onTap = {}, onHideForAWhile = {}, onHideInApp = {}, onDrag = { _, _ -> }, onDragEnd = {})
+            FloatingTimerChip(text = text, spoken = "8 minutes in this app today", opacity = 0.85f, textScale = scale, hideMinutes = 5,
+                menuOpen = menu, canHideInApp = timerShown, onTap = {}, onHideForAWhile = {}, onHideInApp = {}, onDrag = { _, _ -> }, onDragEnd = {})
         }
     }
     @Test fun t1_floating_timer() = shot("9a_floating_timer", timer(menu = false, scale = 1f))
     @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f))
     @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f))
+    /** Reels and posts (17 Dec 2026): the count beside the timer, the count alone (its menu has only Hide), and at 160%. */
+    @Test fun t4_timer_and_count() = shot("9d_timer_and_count", timer(menu = false, scale = 1f, text = "0:08:42 · 12/30 Reels"))
+    @Test fun t5_count_alone_menu() = shot("9e_count_alone_menu", timer(menu = true, scale = 1f, text = "84 posts", timerShown = false))
+    @Test fun t6_count_large() = shot("9f_count_large", timer(menu = false, scale = 1.6f, text = "0:08:42 · 12/30 Reels"))
 
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })

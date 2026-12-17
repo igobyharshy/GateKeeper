@@ -72,11 +72,57 @@ class FloatingTimerTest {
         assertFalse(TimerLogic.visible(TimerSettings(), sit()))
     }
 
-    @Test fun only_apps_with_a_limit_by_default() {
-        assertEquals(TimerApps.LIMITED, TimerSettings().apps)
-        assertTrue(TimerLogic.visible(on, sit(hasLimit = true)))
-        assertFalse(TimerLogic.visible(on, sit(hasLimit = false)))
-        assertTrue(TimerLogic.visible(on.copy(apps = TimerApps.ALL), sit(hasLimit = false)))
+    /** The owner saw nothing in any app: "Apps with a limit" was the default. Every app is now. */
+    @Test fun every_app_by_default() {
+        assertEquals(TimerApps.ALL, TimerSettings().apps)
+        assertEquals(TimerApps.ALL, TimerApps.of(null))
+        assertTrue(TimerLogic.visible(on, sit(hasLimit = false)))
+        assertEquals(TimerLogic.Why.SHOWN, TimerLogic.why(on, sit(hasLimit = false)))
+    }
+
+    @Test fun apps_with_a_limit_say_why_the_others_show_nothing() {
+        val limited = on.copy(apps = TimerApps.LIMITED)
+        assertTrue(TimerLogic.visible(limited, sit(hasLimit = true)))
+        assertEquals(TimerLogic.Why.NO_LIMIT, TimerLogic.why(limited, sit(hasLimit = false)))
+    }
+
+    @Test fun one_switch_per_app_means_the_same_in_every_choice() {
+        val all = on.withApp(video, on = false)
+        assertEquals(TimerLogic.Why.NOT_CHOSEN, TimerLogic.why(all, sit()))
+        assertTrue(TimerLogic.visible(all, sit(pkg = social)))
+        assertTrue(TimerLogic.visible(all.withApp(video, on = true), sit()))
+
+        val chosen = on.copy(apps = TimerApps.CHOSEN).withApp(social, on = true)
+        assertTrue(TimerLogic.visible(chosen, sit(pkg = social)))
+        assertEquals(TimerLogic.Why.NOT_CHOSEN, TimerLogic.why(chosen, sit(pkg = video)))
+        // Switching apps off in "Every app" doesn't touch the chosen list, and the other way round.
+        assertEquals(setOf(social), chosen.onlyApps)
+        assertEquals(setOf(video), all.hiddenApps)
+    }
+
+    @Test fun show_it_now_shows_anywhere_but_the_lock_screen() {
+        val preview = sit(pkg = "com.igobyharshy.gatekeeper").copy(notAnApp = true, previewUntil = now + 5_000)
+        assertEquals(TimerLogic.Why.PREVIEW, TimerLogic.why(TimerSettings(), preview))
+        assertTrue(TimerLogic.visible(TimerSettings(), preview))
+        assertFalse(TimerLogic.visible(TimerSettings(), preview.copy(locked = true)))
+        assertFalse(TimerLogic.visible(TimerSettings(), preview.copy(previewUntil = now - 1)))
+    }
+
+    @Test fun every_reason_has_its_name() {
+        assertEquals(TimerLogic.Why.OFF, TimerLogic.why(TimerSettings(), sit()))
+        assertEquals(TimerLogic.Why.KEYBOARD, TimerLogic.why(on, sit().copy(keyboardOpen = true)))
+        assertEquals(TimerLogic.Why.FULLSCREEN, TimerLogic.why(on, sit().copy(fullscreen = true)))
+        assertEquals(TimerLogic.Why.HIDDEN_FOR_A_WHILE, TimerLogic.why(on, sit().copy(hiddenUntil = now + 1)))
+        assertEquals(TimerLogic.Why.NOT_AN_APP, TimerLogic.why(on, sit(pkg = null)))
+    }
+
+    @Test fun the_count_shows_where_the_timer_could_whatever_the_timer_settings() {
+        assertTrue(TimerLogic.countVisible(sit(), "12/30 Reels"))
+        assertFalse(TimerLogic.countVisible(sit(), null))
+        assertFalse(TimerLogic.countVisible(sit().copy(keyboardOpen = true), "12 posts"))
+        assertFalse(TimerLogic.countVisible(sit().copy(notAnApp = true), "12 posts"))
+        assertEquals("0:08:42 · 12/30 Reels", TimerLogic.chipText("0:08:42", "12/30 Reels"))
+        assertEquals("12 posts", TimerLogic.chipText(null, "12 posts"))
     }
 
     @Test fun hides_for_every_reason() {

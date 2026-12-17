@@ -137,6 +137,20 @@ sealed interface Condition {
     @Serializable
     @SerialName("wifi")
     data class Wifi(val ssids: Set<String>) : Condition
+
+    /**
+     * Reels and posts (17 Dec 2026): true once more than [reels] Reels and Shorts, or more than
+     * [posts] feed posts, reached the screen today (0 = that kind has no limit). So "30" allows 30.
+     * [counter]: show the count on the floating chip while scrolling (count/Counts.kt).
+     */
+    @Serializable
+    @SerialName("scrolled")
+    data class Scrolled(
+        val reels: Int = 0,
+        val posts: Int = 0,
+        val days: Set<Int> = ALL_DAYS,
+        val counter: Boolean = true,
+    ) : Condition
 }
 
 /** Minutes since midnight; end may be smaller than start for overnight ranges. */
@@ -325,5 +339,5 @@ data class BlockReason(
     val kind: Kind,
 ) {
     @Serializable
-    enum class Kind { KEYWORD, APP, WEBSITE, SECTION, USAGE_LIMIT, LAUNCH_COUNT, PROTECTED_SETTING, ALLOW_ONLY }
+    enum class Kind { KEYWORD, APP, WEBSITE, SECTION, USAGE_LIMIT, LAUNCH_COUNT, PROTECTED_SETTING, ALLOW_ONLY, REELS_LIMIT, POSTS_LIMIT }
 }

@@ -97,6 +97,8 @@ class RuleEngine(
                 val kind = when (trigger) {
                     ConditionEvaluator.Trigger.USAGE_LIMIT -> BlockReason.Kind.USAGE_LIMIT
                     ConditionEvaluator.Trigger.LAUNCH_COUNT -> BlockReason.Kind.LAUNCH_COUNT
+                    ConditionEvaluator.Trigger.REELS -> BlockReason.Kind.REELS_LIMIT
+                    ConditionEvaluator.Trigger.POSTS -> BlockReason.Kind.POSTS_LIMIT
                     else -> hit.kind
                 }
                 block(p, hit.label, hit.where, kind, hit.action)

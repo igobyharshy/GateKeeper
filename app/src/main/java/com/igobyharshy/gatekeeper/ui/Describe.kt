@@ -10,6 +10,7 @@ import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
@@ -111,6 +112,7 @@ object Describe {
         is Condition.UsageLimit -> "Usage limit"
         is Condition.LaunchCount -> "Launch count"
         is Condition.Wifi -> "Wi‑Fi"
+        is Condition.Scrolled -> "Reels and posts"
     }
 
     fun conditionIcon(c: Condition): ImageVector = when (c) {
@@ -118,6 +120,7 @@ object Describe {
         is Condition.UsageLimit -> Icons.Rounded.HourglassBottom
         is Condition.LaunchCount -> Icons.Rounded.TouchApp
         is Condition.Wifi -> Icons.Rounded.Wifi
+        is Condition.Scrolled -> Icons.Rounded.Swipe
     }
 
     fun conditionSummary(c: Condition): String = when (c) {
@@ -125,7 +128,13 @@ object Describe {
         is Condition.UsageLimit -> "${duration(c.minutes)} ${per(c.perHour)}" + daysSuffix(c.days)
         is Condition.LaunchCount -> "${count(c.opens, "open")} ${per(c.perHour)}" + daysSuffix(c.days)
         is Condition.Wifi -> names(c.ssids.toList())
+        is Condition.Scrolled -> scrolled(c) + daysSuffix(c.days)
     }
+
+    /** "30 Reels, 100 posts a day". */
+    fun scrolled(c: Condition.Scrolled): String =
+        listOfNotNull(c.reels.takeIf { it > 0 }?.let { "$it Reels" }, c.posts.takeIf { it > 0 }?.let { "$it posts" }).joinToString(", ") + " a day"
+
 
     /** Short text for the chip on a profile card. */
     fun whenChip(p: Profile): String {
@@ -136,6 +145,7 @@ object Describe {
             is Condition.UsageLimit -> "${duration(c.minutes)} ${per(c.perHour)}"
             is Condition.LaunchCount -> "${count(c.opens, "open")} ${per(c.perHour)}"
             is Condition.Wifi -> "On ${names(c.ssids.toList())}"
+            is Condition.Scrolled -> scrolled(c)
         } + if (p.conditions.size > 1) " +${p.conditions.size - 1}" else ""
     }
 

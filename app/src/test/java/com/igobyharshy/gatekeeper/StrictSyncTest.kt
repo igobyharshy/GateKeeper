@@ -186,6 +186,16 @@ class StrictSyncTest {
         assertTrue(one(profile(conditions = listOf(Condition.Wifi(setOf("Home")))), profile())!!.conditions.none { it is Condition.Wifi })
     }
 
+    @Test fun aReelsLimitRaisedOrRemovedElsewhereWaitsAndOneLoweredIsTaken() {
+        fun scrolled(p: Profile?) = p!!.conditions.filterIsInstance<Condition.Scrolled>().single()
+        val old = profile(conditions = listOf(Condition.Scrolled(reels = 20)))
+        assertEquals(20, scrolled(one(old, profile(conditions = listOf(Condition.Scrolled(reels = 50))))).reels)
+        assertEquals(10, scrolled(one(old, profile(conditions = listOf(Condition.Scrolled(reels = 10))))).reels)
+        // Taking the Reels limit away while adding posts: both limits hold.
+        val both = scrolled(one(old, profile(conditions = listOf(Condition.Scrolled(posts = 40)))))
+        assertEquals(20, both.reels); assertEquals(40, both.posts)
+    }
+
     @Test fun anAllowOnlyProfileSwitchedToBlockingStaysAllowOnly() {
         val old = profile(mode = Mode.ALLOW_ONLY, items = listOf(Item.Apps(listOf("com.ok"))))
         val out = one(old, profile(mode = Mode.BLOCK, items = listOf(Item.Apps(listOf("com.ok")))))!!
