@@ -7,7 +7,7 @@ import { deviceIcon } from '../report/parts'
 
 const KIND: Record<string, string> = {
   app: 'An app', site: 'A site', keyword: 'A keyword', section: 'Part of an app', limit: 'A time limit',
-  opens: 'An opens limit', settings: 'A protected setting', allow_only: 'An app not allowed',
+  opens: 'An opens limit', reels: 'A Reels limit', posts: 'A posts limit', settings: 'A protected setting', allow_only: 'An app not allowed',
 }
 
 /** Blocked in [from, to): each thing with how many times and when last. Hidden when nothing was. */

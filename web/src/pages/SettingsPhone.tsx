@@ -19,6 +19,7 @@ import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { NotificationsPage } from '../settings/Notifications'
 import { BlockingSettingsPage } from '../settings/Blocking'
 import { FloatingTimerPage, timerLine, useFloatingTimer } from '../settings/FloatingTimer'
+import { CountingPage, countsRowLine, useCounts } from '../settings/Counting'
 import { usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
@@ -72,8 +73,10 @@ function ThisPhonePhone() {
   const back = useBack('/settings')
   const nav = useNavigate()
   const timer = useFloatingTimer()
+  const counts = useCounts()
   return (
     <ThisPhone onBack={back} timer={timerLine(timer.value)} onTimer={() => nav('/settings/timer')}
+      counts={countsRowLine(counts.value)} onCounts={() => nav('/settings/counts')}
       status={{ permissionsLeft: info?.permissionsLeft ?? 0, blockingOff: !!info?.blockingOff, blockSeconds: info?.blockSeconds ?? 0, browsers: info?.browsers ?? 8, version: info?.version ?? null }}
       onOpen={(path) => { if (!openPhone(path)) toast('Update the Gatekeeper app to open this') }} />
   )
@@ -83,7 +86,14 @@ function ThisPhonePhone() {
 function FloatingTimerPhone() {
   const back = useBack('/settings/phone')
   const t = useFloatingTimer()
-  return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} />
+  return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} onPreview={t.preview} />
+}
+
+/** Settings → This phone → Reels and posts: today's counts and the floating counter, through the app's bridge. */
+function CountingPhone() {
+  const back = useBack('/settings/phone')
+  const c = useCounts()
+  return <CountingPage value={c.value} onChange={c.set} onBack={back} native={c.native} />
 }
 
 /** Saves settings and remembers a failure, with a retry of the same change. */
@@ -244,6 +254,7 @@ export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
   phone: ThisPhonePhone,
   timer: FloatingTimerPhone,
+  counts: CountingPhone,
   general: DayPhone,
   appearance: AppearancePhone,
   account: AccountPhone,

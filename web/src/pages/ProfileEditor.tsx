@@ -807,6 +807,14 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
+          <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />
+          <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />
+          {((phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
+            <div className="row gap-12">
+              <span className="col grow"><span className="t-bl">Floating counter</span><span className="t-bs c-muted">Shows the count while you scroll, like 12/30</span></span>
+              <Switch on={phone.counter !== false} label="Floating counter" onChange={(counter) => setPhone({ ...phone, counter })} />
+            </div>
+          )}
           <div className="row gap-12">
             <span className="t-bl grow">Only allow this profile's apps</span>
             <Switch on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} label="Only allow this profile's apps" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
@@ -827,6 +835,20 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * A Reels or posts limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
+ * added or lowered, never raised or taken away.
+ */
+function CountRow({ label, value, step, max, locked, onChange }: { label: string; value: number; step: number; max: number; locked: boolean; onChange: (v: number) => void }) {
+  return (
+    <div className="row gap-12">
+      <span className="t-bl grow">{label}</span>
+      <Stepper value={value} step={step} max={max} fmt={(v) => (v ? `${v}` : 'No limit')}
+        lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => onChange(Math.min(max, v))} />
     </div>
   )
 }

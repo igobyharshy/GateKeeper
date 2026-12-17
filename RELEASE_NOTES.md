@@ -1,3 +1,17 @@
+## Gatekeeper Build 46 (phone app + web; install the new phone app)
+
+**Floating timer**
+- It shows in every app now. Before, it only showed in apps with a daily limit, so with no limits it never appeared.
+- **In which apps**: Every app, Only apps you choose, or Apps with a daily limit. **Apps** opens your phone's apps with a switch each.
+- **Show it now** puts it on screen for 10 seconds, so you can see it and drag it where you want it.
+- Under its switch, the page says where it last showed, or why it didn't (switched off in that app, no daily limit, fullscreen video, typing).
+
+**Reels and posts**
+- Gatekeeper counts the Reels, Shorts and posts that reach your screen: Instagram (Reels and the feed), YouTube Shorts, Reddit (home and communities, by each post's own id) and X. Each one counts once a day, even if you scroll past it fast or come back to it.
+- In a profile, under **Schedule and limits → On phones**: **Reels a day** and **Posts a day**. After the limit, the profile blocks what it blocks, like a daily allowance. Strict Mode lets you lower a limit, never raise it.
+- The count shows on the floating chip while you scroll (12/30 Reels), next to the timer if it's on. Each profile can turn its counter off.
+- **Settings → This phone → Reels and posts**: today's counts per app, where the counter shows (with a limit, always, never), and **Check the counting**, which adds the part of the app Gatekeeper thinks you're in. Counts stay on this phone; no post text is kept.
+
 ## Gatekeeper Build 45 (phone app, web, browser extension Build 25, Windows app Build 26: install all three)
 
 **When you used it**

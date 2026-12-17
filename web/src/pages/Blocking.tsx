@@ -5,9 +5,18 @@ import type { BlockSetConfig } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, Field, cx, useEsc } from '../ui/kit'
 
+/** "30 Reels, 100 posts a day" from a profile's phone limits, or null. */
+export function scrolledLine(c: BlockSetConfig): string | null {
+  const r = c.phone?.reels ?? 0, p = c.phone?.posts ?? 0
+  if (!r && !p) return null
+  return `${[r ? `${r} Reels` : null, p ? `${p} posts` : null].filter(Boolean).join(', ')} a day`
+}
+
 export function summary(c: BlockSetConfig): string {
   const parts: string[] = []
-  parts.push(c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day, then blocked` : 'Always blocked')
+  const counted = scrolledLine(c)
+  parts.push(c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day, then blocked` : counted ? `${counted}, then blocked` : 'Always blocked')
+  if (c.allowanceMinutes > 0 && counted) parts.push(counted)
   const allDays = c.days.every(Boolean)
   const weekdays = c.days.slice(0, 5).every(Boolean) && !c.days[5] && !c.days[6]
   parts.push(allDays ? 'every day' : weekdays ? 'weekdays' : `${c.days.filter(Boolean).length} days a week`)
@@ -17,7 +26,9 @@ export function summary(c: BlockSetConfig): string {
 
 /** "30 min a day · weekdays · 9 AM–6 PM", or "Always" when nothing narrows it. */
 export function shortSummary(c: BlockSetConfig): string {
-  const parts: string[] = [c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day` : 'Always']
+  const counted = scrolledLine(c)
+  const parts: string[] = [c.allowanceMinutes > 0 ? `${c.allowanceMinutes} min a day` : counted ?? 'Always']
+  if (c.allowanceMinutes > 0 && counted) parts.push(counted)
   const weekdays = c.days.slice(0, 5).every(Boolean) && !c.days[5] && !c.days[6]
   if (!c.days.every(Boolean)) parts.push(weekdays ? 'weekdays' : `${c.days.filter(Boolean).length} days a week`)
   if (c.from !== c.to) parts.push(`${clock12(c.from)}–${clock12(c.to)}`)

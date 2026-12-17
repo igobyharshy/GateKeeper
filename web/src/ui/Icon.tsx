@@ -15,7 +15,7 @@ import {
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
   MdCheckBox, MdCheckBoxOutlineBlank, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
-  MdArrowUpward, MdArrowDownward, MdOutlineThumbsUpDown, MdOutlineArchive, MdOutlineUnarchive, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
+  MdArrowUpward, MdArrowDownward, MdOutlineThumbsUpDown, MdOutlineArchive, MdOutlineUnarchive, MdOutlineSwipeVertical, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -43,7 +43,7 @@ const MAP = {
   folder: MdOutlineFolder, hourglass: MdOutlineHourglassBottom, insights: MdOutlineInsights, keyboard: MdOutlineKeyboard,
   light: MdOutlineLightMode, flame: MdOutlineLocalFireDepartment, palette: MdOutlinePalette, person: MdOutlinePerson,
   phone: MdOutlinePhoneAndroid, schedule: MdOutlineSchedule, settings: MdOutlineSettings, autoTheme: MdOutlineSettingsBrightness,
-  shield: MdOutlineShield, timer: MdOutlineTimer, today: MdOutlineToday, tune: MdOutlineTune, timeline: MdOutlineViewTimeline, fit: MdOutlineFitScreen,
+  shield: MdOutlineShield, swipe: MdOutlineSwipeVertical, timer: MdOutlineTimer, today: MdOutlineToday, tune: MdOutlineTune, timeline: MdOutlineViewTimeline, fit: MdOutlineFitScreen,
   refresh: MdRefresh, remove: MdRemove, search: MdSearch, star: MdStar, starO: MdStarBorder, starHalf: MdStarHalf,
   subdir: MdSubdirectoryArrowRight, down: MdTrendingDown, flat: MdTrendingFlat, up: MdTrendingUp, unfold: MdUnfoldMore,
   web: MdWeb, sync: MdOutlineSync, donut: MdOutlineDonutLarge, science: MdOutlineScience, warn: MdOutlineWarningAmber,

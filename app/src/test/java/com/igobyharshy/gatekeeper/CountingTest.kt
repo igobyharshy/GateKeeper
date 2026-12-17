@@ -19,12 +19,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 private fun v(text: String?, top: Float, id: String? = null, desc: String? = null) =
     ViewInfo(id, text, desc, top, top + 0.03f, 0.05f, false, "TextView")
 
 /** Reels and posts (17 Dec 2026): what counts on a screen, the day's book, and the limits. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class CountingTest {
     private val reddit = "com.reddit.frontpage"
     private val x = "com.twitter.android"
