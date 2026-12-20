@@ -79,7 +79,10 @@ interface Candidate {
 async function activeDetails(): Promise<Details | null> {
   // `popup.html?tab=<id>` (screenshot tests open the popup as a page) looks at that tab instead.
   const forced = Number(new URLSearchParams(location.search).get('tab'))
-  const [tab] = forced ? [await chrome.tabs.get(forced)] : await chrome.tabs.query({ active: true, currentWindow: true })
+  let [tab] = forced ? [await chrome.tabs.get(forced)] : await chrome.tabs.query({ active: true, currentWindow: true })
+  // Firefox for Android can open the popup as a page of its own, so "the active tab" is the popup:
+  // ask the background which site you were on.
+  if (!forced && (!tab?.url || !/^https?:/.test(tab.url))) tab = (await send({ t: 'frontTab' }).catch(() => null)) ?? tab
   if (!tab?.url || !/^https?:/.test(tab.url) || tab.incognito) return null
   try {
     const d = await Promise.race([

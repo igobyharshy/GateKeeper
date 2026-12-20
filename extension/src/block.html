@@ -49,6 +49,21 @@
     .qs-other .small { flex: none; padding-bottom: 10px; }
     .err { margin-top: var(--space-3); font: var(--t-body-m); color: var(--error); }
     :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+    /* Phone (Firefox for Android): one column the width of the screen, buttons full width, 48 px targets. */
+    @media (pointer: coarse) {
+      body { padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px)); }
+      .badge { width: 80px; height: 80px; }
+      .badge svg { width: 40px; height: 40px; }
+      h1 { font: 400 28px/36px var(--font); margin-top: var(--space-5); }
+      .why { margin-top: var(--space-6); }
+      .acts { flex-direction: column; align-items: stretch; margin-top: var(--space-6); }
+      .acts .btn.big { width: 100%; }
+      .qs, .qs-note { min-width: 0; width: 100%; }
+      .qs-pop { min-width: 0; }
+      .qs-lens button { height: 48px; }
+      .qs-other input { height: 48px; }
+      .qs-lock:hover, .qs-more:hover { background: var(--primary); }
+    }
   </style>
 </head>
 <body>

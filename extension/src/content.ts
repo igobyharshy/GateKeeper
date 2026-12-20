@@ -16,6 +16,15 @@ if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '12
   })
 }
 
+// Firefox for Android: say when this page leaves the screen (another app, screen off, another tab)
+// and comes back, since the browser itself doesn't tell the extension. Only the top page reports.
+if (/Android/.test(navigator.userAgent) && window === window.top) {
+  const vis = () => chrome.runtime.sendMessage({ t: 'vis', hidden: document.visibilityState === 'hidden' }).catch(() => {})
+  document.addEventListener('visibilitychange', vis)
+  window.addEventListener('pageshow', vis)
+  if (document.visibilityState === 'hidden') vis()
+}
+
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
 // Hide blocked channels' videos everywhere on YouTube, and put a ✕ beside every channel name.
 if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
@@ -109,15 +118,20 @@ function ytChannelParts(): { name: string; handle: string; id: string } {
   let name = ''
   let handle = path.match(/^\/(@[\w.-]+)/)?.[1] ?? ''
   let id = path.match(/^\/channel\/(UC[\w-]{20,})/)?.[1] ?? ''
+  // Mobile YouTube (m.youtube.com, on phones): the owner row under the video is ytm-slim-owner-renderer.
+  const mobileOwner = document.querySelector('ytm-slim-owner-renderer a[href^="/@"], ytm-slim-owner-renderer a[href^="/channel/"]')
   const owner =
     document.querySelector('ytd-watch-metadata ytd-channel-name a') ??
     document.querySelector('#owner ytd-channel-name a') ??
-    document.querySelector('ytd-reel-video-renderer[is-active] .ytReelChannelBarViewModelChannelName a, ytd-reel-video-renderer[is-active] ytd-channel-name a')
+    document.querySelector('ytd-reel-video-renderer[is-active] .ytReelChannelBarViewModelChannelName a, ytd-reel-video-renderer[is-active] ytd-channel-name a') ??
+    mobileOwner
   const onChannelPage = !!handle || !!id || path.startsWith('/c/') || path.startsWith('/user/')
   if (onChannelPage) {
-    name = text(document.querySelector('yt-dynamic-text-view-model h1, #channel-name #text, ytd-channel-name #text'))
+    name = text(document.querySelector('yt-dynamic-text-view-model h1, #channel-name #text, ytd-channel-name #text, ytm-c4-tabbed-header-renderer h1, .c4-tabbed-header-title'))
   } else if (owner) {
-    name = text(owner)
+    name = owner === mobileOwner
+      ? text(owner.querySelector('.slim-owner-channel-name, [class*="ChannelName"], h3')) || text(owner)
+      : text(owner)
     const href = (owner as HTMLAnchorElement).getAttribute('href') ?? ''
     handle = href.match(/\/(@[\w.-]+)/)?.[1] ?? ''
     id = href.match(/\/channel\/(UC[\w-]{20,})/)?.[1] ?? ''
@@ -134,9 +148,20 @@ function ytChannelParts(): { name: string; handle: string; id: string } {
 }
 
 /** Every name the channel goes by, one per line, so "is @handle" and "is Name" both match. */
-function ytChannel(): string {
-  const c = ytChannelParts()
+function ytChannel(c = ytChannelParts()): string {
   return [...new Set([c.name, c.handle, c.id].filter(Boolean))].join('\n')
+}
+
+/**
+ * The channel, and when the page doesn't show it (mobile YouTube lays the page out differently and
+ * fills it in late), the video's own details from YouTube: the same answer on a phone as on a PC.
+ */
+async function ytChannelFull(): Promise<{ name: string; handle: string; id: string }> {
+  const c = ytChannelParts()
+  const id = videoId()
+  if (c.name || c.handle || c.id || !id || location.hostname !== 'm.youtube.com') return c
+  const m = await videoMeta(id).catch(() => null)
+  return { name: m?.author ?? '', handle: '', id: m?.channelId ?? '' }
 }
 
 async function ytCategory(force = false): Promise<string> {
@@ -161,7 +186,7 @@ async function ytCategory(force = false): Promise<string> {
 async function send() {
   const info: Record<string, string> = { url: location.href, title: document.title, page: pageText() }
   if (isYouTube) {
-    info.ytChannel = ytChannel()
+    info.ytChannel = ytChannel(await ytChannelFull())
     info.ytCategory = await ytCategory()
   }
   if (isReddit) {
@@ -196,7 +221,7 @@ chrome.runtime.onMessage.addListener((msg: any, _sender: any, reply: (r: any) =>
   ;(async () => {
     const out: Record<string, unknown> = { url: location.href, title: document.title }
     if (isYouTube) {
-      const c = ytChannelParts()
+      const c = await ytChannelFull()
       out.yt = { ...c, category: await ytCategory(true), video: !!videoId() }
     }
     if (isReddit) out.rd = redditPage()

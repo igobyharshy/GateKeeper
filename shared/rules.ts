@@ -243,9 +243,13 @@ export function sameRule(a: Rule, b: Rule): boolean {
 }
 
 /** "https://www.reddit.com/r/x" -> "reddit.com" */
+/**
+ * The site of an address. Like the phone app (Pages.kt), "www.", "m." and "mobile." are dropped,
+ * so m.youtube.com in Firefox on a phone is youtube.com: the same rules block it, the same line counts it.
+ */
 export function domainOf(url: string): string {
   try {
-    return new URL(url).hostname.replace(/^www\./, '')
+    return new URL(url).hostname.replace(/^(www|m|mobile)\./, '')
   } catch {
     return ''
   }

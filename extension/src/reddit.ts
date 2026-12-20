@@ -128,6 +128,9 @@ function xIcon(): SVGSVGElement {
   return svg
 }
 
+/** Where the extension's button is: the toolbar on a computer, the ⋮ menu in Firefox for Android. */
+const WHERE = /Android/.test(navigator.userAgent) ? 'Firefox menu › Extensions' : 'its toolbar button'
+
 function style() {
   if (document.getElementById('gk-rd-style')) return
   const s = document.createElement('style')
@@ -142,6 +145,15 @@ function style() {
     #gk-toast span { flex: 1; min-width: 0; }
     #gk-toast button { all: unset; cursor: pointer; padding: 6px 12px; border-radius: 999px; color: #fff; font-weight: 600; background: rgba(255,255,255,.12); }
     #gk-toast button:hover { background: rgba(255,255,255,.2); }
+    /* Phone: a bigger ✕ whose touch area reaches 44 px without pushing the row; the toast clears Reddit's bottom bar. */
+    @media (pointer: coarse) {
+      .gk-x { position: relative; width: 24px; height: 24px; margin: 0 6px 0 0; opacity: .85; }
+      .gk-x svg { width: 16px; height: 16px; }
+      .gk-x::before { content: ''; position: absolute; inset: -10px; }
+      .gk-x:hover { background: none; color: inherit; }
+      #gk-toast { left: 8px; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); max-width: none; }
+      #gk-toast button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; }
+    }
   `
   ;(document.head ?? document.documentElement).appendChild(s)
 }
@@ -197,7 +209,7 @@ async function block(name: string) {
       : r.error === 'strict' ? 'Strict Mode is locked.'
       : /fetch|network|offline/i.test(String(r.error)) ? 'no connection. Try again in a moment.'
       : String(r.error)
-    toast(why === null ? 'Sign in to Gatekeeper (its toolbar button) to block communities and users.' : `Couldn't block ${name}: ${why}`)
+    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block communities and users.` : `Couldn't block ${name}: ${why}`)
   }
 }
 

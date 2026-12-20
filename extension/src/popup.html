@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Gatekeeper</title>
   <link rel="stylesheet" href="styles.css" />
   <style>
@@ -39,6 +39,25 @@
     .qa-note svg { width: 16px; height: 16px; }
     .tag.ok { background: var(--primary-container); color: var(--on-primary-container); }
     .tag svg.icon { width: 14px; height: 14px; fill: currentColor; }
+    /* Firefox for Android shows the popup across the whole screen: fill it, and make every control a 44 px target. */
+    @media (pointer: coarse) {
+      body { width: auto; max-width: 600px; margin: 0 auto; padding: 16px 16px 24px; }
+      header { padding: 0 4px 16px; }
+      .pb-head { min-height: 56px; padding: 8px 12px 8px 16px; }
+      .pb-body { padding: 0 8px 12px; }
+      .qa-row { min-height: 64px; padding: 8px 8px 8px 12px; gap: 12px; }
+      .qa-row:hover { background: var(--surface-low); }
+      .qa-ic { width: 40px; height: 40px; border-radius: 10px; }
+      .sm-btn { height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; }
+      .btn.text.sm-btn { padding: 0 12px; }
+      .sm-btn::before { content: ''; position: absolute; inset: -2px 0; }
+      .actions { gap: 12px; margin-top: 20px; }
+      .actions .btn { height: 48px; border-radius: 24px; font-size: 14px; }
+      footer { gap: 8px; margin: 16px 4px 0; }
+      footer .ibtn { width: 44px; height: 44px; border-radius: 22px; }
+      footer .btn { height: 44px; border-radius: 22px; }
+      #grant { height: 44px; border-radius: 22px; }
+    }
   </style>
 </head>
 <body>
