@@ -154,4 +154,21 @@ const mins = (s: number) => Math.round(s / 60)
   assert.equal(mins(b.stats.totalS), 20)
 }
 
+// Firefox for Android with the extension: the phone app sees Firefox, the extension sees the site.
+// Same minutes on the same phone: counted once, as the site, and the phone app's Firefox line keeps only the rest.
+{
+  const devs = new Map(devices)
+  devs.set('fxphone', { id: 'fxphone', kind: 'firefox', name: 'Firefox on Android', platform: 'Android', parent_id: null })
+  const a = activityOf([
+    ev({ device_id: 'phone', source: 'app', app: 'org.mozilla.firefox', app_name: 'Firefox', s: 0, e: 40 }),
+    ev({ device_id: 'fxphone', source: 'web', app: 'firefox', domain: 'youtube.com', s: 5, e: 35 }),
+    ev({ app: 'code.exe', s: 100, e: 110 }),
+  ], idx, devs)
+  assert.equal(a.machine.get('fxphone'), 'phone', 'the phone browser is placed on the phone, not a PC')
+  assert.equal(mins(a.stats.totalS), 50, 'forty minutes on the phone plus ten on the PC, not eighty')
+  assert.equal(a.stats.sameTimeS, 0, 'nothing reported as two devices at once')
+  assert.equal(mins(a.stats.items.find((i) => i.domain === 'youtube.com')!.seconds), 30)
+  assert.equal(mins(a.stats.lowS), 30, 'rated by the site')
+}
+
 console.log('overlap: all passed')

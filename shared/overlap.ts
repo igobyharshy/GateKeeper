@@ -79,26 +79,30 @@ export interface Piece { i: number; s: number; e: number }
 const BROWSER_KINDS = new Set(['chrome', 'firefox', 'edge', 'other'])
 
 /**
- * The computer each browser device runs on: its link from the server, or, for a browser not linked
+ * The machine each browser device runs on: its link from the server, or, for a browser not linked
  * yet (just reinstalled), the computer whose browser windows its sites overlap most that day.
+ * The extension in Firefox for Android goes the same way to the phone whose browser it overlaps:
+ * the phone app sees Firefox in front while the extension sees the site, and that's one minute.
  */
 export function machinesFor(events: Ev[], devices: Map<string, Device>): Map<string, string> {
   const out = new Map<string, string>()
   const ids = new Set(events.map((e) => e.device_id))
   for (const id of ids) out.set(id, machineOf(id, devices))
   const pcs = [...devices.values()].filter((d) => d.kind === 'windows')
-  if (!pcs.length) return out
+  const phones = [...devices.values()].filter((d) => d.kind === 'android')
+  if (!pcs.length && !phones.length) return out
   for (const id of ids) {
     const d = devices.get(id)
     if (!d || !BROWSER_KINDS.has(d.kind) || out.get(id) !== id) continue
     const web = events.filter((e) => e.device_id === id && e.source === 'web')
     const total = web.reduce((a, e) => a + (e.e - e.s), 0)
     if (!total) continue
+    const onPhone = /android/i.test(d.platform ?? '') || / on android$/i.test(d.name)
     let best = '', bestMs = 0
-    for (const pc of pcs) {
-      const wins = events.filter((e) => e.device_id === pc.id && e.source === 'window' && browserOfWindow(e.app))
-      const ms = overlapMs(web, wins)
-      if (ms > bestMs) { best = pc.id; bestMs = ms }
+    for (const m of onPhone ? phones : pcs) {
+      const front = events.filter((e) => e.device_id === m.id && (onPhone ? e.source !== 'background' && isPhoneBrowser(e.app) : e.source === 'window' && browserOfWindow(e.app)))
+      const ms = overlapMs(web, front)
+      if (ms > bestMs) { best = m.id; bestMs = ms }
     }
     // Like the server's link_browsers: 5 minutes of overlap, or most of the browser's time.
     if (best && (bestMs >= Math.max(300_000, 0.3 * total) || bestMs >= 0.5 * total)) out.set(id, best)

@@ -1,11 +1,11 @@
 {
   "name": "gatekeeper-extension",
   "private": true,
-  "version": "25.0.0",
+  "version": "26.0.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "esbuild test/engine.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=dist/test.mjs && node dist/test.mjs"
+    "test": "esbuild test/engine.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=dist/test.mjs && node dist/test.mjs && esbuild test/android.test.ts --bundle --platform=node --format=esm --log-level=warning --outfile=dist/android-test.mjs && node dist/android-test.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

@@ -76,8 +76,8 @@
   --r-rot: #c62828; --r-bad: #e8710a; --r-meh: #c49000; --r-neutral: #8d8892; --r-okay: #4f9a8c; --r-good: #2e8540; --r-great: #1b6b31;
   --star: #e8a800;
   --phone: #0b57d0; --pc: #6750a4;
-  /* Worth it? three buckets */
-  --w-good: #2e8540; --w-neutral: #b9b4be; --w-wasted: #d9480f;
+  /* Over a limit */
+  --w-wasted: #d9480f;
   /* Timeline: the day's top apps, then everything else */
   --tl-1: #1a73e8; --tl-2: #e8710a; --tl-3: #12a4af; --tl-4: #d01884; --tl-5: #7b52d6; --tl-6: #1e8e3e; --tl-7: #c49000; --tl-8: #a142f4;
   --tl-other: #c9c4cf;
@@ -192,7 +192,7 @@
   --r-rot: #ff8a80; --r-bad: #ffb36b; --r-meh: #f0cf5a; --r-neutral: #9b96a0; --r-okay: #86cbbd; --r-good: #8fd49b; --r-great: #5cc27a;
   --star: #ffc940;
   --phone: #a8c7fa; --pc: #cfbdfe;
-  --w-good: #6fcf8a; --w-neutral: #6b6770; --w-wasted: #ff9a6b;
+  --w-wasted: #ff9a6b;
   --tl-1: #8ab4f8; --tl-2: #fcad70; --tl-3: #6fd3d9; --tl-4: #ff8bcb; --tl-5: #c5a8ff; --tl-6: #81c995; --tl-7: #fdd663; --tl-8: #d7aefb;
   --tl-other: #57535c;
   --tl-track: var(--surface-container);

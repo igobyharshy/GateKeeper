@@ -14,7 +14,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, IBtn, Seg, cx, useEsc, useNarrow } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
-import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
+import { RATING_ASK, STEPS, rateColor, type BandId } from './worth'
 import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
 import { useAppData } from './appData'
 import { DashPeriod } from './period'
@@ -23,7 +23,7 @@ import { InsideWhenDialog, type InsideOpen } from './InsideWhen'
 type Mode = 'items' | 'categories'
 
 export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
-  return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
+  return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? rateColor(it.rating) : 'var(--primary)'
 }
 
 export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet }: {
@@ -32,8 +32,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   onSelect: (key: string | null) => void
   colorBy: ColorBy
   period?: 'day' | 'week' | 'month' | 'range'
-  /** Only what's rated this way (from the summary's Well spent / Neutral / Wasted). */
-  worth?: Worth | null
+  /** Only what's rated this step (picked in the summary card: Great, Good … Brain rot). */
+  worth?: BandId | null
   onClearWorth?: () => void
   /** Hovering something inside the picked item: show where it was on the timeline. */
   onLocate?: (l: Locate | null) => void
@@ -54,7 +54,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   const all = stats.items
   const query = q?.trim() ?? ''
   const found = useMemo(() => (query ? searchItems(all, query) : null), [all, query])
-  const pool = found ?? (worth ? all.filter((it) => worthOf(it.rating) === worth) : all)
+  const pool = found ?? (worth ? all.filter((it) => bandOf(it.rating).id === worth) : all)
+  const step = worth ? STEPS.find((x) => x.band.id === worth)?.band ?? null : null
   const items = useMemo(() => (sort === 'latest' ? [...pool].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)) : pool), [pool, sort])
   const foundS = found?.reduce((a, it) => a + it.seconds, 0) ?? 0
   const total = stats.totalS || 1
@@ -98,7 +99,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
               {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); setQ(null); onSelect(null) }}
                 items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
             </div>
-            {worth && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
+            {step && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
             {scope.apps && mode === 'items' && (
               <div className="where-bar">
                 {q === null ? (
@@ -123,7 +124,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         ) : (<>
         <div className="card-head">
           <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
-          {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
+          {step && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
           {scope.apps && scope.categories && q === null && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
           {scope.apps && mode === 'items' && (
@@ -365,7 +366,7 @@ function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total
           <span className="cat-dot" style={{ background: color }} />
           <span className="name"><span className="ellipsis">{name}</span></span>
           <span className="time t-num">{fmtDuration(secs)}</span>
-          <span className="bar"><i style={{ width: `${Math.max(1.5, (secs / total) * 100)}%`, background: WORTH[worthOf(rating)].color }} /></span>
+          <span className="bar"><i style={{ width: `${Math.max(1.5, (secs / total) * 100)}%`, background: rateColor(rating) }} /></span>
         </button>
       </div>,
     )
@@ -419,7 +420,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
             <div key={c.id} className="bd-row">
               <span className="cat-dot" style={{ background: c.color ?? bandOf(ratingOf(c.id, idx)).color }} />
               <span className="ellipsis">{c.name} <span className="t-bs c-faint t-num">{Math.round((cs / (s || 1)) * 100)}%</span></span>
-              <span className="bar"><i style={{ width: `${Math.max(1.5, (cs / max) * 100)}%`, background: WORTH[worthOf(ratingOf(c.id, idx))].color }} /></span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (cs / max) * 100)}%`, background: rateColor(ratingOf(c.id, idx)) }} /></span>
               <span className="t-num time">{fmtDuration(cs)}</span>
               <span />
             </div>
@@ -434,7 +435,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
               <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={26} />
               <span className="name"><span className="ellipsis">{it.label}</span><span className="t-bs c-faint t-num">{Math.round((it.seconds / (s || 1)) * 100)}%</span></span>
               <span className="time t-num">{fmtDuration(it.seconds)}</span>
-              <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: WORTH[worthOf(it.rating)].color }} /></span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: rateColor(it.rating) }} /></span>
             </button>
           ))}
         </div>

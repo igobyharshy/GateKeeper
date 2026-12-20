@@ -3,6 +3,10 @@
  * Supabase. Works offline: everything is kept in storage.local and sent when back online.
  * Runs as a service worker in Chrome and an event page in Firefox; neither keeps memory, so all
  * state lives in storage and every handler runs through one queue.
+ *
+ * Firefox for Android runs this same file. It has no windows, so the tab in front is simply the
+ * active tab, and since nothing says when Firefox itself leaves the screen (another app, screen
+ * off), the page reports that instead (content.ts sends 'vis').
  */
 import * as sb from '../../shared/sbrest'
 import type { BlockSet, StrictSettings } from '../../shared/model'
@@ -16,6 +20,8 @@ import { forDevice } from '../../shared/profiles'
 declare const chrome: any
 
 const BROWSER = detectBrowser()
+/** Firefox for Android: no `windows` API, one screen, tabs only. */
+const PHONE = !chrome.windows
 const VERSION: string = chrome.runtime.getManifest().version_name ?? chrome.runtime.getManifest().version
 const BLOCK_PAGE = chrome.runtime.getURL('block.html')
 const TICK_MIN = 0.5
@@ -87,6 +93,10 @@ interface State {
   distractions?: Distractions
   /** Quick Strict on the block page: the last length picked, in minutes. */
   quickMinutes?: number
+  /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
+  hiddenTabs?: Record<string, true>
+  /** The last website tab that was in front, for the popup when it opens as a tab of its own. */
+  frontWeb?: number
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
@@ -202,18 +212,36 @@ async function retrack(st: State, now = Date.now()) {
     st.seg = null
   }
   if (st.locked) return
-  let tab: any
-  try {
-    const win = await chrome.windows.getLastFocused({ populate: false })
-    if (!win || !win.focused || win.type === 'devtools') return
-    ;[tab] = await chrome.tabs.query({ active: true, windowId: win.id })
-  } catch {
-    return
-  }
+  const tab = await frontTab()
   if (!tab || tab.incognito || !trackable(tab.url)) return
+  // Phone: Firefox isn't on screen (another app, screen off), so nothing in it counts as in front.
+  if (PHONE && st.hiddenTabs?.[tab.id]) return
   // No input for a while: still counts if the tab in front is playing (a video you're watching).
   if (st.idle && !tab.audible) return
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
+  if (st.frontWeb !== tab.id) {
+    st.frontWeb = tab.id
+    await save({ frontWeb: tab.id })
+  }
+}
+
+/**
+ * The tab you're looking at: the focused window's active tab on a computer; on a phone (no
+ * windows) the active tab, the most recently used if Firefox reports more than one.
+ */
+async function frontTab(): Promise<any | null> {
+  try {
+    if (PHONE) {
+      const tabs: any[] = await chrome.tabs.query({ active: true })
+      return tabs.sort((a, b) => (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0))[0] ?? null
+    }
+    const win = await chrome.windows.getLastFocused({ populate: false })
+    if (!win || !win.focused || win.type === 'devtools') return null
+    const [tab] = await chrome.tabs.query({ active: true, windowId: win.id })
+    return tab ?? null
+  } catch {
+    return null
+  }
 }
 
 async function track(now = Date.now()) {
@@ -436,7 +464,7 @@ async function init() {
   if (!st.queue) patch.queue = {}
   if (!st.usage) patch.usage = {}
   if (Object.keys(patch).length) await save(patch)
-  chrome.idle.setDetectionInterval(IDLE_S)
+  chrome.idle?.setDetectionInterval(IDLE_S)
   const alarm = await chrome.alarms.get('tick')
   if (!alarm) chrome.alarms.create('tick', { periodInMinutes: TICK_MIN })
 }
@@ -450,7 +478,7 @@ chrome.alarms.onAlarm.addListener((a: any) => {
 })
 
 chrome.tabs.onActivated.addListener(() => serial(() => track()))
-chrome.windows.onFocusChanged.addListener(() => serial(() => track()))
+chrome.windows?.onFocusChanged.addListener(() => serial(() => track()))
 chrome.tabs.onUpdated.addListener((tabId: number, change: any, tab: any) => {
   if (!change.url && !change.title && change.status !== 'complete') return
   serial(async () => {
@@ -469,10 +497,14 @@ chrome.tabs.onRemoved.addListener((tabId: number) =>
       delete st.pages[tabId]
       await save({ pages: st.pages })
     }
+    if (st.hiddenTabs?.[tabId]) {
+      delete st.hiddenTabs[tabId]
+      await save({ hiddenTabs: st.hiddenTabs })
+    }
     if (st.seg?.tabId === tabId) await track()
   }),
 )
-chrome.idle.onStateChanged.addListener((state: string) =>
+chrome.idle?.onStateChanged.addListener((state: string) =>
   serial(async () => {
     const st = await load()
     st.idle = state !== 'active'
@@ -576,6 +608,29 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         }
         await enforceTab(st, tabId, msg.info.url, msg.info.title)
         return { needYtCategory: needsYtCategory(st.sets) }
+      }
+      case 'vis': {
+        // Phone: the page went off screen or came back (Firefox to the background, screen off, tab switch).
+        const tabId = sender.tab?.id
+        if (tabId == null) return null
+        const st = await load()
+        const hidden = { ...(st.hiddenTabs ?? {}) }
+        if (msg.hidden) hidden[tabId] = true
+        else delete hidden[tabId]
+        st.hiddenTabs = hidden
+        await retrack(st)
+        await save({ hiddenTabs: hidden, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
+        return null
+      }
+      case 'frontTab': {
+        // The popup on a phone can open as a page of its own: it asks which site you were on.
+        const web = (t: any) => !!t && trackable(t.url) && !t.incognito
+        let tab = await frontTab()
+        if (!web(tab)) {
+          const id = (await load()).frontWeb
+          tab = id == null ? null : await chrome.tabs.get(id).catch(() => null)
+        }
+        return web(tab) ? { id: tab.id, url: tab.url, title: tab.title } : null
       }
       case 'status': {
         await track()

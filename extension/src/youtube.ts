@@ -17,7 +17,12 @@ const CARD = [
   'ytd-movie-renderer', 'ytd-reel-item-renderer', 'yt-lockup-view-model',
   // Shorts tiles show no channel; it's looked up from the video (see fetchMeta).
   'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2',
+  // Mobile YouTube (m.youtube.com, Firefox on a phone): feed, search, the list under a video, playlists.
+  'ytm-video-with-context-renderer', 'ytm-compact-video-renderer', 'ytm-video-card-renderer', 'ytm-playlist-video-renderer',
+  'ytm-compact-playlist-renderer', 'ytm-compact-channel-renderer', 'ytm-reel-item-renderer',
 ].join(',')
+/** A grid cell around a card: it hides with the card so no empty slot is left. */
+const CELL = 'ytd-rich-item-renderer, ytm-rich-item-renderer'
 /**
  * Where a card shows its channel's name, most specific first. YouTube renames these classes from
  * time to time (2025: yt-content-metadata-view-model__…, 2026: ytContentMetadataViewModel…), and
@@ -31,6 +36,11 @@ const NAMES = [
   '.yt-content-metadata-view-model-wiz__metadata-row:first-child .yt-core-attributed-string',
   '#channel-name #text',
   'ytd-channel-name',
+  // Mobile YouTube: the first byline item is the channel ("Name • 1.2M views • 3 days ago").
+  '.YtmBadgeAndBylineRendererItemByline',
+  '.ytm-badge-and-byline-item-byline',
+  '.YtmCompactMediaItemByline',
+  '.compact-media-item-byline',
 ]
 /** YouTube keeps hidden copies of some bylines (search results have two); use the one on screen. */
 const shown = (el: Element) => el.getClientRects().length > 0
@@ -172,15 +182,15 @@ const JSON_STR = '"((?:[^"\\\\]|\\\\.)*)"'
 
 const unescapeHtml = (v: string) => v.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
 
-/** The web client's version, from the page's own config (YouTube's player request wants it). */
-function clientVersion(): string {
+/** The client's name and version, from the page's own config (WEB on a PC, MWEB on m.youtube.com). */
+function clientInfo(): { name: string; version: string } {
   for (const sc of document.scripts) {
     const m = sc.textContent?.match(/"INNERTUBE_CLIENT_VERSION":"([^"]+)"/)
-    if (m) return m[1]
+    if (m) return { name: sc.textContent!.match(/"INNERTUBE_CLIENT_NAME":"([A-Z_]+)"/)?.[1] ?? 'WEB', version: m[1] }
   }
-  return '2.20261203.00.00'
+  return { name: location.hostname === 'm.youtube.com' ? 'MWEB' : 'WEB', version: '2.20261203.00.00' }
 }
-let version = ''
+let client: { name: string; version: string } | null = null
 
 /**
  * A video's category and channel from YouTube's player request (what its own player asks for):
@@ -188,11 +198,11 @@ let version = ''
  * cookie-less requests are refused in some browsers.
  */
 async function fromPlayer(id: string): Promise<Meta | null> {
-  version ||= clientVersion()
+  client ??= clientInfo()
   const res = await fetch('/youtubei/v1/player?prettyPrint=false', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ context: { client: { clientName: 'WEB', clientVersion: version, hl: 'en' } }, videoId: id }),
+    body: JSON.stringify({ context: { client: { clientName: client.name, clientVersion: client.version, hl: 'en' } }, videoId: id }),
   })
   if (!res.ok) return null
   const j = await res.json()
@@ -322,6 +332,9 @@ function xIcon(): SVGSVGElement {
   return svg
 }
 
+/** Where the extension's button is: the toolbar on a computer, the ⋮ menu in Firefox for Android. */
+const WHERE = /Android/.test(navigator.userAgent) ? 'Firefox menu › Extensions' : 'its toolbar button'
+
 function style() {
   if (document.getElementById('gk-yt-style')) return
   const s = document.createElement('style')
@@ -338,6 +351,17 @@ function style() {
     #gk-toast span { flex: 1; min-width: 0; }
     #gk-toast button { all: unset; cursor: pointer; padding: 6px 10px; border-radius: 16px; color: #3ea6ff; font-weight: 500; }
     #gk-toast button:hover { background: rgba(62,166,255,.15); }
+    /* Phone: a bigger ✕ whose touch area reaches 44 px without pushing the byline; the toast sits above YouTube's bottom bar. */
+    @media (pointer: coarse) {
+      .gk-x { position: relative; width: 24px; height: 24px; margin: 0 6px 0 0; opacity: .85; }
+      .gk-x svg { width: 16px; height: 16px; }
+      .gk-x::before { content: ''; position: absolute; inset: -10px; }
+      .gk-x.big { width: 44px; height: 44px; }
+      .gk-x.big::before { inset: 0; }
+      .gk-x:hover { background: none; color: inherit; }
+      #gk-toast { left: 8px; right: 8px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); max-width: none; }
+      #gk-toast button { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; }
+    }
   `
   document.head.appendChild(s)
 }
@@ -398,7 +422,7 @@ async function block(c: Channel) {
       : r.error === 'strict' ? 'Strict Mode is locked.'
       : /fetch|network|offline/i.test(String(r.error)) ? 'no connection. Try again in a moment.'
       : String(r.error)
-    toast(why === null ? 'Sign in to Gatekeeper (its toolbar button) to block channels.' : `Couldn't block ${who}: ${why}`)
+    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block channels.` : `Couldn't block ${who}: ${why}`)
   }
 }
 
@@ -427,15 +451,18 @@ function placeX(card: Element, info: CardInfo) {
   at.parentElement.insertBefore(makeX(info), at)
 }
 
-/** The channel under the video you're watching. */
+const OWNER = 'ytd-watch-metadata ytd-video-owner-renderer, ytd-video-owner-renderer, ytm-slim-owner-renderer'
+
+/** The channel under the video you're watching (on a phone, mobile YouTube's owner row). */
 function ownerInfo(): CardInfo | null {
-  const owner = document.querySelector('ytd-watch-metadata ytd-video-owner-renderer, ytd-video-owner-renderer')
+  const owner = document.querySelector(OWNER)
   if (!owner) return null
   const a = owner.querySelector<HTMLAnchorElement>('ytd-channel-name a, a[href^="/@"], a[href^="/channel/"]')
   if (!a) return null
   const p = pathOf(a)
+  const name = text(owner.querySelector('ytd-channel-name #text, .slim-owner-channel-name, [class*="ChannelName"]'))
   return {
-    ch: { name: text(owner.querySelector('ytd-channel-name #text')) || text(a), handle: p.match(/^\/(@[^/?#]+)/)?.[1] ?? '', id: p.match(/^\/channel\/(UC[\w-]{20,})/)?.[1] ?? '' },
+    ch: { name: name || text(a), handle: p.match(/^\/(@[^/?#]+)/)?.[1] ?? '', id: p.match(/^\/channel\/(UC[\w-]{20,})/)?.[1] ?? '' },
     get all() { return [this.ch] },
     video: '',
     title: '',
@@ -446,15 +473,15 @@ function ownerInfo(): CardInfo | null {
 function placeOwnerX() {
   if (location.pathname !== '/watch') return
   const info = ownerInfo()
-  const owner = document.querySelector('ytd-watch-metadata ytd-video-owner-renderer, ytd-video-owner-renderer')
+  const owner = document.querySelector(OWNER)
   if (!info || !owner) return
   const b = owner.querySelector<HTMLButtonElement>('.gk-x.big')
   if (b) {
     b.title = `Block ${info.ch.name || info.ch.handle} (Gatekeeper)`
     return
   }
-  // Right after the name and subscriber count, before Join / Subscribe.
-  const after = owner.querySelector('#upload-info')
+  // Right after the name and subscriber count, before Join / Subscribe (on a phone, after the name link).
+  const after = owner.querySelector('#upload-info') ?? (owner.matches('ytm-slim-owner-renderer') ? owner.querySelector('a[href^="/@"], a[href^="/channel/"]') : null)
   if (after) after.after(makeX(info, true))
   else owner.appendChild(makeX(info, true))
 }
@@ -498,7 +525,7 @@ async function scan() {
     for (const { card, info } of infos) {
       const hide = info.all.some((c) => optimistic.has(chKey(c))) || verdicts.get(subjectKey(info)) === true
       // The outer wrapper (a grid cell) hides too, so no empty slot is left.
-      const box = card.closest('ytd-rich-item-renderer') ?? card
+      const box = card.closest(CELL) ?? card
       box.classList.toggle('gk-hidden', hide)
     }
   } finally {
@@ -517,8 +544,8 @@ function catchX() {
     e.stopImmediatePropagation()
     if (e.cancelable) e.preventDefault()
     if (e.type !== 'click') return
-    const card = b.closest(CARD) ?? b.closest('ytd-video-owner-renderer')
-    const now = card ? (card.matches('ytd-video-owner-renderer') ? ownerInfo() : infoOf(card)) : null
+    const card = b.closest(CARD) ?? b.closest('ytd-video-owner-renderer, ytm-slim-owner-renderer')
+    const now = card ? (card.matches('ytd-video-owner-renderer, ytm-slim-owner-renderer') ? ownerInfo() : infoOf(card)) : null
     if (now) block(now.ch)
   }
   for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'auxclick', 'dblclick', 'touchstart', 'touchend', 'contextmenu'])
