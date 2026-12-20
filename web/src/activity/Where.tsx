@@ -14,7 +14,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, IBtn, Seg, cx, useEsc, useNarrow } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
-import { RATING_ASK, STEPS, WORTH, worthOf, type BandId } from './worth'
+import { RATING_ASK, STEPS, rateColor, type BandId } from './worth'
 import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
 import { useAppData } from './appData'
 import { DashPeriod } from './period'
@@ -23,7 +23,7 @@ import { InsideWhenDialog, type InsideOpen } from './InsideWhen'
 type Mode = 'items' | 'categories'
 
 export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
-  return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? WORTH[worthOf(it.rating)].color : 'var(--primary)'
+  return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? rateColor(it.rating) : 'var(--primary)'
 }
 
 export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet }: {
@@ -366,7 +366,7 @@ function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total
           <span className="cat-dot" style={{ background: color }} />
           <span className="name"><span className="ellipsis">{name}</span></span>
           <span className="time t-num">{fmtDuration(secs)}</span>
-          <span className="bar"><i style={{ width: `${Math.max(1.5, (secs / total) * 100)}%`, background: WORTH[worthOf(rating)].color }} /></span>
+          <span className="bar"><i style={{ width: `${Math.max(1.5, (secs / total) * 100)}%`, background: rateColor(rating) }} /></span>
         </button>
       </div>,
     )
@@ -420,7 +420,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
             <div key={c.id} className="bd-row">
               <span className="cat-dot" style={{ background: c.color ?? bandOf(ratingOf(c.id, idx)).color }} />
               <span className="ellipsis">{c.name} <span className="t-bs c-faint t-num">{Math.round((cs / (s || 1)) * 100)}%</span></span>
-              <span className="bar"><i style={{ width: `${Math.max(1.5, (cs / max) * 100)}%`, background: WORTH[worthOf(ratingOf(c.id, idx))].color }} /></span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (cs / max) * 100)}%`, background: rateColor(ratingOf(c.id, idx)) }} /></span>
               <span className="t-num time">{fmtDuration(cs)}</span>
               <span />
             </div>
@@ -435,7 +435,7 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
               <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={26} />
               <span className="name"><span className="ellipsis">{it.label}</span><span className="t-bs c-faint t-num">{Math.round((it.seconds / (s || 1)) * 100)}%</span></span>
               <span className="time t-num">{fmtDuration(it.seconds)}</span>
-              <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: WORTH[worthOf(it.rating)].color }} /></span>
+              <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: rateColor(it.rating) }} /></span>
             </button>
           ))}
         </div>

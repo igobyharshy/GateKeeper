@@ -8,7 +8,7 @@ import type { Device } from '../../../shared/model'
 import { useLens, type Scope } from '../lens'
 import { Icon } from '../ui/Icon'
 import { Stars, cx } from '../ui/kit'
-import { WORTH, split } from './worth'
+import { bandsOf } from './worth'
 
 /** Time in one top-level category (or, for a partner who hides categories, one rating bucket). */
 export interface Slice { id: string; name: string; color: string; s: number }
@@ -56,8 +56,7 @@ const daysBetweenKeys = (a: string, b: string) => Math.round((parseIso(b).getTim
 export function slicesOf(d: ActDay | undefined, idx: CategoryIndex, scope: Scope, byWorth = false): Slice[] {
   if (!d || !d.stats.totalS) return []
   if (byWorth || !scope.categories) {
-    const p = split(d.stats)
-    return (['good', 'neutral', 'wasted'] as const).map((w) => ({ id: w, name: WORTH[w].label, color: WORTH[w].color, s: p[w] })).filter((x) => x.s > 0)
+    return bandsOf(d.stats).map((b) => ({ id: b.band.id, name: b.band.name, color: b.band.color, s: b.s }))
   }
   const out: Slice[] = (idx.children.get(null) ?? []).map((c) => ({ id: c.id, name: c.name, color: c.color ?? bandOf(ratingOf(c.id, idx)).color, s: d.stats.byCategory.get(c.id) ?? 0 }))
   out.push({ id: UNCATEGORIZED, name: 'Not sorted', color: 'var(--outline-variant)', s: d.stats.byCategory.get(UNCATEGORIZED) ?? 0 })

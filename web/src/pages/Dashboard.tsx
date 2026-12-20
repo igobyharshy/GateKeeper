@@ -18,7 +18,7 @@ import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu, PickRow } from '../activity/DeviceMenu'
 import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
-import { RATING, WORTH, anyRated, bandsOf, split, worthOf, type BandId, type Worth } from '../activity/worth'
+import { RATING, anyRated, bandsOf, rateColor, type BandId } from '../activity/worth'
 import { DashPeriod } from '../activity/period'
 import { PermissionCard } from '../activity/PermissionCard'
 import { usePhoneInfo } from '../phone'
@@ -544,7 +544,7 @@ function WeekStrips({ days, keys, today, dsm, items, colorBy, selected, locate, 
         const e = d!.act.events[p.i]
         const c = cat(evRow(e))
         const { key, label } = blockOf(e, c, catIndex, scope)
-        const color = colorBy === 'worth' || !scope.apps ? WORTH[worthOf(ratingOf(c, catIndex))].color : appColor(rank.get(key) ?? -1)
+        const color = colorBy === 'worth' || !scope.apps ? rateColor(ratingOf(c, catIndex)) : appColor(rank.get(key) ?? -1)
         const last = out[out.length - 1]
         if (last && last.key === key && p.s - base - last.e < 120_000) { last.e = p.e - base; continue }
         out.push({ key, s: p.s - base, e: p.e - base, label, title: (e.title ?? '').trim(), color })
@@ -624,14 +624,14 @@ function MonthGrid({ days, start, n, today, hits, onDay, short }: { days: ActDay
         const k = addKey(start, i)
         const x = byKey.get(k)
         const s = x?.stats.totalS ?? 0
-        const parts = x && anyRated(x.stats) ? split(x.stats) : null
+        const parts = x && anyRated(x.stats) ? bandsOf(x.stats) : null
         return (
           <button key={k} type="button" className={cx('mcell state', k === today && 'today', !s && 'none', hits?.has(k) && 'hit')} disabled={!s} onClick={() => onDay(k)}
             aria-label={short && s ? `${parseIso(k).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}: ${fmtDuration(s)}` : undefined}
             style={{ ['--a' as string]: `${Math.round(4 + (s / max) * 22)}%` }}>
             <span className="n">{n > 31 && (i === 0 || parseIso(k).getDate() === 1) ? parseIso(k).toLocaleDateString([], { month: 'short', day: 'numeric' }) : parseIso(k).getDate()}</span>
             {s > 0 && <span className="t t-num">{short ? shortTime(s) : fmtDuration(s)}</span>}
-            {parts && <span className="mini">{(['good', 'neutral', 'wasted'] as Worth[]).map((w) => parts[w] > 0 && <i key={w} style={{ flexGrow: parts[w], background: WORTH[w].color }} />)}</span>}
+            {parts && <span className="mini">{parts.map((b) => <i key={b.band.id} style={{ flexGrow: b.s, background: b.band.color }} />)}</span>}
           </button>
         )
       })}
@@ -664,7 +664,7 @@ function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'm
     const ds = days.filter((d) => d.key >= p.start && d.key <= p.last)
     const tracked = ds.filter((d) => d.stats.totalS > 0)
     const whole = tracked.length ? periodOf(tracked, p.start, catIndex, deviceMap) : null
-    const parts = whole && anyRated(whole.stats) ? split(whole.stats) : null
+    const parts = whole && anyRated(whole.stats) ? bandsOf(whole.stats) : null
     const finished = tracked.filter((d) => d.key < today).length
     return { ...p, whole, parts, per: tracked.length ? (whole?.stats.totalS ?? 0) / tracked.length : 0, level: finished >= 3 && whole?.score ? levelFor(whole.score.score) : null }
   }), [periods, days, catIndex, deviceMap, today])
@@ -686,7 +686,7 @@ function PeriodsCard({ kind, last, today, current, onPick }: { kind: 'week' | 'm
                 <span className="t-num t-bl">{r.whole ? fmtDuration(r.per) : '—'}</span>
                 <span className="mini-bar">
                   <span className="fill" style={{ width: `${(r.per / max) * 100}%` }}>
-                    {r.parts ? (['good', 'neutral', 'wasted'] as Worth[]).map((w) => r.parts![w] > 0 && <i key={w} style={{ flexGrow: r.parts![w], background: WORTH[w].color }} />)
+                    {r.parts ? r.parts.map((b) => <i key={b.band.id} style={{ flexGrow: b.s, background: b.band.color }} />)
                       : r.whole ? <i style={{ flexGrow: 1, background: 'var(--primary)', opacity: 0.5 }} /> : null}
                   </span>
                 </span>

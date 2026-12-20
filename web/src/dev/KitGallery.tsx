@@ -77,7 +77,7 @@ export default function KitGallery() {
         <Dialog title={step === 'main' ? 'Figma' : 'Category'} onClose={() => setSheet(false)} view={step} onBack={step === 'more' ? () => setStep('main') : undefined}>
           {step === 'main' ? (
             <ListGroup>
-              <ListRow title="Category" sub="Design · Well spent" trail="chev" onClick={() => setStep('more')} />
+              <ListRow title="Category" sub="Design · Good" trail="chev" onClick={() => setStep('more')} />
               <ListRow title="Block" sub="Not blocked" trail="chev" onClick={() => setStep('more')} />
             </ListGroup>
           ) : (
