@@ -9,12 +9,12 @@
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
-import { fmtDuration, lineOf, makeCategorizer, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
+import { bandOf, fmtDuration, lineOf, makeCategorizer, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
 import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
-import { WORTH, worthOf } from './worth'
+import { rateColor } from './worth'
 import { useLens, type Scope } from '../lens'
 
 export type ColorBy = 'apps' | 'worth' | 'plain'
@@ -29,8 +29,7 @@ export interface Locate { key: string; spans: [number, number][] }
  */
 export function blockOf(e: Ev, c: string, idx: CategoryIndex, scope: Scope): { key: string; label: string } {
   if (scope.apps) { const l = lineOf(e, c); return { key: l.key, label: l.label } }
-  const w = worthOf(ratingOf(c, idx))
-  if (!scope.categories) return { key: `w:${w}`, label: WORTH[w].label }
+  if (!scope.categories) { const b = bandOf(ratingOf(c, idx)); return { key: `w:${b.id}`, label: b.name } }
   return { key: `cat:${c}`, label: c === UNCATEGORIZED ? 'Not sorted' : pathOf(c, idx).map((x) => x.name).join(' › ') }
 }
 
@@ -106,7 +105,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       const e = act.events[p.i]
       const c = cat(evRow(e))
       const { key, label } = blockOf(e, c, idx, scope)
-      const color = colorBy === 'worth' || !scope.apps ? WORTH[worthOf(ratingOf(c, idx))].color : appColor(rank.get(key) ?? -1)
+      const color = colorBy === 'worth' || !scope.apps ? rateColor(ratingOf(c, idx)) : appColor(rank.get(key) ?? -1)
       // Apps counted in the background get a lane of their own under their computer.
       const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
