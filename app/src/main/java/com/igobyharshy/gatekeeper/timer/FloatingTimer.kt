@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -74,6 +75,8 @@ class FloatingTimer(
     private var previewUntil = 0L
     private var screenOn = true
     private var fullscreen = false
+    /** A system bar has been seen visible from the chip's window: its insets can be trusted. */
+    private var barsSeen = false
 
     // The usage totals at [baseAt] (elapsed realtime); the in-front app's seconds since are added.
     private var base: Map<String, Long> = emptyMap()
@@ -177,7 +180,9 @@ class FloatingTimer(
     }
 
     private fun keyboardOpen(): Boolean =
-        runCatching { service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrDefault(false)
+        runCatching {
+            service.windows.any { w -> w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && Rect().also(w::getBoundsInScreen).height() > 0 }
+        }.getOrDefault(false)
 
     /** What the counter shows: its words, what TalkBack says, how far along the limit is, and how many are left. */
     private data class CountView(val text: String, val spoken: String, val fraction: Float?, val left: Int?, val word: (Int) -> String)
@@ -346,8 +351,13 @@ class FloatingTimer(
         }
         // Fullscreen video hides both system bars: then the chip steps away. One bar alone (a reading
         // app without the status bar) is not fullscreen.
+        // Some phones give an accessibility overlay no bar insets at all, so both read as hidden all the
+        // time: trust "hidden" only once a bar has been seen visible here (Build 48).
         ViewCompat.setOnApplyWindowInsetsListener(v) { _, insets ->
-            val full = !insets.isVisible(WindowInsetsCompat.Type.statusBars()) && !insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            val full = TimerLogic.fullscreen(
+                insets.isVisible(WindowInsetsCompat.Type.statusBars()), insets.isVisible(WindowInsetsCompat.Type.navigationBars()), barsSeen,
+            )
+            if (insets.isVisible(WindowInsetsCompat.Type.statusBars()) || insets.isVisible(WindowInsetsCompat.Type.navigationBars())) barsSeen = true
             if (full != fullscreen) { fullscreen = full; main.post(::evaluate) }
             insets
         }

@@ -180,6 +180,18 @@ object TimerLogic {
         countText != null && now.screenOn && !now.locked && now.pkg != null && !now.notAnApp &&
             now.now >= now.hiddenUntil && !now.keyboardOpen && !now.fullscreen
 
+    /**
+     * Fullscreen video: both system bars hidden. Some phones never give an accessibility overlay the
+     * bars at all, so they'd read as hidden everywhere; until a bar has been seen ([barsSeen]) it's never fullscreen.
+     */
+    fun fullscreen(statusBar: Boolean, navBar: Boolean, barsSeen: Boolean): Boolean = barsSeen && !statusBar && !navBar
+
+    /**
+     * Whether a window-state event from Gatekeeper's own package means Gatekeeper is in front. Its
+     * overlays (the timer's own window, the check) send these too; only the window actually in use counts.
+     */
+    fun ownInFront(eventPkg: String, ownPkg: String, activePkg: String?): Boolean = eventPkg != ownPkg || activePkg == ownPkg
+
     /** What the chip says: the timer, the count, or both ("0:08:42 · 12/30"). */
     fun chipText(timer: String?, count: String?): String = listOfNotNull(timer, count).joinToString(" · ")
 }

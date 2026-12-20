@@ -43,6 +43,7 @@ import com.igobyharshy.gatekeeper.model.Item
 import com.igobyharshy.gatekeeper.model.StrictMode
 import com.igobyharshy.gatekeeper.strict.StrictModeManager
 import com.igobyharshy.gatekeeper.timer.FloatingTimer
+import com.igobyharshy.gatekeeper.timer.TimerLogic
 import com.igobyharshy.gatekeeper.util.Apps
 import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDateTime
@@ -178,7 +179,11 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             return
         }
         // The floating timer follows the app in front (Gatekeeper's own screens included: it hides there).
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        // An event from one of Gatekeeper's own overlays (the timer's window) isn't Gatekeeper coming to the
+        // front: only the window in use says so. Otherwise the timer hid itself as soon as it showed (Build 48).
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            TimerLogic.ownInFront(pkg, packageName, if (pkg == packageName) runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull() else null)
+        ) {
             timer.onForeground(pkg)
             flowCheck.onForeground(pkg)
             // Home or another app while the check is asking: that's an answer too (the app was left).

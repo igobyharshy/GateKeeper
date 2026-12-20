@@ -141,4 +141,23 @@ class FloatingTimerTest {
         val c = TimerSettings(opacityPct = 5, textPct = 500, hideMinutes = 0, xDp = -3).clamped()
         assertEquals(30, c.opacityPct); assertEquals(160, c.textPct); assertEquals(1, c.hideMinutes); assertEquals(0, c.xDp)
     }
+
+    // Build 48: the timer showed in "Show it now" and nowhere else.
+    @Test fun bars_never_seen_is_not_fullscreen() {
+        // A phone that gives the overlay no bar insets: both read hidden, always.
+        assertFalse(TimerLogic.fullscreen(statusBar = false, navBar = false, barsSeen = false))
+        assertTrue(TimerLogic.fullscreen(statusBar = false, navBar = false, barsSeen = true))
+        assertFalse(TimerLogic.fullscreen(statusBar = true, navBar = false, barsSeen = true))
+    }
+
+    @Test fun own_overlay_event_is_not_gatekeeper_in_front() {
+        val own = "com.igobyharshy.gatekeeper"
+        // The timer's own window appearing over Reddit.
+        assertFalse(TimerLogic.ownInFront(own, own, activePkg = "com.reddit.frontpage"))
+        assertFalse(TimerLogic.ownInFront(own, own, activePkg = null))
+        // Gatekeeper's app opened.
+        assertTrue(TimerLogic.ownInFront(own, own, activePkg = own))
+        // Any other app.
+        assertTrue(TimerLogic.ownInFront("com.reddit.frontpage", own, activePkg = null))
+    }
 }

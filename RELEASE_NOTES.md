@@ -1,3 +1,9 @@
+## Gatekeeper Build 48 (phone app; install the new phone app)
+
+**Flow timer fix**
+- The timer showed with **Show it now** but not in other apps. Two causes, both fixed: on some phones every app looked like fullscreen video to the timer, and the timer's own window appearing made it think Gatekeeper was in front, so it hid itself at once. The second also reset the 30-minute check.
+- The keyboard check now ignores a keyboard window that isn't on screen.
+
 ## Gatekeeper Build 47 (phone app + web; install the new phone app)
 
 **While you scroll** (top of Blocking on the phone, under Strict Mode)
