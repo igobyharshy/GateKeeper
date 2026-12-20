@@ -55,8 +55,8 @@ data class ChipMenu(
 )
 
 /**
- * The flow timer (Build 47, the Your Hour look): a small rounded tag in green, amber or red by how
- * far along you are ([Flow]), white text (dark on amber), with the scroll count after the time
+ * The flow timer (Build 47, the Your Hour look): a small rounded tag sliding from green through
+ * amber to red by how far along you are (Build 49), white text (dark on amber), with the scroll count after the time
  * ("12m · 14/20"). A count warning ("5 posts left") takes its place for a few seconds. A tap opens
  * a menu in place: block this app for an hour or until tomorrow, hide, Quick Strict. A double tap
  * hides it for a while (the menu says so, so nothing is hidden). Dragging moves it.
@@ -65,7 +65,8 @@ data class ChipMenu(
 fun FloatingTimerChip(
     text: String,
     spoken: String,
-    flow: Flow,
+    /** How far along, 0 (green) to 1 (red); slides through amber in between. */
+    fraction: Float,
     opacity: Float,
     textScale: Float,
     menuOpen: Boolean,
@@ -79,8 +80,8 @@ fun FloatingTimerChip(
     onDrag: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
 ) {
-    val bg by animateColorAsState(FlowColors.background(flow), tween(600), label = "flow")
-    val fg = FlowColors.text(flow)
+    val bg by animateColorAsState(FlowColors.at(fraction), tween(600), label = "flow")
+    val fg = FlowColors.textOn(FlowColors.at(fraction))
     val hideLabel = "Hide for ${menu.hideMinutes} min"
     Column(horizontalAlignment = Alignment.Start) {
         // A 44 dp touch area around the small tag.

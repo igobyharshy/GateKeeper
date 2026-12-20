@@ -80,6 +80,10 @@ object CountReader {
     private val REDDIT_ID = Regex("(?:^|_)(t3_[a-z0-9]{3,12})$")
     private val COMMUNITY = Regex("^r/[A-Za-z0-9_-]{2,30}$")
 
+    /** A post title's tag in Reddit's newer feeds (no id in it). */
+    internal fun redditTitleTag(id: String): Boolean =
+        id.endsWith("post_title") || "post_unit_title_thumbnail_title" in id || id.startsWith("feed_post_title")
+
     private fun reddit(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
         val section = m?.section ?: "other"
         if (section in setOf("messages", "notifications", "answers")) return null
@@ -90,6 +94,11 @@ object CountReader {
         if (posts.isNotEmpty()) return Sighting(kind, posts, true, if (video) "video" else section)
         // A post you opened is counted from the feed it came from; on its own page nothing counts.
         if (section == "post") return null
+        // Reddit 2026.50's post units tag the title without the post's id ("post_title",
+        // "post_unit_title_thumbnail_title"): the title itself tells posts apart (Build 49).
+        val titles = v.filter { i -> i.words != null && i.id?.lowercase()?.let(::redditTitleTag) == true }
+            .sortedBy { it.top }.map { "t|${norm(it.words)}" }.distinct()
+        if (titles.isNotEmpty()) return Sighting(kind, titles, false, if (video) "video" else section)
         val feed = video || "feed_lazy_column" in ids || section == "home" || section == "community"
         if (!feed) return null
         // No ids (a different version): a community name with the title under it.

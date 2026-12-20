@@ -209,6 +209,9 @@ enum class Flow { GREEN, AMBER, RED;
             else -> RED
         }
 
+        /** A scroll limit is full red at 90% of it (the time and the daily allowance at 100%). */
+        const val COUNT_RED_AT = 0.9f
+
         /** The furthest along of the parts that apply (null: none apply). */
         fun furthest(vararg fractions: Float?): Float? = fractions.filterNotNull().maxOrNull()
     }

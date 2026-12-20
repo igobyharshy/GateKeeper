@@ -90,7 +90,7 @@ class FloatingTimer(
     private var spoken by mutableStateOf("")
     private var menuOpen by mutableStateOf(false)
     private var timerShown by mutableStateOf(false)
-    private var flow by mutableStateOf(Flow.GREEN)
+    private var fraction by mutableStateOf(0f)
     private var menuApp by mutableStateOf<String?>(null)
     private var strictOffered by mutableStateOf(false)
     /** A count warning ("5 posts left") shown in the chip's place until [flashUntil]. */
@@ -197,13 +197,17 @@ class FloatingTimer(
         val here = counts.here?.takeIf { it.pkg == p } ?: return null
         val diag = counts.diagnostics
         val kind = here.kind ?: return if (diag) CountView("${here.section ?: "?"} · not counted", "Nothing is counted here", null, null) { "" } else null
-        val focusLimit = FocusPrefs.load(service).limits[p]?.takeIf { it > 0 }
+        val focus = FocusPrefs.load(service)
         val fk = Focus.kindFor(p)
-        // A Reels limit counts in the Reels; any other limit counts everywhere in the app.
-        if (focusLimit != null && (Focus.closesApp(p, fk) || kind == CountKind.REELS)) {
+        // An app you added to While you scroll: its count, against its limit when it has one. A Reels
+        // count shows in the Reels; any other everywhere in the app.
+        if (counts.counter != Counts.Counter.NEVER && focus.tracks(p) && (Focus.closesApp(p, fk) || kind == CountKind.REELS)) {
+            val focusLimit = focus.limits[p]?.takeIf { it > 0 }
             val used = counts.todayOf(p).let { (r, po, sc) -> Focus.used(p, r, po, sc) }
             val word = { n: Int -> Focus.word(fk, p, n) }
-            return CountView("$used/$focusLimit", "$used of $focusLimit ${word(2)} today", used.toFloat() / focusLimit, focusLimit - used, word)
+            if (focusLimit == null) return CountView("$used ${word(used)}", "$used ${word(used)} today", null, null, word)
+            // Full red at 90% of the limit (Build 49).
+            return CountView("$used/$focusLimit", "$used of $focusLimit ${word(2)} today", used.toFloat() / (focusLimit * Flow.COUNT_RED_AT), focusLimit - used, word)
         }
         if (kind == CountKind.SCROLLS && !diag) return null
         if (counts.counter == Counts.Counter.NEVER && !diag) return null
@@ -298,7 +302,7 @@ class FloatingTimer(
             }
         }
         val checkFraction = p?.let { runCatching { checkProgress(it) }.getOrNull() }
-        flow = Flow.of(Flow.furthest(allowanceFraction, checkFraction, count?.fraction))
+        fraction = Flow.furthest(allowanceFraction, checkFraction, count?.fraction) ?: 0f
         // "5 posts left", "1 post left": once each a day per app, for a few seconds (BrainPal's heads-up).
         val left = count?.left
         if (p != null && left != null && (left == 5 || left == 1)) {
@@ -331,7 +335,7 @@ class FloatingTimer(
             setContent {
                 GatekeeperTheme {
                     FloatingTimerChip(
-                        text = text, spoken = spoken, flow = flow,
+                        text = text, spoken = spoken, fraction = fraction,
                         opacity = settings.opacityPct / 100f, textScale = settings.textPct / 100f,
                         menuOpen = menuOpen,
                         menu = ChipMenu(app = menuApp, hideMinutes = settings.hideMinutes, canHideInApp = timerShown, strict = strictOffered),

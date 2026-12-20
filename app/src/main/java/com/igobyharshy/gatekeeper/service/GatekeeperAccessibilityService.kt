@@ -335,7 +335,10 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
         val app = InApp.appOf(pkg) ?: return
-        if (CountReader.counts(app)) return
+        // Only apps you added to While you scroll (Build 49). Reddit and X count swipes too, as a
+        // floor for their posts; Instagram and YouTube count their Reels one by one instead.
+        if (!FocusPrefs.load(this).tracks(pkg)) return
+        if (CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0
         // -1 means "not known" on API 28+; treat it as no delta.

@@ -1,3 +1,19 @@
+## Gatekeeper Build 49 (phone app + web; install the new phone app)
+
+**While you scroll: only the apps you add**
+- The list starts empty and only holds apps you add with **Add an app**. Nothing is added because you opened it.
+- Swipes are counted only in apps on the list; the timer shows a count only for them (and for a profile's limit with its counter on).
+- **Take it off this list** at the bottom of an app's sheet (not while Strict Mode is on).
+
+**Any limit**
+- Posts, Reels or scrolls a day can be any number: − and + (hold to run), or tap the number and type it. 5, 10 and 20 are one tap; **No limit** takes it away.
+
+**Reddit**
+- Reddit's new post layout (2026.50) stopped telling Gatekeeper each post's id, so posts weren't counted and the limit never closed Reddit. It now reads each post's title instead, and every swipe through the feed counts at least one post, so the limit holds even if Reddit changes again.
+
+**Flow timer colour**
+- Slides smoothly from green through amber to red as you go: full red at 30 minutes in an app (the check's length), at the end of a daily allowance, or at 90% of a scroll limit. The app closes at the limit.
+
 ## Gatekeeper Build 48 (phone app; install the new phone app)
 
 **Flow timer fix**

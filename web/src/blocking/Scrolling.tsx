@@ -1,10 +1,11 @@
 // While you scroll (Build 47): the top of the phone's Blocking page, right under Strict Mode. The
-// flow timer, the check every 30 minutes, and one row per app with today's count and its limit
-// (Reddit 14/20 posts). A tap on an app opens its sheet: the limit and "Block now". All of it is
+// flow timer, the check every 30 minutes, and one row per app you added (Build 49: nothing is added
+// for you) with today's count and its limit (Reddit 14/20 posts). A tap on an app opens its sheet:
+// the limit (any number) and "Block now". All of it is
 // this phone's own (app/…/focus/FocusPrefs.kt), read and written through the app's bridge
 // (GatekeeperAndroid.getFocus / setFocus); nothing here syncs, and counts never leave the phone.
 // While Strict Mode is locked only tighter changes stick (the phone enforces it too).
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
 import { AppMark } from '../ui/AppMark'
@@ -50,15 +51,22 @@ export function useFocus(): { value: FocusState | null; set: (patch: object) => 
   return { value, set }
 }
 
-/** Limits offered for each kind: a few, from "only a couple" up. */
-const PRESETS: Record<FocusKind, number[]> = { posts: [5, 10, 20, 50], reels: [5, 10, 20, 40], scrolls: [20, 50, 100, 200] }
+/** Quick picks for each kind; any other number is typed or stepped to. */
+const PRESETS: Record<FocusKind, number[]> = { posts: [5, 10, 20], reels: [5, 10, 20], scrolls: [20, 50, 100] }
 const CHECKS = [15, 30, 45, 60]
+const MAX = 9999
 
-/** Where the count is against the limit: the flow timer's colours. */
-function flowOf(used: number, limit: number): 'green' | 'amber' | 'red' {
-  if (!limit) return 'green'
-  const f = used / limit
-  return f < 0.7 ? 'green' : f < 1 ? 'amber' : 'red'
+/** The flow timer's colour at a count against its limit: green, through amber, full red at 90%. */
+export function flowColor(used: number, limit: number): string {
+  if (!limit) return 'var(--flow-green)'
+  const f = Math.min(1, Math.max(0, used / (limit * 0.9)))
+  return f <= 0.5
+    ? `color-mix(in srgb, var(--flow-amber) ${Math.round((f / 0.5) * 100)}%, var(--flow-green))`
+    : `color-mix(in srgb, var(--flow-red) ${Math.round(((f - 0.5) / 0.5) * 100)}%, var(--flow-amber))`
+}
+
+function Bar({ used, limit }: { used: number; limit: number }) {
+  return <span className="scroll-bar" aria-hidden><i style={{ width: `${Math.min(100, (used / limit) * 100)}%`, background: flowColor(used, limit) }} /></span>
 }
 
 /** "14 of 20 posts today", "14 posts today", "Blocked until 6:40 PM". */
@@ -107,7 +115,6 @@ export function ScrollSection() {
 
       <div className="lgroup scroll-apps" role="list" aria-label="Scroll limits">
         {f.apps.map((a) => {
-          const flow = a.untilWords ? 'red' : flowOf(a.used, a.limit)
           return (
             <div key={a.pkg} className="lrow two scroll-app" role="listitem">
               <button type="button" className="lrow-main" onClick={() => setOpen({ kind: 'app', pkg: a.pkg })}>
@@ -115,9 +122,7 @@ export function ScrollSection() {
                 <span className="lrow-text">
                   <span className="lrow-title">{a.label}</span>
                   <span className={cx('lrow-sub', (!!a.untilWords || (a.limit > 0 && a.used > a.limit)) && 'c-error')}>{appLine(a)}</span>
-                  {a.limit > 0 && !a.untilWords && (
-                    <span className={cx('scroll-bar', flow)} aria-hidden><i style={{ width: `${Math.min(100, (a.used / a.limit) * 100)}%` }} /></span>
-                  )}
+                  {a.limit > 0 && !a.untilWords && <Bar used={a.used} limit={a.limit} />}
                 </span>
                 <span className={cx('scroll-limit t-num', !a.limit && !a.untilWords && 'none')}>
                   {a.untilWords ? <Icon name="block" size={18} /> : a.limit ? `${a.limit}/day` : 'Set limit'}
@@ -129,7 +134,10 @@ export function ScrollSection() {
         <div className="lrow">
           <button type="button" className="lrow-main" onClick={() => setOpen({ kind: 'add' })}>
             <span className="lrow-lead box"><Icon name="add" /></span>
-            <span className="lrow-text"><span className="lrow-title">Another app</span></span>
+            <span className="lrow-text">
+              <span className="lrow-title">Add an app</span>
+              {!f.apps.length && <span className="lrow-sub">Count its posts, Reels or scrolls, and set a limit</span>}
+            </span>
           </button>
         </div>
       </div>
@@ -159,27 +167,90 @@ function CheckSheet({ f, set, onClose }: { f: FocusState; set: (p: object) => vo
   )
 }
 
-/** One app: its limit (presets for what it counts) and Block now. */
-function AppSheet({ a, locked, set, onClose, onBack }: { a: FocusApp; locked: boolean; set: (p: object) => void; onClose: () => void; onBack?: () => void }) {
+/** Press to step once; hold to keep stepping, faster after a moment (as the cooldown's picker). */
+function useHold(step: (d: number) => boolean) {
+  const timer = useRef(0)
+  const stop = useRef(() => {})
+  useEffect(() => () => stop.current(), [])
+  return (d: number) => (e: RPointerEvent) => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    stop.current()
+    if (!step(d)) return
+    let n = 0
+    const tick = () => { if (!step(d)) return stop.current(); n++; timer.current = window.setTimeout(tick, n > 8 ? 50 : 110) }
+    const end = () => { window.clearTimeout(timer.current); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end) }
+    stop.current = end
+    timer.current = window.setTimeout(tick, 400)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
+  }
+}
+
+/** Any number: − [count] +. The buttons step by 1 (by 5 past 20, by 10 past 100; hold to run); tap the
+ *  number to type one. 0 is no limit. [max]: the highest allowed now (Strict Mode: the current limit). */
+function CountPicker({ value, max, word, onChange }: { value: number; max: number; word: string; onChange: (n: number) => void }) {
+  const latest = useRef(value)
+  latest.current = value
+  const [text, setText] = useState<string | null>(null)
+  const set = (v: number) => {
+    const next = Math.min(max, Math.max(0, v))
+    if (next === latest.current) return false
+    latest.current = next
+    onChange(next)
+    return true
+  }
+  const by = (v: number) => (v < 20 ? 1 : v < 100 ? 5 : 10)
+  const step = (d: number) => {
+    const v = latest.current
+    if (d > 0) return set(v === 0 ? 5 : Math.floor(v / by(v)) * by(v) + by(v))
+    return set(v <= 1 ? 0 : Math.ceil(v / by(v - 1)) * by(v - 1) - by(v - 1))
+  }
+  const hold = useHold(step)
+  const commit = () => { if (text !== null) { const n = Number(text); if (text && Number.isFinite(n)) set(n); setText(null) } }
+  return (
+    <div className="scroll-pick" role="group" aria-label={`${word} a day`}>
+      <button type="button" className="scroll-pick-btn" aria-label="Fewer" disabled={value <= 0} onPointerDown={hold(-1)} onClick={(e) => { if (e.detail === 0) step(-1) }}><Icon name="remove" /></button>
+      <label className="scroll-pick-box">
+        <input className="scroll-pick-n t-num" inputMode="numeric" role="spinbutton" aria-label={`${word} a day`} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}
+          placeholder="None" value={text ?? (value ? String(value) : '')}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setText(null); step(e.key === 'ArrowUp' ? 1 : -1) }
+            if (e.key === 'Enter') e.currentTarget.blur()
+          }} />
+        <span className="scroll-pick-unit">{value ? `${word} a day` : 'no limit'}</span>
+      </label>
+      <button type="button" className="scroll-pick-btn" aria-label="More" disabled={value >= max} onPointerDown={hold(1)} onClick={(e) => { if (e.detail === 0) step(1) }}><Icon name="add" /></button>
+    </div>
+  )
+}
+
+/** One app: its limit (any number, a few quick picks) and Block now. */
+function AppSheet({ a, locked, set, onClose }: { a: FocusApp; locked: boolean; set: (p: object) => void; onClose: () => void }) {
   const presets = PRESETS[a.kind]
-  const options = [0, ...presets, ...(a.limit && !presets.includes(a.limit) ? [a.limit] : [])].sort((x, y) => x - y)
   // With Strict Mode locked a limit can be added or lowered, never raised or taken away.
   const allowed = (n: number) => !locked || (n > 0 && (!a.limit || n <= a.limit))
+  const max = locked && a.limit ? a.limit : MAX
+  const setLimit = (n: number) => { if (allowed(n) || n === a.limit) set({ limit: { pkg: a.pkg, count: n } }) }
   const what = a.kind === 'posts' ? `Each post that reaches your screen counts once, videos too. Past the limit, ${a.label} closes until tomorrow.`
     : a.kind === 'reels' ? `Each ${a.word.replace(/s$/, '')} counts once. Past the limit, ${a.label}'s ${a.word} close until tomorrow; the rest of the app stays.`
       : `Each full swipe of the screen counts once. Past the limit, ${a.label} closes until tomorrow.`
   return (
-    <Dialog title={a.label} onClose={onClose} onBack={onBack} view={onBack ? 'limit' : undefined} closeAbove={!onBack} className="scroll-sheet">
+    <Dialog title={a.label} onClose={onClose} closeAbove className="scroll-sheet" view={a.pkg}>
       <div className="scroll-today">
         <span className="t-bl">{a.limit ? `${a.used} of ${a.limit} ${a.word} today` : `${a.used} ${a.word} today`}</span>
-        {a.limit > 0 && <span className={cx('scroll-bar', flowOf(a.used, a.limit))} aria-hidden><i style={{ width: `${Math.min(100, (a.used / a.limit) * 100)}%` }} /></span>}
+        {a.limit > 0 && <Bar used={a.used} limit={a.limit} />}
       </div>
       <h3 className="scroll-h">{a.word.charAt(0).toUpperCase() + a.word.slice(1)} a day</h3>
-      <div className="scroll-presets" role="radiogroup" aria-label={`${a.word} a day`}>
-        {options.map((n) => (
+      <CountPicker value={a.limit} max={max} word={a.word} onChange={setLimit} />
+      <div className="scroll-presets" role="radiogroup" aria-label={`Quick picks, ${a.word} a day`}>
+        {[...presets, 0].map((n) => (
           <button key={n} type="button" role="radio" aria-checked={a.limit === n} disabled={!allowed(n) && a.limit !== n}
-            className={cx('scroll-preset state t-num', a.limit === n && 'on')} onClick={() => set({ limit: { pkg: a.pkg, count: n } })}>
-            {a.limit === n && <Icon name="check" size={18} />}{n ? n : 'None'}
+            className={cx('scroll-preset state t-num', a.limit === n && 'on')} onClick={() => setLimit(n)}>
+            {a.limit === n && <Icon name="check" size={18} />}{n ? n : 'No limit'}
           </button>
         ))}
       </div>
@@ -197,11 +268,16 @@ function AppSheet({ a, locked, set, onClose, onBack }: { a: FocusApp; locked: bo
           <Btn kind="tonal" icon="block" onClick={() => { set({ block: { pkg: a.pkg, minutes: 0 } }); haptic('confirm') }}>Until tomorrow</Btn>
         </div>
       )}
+      {!locked && (
+        <div className="scroll-remove">
+          <Btn kind="text" onClick={() => { set({ untrack: a.pkg }); onClose() }}>Take {a.label} off this list</Btn>
+        </div>
+      )}
     </Dialog>
   )
 }
 
-/** Any other app on the phone: pick one, and its sheet opens ready to set a limit. */
+/** Any app on the phone: picking one adds it to the list, and its sheet opens ready to set a limit. */
 function AddSheet({ f, set, onClose }: { f: FocusState; set: (p: object) => void; onClose: () => void }) {
   const apps = useMemo<PhoneApp[]>(() => {
     try { const raw = bridge()?.phoneApps?.(); if (raw) return JSON.parse(raw) as PhoneApp[] } catch { /* older app */ }
@@ -215,15 +291,15 @@ function AddSheet({ f, set, onClose }: { f: FocusState; set: (p: object) => void
   if (picked) {
     const known = f.apps.find((a) => a.pkg === picked.pkg)
     const a: FocusApp = known ?? { pkg: picked.pkg, label: picked.label, kind: 'scrolls', word: 'scrolls', used: 0, limit: 0 }
-    return <AppSheet a={a} locked={f.locked} set={(p) => { set(p) }} onClose={onClose} onBack={() => setPicked(null)} />
+    return <AppSheet a={a} locked={f.locked} set={(p) => { set(p) }} onClose={onClose} />
   }
   return (
-    <Dialog title="Another app" onClose={onClose} closeAbove className="ft-sheet" view="list">
+    <Dialog title="Add an app" onClose={onClose} closeAbove className="ft-sheet" view="list">
       <Field value={q} onChange={setQ} placeholder="Search apps" sm />
       <div className="ft-app-list" role="list">
         {list.map((a) => (
           <div key={a.pkg} className="ft-app" role="listitem">
-            <button type="button" className="ft-app-main state" onClick={() => setPicked(a)}>
+            <button type="button" className="ft-app-main state" onClick={() => { set({ track: a.pkg }); setPicked(a) }}>
               <AppMark label={a.label} app={a.pkg} size={32} />
               <span className="t-bl ellipsis">{a.label}</span>
             </button>

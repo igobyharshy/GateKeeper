@@ -29,10 +29,19 @@ data class FocusSettings(
     val limits: Map<String, Int> = emptyMap(),
     /** pkg to the time (epoch ms) a quick block ends. */
     val blocks: Map<String, Long> = emptyMap(),
+    /**
+     * Apps you added to While you scroll (Build 49). Only these are listed, counted by swipes and
+     * show their count on the timer; nothing is added for you. An app with a limit is always in it.
+     */
+    val tracked: Set<String> = emptySet(),
 ) {
+    /** Whether [pkg] is on your list. */
+    fun tracks(pkg: String): Boolean = pkg in tracked || (limits[pkg] ?: 0) > 0
+
     fun clamped() = copy(
         checkMinutes = checkMinutes.coerceIn(5, 120),
         limits = limits.filterValues { it > 0 }.mapValues { it.value.coerceAtMost(MAX_LIMIT) },
+        tracked = tracked + limits.filterValues { it > 0 }.keys,
     )
 
     /** When [pkg]'s quick block ends, or null when it isn't blocked now. */
@@ -41,7 +50,7 @@ data class FocusSettings(
     /** Quick blocks still running (ended ones are dropped). */
     fun live(now: Long) = copy(blocks = blocks.filterValues { it > now })
 
-    companion object { const val MAX_LIMIT = 2_000 }
+    companion object { const val MAX_LIMIT = 9_999 }
 }
 
 object Focus {
@@ -61,13 +70,6 @@ object Focus {
     /** Nothing but full-screen videos: each scroll is one video. */
     private val TIKTOK = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
 
-    /** The apps offered on the Blocking page before any limit is set, when they're on the phone. */
-    val SUGGESTED = listOf(
-        "com.reddit.frontpage", "com.twitter.android", "com.instagram.android", "com.google.android.youtube",
-        "com.zhiliaoapp.musically", "com.facebook.katana", "com.instagram.barcelona", "com.linkedin.android",
-        "com.snapchat.android", "com.pinterest",
-    )
-
     /** The word for what [kind] counts in [pkg]: "posts", "Reels", "Shorts", "videos", "scrolls". */
     fun word(kind: CountKind, pkg: String?, n: Int = 2): String {
         val one = n == 1
@@ -84,11 +86,13 @@ object Focus {
 
     /**
      * What counts toward [pkg]'s limit, from today's counts: Reels for Instagram and YouTube; posts
-     * and their video feeds together for Reddit and X; scrolls for every other app.
+     * and their video feeds together for Reddit and X; scrolls for every other app. For posts, a
+     * full swipe counts at least one post too, so a limit still works when a new version of the app
+     * can't be read post by post (Reddit 2026.50 dropped the post ids, Build 49).
      */
     fun used(pkg: String, reels: Int, posts: Int, scrolls: Int): Int = if (!reads(pkg)) scrolls else when (kindFor(pkg)) {
         CountKind.REELS -> reels
-        CountKind.POSTS -> posts + reels
+        CountKind.POSTS -> maxOf(posts + reels, scrolls)
         CountKind.SCROLLS -> scrolls
     }
 
@@ -130,6 +134,7 @@ object Focus {
             checkSkip = prev.checkSkip.intersect(next.checkSkip),
             limits = limits,
             blocks = blocks,
+            tracked = prev.tracked + next.tracked,
         )
     }
 

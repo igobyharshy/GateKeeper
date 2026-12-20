@@ -55,6 +55,19 @@ class CountingTest {
         assertNull(CountReader.read(InApp.App.REDDIT, InApp.Moment("messages"), listOf(v("t", 0.5f, "feed_post_title_t3_aaa111"))))
     }
 
+    @Test fun reddit_2026_post_units_are_counted_by_their_titles() {
+        // Reddit 2026.50: the title is tagged, but without the post's id.
+        val screen = listOf(
+            v("A first post title here", 0.18f, "post_title"), v(null, 0.3f, "post_metadata_bottom"),
+            v("Another post title", 0.55f, "post_unit_title_thumbnail_title"),
+        )
+        val s = CountReader.read(InApp.App.REDDIT, InApp.Moment("home"), screen)!!
+        assertEquals(CountKind.POSTS, s.kind)
+        assertEquals(2, s.items.size)
+        // An opened post's own page counts nothing.
+        assertNull(CountReader.read(InApp.App.REDDIT, InApp.Moment("post"), screen))
+    }
+
     @Test fun reddit_without_ids_falls_back_to_names_and_titles() {
         val s = CountReader.read(InApp.App.REDDIT, InApp.Moment("community"), listOf(v("r/example", 0.2f), v("A title long enough to read", 0.24f)))!!
         assertFalse(s.exact)

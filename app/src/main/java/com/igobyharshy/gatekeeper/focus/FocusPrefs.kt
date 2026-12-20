@@ -36,6 +36,7 @@ object FocusPrefs {
             checkSkip = p.getStringSet("checkSkip", emptySet())?.toSet() ?: emptySet(),
             limits = limits,
             blocks = blocks,
+            tracked = p.getStringSet("tracked", emptySet())?.toSet() ?: emptySet(),
         ).clamped().live(System.currentTimeMillis())
     }
 
@@ -47,7 +48,7 @@ object FocusPrefs {
         cached = kept
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean("checkOn", kept.checkOn).putInt("checkMinutes", kept.checkMinutes)
-            .putStringSet("checkSkip", kept.checkSkip)
+            .putStringSet("checkSkip", kept.checkSkip).putStringSet("tracked", kept.tracked)
             .putString("limits", JSONObject(kept.limits as Map<*, *>).toString())
             .putString("blocks", JSONObject(kept.blocks as Map<*, *>).toString())
             .apply()
@@ -65,22 +66,15 @@ object FocusPrefs {
 
     /**
      * {checkOn, checkMinutes, checkSkip, locked, apps: [{pkg, label, kind, word, used, limit, until, untilWords}]}.
-     * The apps: the ones with a limit or a block, then the usual suspects on this phone, then any
-     * other app counted today (most first), so a new phone opens with Reddit and X ready to limit.
+     * The apps: only the ones you added (or limited, or blocked from the timer), in the order added.
      */
     fun toJson(context: Context): String {
         val s = load(context)
         val now = System.currentTimeMillis()
         val counts = Counts.get(context)
-        val own = context.packageName
-        val essentials = runCatching { Apps.essentials(context) }.getOrDefault(emptySet())
         fun used(pkg: String) = counts.todayOf(pkg).let { (r, p, sc) -> Focus.used(pkg, r, p, sc) }
-        val set = s.limits.keys.toMutableList()
-        s.blocks.keys.filter { it !in set }.forEach(set::add)
-        Focus.SUGGESTED.filter { it !in set && Apps.isInstalled(context, it) }.forEach(set::add)
-        counts.countedApps().filter { it !in set && it != own && it !in essentials && !it.contains("launcher") }
-            .map { it to used(it) }.filter { it.second > 0 }.sortedByDescending { it.second }.take(4)
-            .forEach { set += it.first }
+        val set = s.tracked.sortedBy { Apps.label(context, it).lowercase() }.toMutableList()
+        s.blocks.keys.filter { it !in set && s.blockedUntil(it, now) != null }.forEach(set::add)
         val apps = JSONArray()
         for (pkg in set) {
             val kind = Focus.kindFor(pkg)
@@ -104,7 +98,8 @@ object FocusPrefs {
     /**
      * One change from the page: {"checkOn": false}, {"checkMinutes": 45}, {"checkSkip": [...]},
      * {"limit": {"pkg": "...", "count": 20}} (0 = none), {"block": {"pkg": "...", "minutes": 60}}
-     * ("minutes": 0 = until tomorrow), {"unblock": "pkg"}. Returns the page's JSON after it.
+     * ("minutes": 0 = until tomorrow), {"unblock": "pkg"}, {"track": "pkg"} (add to the list),
+     * {"untrack": "pkg"} (take it off, with its limit). Returns the page's JSON after it.
      */
     fun apply(context: Context, json: String): String {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return toJson(context)
@@ -125,6 +120,8 @@ object FocusPrefs {
             s = s.copy(blocks = s.blocks + (pkg to maxOf(until, s.blocks[pkg] ?: 0L)))
         }
         o.optString("unblock").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(blocks = s.blocks - pkg) }
+        o.optString("track").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(tracked = s.tracked + pkg) }
+        o.optString("untrack").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(tracked = s.tracked - pkg, limits = s.limits - pkg) }
         save(context, s)
         return toJson(context)
     }

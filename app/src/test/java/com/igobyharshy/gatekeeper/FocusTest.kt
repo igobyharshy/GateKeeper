@@ -36,7 +36,9 @@ class FocusTest {
 
     @Test fun usedCountsTheRightThing() {
         // Reddit: posts and its video feed together.
-        assertEquals(15, Focus.used(reddit, reels = 3, posts = 12, scrolls = 40))
+        assertEquals(15, Focus.used(reddit, reels = 3, posts = 12, scrolls = 5))
+        // Posts it can't read (a new Reddit): the swipes still count.
+        assertEquals(40, Focus.used(reddit, reels = 3, posts = 12, scrolls = 40))
         assertEquals(7, Focus.used(ig, reels = 7, posts = 30, scrolls = 0))
         // No reader: scrolls, also for TikTok (each scroll is a video).
         assertEquals(40, Focus.used(tiktok, reels = 0, posts = 0, scrolls = 40))
