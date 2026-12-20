@@ -807,14 +807,23 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
-          {/* Scroll limits live on the phone's Blocking page (While you scroll, Build 47). A profile that
-              already has Reels or posts limits keeps them here, where they can be lowered or taken out. */}
+          {/* Scrolls a day (Build 50): the profile's apps together; each post, Reel or full swipe counts once.
+              A profile that already has Reels or posts limits keeps them, where they can be lowered or taken out. */}
+          <div className="row gap-12">
+            <span className="col grow">
+              <span className="t-bl">Scrolls a day</span>
+              <span className="t-bs c-muted">Each post, Reel or full swipe in these apps counts once</span>
+            </span>
+            <Stepper value={phone.scrolls ?? 0} step={5} max={9999} typable fmt={(v) => (v ? `${v}` : 'No limit')}
+              lowerLocked={locked && (phone.scrolls ?? 0) - 5 < 1} raiseLocked={locked && (phone.scrolls ?? 0) > 0}
+              onChange={(scrolls) => setPhone({ ...phone, scrolls: locked && (phone.scrolls ?? 0) > 0 ? Math.min(phone.scrolls ?? 0, scrolls) : scrolls })} />
+          </div>
           {(phone.reels ?? 0) > 0 && <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />}
           {(phone.posts ?? 0) > 0 && <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />}
-          {((phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
+          {((phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
             <div className="row gap-12">
-              <span className="col grow"><span className="t-bl">Floating counter</span><span className="t-bs c-muted">Shows the count while you scroll, like 12/30</span></span>
-              <Switch on={phone.counter !== false} label="Floating counter" onChange={(counter) => setPhone({ ...phone, counter })} />
+              <span className="col grow"><span className="t-bl">Show what's left on the timer</span><span className="t-bs c-muted">Like 12 left, next to the flow timer</span></span>
+              <Switch on={phone.counter !== false} label="Show what's left on the timer" onChange={(counter) => setPhone({ ...phone, counter })} />
             </div>
           )}
           <div className="row gap-12">
@@ -855,14 +864,21 @@ function CountRow({ label, value, step, max, locked, onChange }: { label: string
   )
 }
 
-/** − value +; with Strict Mode on, only the stricter way. */
-function Stepper({ value, step, max, fmt, onChange, lowerLocked, raiseLocked }: {
-  value: number; step: number; max: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean
+/** − value +; with Strict Mode on, only the stricter way. [typable]: tap the value to type any number. */
+function Stepper({ value, step, max, fmt, onChange, lowerLocked, raiseLocked, typable }: {
+  value: number; step: number; max: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean; typable?: boolean
 }) {
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => { if (text !== null) { if (text) onChange(Math.min(max, Math.max(0, Number(text)))); setText(null) } }
   return (
     <div className="stepper">
       <IBtn icon="remove" label="Less" kind="tonal" disabled={value <= 0 || lowerLocked} onClick={() => onChange(Math.max(0, value - step))} />
-      <span className="v">{fmt(value)}</span>
+      {typable ? (
+        <input className="v stepper-in t-num" inputMode="numeric" aria-label="Number a day" placeholder={fmt(0)}
+          value={text ?? (value ? String(value) : '')} onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+      ) : <span className="v">{fmt(value)}</span>}
       <IBtn icon="add" label="More" kind="tonal" disabled={value >= max || raiseLocked} onClick={() => onChange(Math.min(max, value + step))} />
     </div>
   )

@@ -148,6 +148,11 @@ sealed interface Condition {
     data class Scrolled(
         val reels: Int = 0,
         val posts: Int = 0,
+        /**
+         * Scrolls a day (Build 50), across the profile's apps together: each post, Reel or Short that
+         * reaches the screen, and each full swipe in any other app, counts once (Focus.scrolls).
+         */
+        val scrolls: Int = 0,
         val days: Set<Int> = ALL_DAYS,
         val counter: Boolean = true,
     ) : Condition

@@ -189,12 +189,13 @@ object ProfileSync {
         val opens = phone?.int("opens") ?: 0
         val reels = phone?.int("reels") ?: 0
         val posts = phone?.int("posts") ?: 0
+        val scrolls = phone?.int("scrolls") ?: 0
         val wifi = (phone?.get("wifi") as? JsonArray).arr().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.filter { it.isNotBlank() }.toSet()
         val conditions = buildList {
             if (from != to || days != ALL_DAYS) add(Condition.Time(listOf(TimeRange(from, to)), days))
             if (allowance > 0) add(Condition.UsageLimit(allowance, days = days))
             if (opens > 0) add(Condition.LaunchCount(opens, days = days))
-            if (reels > 0 || posts > 0) add(Condition.Scrolled(reels.coerceAtLeast(0), posts.coerceAtLeast(0), days, counter = phone?.bool("counter") != false))
+            if (reels > 0 || posts > 0 || scrolls > 0) add(Condition.Scrolled(reels.coerceAtLeast(0), posts.coerceAtLeast(0), scrolls.coerceAtLeast(0), days, counter = phone?.bool("counter") != false))
             if (wifi.isNotEmpty()) add(Condition.Wifi(wifi))
         }
         return Profile(
@@ -284,6 +285,7 @@ object ProfileSync {
                     if (scrolled != null) {
                         if (scrolled.reels > 0) put("reels", scrolled.reels)
                         if (scrolled.posts > 0) put("posts", scrolled.posts)
+                        if (scrolled.scrolls > 0) put("scrolls", scrolled.scrolls)
                         if (!scrolled.counter) put("counter", false)
                     }
                     if (wifi != null) putJsonArray("wifi") { wifi.ssids.forEach { add(JsonPrimitive(it)) } }

@@ -98,6 +98,9 @@ class FloatingTimerTest {
         // Switching apps off in "Every app" doesn't touch the chosen list, and the other way round.
         assertEquals(setOf(social), chosen.onlyApps)
         assertEquals(setOf(video), all.hiddenApps)
+        // Switching one off in "Every app" makes it "Every app except" (Build 50).
+        assertEquals(TimerApps.EXCEPT, all.apps)
+        assertEquals(TimerLogic.Why.NOT_CHOSEN, TimerLogic.why(on.copy(apps = TimerApps.EXCEPT, hiddenApps = setOf(video)), sit()))
     }
 
     @Test fun show_it_now_shows_anywhere_but_the_lock_screen() {

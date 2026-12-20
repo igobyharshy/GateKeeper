@@ -1,3 +1,15 @@
+## Gatekeeper Build 50 (phone app + web; install the new phone app)
+
+**Scrolls a day, in profiles**
+- Scroll limits moved into profiles: add the apps to a profile, then **Schedule and limits → Scrolls a day**. Any number: − and +, or tap it and type.
+- It counts the profile's apps together: each post, Reel or Short that reaches the screen, and each full swipe in any other app, counts once. Past the limit the profile blocks those apps until tomorrow, and the block screen says so.
+- To stop limiting an app, take it out of the profile, as with any other limit.
+- The flow timer shows what's left (**12 left**), turning red at 90%. **Show what's left on the timer** in the same place turns that off.
+- The per-app list under **While you scroll** is gone, and the per-app limits set there were removed. While you scroll keeps the flow timer, the check, and any app you blocked from the timer, with **Unblock**.
+
+**Flow timer: Every app except…**
+- New choice under **In which apps**: the timer shows everywhere except the apps you leave out. **Never show in this app** on the timer leaves that app out the same way.
+
 ## Gatekeeper Build 49 (phone app + web; install the new phone app)
 
 **While you scroll: only the apps you add**

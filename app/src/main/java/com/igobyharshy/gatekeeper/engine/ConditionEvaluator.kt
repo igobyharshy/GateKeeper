@@ -18,7 +18,7 @@ class ConditionEvaluator(
 ) {
 
     /** Why a profile is active: which condition made it so (used for the block reason). */
-    enum class Trigger { ALWAYS, TIME, USAGE_LIMIT, LAUNCH_COUNT, WIFI, REELS, POSTS }
+    enum class Trigger { ALWAYS, TIME, USAGE_LIMIT, LAUNCH_COUNT, WIFI, REELS, POSTS, SCROLLS }
 
     /**
      * Returns the trigger if every condition is true, or null if the profile is not blocking.
@@ -55,6 +55,7 @@ class ConditionEvaluator(
 
     /** Which of a Reels-and-posts limit is past (Reels first), or null while both are within it. */
     private fun scrolledOver(c: Condition.Scrolled, pkgs: Collection<String>): Trigger? = when {
+        c.scrolls > 0 && counted(pkgs, CountKind.SCROLLS) > c.scrolls -> Trigger.SCROLLS
         c.reels > 0 && counted(pkgs, CountKind.REELS) > c.reels -> Trigger.REELS
         c.posts > 0 && counted(pkgs, CountKind.POSTS) > c.posts -> Trigger.POSTS
         else -> null

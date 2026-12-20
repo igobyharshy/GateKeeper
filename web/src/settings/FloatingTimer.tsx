@@ -9,7 +9,7 @@ import { Btn, Dialog, Field, ListGroup, ListRow, SectionHeader, Seg, Switch, Top
 import { haptic } from '../ui/haptic'
 
 export type TimerMode = 'app' | 'phone' | 'countdown'
-export type TimerApps = 'all' | 'chosen' | 'limited'
+export type TimerApps = 'all' | 'except' | 'chosen' | 'limited'
 /** Why the timer did or didn't show in the last app it saw (timer/TimerLogic.kt, Why). */
 export type TimerWhy = 'shown' | 'off' | 'notChosen' | 'noLimit' | 'hiddenForAWhile' | 'keyboard' | 'fullscreen' | 'notAnApp' | 'screen' | 'preview'
 export interface TimerState {
@@ -72,7 +72,8 @@ const SAMPLE_APPS: PhoneApp[] = ['Browser', 'Camera', 'Chat', 'Maps', 'Music', '
 export const timerIn = (v: TimerState, pkg: string) => (v.apps === 'chosen' ? v.onlyApps.includes(pkg) : !v.hiddenApps.includes(pkg))
 export function withApp(v: TimerState, pkg: string, on: boolean): Partial<TimerState> {
   if (v.apps === 'chosen') return { onlyApps: on ? [...new Set([...v.onlyApps, pkg])] : v.onlyApps.filter((p) => p !== pkg) }
-  return { hiddenApps: on ? v.hiddenApps.filter((p) => p !== pkg) : [...new Set([...v.hiddenApps, pkg])] }
+  // Leaving one out of "Every app" makes it "Every app except" (as the phone does).
+  return { ...(v.apps === 'all' && !on ? { apps: 'except' as const } : {}), hiddenApps: on ? v.hiddenApps.filter((p) => p !== pkg) : [...new Set([...v.hiddenApps, pkg])] }
 }
 
 /** "On · Time in this app" for the This phone row. */
@@ -101,6 +102,7 @@ export function timerStatus(v: TimerState): string {
 export function appsLine(v: TimerState): string {
   if (v.apps === 'chosen') return v.onlyApps.length ? `${v.onlyApps.length} app${v.onlyApps.length === 1 ? '' : 's'}` : 'None yet'
   const off = v.hiddenApps.length
+  if (v.apps === 'except') return off ? `${off} app${off === 1 ? '' : 's'} left out` : 'None left out yet'
   return off ? `All but ${off}` : v.apps === 'limited' ? 'Every app with a limit' : 'Every app'
 }
 
@@ -111,6 +113,7 @@ const MODES: { value: TimerMode; label: string; sub?: string; short: string }[] 
 ]
 const WHICH: { value: TimerApps; label: string; sub?: string }[] = [
   { value: 'all', label: 'Every app' },
+  { value: 'except', label: 'Every app except…', sub: 'Leave out the apps you choose' },
   { value: 'chosen', label: 'Only apps you choose' },
   { value: 'limited', label: 'Apps with a daily limit', sub: 'Set in a profile’s daily allowance' },
 ]
@@ -143,9 +146,10 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
     setPreviewed(ok ? 'shown' : 'failed')
   }
   const which = (a: TimerApps) => {
-    set({ apps: a })
+    // "Every app" means every app: nothing left out.
+    set(a === 'all' ? { apps: a, hiddenApps: [] } : { apps: a })
     // Nothing chosen yet: the list opens ready to choose from.
-    if (a === 'chosen' && v.onlyApps.length === 0) setPicking(true)
+    if ((a === 'chosen' && v.onlyApps.length === 0) || (a === 'except' && v.hiddenApps.length === 0)) setPicking(true)
   }
   return (
     <>
@@ -158,10 +162,10 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
         </ListGroup>
 
         <div className="ft-preview">
-          <span className="ft-tags" role="img" aria-label="Preview: green while there's room, amber from 70% of the way, red past it">
+          <span className="ft-tags" role="img" aria-label="Preview: green while there's room, turning amber and then red as you go">
             {(['green', 'amber', 'red'] as const).map((f, i) => (
               <span key={f} className={cx('flow-tag t-num', f)} style={{ opacity: v.opacity / 100, fontSize: `calc(12px * ${v.text / 100})`, lineHeight: `calc(16px * ${v.text / 100})` }}>
-                {i === 2 && v.mode === 'countdown' ? '+0:04:10' : sample(v.format, v.mode)}{i > 0 && ' · 14/20'}
+                {i === 2 && v.mode === 'countdown' ? '+0:04:10' : sample(v.format, v.mode)}{i > 0 && (i === 1 ? ' · 18 left' : ' · 3 left')}
               </span>
             ))}
           </span>
@@ -172,13 +176,15 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
             : previewed === 'shown' ? 'It’s on screen for 10 seconds. Drag it to where you want it.' : 'Shows it on this screen for 10 seconds, where it will sit.'}
         </p>
 
-        <p className="t-bm c-muted ft-colors">Green while there’s room, amber from 70% of the way, red past it. The way is the app’s daily limit, the check’s 30 minutes, or its scroll limit.</p>
+        <p className="t-bm c-muted ft-colors">Green while there’s room, slowly turning amber and then red. Full red after 30 minutes in an app (the check’s length), at the end of a daily limit, or at 90% of a profile’s scrolls a day, shown as what’s left.</p>
 
         <SectionHeader title="In which apps" />
         <Radios label="In which apps" items={WHICH} value={v.apps} onChange={which} />
-        <ListGroup className="ft-apps">
-          <ListRow lead={<Icon name="apps" />} box title="Apps" sub={appsLine(v)} trail="chev" onClick={() => setPicking(true)} />
-        </ListGroup>
+        {v.apps !== 'all' && (
+          <ListGroup className="ft-apps">
+            <ListRow lead={<Icon name="apps" />} box title={v.apps === 'except' ? 'Left out' : 'Apps'} sub={appsLine(v)} trail="chev" onClick={() => setPicking(true)} />
+          </ListGroup>
+        )}
 
         <SectionHeader title="Shows" />
         <Radios label="Shows" items={MODES} value={v.mode} onChange={(mode) => set({ mode })} />
@@ -207,6 +213,7 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
             <ListRow lead={<Icon name="swipe" />} box title="Reels and posts" sub={counts} trail="chev" onClick={onCounts} />
           </ListGroup>
         )}
+        <p className="t-bm c-muted ft-foot">Scroll limits are set in a profile: add the apps, then Schedule and limits → Scrolls a day.</p>
         <p className="t-bm c-muted ft-foot">Drag the timer to move it. It steps away in fullscreen video, while you type, and on the lock screen.</p>
       </div>
       {picking && <TimerAppsSheet value={v} onChange={set} onClose={() => setPicking(false)} />}
@@ -219,26 +226,29 @@ function TimerAppsSheet({ value: v, onChange, onClose }: { value: TimerState; on
   const apps = usePhoneAppList()
   const [q, setQ] = useState('')
   // The order is fixed when the sheet opens (apps it shows in first), so nothing moves under your thumb.
-  const [order] = useState(() => [...apps].sort((a, b) => Number(timerIn(v, b.pkg)) - Number(timerIn(v, a.pkg)) || a.label.localeCompare(b.label)))
+  // "Every app except": a switch is on for an app left out. Otherwise on = the timer shows there.
+  const out = v.apps === 'except'
+  const sw = (pkg: string) => (out ? !timerIn(v, pkg) : timerIn(v, pkg))
+  const [order] = useState(() => [...apps].sort((a, b) => Number(sw(b.pkg)) - Number(sw(a.pkg)) || a.label.localeCompare(b.label)))
   const needle = q.trim().toLowerCase()
   const list = order.filter((a) => !needle || a.label.toLowerCase().includes(needle))
   const shown = apps.filter((a) => timerIn(v, a.pkg)).length
   return (
-    <Dialog title="Apps" onClose={onClose} closeAbove className="ft-sheet">
+    <Dialog title={v.apps === 'except' ? 'Left out' : 'Apps'} onClose={onClose} closeAbove className="ft-sheet">
       <p className="t-bm c-muted ft-sheet-line">
-        {v.apps === 'limited' ? `Shows in ${shown} of ${apps.length}, where a profile sets a daily limit.` : `Shows in ${shown} of ${apps.length}.`}
+        {out ? `${apps.length - shown} left out. The timer shows in every other app.` : v.apps === 'limited' ? `Shows in ${shown} of ${apps.length}, where a profile sets a daily limit.` : `Shows in ${shown} of ${apps.length}.`}
       </p>
       <Field value={q} onChange={setQ} placeholder="Search apps" sm />
       <div className="ft-app-list" role="list">
         {list.map((a) => {
-          const on = timerIn(v, a.pkg)
+          const on = sw(a.pkg)
           return (
             <div key={a.pkg} className="ft-app" role="listitem">
-              <button type="button" className="ft-app-main state" onClick={() => onChange(withApp(v, a.pkg, !on))}>
+              <button type="button" className="ft-app-main state" onClick={() => onChange(withApp(v, a.pkg, out ? on : !on))}>
                 <AppMark label={a.label} app={a.pkg} size={32} />
                 <span className="t-bl ellipsis">{a.label}</span>
               </button>
-              <Switch on={on} label={a.label} onChange={(x) => onChange(withApp(v, a.pkg, x))} />
+              <Switch on={on} label={out ? `Leave out ${a.label}` : a.label} onChange={(x) => onChange(withApp(v, a.pkg, out ? !x : x))} />
             </div>
           )
         })}

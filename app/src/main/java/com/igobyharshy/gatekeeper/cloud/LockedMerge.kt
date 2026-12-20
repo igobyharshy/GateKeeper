@@ -123,7 +123,7 @@ object LockedMerge {
             if (ol != null && pl != null) Condition.LaunchCount(minOf(ol.opens, pl.opens), perHour = ol.perHour && pl.perHour, days = pl.days + ol.days) else null,
             if (ow != null && pw != null) Condition.Wifi(pw.ssids + ow.ssids) else null,
             // Reels and posts: either limit blocks, so each kind keeps the lower one it has; the counter stays if either kept it.
-            if (os != null && ps != null) Condition.Scrolled(lowest(os.reels, ps.reels), lowest(os.posts, ps.posts), ps.days + os.days, counter = os.counter || ps.counter) else null,
+            if (os != null && ps != null) Condition.Scrolled(lowest(os.reels, ps.reels), lowest(os.posts, ps.posts), lowest(os.scrolls, ps.scrolls), ps.days + os.days, counter = os.counter || ps.counter) else null,
         )
     }
 

@@ -16,6 +16,7 @@ import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.count.CountKind
+import com.igobyharshy.gatekeeper.count.CountLimits
 import com.igobyharshy.gatekeeper.count.CountReader
 import com.igobyharshy.gatekeeper.focus.FlowCheck
 import com.igobyharshy.gatekeeper.focus.Focus
@@ -335,9 +336,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
         val app = InApp.appOf(pkg) ?: return
-        // Only apps you added to While you scroll (Build 49). Reddit and X count swipes too, as a
-        // floor for their posts; Instagram and YouTube count their Reels one by one instead.
-        if (!FocusPrefs.load(this).tracks(pkg)) return
+        // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
+        // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
+        if (pkg !in CountLimits.scrollApps(store.current.profiles)) return
         if (CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0

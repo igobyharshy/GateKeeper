@@ -29,19 +29,11 @@ data class FocusSettings(
     val limits: Map<String, Int> = emptyMap(),
     /** pkg to the time (epoch ms) a quick block ends. */
     val blocks: Map<String, Long> = emptyMap(),
-    /**
-     * Apps you added to While you scroll (Build 49). Only these are listed, counted by swipes and
-     * show their count on the timer; nothing is added for you. An app with a limit is always in it.
-     */
-    val tracked: Set<String> = emptySet(),
 ) {
-    /** Whether [pkg] is on your list. */
-    fun tracks(pkg: String): Boolean = pkg in tracked || (limits[pkg] ?: 0) > 0
 
     fun clamped() = copy(
         checkMinutes = checkMinutes.coerceIn(5, 120),
         limits = limits.filterValues { it > 0 }.mapValues { it.value.coerceAtMost(MAX_LIMIT) },
-        tracked = tracked + limits.filterValues { it > 0 }.keys,
     )
 
     /** When [pkg]'s quick block ends, or null when it isn't blocked now. */
@@ -96,6 +88,16 @@ object Focus {
         CountKind.SCROLLS -> scrolls
     }
 
+    /**
+     * What a profile's "Scrolls a day" counts in [pkg] (Build 50): every Reel, Short and post that
+     * reaches the screen in the apps Gatekeeper reads (Reddit and X: at least one per swipe), and
+     * every full swipe in any other app.
+     */
+    fun scrolls(pkg: String, reels: Int, posts: Int, swipes: Int): Int = if (!reads(pkg)) swipes else when (kindFor(pkg)) {
+        CountKind.POSTS -> maxOf(posts + reels, swipes)
+        else -> reels + posts
+    }
+
     /** Why [pkg] is blocked now, or null. [inReels]: the Reels part of the app is on screen. */
     sealed interface Stop {
         data class Quick(val until: Long) : Stop
@@ -134,7 +136,6 @@ object Focus {
             checkSkip = prev.checkSkip.intersect(next.checkSkip),
             limits = limits,
             blocks = blocks,
-            tracked = prev.tracked + next.tracked,
         )
     }
 

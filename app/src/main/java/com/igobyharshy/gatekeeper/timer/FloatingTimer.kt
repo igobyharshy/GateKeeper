@@ -188,30 +188,27 @@ class FloatingTimer(
     private data class CountView(val text: String, val spoken: String, val fraction: Float?, val left: Int?, val word: (Int) -> String)
 
     /**
-     * The counter for the app in front, or null where nothing counts or it shouldn't show. A scroll
-     * limit set on this phone (Blocking → While you scroll) comes first; then a profile's. Scrolls
-     * (apps no reader understands) show only where a limit is set.
+     * The counter for the app in front, or null where nothing counts or it shouldn't show. A profile's
+     * "Scrolls a day" comes first, as what's left of it ("12 left", Build 50); then a profile's Reels
+     * or posts limit.
      */
     private fun countLine(now: Long): CountView? {
         val p = pkg ?: return null
+        val t = LocalDateTime.now()
+        if (counts.counter != Counts.Counter.NEVER) {
+            CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, t.hour * 60 + t.minute, now)?.takeIf { it.counter }?.let { sl ->
+                val used = counts.count(sl.apps, CountKind.SCROLLS)
+                val left = (sl.count - used).coerceAtLeast(0)
+                val word = { n: Int -> if (n == 1) "scroll" else "scrolls" }
+                // Full red at 90% of the limit (Build 49).
+                return CountView("$left left", "$left ${word(left)} left today", used.toFloat() / (sl.count * Flow.COUNT_RED_AT), left, word)
+            }
+        }
         val here = counts.here?.takeIf { it.pkg == p } ?: return null
         val diag = counts.diagnostics
         val kind = here.kind ?: return if (diag) CountView("${here.section ?: "?"} · not counted", "Nothing is counted here", null, null) { "" } else null
-        val focus = FocusPrefs.load(service)
-        val fk = Focus.kindFor(p)
-        // An app you added to While you scroll: its count, against its limit when it has one. A Reels
-        // count shows in the Reels; any other everywhere in the app.
-        if (counts.counter != Counts.Counter.NEVER && focus.tracks(p) && (Focus.closesApp(p, fk) || kind == CountKind.REELS)) {
-            val focusLimit = focus.limits[p]?.takeIf { it > 0 }
-            val used = counts.todayOf(p).let { (r, po, sc) -> Focus.used(p, r, po, sc) }
-            val word = { n: Int -> Focus.word(fk, p, n) }
-            if (focusLimit == null) return CountView("$used ${word(used)}", "$used ${word(used)} today", null, null, word)
-            // Full red at 90% of the limit (Build 49).
-            return CountView("$used/$focusLimit", "$used of $focusLimit ${word(2)} today", used.toFloat() / (focusLimit * Flow.COUNT_RED_AT), focusLimit - used, word)
-        }
         if (kind == CountKind.SCROLLS && !diag) return null
         if (counts.counter == Counts.Counter.NEVER && !diag) return null
-        val t = LocalDateTime.now()
         val limit = CountLimits.limitFor(store.current.profiles, p, kind, t.dayOfWeek.value, t.hour * 60 + t.minute, now)
         val show = diag || when (counts.counter) {
             Counts.Counter.ALWAYS -> true

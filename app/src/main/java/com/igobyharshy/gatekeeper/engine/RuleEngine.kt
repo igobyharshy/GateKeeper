@@ -99,6 +99,7 @@ class RuleEngine(
                     ConditionEvaluator.Trigger.LAUNCH_COUNT -> BlockReason.Kind.LAUNCH_COUNT
                     ConditionEvaluator.Trigger.REELS -> BlockReason.Kind.REELS_LIMIT
                     ConditionEvaluator.Trigger.POSTS -> BlockReason.Kind.POSTS_LIMIT
+                    ConditionEvaluator.Trigger.SCROLLS -> BlockReason.Kind.SCROLLS_LIMIT
                     else -> hit.kind
                 }
                 block(p, hit.label, hit.where, kind, hit.action)

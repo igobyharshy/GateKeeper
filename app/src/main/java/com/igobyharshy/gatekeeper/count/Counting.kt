@@ -284,12 +284,33 @@ object CountLimits {
             val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
             if (dayOfWeek !in c.days) continue
             if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
-            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> 0 }
+            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> c.scrolls }
             if (n <= 0) continue
             if (best == null || n < best.count) best = Limit(n, c.counter)
         }
         return best
     }
+
+    /** The lowest "Scrolls a day" that applies to [pkg] now, and the apps it counts together (its profile's). */
+    data class ScrollLimit(val count: Int, val counter: Boolean, val apps: Set<String>)
+
+    fun scrollLimitFor(profiles: List<Profile>, pkg: String, dayOfWeek: Int, minuteOfDay: Int, now: Long): ScrollLimit? {
+        var best: ScrollLimit? = null
+        for (p in profiles) {
+            if (p.isPaused(now) || p.mode != Mode.BLOCK) continue
+            val apps = p.items.filterIsInstance<Item.Apps>().flatMap { it.packages }.toSet()
+            if (pkg !in apps) continue
+            val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull()?.takeIf { it.scrolls > 0 } ?: continue
+            if (dayOfWeek !in c.days) continue
+            if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
+            if (best == null || c.scrolls < best.count) best = ScrollLimit(c.scrolls, c.counter, apps)
+        }
+        return best
+    }
+
+    /** Apps whose swipes are counted: the apps of every profile with "Scrolls a day". */
+    fun scrollApps(profiles: List<Profile>): Set<String> = profiles.filter { p -> p.conditions.any { it is Condition.Scrolled && it.scrolls > 0 } }
+        .flatMap { p -> p.items.filterIsInstance<Item.Apps>().flatMap { it.packages } }.toSet()
 
     private fun inRange(r: TimeRange, m: Int): Boolean = when {
         r.startMinute == r.endMinute -> true

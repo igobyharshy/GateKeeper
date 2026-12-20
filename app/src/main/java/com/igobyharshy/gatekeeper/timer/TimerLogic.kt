@@ -21,8 +21,10 @@ enum class TimerMode(val id: String) {
 }
 
 enum class TimerApps(val id: String) {
-    /** Every app, except the ones switched off ([TimerSettings.hiddenApps]). The default. */
+    /** Every app. The default. (Older phones kept switched-off apps here; they still count, see [EXCEPT].) */
     ALL("all"),
+    /** Every app except the ones you leave out ([TimerSettings.hiddenApps]). Build 50. */
+    EXCEPT("except"),
     /** Only the apps switched on ([TimerSettings.onlyApps]). */
     CHOSEN("chosen"),
     /** Only apps a profile gives a daily allowance (and not switched off). */
@@ -66,9 +68,10 @@ data class TimerSettings(
         else -> pkg !in hiddenApps
     }
 
-    /** Switch the timer on or off for one app: the same meaning whatever [apps] is. */
+    /** Switch the timer on or off for one app: the same meaning whatever [apps] is. Off in "Every app" makes it "Every app except". */
     fun withApp(pkg: String, on: Boolean): TimerSettings = when (apps) {
         TimerApps.CHOSEN -> copy(onlyApps = if (on) onlyApps + pkg else onlyApps - pkg)
+        TimerApps.ALL -> copy(apps = if (on) TimerApps.ALL else TimerApps.EXCEPT, hiddenApps = if (on) hiddenApps - pkg else hiddenApps + pkg)
         else -> copy(hiddenApps = if (on) hiddenApps - pkg else hiddenApps + pkg)
     }
 

@@ -253,50 +253,14 @@
 .hd-sw { display: inline-flex; }
 .hd-sw.wait { visibility: hidden; }
 
-/* ---------- While you scroll (Build 47): the flow timer, the check, scroll limits ---------- */
+/* ---------- While you scroll (Build 47): the flow timer and the check ---------- */
 /* The flow timer's own tag, as on the phone: Your Hour's small rounded label in green, amber or red. */
 .flow-tag { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 7px; font: var(--t-label-m); font-weight: 400; line-height: 16px; }
 .flow-tag.green { background: var(--flow-green); color: var(--on-flow); }
 .flow-tag.amber { background: var(--flow-amber); color: var(--on-flow-amber); }
 .flow-tag.red { background: var(--flow-red); color: var(--on-flow); }
 @media (max-width: 860px) {
-  .scroll-sec .lgroup + .lgroup { margin-top: var(--space-2); }
   .scroll-sec .lrow-lead { width: 40px; }
-  /* Today's count against the limit, in the flow timer's colours: the same thing the floating tag shows. */
-  .scroll-bar { display: block; height: 4px; margin-top: 6px; border-radius: var(--r-full); background: var(--surface-highest); overflow: hidden; }
-  .scroll-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--flow-green); transition: width var(--motion-medium) var(--ease); }
-  .scroll-limit { flex: none; display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--space-3); border-radius: var(--r-sm);
-    background: var(--secondary-container); color: var(--on-secondary-container); font: var(--t-label-l); }
-  .scroll-limit.none { background: none; padding: 0 var(--space-2); color: var(--primary); }
-  .scroll-limit > .icon { color: var(--error); }
-
-  /* An app's sheet: today, the limit, Block now. */
   .scroll-sheet .dialog-body { gap: var(--space-2); }
-  .scroll-today { display: flex; flex-direction: column; padding: var(--space-3) var(--space-4); border-radius: var(--r-md); background: var(--surface-high); }
-  .scroll-today .scroll-bar { margin-top: var(--space-2); height: 6px; }
-  .scroll-h { margin: var(--space-4) 0 0; font: var(--t-title-s); letter-spacing: 0.1px; color: var(--on-surface-variant); }
-  .scroll-presets { display: flex; gap: var(--space-2); }
-  .scroll-preset { flex: 1; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: 48px; padding: 0 var(--space-1);
-    border: 1px solid var(--outline); border-radius: var(--r-sm); background: none; color: var(--on-surface); font: var(--t-label-l); cursor: pointer; }
-  .scroll-preset.on { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
-  .scroll-preset:disabled { opacity: 0.38; cursor: default; }
   .scroll-note { margin: var(--space-1) var(--space-1) 0; text-wrap: pretty; }
-  .scroll-now { display: flex; gap: var(--space-2); }
-  .scroll-now > .btn { flex: 1; }
-  .scroll-blocked { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 48px; }
-  .scroll-blocked .t-bl { display: inline-flex; align-items: center; gap: var(--space-2); }
-  /* Any number, as the cooldown's picker: − [count] +. */
-  .scroll-pick { display: grid; grid-template-columns: 48px minmax(0, 160px) 48px; justify-content: center; align-items: start; gap: var(--space-4); padding: var(--space-2) 0 var(--space-1); }
-  .scroll-pick-btn { display: grid; place-items: center; width: 48px; height: 48px; margin-top: 10px; border: 1px solid var(--outline); border-radius: var(--r-full); background: none; color: var(--on-surface-variant); cursor: pointer;
-    touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: background var(--motion-short) var(--ease), opacity var(--motion-short) var(--ease); }
-  .scroll-pick-btn:active:not(:disabled) { background: color-mix(in srgb, var(--on-surface) 12%, transparent); }
-  .scroll-pick-btn:disabled { opacity: 0.38; cursor: default; }
-  .scroll-pick-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .scroll-pick-box { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); cursor: text; }
-  .scroll-pick-n { width: 100%; height: 68px; padding: 0; border: 1px solid var(--outline); border-radius: var(--r-lg); background: var(--surface-lowest); color: var(--on-surface);
-    font: 400 40px/48px var(--font); text-align: center; caret-color: var(--primary); }
-  .scroll-pick-n::placeholder { color: var(--on-surface-variant); font: 400 24px/48px var(--font); }
-  .scroll-pick-n:focus { outline: none; border: 2px solid var(--primary); }
-  .scroll-pick-unit { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
-  .scroll-remove { display: flex; justify-content: center; margin-top: var(--space-2); }
 }

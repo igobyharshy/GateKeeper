@@ -34,9 +34,10 @@ object FocusPrefs {
             checkOn = p.getBoolean("checkOn", true),
             checkMinutes = p.getInt("checkMinutes", 30),
             checkSkip = p.getStringSet("checkSkip", emptySet())?.toSet() ?: emptySet(),
-            limits = limits,
+            // Per-app scroll limits moved into profiles ("Scrolls a day", Build 50): old ones are dropped,
+            // so nothing blocks that the page no longer shows.
+            limits = if (p.getInt("v", 1) >= 2) limits else emptyMap(),
             blocks = blocks,
-            tracked = p.getStringSet("tracked", emptySet())?.toSet() ?: emptySet(),
         ).clamped().live(System.currentTimeMillis())
     }
 
@@ -48,7 +49,7 @@ object FocusPrefs {
         cached = kept
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putBoolean("checkOn", kept.checkOn).putInt("checkMinutes", kept.checkMinutes)
-            .putStringSet("checkSkip", kept.checkSkip).putStringSet("tracked", kept.tracked)
+            .putInt("v", 2).putStringSet("checkSkip", kept.checkSkip)
             .putString("limits", JSONObject(kept.limits as Map<*, *>).toString())
             .putString("blocks", JSONObject(kept.blocks as Map<*, *>).toString())
             .apply()
@@ -66,15 +67,14 @@ object FocusPrefs {
 
     /**
      * {checkOn, checkMinutes, checkSkip, locked, apps: [{pkg, label, kind, word, used, limit, until, untilWords}]}.
-     * The apps: only the ones you added (or limited, or blocked from the timer), in the order added.
+     * The apps: the ones blocked now from the timer or the check, to unblock (scroll limits live in profiles).
      */
     fun toJson(context: Context): String {
         val s = load(context)
         val now = System.currentTimeMillis()
         val counts = Counts.get(context)
         fun used(pkg: String) = counts.todayOf(pkg).let { (r, p, sc) -> Focus.used(pkg, r, p, sc) }
-        val set = s.tracked.sortedBy { Apps.label(context, it).lowercase() }.toMutableList()
-        s.blocks.keys.filter { it !in set && s.blockedUntil(it, now) != null }.forEach(set::add)
+        val set = s.blocks.keys.filter { s.blockedUntil(it, now) != null }.sortedBy { s.blocks[it] }
         val apps = JSONArray()
         for (pkg in set) {
             val kind = Focus.kindFor(pkg)
@@ -97,9 +97,8 @@ object FocusPrefs {
 
     /**
      * One change from the page: {"checkOn": false}, {"checkMinutes": 45}, {"checkSkip": [...]},
-     * {"limit": {"pkg": "...", "count": 20}} (0 = none), {"block": {"pkg": "...", "minutes": 60}}
-     * ("minutes": 0 = until tomorrow), {"unblock": "pkg"}, {"track": "pkg"} (add to the list),
-     * {"untrack": "pkg"} (take it off, with its limit). Returns the page's JSON after it.
+     * {"block": {"pkg": "...", "minutes": 60}} ("minutes": 0 = until tomorrow), {"unblock": "pkg"}.
+     * Returns the page's JSON after it.
      */
     fun apply(context: Context, json: String): String {
         val o = runCatching { JSONObject(json) }.getOrNull() ?: return toJson(context)
@@ -108,11 +107,6 @@ object FocusPrefs {
         if (o.has("checkOn")) s = s.copy(checkOn = o.optBoolean("checkOn"))
         if (o.has("checkMinutes")) s = s.copy(checkMinutes = o.optInt("checkMinutes", s.checkMinutes))
         o.optJSONArray("checkSkip")?.let { a -> s = s.copy(checkSkip = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.toSet()) }
-        o.optJSONObject("limit")?.let { l ->
-            val pkg = l.optString("pkg").takeIf { it.isNotBlank() } ?: return@let
-            val n = l.optInt("count", 0)
-            s = s.copy(limits = if (n > 0) s.limits + (pkg to n) else s.limits - pkg)
-        }
         o.optJSONObject("block")?.let { b ->
             val pkg = b.optString("pkg").takeIf { it.isNotBlank() } ?: return@let
             val m = b.optInt("minutes", 0)
@@ -120,8 +114,6 @@ object FocusPrefs {
             s = s.copy(blocks = s.blocks + (pkg to maxOf(until, s.blocks[pkg] ?: 0L)))
         }
         o.optString("unblock").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(blocks = s.blocks - pkg) }
-        o.optString("track").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(tracked = s.tracked + pkg) }
-        o.optString("untrack").takeIf { it.isNotBlank() }?.let { pkg -> s = s.copy(tracked = s.tracked - pkg, limits = s.limits - pkg) }
         save(context, s)
         return toJson(context)
     }

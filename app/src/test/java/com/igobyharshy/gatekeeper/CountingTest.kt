@@ -181,6 +181,23 @@ class CountingTest {
         assertNull(CountLimits.limitFor(listOf(a), reddit, CountKind.REELS, 1, 600, 0L))
     }
 
+    // Build 50: "Scrolls a day" in a profile, across its apps together.
+    @Test fun scrolls_a_day_counts_posts_reels_and_swipes_across_the_profiles_apps() {
+        val amazon = "com.amazon.mShop.android.shopping"
+        assertEquals(12, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 2, posts = 10, swipes = 4))
+        assertEquals(9, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 0, posts = 3, swipes = 9))
+        assertEquals(7, com.igobyharshy.gatekeeper.focus.Focus.scrolls(ig, reels = 5, posts = 2, swipes = 40))
+        assertEquals(20, com.igobyharshy.gatekeeper.focus.Focus.scrolls(amazon, reels = 0, posts = 0, swipes = 20))
+        val p = Profile(name = "Scroll", items = listOf(Item.Apps(listOf(reddit, amazon))), conditions = listOf(Condition.Scrolled(scrolls = 30)))
+        val l = CountLimits.scrollLimitFor(listOf(p), amazon, 3, 600, 0L)!!
+        assertEquals(30, l.count)
+        assertEquals(setOf(reddit, amazon), l.apps)
+        assertNull(CountLimits.scrollLimitFor(listOf(p), x, 3, 600, 0L))
+        assertEquals(setOf(reddit, amazon), CountLimits.scrollApps(listOf(p)))
+        // A profile with only a Reels limit counts no swipes.
+        assertTrue(CountLimits.scrollApps(listOf(Profile(name = "R", items = listOf(Item.Apps(listOf(ig))), conditions = listOf(Condition.Scrolled(reels = 5))))).isEmpty())
+    }
+
     @Test fun limits_outside_their_days_or_hours_or_paused_dont_apply() {
         val evenings = Profile(name = "E", items = listOf(reelsSection), conditions = listOf(Condition.Time(listOf(TimeRange(18 * 60, 23 * 60))), Condition.Scrolled(reels = 10)))
         assertNull(CountLimits.limitFor(listOf(evenings), ig, CountKind.REELS, 1, 600, 0L))

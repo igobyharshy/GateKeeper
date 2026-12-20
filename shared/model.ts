@@ -209,6 +209,12 @@ export interface PhoneExtras {
   reels?: number
   /** Block after this many feed posts reach the screen today: Instagram's feed, Reddit, X. */
   posts?: number
+  /**
+   * Scrolls a day (Build 50): block the profile's phone apps after this many scrolls today, all its
+   * apps together. Each Reel, Short and post that reaches the screen counts once, and each full
+   * swipe in any other app. "50" allows 50.
+   */
+  scrolls?: number
   /** The floating counter (12/30) while scrolling where a limit applies; missing = on. */
   counter?: boolean
   /** Only while connected to one of these Wi-Fi networks. */

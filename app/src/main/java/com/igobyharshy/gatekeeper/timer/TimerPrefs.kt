@@ -29,7 +29,10 @@ object TimerPrefs {
     fun load(context: Context): TimerSettings {
         val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         val v = p.getInt("v", 1)
-        val apps = p.getString("apps", null).let { if (v < 2 && it == TimerApps.LIMITED.id) null else it }
+        val stored = p.getString("apps", null).let { if (v < 2 && it == TimerApps.LIMITED.id) null else it }
+        val hidden = p.getStringSet("hiddenApps", emptySet())?.toSet() ?: emptySet()
+        // "Every app" with apps switched off is "Every app except" (Build 50).
+        val apps = if (TimerApps.of(stored) == TimerApps.ALL && hidden.isNotEmpty()) TimerApps.EXCEPT.id else stored
         return TimerSettings(
             // On for a phone that never chose (Build 47): the flow timer is how the check and limits show.
             enabled = p.getBoolean("enabled", !p.contains("v")),
@@ -41,7 +44,7 @@ object TimerPrefs {
             hideMinutes = p.getInt("hide", 5),
             xDp = p.getInt("x", 16),
             yDp = p.getInt("y", 160),
-            hiddenApps = p.getStringSet("hiddenApps", emptySet())?.toSet() ?: emptySet(),
+            hiddenApps = hidden,
             onlyApps = p.getStringSet("onlyApps", emptySet())?.toSet() ?: emptySet(),
         ).clamped()
     }
