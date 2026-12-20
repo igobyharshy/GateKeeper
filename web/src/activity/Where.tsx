@@ -14,7 +14,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Btn, Dialog, IBtn, Seg, cx, useEsc, useNarrow } from '../ui/kit'
 import { appColor, type ColorBy, type Locate } from './Timeline'
-import { RATING_ASK, STEPS, WORTH, worthOf, type Worth } from './worth'
+import { RATING_ASK, STEPS, WORTH, worthOf, type BandId } from './worth'
 import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
 import { useAppData } from './appData'
 import { DashPeriod } from './period'
@@ -32,8 +32,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   onSelect: (key: string | null) => void
   colorBy: ColorBy
   period?: 'day' | 'week' | 'month' | 'range'
-  /** Only what's rated this way (from the summary's Well spent / Neutral / Wasted). */
-  worth?: Worth | null
+  /** Only what's rated this step (picked in the summary card: Great, Good … Brain rot). */
+  worth?: BandId | null
   onClearWorth?: () => void
   /** Hovering something inside the picked item: show where it was on the timeline. */
   onLocate?: (l: Locate | null) => void
@@ -54,7 +54,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   const all = stats.items
   const query = q?.trim() ?? ''
   const found = useMemo(() => (query ? searchItems(all, query) : null), [all, query])
-  const pool = found ?? (worth ? all.filter((it) => worthOf(it.rating) === worth) : all)
+  const pool = found ?? (worth ? all.filter((it) => bandOf(it.rating).id === worth) : all)
+  const step = worth ? STEPS.find((x) => x.band.id === worth)?.band ?? null : null
   const items = useMemo(() => (sort === 'latest' ? [...pool].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0)) : pool), [pool, sort])
   const foundS = found?.reduce((a, it) => a + it.seconds, 0) ?? 0
   const total = stats.totalS || 1
@@ -98,7 +99,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
               {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); setQ(null); onSelect(null) }}
                 items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
             </div>
-            {worth && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
+            {step && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
             {scope.apps && mode === 'items' && (
               <div className="where-bar">
                 {q === null ? (
@@ -123,7 +124,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         ) : (<>
         <div className="card-head">
           <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
-          {worth && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: WORTH[worth].color }} />{WORTH[worth].label}<Icon name="close" size={16} /></button>}
+          {step && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
           {scope.apps && scope.categories && q === null && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
             items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
           {scope.apps && mode === 'items' && (
