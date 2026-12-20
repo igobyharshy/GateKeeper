@@ -129,8 +129,10 @@ function Radios<T extends string>({ label, items, value, onChange }: { label: st
   )
 }
 
-export function FloatingTimerPage({ value: v, onChange, onBack, native, onPreview }: {
+export function FloatingTimerPage({ value: v, onChange, onBack, native, onPreview, counts, onCounts }: {
   value: TimerState; onChange: (p: Partial<TimerState>) => void; onBack: () => void; native: boolean; onPreview?: () => boolean
+  /** Today's Reels and posts, and the way to the counter's own page. */
+  counts?: string; onCounts?: () => void
 }) {
   const set = (p: Partial<TimerState>) => { haptic('tick'); onChange(p) }
   const [picking, setPicking] = useState(false)
@@ -147,22 +149,30 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
   }
   return (
     <>
-      <TopBar title="Floating timer" back={onBack} />
+      <TopBar title="Flow timer" back={onBack} />
       <div className="set-page ft-page">
         {!native && <p className="t-bm c-muted">Works in the Gatekeeper app on Android.</p>}
         <ListGroup className="set-first">
-          <ListRow lead={<Icon name="timer" />} title="Floating timer" sub={timerStatus(v)} onClick={() => set({ enabled: !v.enabled })}
-            trail={<Switch on={v.enabled} label="Floating timer" onChange={(on) => set({ enabled: on })} />} />
+          <ListRow lead={<Icon name="timer" />} title="Flow timer" sub={timerStatus(v)} onClick={() => set({ enabled: !v.enabled })}
+            trail={<Switch on={v.enabled} label="Flow timer" onChange={(on) => set({ enabled: on })} />} />
         </ListGroup>
 
         <div className="ft-preview">
-          <span className="ft-chip t-num" role="img" aria-label="Preview" style={{ opacity: v.opacity / 100, fontSize: `calc(14px * ${v.text / 100})` }}>{sample(v.format, v.mode)}</span>
+          <span className="ft-tags" role="img" aria-label="Preview: green while there's room, amber from 70% of the way, red past it">
+            {(['green', 'amber', 'red'] as const).map((f, i) => (
+              <span key={f} className={cx('flow-tag t-num', f)} style={{ opacity: v.opacity / 100, fontSize: `calc(12px * ${v.text / 100})`, lineHeight: `calc(16px * ${v.text / 100})` }}>
+                {i === 2 && v.mode === 'countdown' ? '+0:04:10' : sample(v.format, v.mode)}{i > 0 && ' · 14/20'}
+              </span>
+            ))}
+          </span>
           <Btn kind="tonal" icon="visibility" disabled={!native} onClick={preview}>Show it now</Btn>
         </div>
         <p className={cx('t-bm ft-preview-line', previewed === 'failed' ? 'c-error' : 'c-muted')} aria-live="polite">
           {previewed === 'failed' ? 'Can’t show it: Gatekeeper’s blocking service is off. Turn it on in Permissions.'
             : previewed === 'shown' ? 'It’s on screen for 10 seconds. Drag it to where you want it.' : 'Shows it on this screen for 10 seconds, where it will sit.'}
         </p>
+
+        <p className="t-bm c-muted ft-colors">Green while there’s room, amber from 70% of the way, red past it. The way is the app’s daily limit, the check’s 30 minutes, or its scroll limit.</p>
 
         <SectionHeader title="In which apps" />
         <Radios label="In which apps" items={WHICH} value={v.apps} onChange={which} />
@@ -192,6 +202,11 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
             <Seg full items={[1, 5, 15, 30].map((n) => ({ value: String(n), label: `${n} min` }))} value={String(v.hide)} onChange={(n) => set({ hide: Number(n) })} />
           </div>
         </div>
+        {onCounts && (
+          <ListGroup className="ft-apps">
+            <ListRow lead={<Icon name="swipe" />} box title="Reels and posts" sub={counts} trail="chev" onClick={onCounts} />
+          </ListGroup>
+        )}
         <p className="t-bm c-muted ft-foot">Drag the timer to move it. It steps away in fullscreen video, while you type, and on the lock screen.</p>
       </div>
       {picking && <TimerAppsSheet value={v} onChange={set} onClose={() => setPicking(false)} />}

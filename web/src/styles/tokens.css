@@ -225,3 +225,10 @@
 .c-warn { color: var(--warning); }
 .c-ok { color: var(--success); }
 .tnum { font-variant-numeric: tabular-nums; }
+
+/* The flow timer's colours (Build 47, the Your Hour look): the same in light and dark, as on the
+   phone's floating timer (app/…/timer/FlowColors.kt). Text on amber is dark; white can't be read on it. */
+:root {
+  --flow-green: #00b062; --flow-amber: #ffab00; --flow-red: #d32f2f;
+  --on-flow: #ffffff; --on-flow-amber: #241a00;
+}

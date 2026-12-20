@@ -17,14 +17,14 @@ class Counts private constructor(private val context: Context) {
 
     /** Where the floating counter shows for apps no profile limits. */
     enum class Counter(val id: String) {
-        /** Only where a profile has a Reels or posts limit (and its counter is on). The default. */
+        /** Only where a limit is set (a scroll limit, or a profile's with its counter on). */
         LIMIT("limit"),
-        /** In every counted app, with or without a limit. */
+        /** Reels and posts in every counted app, with or without a limit; scrolls where a limit is set. The default (Build 47). */
         ALWAYS("always"),
         /** Never, whatever the profiles say. */
         NEVER("never");
 
-        companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: LIMIT }
+        companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: ALWAYS }
     }
 
     /** What the screen in front shows, for the chip: the app, the kind that counts there, the part of the app. */
@@ -65,6 +65,29 @@ class Counts private constructor(private val context: Context) {
         if (added > 0) synchronized(this) { dirty = true; if (now - savedAt > SAVE_MS) save(now) }
         if (added > 0 || prev == null || prev.pkg != next.pkg || prev.kind != next.kind || prev.section != next.section) onChange?.invoke()
     }
+
+    /**
+     * An app no reader understands is in front (Build 47): its scrolls count ([swipe]); the chip
+     * shows them where a limit is set. Worker thread.
+     */
+    fun at(pkg: String, app: InApp.App, now: Long) {
+        val prev = here
+        if (prev != null && prev.pkg == pkg && prev.kind == CountKind.SCROLLS) return
+        here = Here(pkg, app, CountKind.SCROLLS, null, now)
+        onChange?.invoke()
+    }
+
+    /** One swipe in [pkg] (focus/Focus.kt, SwipeCounter). Main thread; the chip and blocking follow. */
+    fun swipe(pkg: String, now: Long) {
+        synchronized(this) { current().swipe(pkg); dirty = true; if (now - savedAt > SAVE_MS) save(now) }
+        onChange?.invoke()
+    }
+
+    /** Today's counts of [pkg]: reels, posts, scrolls. */
+    @Synchronized fun todayOf(pkg: String): Triple<Int, Int, Int> = current().let { Triple(it.count(pkg, CountKind.REELS), it.count(pkg, CountKind.POSTS), it.count(pkg, CountKind.SCROLLS)) }
+
+    /** Apps with anything counted today. */
+    @Synchronized fun countedApps(): Set<String> = current().apps()
 
     /** An app that isn't counted is in front: the chip stops showing a count. */
     fun away(now: Long) {

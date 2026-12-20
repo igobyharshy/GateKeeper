@@ -18,7 +18,7 @@ import { TrackingPage, type PcApp, type TrackingSwitches } from '../settings/Tra
 import { useBackgroundApps, useComputerApps } from '../activity/apps'
 import { NotificationsPage } from '../settings/Notifications'
 import { BlockingSettingsPage } from '../settings/Blocking'
-import { FloatingTimerPage, timerLine, useFloatingTimer } from '../settings/FloatingTimer'
+import { FloatingTimerPage, useFloatingTimer } from '../settings/FloatingTimer'
 import { CountingPage, countsRowLine, useCounts } from '../settings/Counting'
 import { usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
@@ -71,27 +71,27 @@ function ThisPhonePhone() {
   const info = usePhoneInfo()
   const { toast } = useStore()
   const back = useBack('/settings')
-  const nav = useNavigate()
-  const timer = useFloatingTimer()
-  const counts = useCounts()
+  // The flow timer and scroll counts moved to Blocking → While you scroll (Build 47): one place for them.
   return (
-    <ThisPhone onBack={back} timer={timerLine(timer.value)} onTimer={() => nav('/settings/timer')}
-      counts={countsRowLine(counts.value)} onCounts={() => nav('/settings/counts')}
+    <ThisPhone onBack={back}
       status={{ permissionsLeft: info?.permissionsLeft ?? 0, blockingOff: !!info?.blockingOff, blockSeconds: info?.blockSeconds ?? 0, browsers: info?.browsers ?? 8, version: info?.version ?? null }}
       onOpen={(path) => { if (!openPhone(path)) toast('Update the Gatekeeper app to open this') }} />
   )
 }
 
-/** Settings → This phone → Floating timer: this phone's own settings, through the app's bridge. */
+/** Blocking → While you scroll → Flow timer: this phone's own settings, through the app's bridge. */
 function FloatingTimerPhone() {
-  const back = useBack('/settings/phone')
+  const back = useBack('/blocking')
+  const nav = useNavigate()
   const t = useFloatingTimer()
-  return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} onPreview={t.preview} />
+  const c = useCounts()
+  return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} onPreview={t.preview}
+    counts={countsRowLine(c.value)} onCounts={() => nav('/settings/counts')} />
 }
 
 /** Settings → This phone → Reels and posts: today's counts and the floating counter, through the app's bridge. */
 function CountingPhone() {
-  const back = useBack('/settings/phone')
+  const back = useBack('/settings/timer')
   const c = useCounts()
   return <CountingPage value={c.value} onChange={c.set} onBack={back} native={c.native} />
 }

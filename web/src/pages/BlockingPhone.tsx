@@ -1,4 +1,5 @@
-// Blocking on a phone (Build 38, docs/work/blocking/plan.md): Strict Mode first, then the
+// Blocking on a phone (Build 38, docs/work/blocking/plan.md): Strict Mode first, then While you
+// scroll (Build 47: the flow timer, the check, scroll limits and quick blocks, in the phone app), the
 // profiles (tap, switch, long-press to select; archived ones at the end), adult content, and Hide
 // distractions when Settings → Blocking shows it on phones (it's mostly for computer browsers).
 // Loosening something that protects you waits for the 10-second pause (set in Settings → Blocking);
@@ -16,6 +17,7 @@ import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
 import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
+import { ScrollSection } from '../blocking/Scrolling'
 import { PAUSE_OFF, useProfileActions } from '../blocking/useProfileActions'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
@@ -108,6 +110,7 @@ export default function BlockingPhone() {
     <>
       <TopBar title="Blocking" actions={transfer} />
       <Skeleton variant="box" height={lastHeight('strict-card') ? `${lastHeight('strict-card')}px` : 'var(--skel-strict)'} />
+      <ScrollSection />
       <section className="col"><div className="sec-head"><h2>Profiles</h2></div><Skeleton variant="list" rows={lastCount('profiles', 2)} /></section>
       <section className="col"><div className="sec-head"><h2>Adult content</h2></div><Skeleton variant="list" rows={3} /></section>
     </>
@@ -120,6 +123,8 @@ export default function BlockingPhone() {
       {!sel && active.length > 0 && <Fab icon="add" label="New profile" onClick={() => nav('/blocking/browser/new')} />}
 
       <div ref={strictRef}><StrictCard devices={strictDevices} onOpen={() => nav(STRICT_PATH)} /></div>
+      {/* This phone's own: the flow timer, the check and scroll limits, ready before profiles load. */}
+      <ScrollSection />
 
       <ProfileList
         items={blockSets.map((b) => ({ id: b.id, name: b.name, enabled: b.enabled, archived: isArchived(b), line: profileLine(b) }))}

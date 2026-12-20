@@ -23,6 +23,9 @@ import com.igobyharshy.gatekeeper.block.PauseScreen
 import com.igobyharshy.gatekeeper.engine.OwnAppPause
 import com.igobyharshy.gatekeeper.block.QuickStrict
 import com.igobyharshy.gatekeeper.timer.FloatingTimerChip
+import com.igobyharshy.gatekeeper.timer.ChipMenu
+import com.igobyharshy.gatekeeper.timer.Flow
+import com.igobyharshy.gatekeeper.block.CheckScreen
 import com.igobyharshy.gatekeeper.model.AppState
 import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.model.Condition
@@ -109,20 +112,26 @@ class ScreenshotTest {
         StrictTab(vm, rememberNavController(), Modifier)
     }
 
-    /** The floating timer (F-002), on its own and with its tap menu open, at 100% and 160% text. */
-    private fun timer(menu: Boolean, scale: Float, text: String = "0:08:42", timerShown: Boolean = true) = @Composable {
+    /** The flow timer (Build 47, the Your Hour look): green, amber and red, its tap menu, the count after the time, at 160%. */
+    private fun timer(menu: Boolean, scale: Float, text: String = "0:08:42", timerShown: Boolean = true, flow: Flow = Flow.GREEN) = @Composable {
         Box(Modifier.padding(16.dp)) {
-            FloatingTimerChip(text = text, spoken = "8 minutes in this app today", opacity = 0.85f, textScale = scale, hideMinutes = 5,
-                menuOpen = menu, canHideInApp = timerShown, onTap = {}, onHideForAWhile = {}, onHideInApp = {}, onDrag = { _, _ -> }, onDragEnd = {})
+            FloatingTimerChip(text = text, spoken = "8 minutes in this app today", flow = flow, opacity = 0.85f, textScale = scale,
+                menuOpen = menu, menu = ChipMenu(app = "Reddit", hideMinutes = 5, canHideInApp = timerShown, strict = true),
+                onTap = {}, onBlockHour = {}, onBlockToday = {}, onHideForAWhile = {}, onHideInApp = {}, onStrict = {},
+                onDrag = { _, _ -> }, onDragEnd = {})
         }
     }
     @Test fun t1_floating_timer() = shot("9a_floating_timer", timer(menu = false, scale = 1f))
-    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f))
+    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f, text = "0:24:10 · 14/20", flow = Flow.AMBER))
     @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f))
-    /** Reels and posts (17 Dec 2026): the count beside the timer, the count alone (its menu has only Hide), and at 160%. */
-    @Test fun t4_timer_and_count() = shot("9d_timer_and_count", timer(menu = false, scale = 1f, text = "0:08:42 · 12/30 Reels"))
-    @Test fun t5_count_alone_menu() = shot("9e_count_alone_menu", timer(menu = true, scale = 1f, text = "84 posts", timerShown = false))
-    @Test fun t6_count_large() = shot("9f_count_large", timer(menu = false, scale = 1.6f, text = "0:08:42 · 12/30 Reels"))
+    @Test fun t4_timer_and_count() = shot("9d_timer_and_count", timer(menu = false, scale = 1f, text = "0:24:10 · 14/20", flow = Flow.AMBER))
+    @Test fun t5_count_alone_menu() = shot("9e_count_alone_menu", timer(menu = true, scale = 1f, text = "21/20", timerShown = false, flow = Flow.RED))
+    @Test fun t6_count_large() = shot("9f_count_large", timer(menu = false, scale = 1.6f, text = "+0:12:00 · 21/20", flow = Flow.RED))
+    @Test fun t7_count_warning() = shot("9g_count_warning", timer(menu = false, scale = 1f, text = "5 posts left", flow = Flow.AMBER))
+
+    /** The check after 30 minutes in one app (Build 47). */
+    @Test fun t8_check() = shot("9h_check", { CheckScreen("Reddit", 30, "42 posts", onClose = {}, onMore = {}, onBlock = {}) })
+    @Test fun t9_check_long() = shot("9i_check_long", { CheckScreen("YouTube", 75, null, onClose = {}, onMore = {}, onBlock = {}) })
 
     @Test fun a1_welcome() = shot("1a_welcome", { WelcomeScreen {} })
     @Test fun a2_checklist() = shot("1b_checklist", { OnboardingFlow {} }, before = { compose.onNodeWithText("Get started").performClick() })

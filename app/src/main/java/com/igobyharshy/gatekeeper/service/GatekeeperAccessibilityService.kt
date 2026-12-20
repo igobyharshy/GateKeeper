@@ -15,7 +15,13 @@ import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
+import com.igobyharshy.gatekeeper.count.CountKind
 import com.igobyharshy.gatekeeper.count.CountReader
+import com.igobyharshy.gatekeeper.focus.FlowCheck
+import com.igobyharshy.gatekeeper.focus.Focus
+import com.igobyharshy.gatekeeper.focus.FocusPrefs
+import com.igobyharshy.gatekeeper.focus.SwipeCounter
+import com.igobyharshy.gatekeeper.model.BlockReason
 import com.igobyharshy.gatekeeper.count.Counts
 import com.igobyharshy.gatekeeper.engine.AdultSites
 import com.igobyharshy.gatekeeper.engine.ConditionEvaluator
@@ -61,6 +67,12 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     private lateinit var notifier: LimitNotifier
     /** The floating timer (F-002); off unless turned on in Settings → This phone. */
     private lateinit var timer: FloatingTimer
+    /** The check after 30 minutes in one app (Build 47). */
+    private lateinit var flowCheck: FlowCheck
+    /** Scrolls in apps no reader understands (Build 47). Main thread. */
+    private lateinit var swipes: SwipeCounter
+    /** The app the check is asking about, while its sheet is up. Main thread. */
+    private var checkFor: String? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("gatekeeper-rules").apply { start() }
@@ -106,7 +118,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         overlay = BlockOverlay(this) { overlayUp = false }
         ownPause = OwnAppPause(Apps.label(this, packageName)) { Permissions.granted(this, it) }
         notifier = LimitNotifier(this)
-        timer = FloatingTimer(this, store).also { it.start() }
+        flowCheck = FlowCheck(this, ::showCheck).also { it.start() }
+        swipes = SwipeCounter { resources.displayMetrics.heightPixels }
+        timer = FloatingTimer(this, store, checkProgress = { flowCheck.progress(it) }, onQuickBlock = { p -> worker.post { runCatching { focusStop(p) } } }).also { it.start() }
         ready = true
         // Calls, also with the screen off (Build 31).
         CallLog.get(this).start(worker) { cloudPrefs.trackCalls }
@@ -164,8 +178,19 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             return
         }
         // The floating timer follows the app in front (Gatekeeper's own screens included: it hides there).
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) timer.onForeground(pkg)
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            timer.onForeground(pkg)
+            flowCheck.onForeground(pkg)
+            // Home or another app while the check is asking: that's an answer too (the app was left).
+            val asked = checkFor
+            if (asked != null && pkg != asked && pkg != packageName && (InApp.appOf(pkg) != null || "launcher" in pkg)) {
+                checkFor = null
+                overlay.hide()
+                flowCheck.answer(asked, FlowCheck.Answer.CLOSE)
+            }
+        }
         if (pkg == packageName) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) noteScroll(pkg, event)
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val texts = buildList {
             event.text?.forEach { t -> t?.toString()?.takeIf { it.isNotBlank() }?.let { add(it.lowercase()) } }
@@ -202,6 +227,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         connected = false
         main.post { if (::overlay.isInitialized) overlay.hide() }
         main.post { if (::timer.isInitialized) timer.stop() }
+        main.post { if (::flowCheck.isInitialized) flowCheck.stop() }
         runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
@@ -249,6 +275,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         )
         // Reels and posts, counted before blocking so the one past a profile's limit is blocked at once.
         runCatching { countScreen(rootPkg, screen) }
+        // This phone's scroll limits and quick blocks (Blocking → While you scroll), with or without profiles.
+        if (runCatching { focusStop(rootPkg) }.getOrDefault(false)) return
         if (blocking) {
             when (val d = engine.decide(screen, state)) {
                 is Decision.Block -> { act(d, rootPkg); return }
@@ -288,7 +316,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val counts = Counts.get(this)
         val app = InApp.appOf(pkg)
         val now = System.currentTimeMillis()
-        if (app == null || !CountReader.counts(app)) { counts.away(now); return }
+        if (app == null) { counts.away(now); return }
+        // Any other app counts its scrolls (noteScroll); the chip shows them where a limit is set.
+        if (!CountReader.counts(app)) { counts.at(pkg, app, now); return }
         val nowUp = SystemClock.uptimeMillis()
         if (nowUp - countedAt < COUNT_EVERY_MS && counts.here?.pkg == pkg) return
         countedAt = nowUp
@@ -296,6 +326,85 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     }
 
     private var countedAt = 0L
+
+    /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
+    private fun noteScroll(pkg: String, event: AccessibilityEvent) {
+        val app = InApp.appOf(pkg) ?: return
+        if (CountReader.counts(app)) return
+        val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
+        val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0
+        // -1 means "not known" on API 28+; treat it as no delta.
+        val deltaY = if (dy == -1) 0 else dy
+        val deltaX = if (dx == -1) 0 else dx
+        if (swipes.scrolled(pkg, SystemClock.uptimeMillis(), deltaY, event.fromIndex, deltaX)) {
+            Counts.get(this).swipe(pkg, System.currentTimeMillis())
+        }
+    }
+
+    /**
+     * This phone's quick blocks and scroll limits (focus/Focus.kt): the block screen, saying which.
+     * Worker thread. True when [pkg] was blocked.
+     */
+    private fun focusStop(pkg: String): Boolean {
+        if (pkg == packageName || pkg in currentEssentials()) return false
+        val s = FocusPrefs.load(this)
+        if (s.limits.isEmpty() && s.blocks.isEmpty()) return false
+        val now = System.currentTimeMillis()
+        val counts = Counts.get(this)
+        val used = counts.todayOf(pkg).let { (r, p, sc) -> Focus.used(pkg, r, p, sc) }
+        val inReels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS } == true
+        val stop = Focus.stop(s, pkg, used, inReels, now) ?: return false
+        val label = Apps.label(this, pkg)
+        val d = when (stop) {
+            is Focus.Stop.Quick -> {
+                val until = Focus.untilWords(stop.until, now)
+                Decision.Block(FOCUS_ID, "quick|$pkg", BlockReason("Blocked by you", "$label $until", "You blocked $label $until", BlockReason.Kind.QUICK_BLOCK), Decision.Action.HOME)
+            }
+            is Focus.Stop.Limit -> {
+                val word = Focus.word(stop.kind, pkg)
+                val kind = when (stop.kind) {
+                    CountKind.REELS -> BlockReason.Kind.REELS_LIMIT
+                    CountKind.POSTS -> BlockReason.Kind.POSTS_LIMIT
+                    CountKind.SCROLLS -> BlockReason.Kind.SCROLLS_LIMIT
+                }
+                val closes = Focus.closesApp(pkg, stop.kind)
+                Decision.Block(
+                    FOCUS_ID, "limit|$pkg",
+                    BlockReason("Scroll limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
+                    if (closes) Decision.Action.HOME else Decision.Action.BACK,
+                )
+            }
+        }
+        act(d, pkg)
+        return true
+    }
+
+    /** The check's sheet over [pkg] (main thread). False when something else is on screen. */
+    private fun showCheck(pkg: String, minutes: Int): Boolean {
+        if (!::overlay.isInitialized || overlay.isShowing || overlayUp) return false
+        val label = Apps.label(this, pkg)
+        val counted = runCatching {
+            val (r, p, sc) = Counts.get(this).todayOf(pkg)
+            val kind = Focus.kindFor(pkg)
+            val n = Focus.used(pkg, r, p, sc)
+            if (n > 0) "$n ${Focus.word(kind, pkg, n)}" else null
+        }.getOrNull()
+        overlayUp = true
+        checkFor = pkg
+        val shown = overlay.showCheck(
+            label, minutes, counted,
+            onClose = { checkFor = null; flowCheck.answer(pkg, FlowCheck.Answer.CLOSE); performGlobalAction(GLOBAL_ACTION_HOME) },
+            onMore = { m -> checkFor = null; flowCheck.answer(pkg, if (m >= 15) FlowCheck.Answer.MORE_15 else FlowCheck.Answer.MORE_5) },
+            onBlock = {
+                checkFor = null
+                flowCheck.answer(pkg, FlowCheck.Answer.BLOCK)
+                FocusPrefs.block(this, pkg, Focus.tomorrow(System.currentTimeMillis()))
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            },
+        )
+        if (!shown) { overlayUp = false; checkFor = null }
+        return shown
+    }
 
     // Browsers: which ones, and the page each shows -----------------------------------------------
 
@@ -517,5 +626,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         private const val SYNC_MS = 10 * 60_000L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MAX_TEXTS = 40
+        /** The "profile" of this phone's quick blocks and scroll limits, in block stats. */
+        private const val FOCUS_ID = "focus"
     }
 }

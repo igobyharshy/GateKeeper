@@ -31,7 +31,8 @@ object TimerPrefs {
         val v = p.getInt("v", 1)
         val apps = p.getString("apps", null).let { if (v < 2 && it == TimerApps.LIMITED.id) null else it }
         return TimerSettings(
-            enabled = p.getBoolean("enabled", false),
+            // On for a phone that never chose (Build 47): the flow timer is how the check and limits show.
+            enabled = p.getBoolean("enabled", !p.contains("v")),
             mode = TimerMode.of(p.getString("mode", null)),
             apps = TimerApps.of(apps),
             opacityPct = p.getInt("opacity", 85),

@@ -807,8 +807,10 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
-          <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />
-          <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />
+          {/* Scroll limits live on the phone's Blocking page (While you scroll, Build 47). A profile that
+              already has Reels or posts limits keeps them here, where they can be lowered or taken out. */}
+          {(phone.reels ?? 0) > 0 && <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />}
+          {(phone.posts ?? 0) > 0 && <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />}
           {((phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
             <div className="row gap-12">
               <span className="col grow"><span className="t-bl">Floating counter</span><span className="t-bs c-muted">Shows the count while you scroll, like 12/30</span></span>

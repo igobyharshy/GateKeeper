@@ -1,3 +1,17 @@
+## Gatekeeper Build 47 (phone app + web; install the new phone app)
+
+**While you scroll** (top of Blocking on the phone, under Strict Mode)
+- **Flow timer**: a small timer in the app you're in. Green while there's room, amber from 70% of the way, red past it. The way is the app's daily limit, the 30-minute check, or its scroll limit, whichever is closest. On by default.
+- Tap the timer for one-tap blocks: **Block this app for 1 hour**, **until tomorrow**, **Hide for a while**, **Never show in this app** and **Strict Mode for 1 hour**.
+- **Check every 30 min**: after 30 minutes in one app (any app, except calls, maps, the camera and Gatekeeper), a sheet asks if you really want to keep going: **Close**, **5 more min**, **15 more min**, or **Block it until tomorrow**. Choose 15, 30, 45 or 60 minutes.
+- **Scroll limits per app**: Reddit and X count posts, Instagram counts Reels, YouTube counts Shorts, and any other app counts full swipes of the screen. Set a limit (for example 20 posts a day) and past it the app closes until tomorrow (for Instagram and YouTube, only Reels and Shorts close). The timer shows the count (14/20) and warns when 5 are left. The block screen says which limit you reached.
+- Each app's row shows today's count with a bar in the same colours, and its sheet has **Block now: For 1 hour / Until tomorrow**.
+- With Strict Mode on, limits and the check can only get stricter, and blocks can't be undone.
+
+**Moved**
+- The floating timer and the counting settings left **Settings → This phone**; they live under **While you scroll** now.
+- Profiles no longer offer **Reels a day** / **Posts a day** for new limits (existing ones keep working). Scroll limits are set per app in one place.
+
 ## Gatekeeper Build 46 (phone app + web; install the new phone app)
 
 **Floating timer**

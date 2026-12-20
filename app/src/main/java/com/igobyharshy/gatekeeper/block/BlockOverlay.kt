@@ -62,6 +62,20 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
         }
     }
 
+    /**
+     * The check after 30 minutes in one app (block/CheckScreen.kt). Focusable: Back means Close.
+     * Each answer runs after the sheet is gone. False when something else is on screen.
+     */
+    fun showCheck(app: String, minutes: Int, counted: String?, onClose: () -> Unit, onMore: (Int) -> Unit, onBlock: () -> Unit): Boolean {
+        if (view != null) return false
+        com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
+        val close = { hide(); onClose() }
+        add(focusable = true, onBack = close) {
+            CheckScreen(app, minutes, counted, onClose = close, onMore = { m -> hide(); onMore(m) }, onBlock = { hide(); onBlock() })
+        }
+        return view != null
+    }
+
     private fun add(focusable: Boolean, onBack: (() -> Unit)?, content: @androidx.compose.runtime.Composable () -> Unit) {
         val o = OverlayOwner().also { it.start() }
         val compose = ComposeView(service).apply {

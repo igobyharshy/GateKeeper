@@ -23,7 +23,9 @@ enum class CountKind(val id: String) {
     /** Full-screen short videos you swipe through: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. */
     REELS("reels"),
     /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines. */
-    POSTS("posts");
+    POSTS("posts"),
+    /** Any other app (Build 47): one full swipe of the screen (focus/Focus.kt, SwipeCounter). */
+    SCROLLS("scrolls");
 
     companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } }
 }
@@ -160,6 +162,17 @@ class CountBook(
     fun all(): Map<String, Pair<Int, Int>> =
         counts.keys.map { it.substringBefore('|') }.distinct().associateWith { count(it, CountKind.REELS) to count(it, CountKind.POSTS) }
 
+    /** Apps with anything counted today. */
+    fun apps(): Set<String> = counts.keys.map { it.substringBefore('|') }.toSet()
+
+    /** One more swipe in [pkg] (an app no reader understands). Returns the new count. */
+    fun swipe(pkg: String): Int {
+        val k = "$pkg|${CountKind.SCROLLS.id}"
+        val n = (counts[k] ?: 0) + 1
+        counts[k] = n
+        return n
+    }
+
     /** Counts what's new on screen. Returns how many items were new. */
     fun observe(pkg: String, s: Sighting): Int {
         if (s.items.isEmpty()) { misses[pkg] = (misses[pkg] ?: 0) + 1; return 0 }
@@ -262,7 +275,7 @@ object CountLimits {
             val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
             if (dayOfWeek !in c.days) continue
             if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
-            val n = if (kind == CountKind.REELS) c.reels else c.posts
+            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> 0 }
             if (n <= 0) continue
             if (best == null || n < best.count) best = Limit(n, c.counter)
         }
@@ -281,6 +294,7 @@ object CountLimits {
     /** The word for [kind] in [app]: YouTube calls them Shorts. */
     fun word(kind: CountKind, app: InApp.App?): String = when {
         kind == CountKind.POSTS -> "posts"
+        kind == CountKind.SCROLLS -> "scrolls"
         app == InApp.App.YOUTUBE -> "Shorts"
         else -> "Reels"
     }

@@ -46,6 +46,9 @@ object BlockReport {
         BlockReason.Kind.ALLOW_ONLY -> "allow_only"
         BlockReason.Kind.REELS_LIMIT -> "reels"
         BlockReason.Kind.POSTS_LIMIT -> "posts"
+        // Reported as the kinds the account already knows.
+        BlockReason.Kind.SCROLLS_LIMIT -> "limit"
+        BlockReason.Kind.QUICK_BLOCK -> "app"
     }
 
     /** A block screen was shown now. */

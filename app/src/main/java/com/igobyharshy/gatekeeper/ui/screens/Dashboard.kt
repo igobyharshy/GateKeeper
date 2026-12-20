@@ -315,6 +315,14 @@ class DashboardWeb(context: Context) {
         @JavascriptInterface
         fun setCounting(json: String): Boolean = com.igobyharshy.gatekeeper.count.Counts.get(app).set(json)
 
+        /** While you scroll (top of Blocking): this phone's scroll limits, quick blocks and the check (focus/FocusPrefs.kt). */
+        @JavascriptInterface
+        fun getFocus(): String = com.igobyharshy.gatekeeper.focus.FocusPrefs.toJson(app)
+
+        /** One change to them ({"limit": …}, {"block": …}, {"checkOn": …}…); returns the state after it. */
+        @JavascriptInterface
+        fun setFocus(json: String): String = com.igobyharshy.gatekeeper.focus.FocusPrefs.apply(app, json)
+
         /** Changes some of them (a JSON object with only the keys that change); the timer follows at once. */
         @JavascriptInterface
         fun setFloatingTimer(json: String): Boolean {

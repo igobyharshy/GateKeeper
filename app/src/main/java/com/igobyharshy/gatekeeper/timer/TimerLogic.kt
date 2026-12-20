@@ -40,7 +40,7 @@ enum class TimerFormat(val id: String) {
     companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: CLOCK }
 }
 
-/** Device-only settings (never synced). Off until the person turns it on. */
+/** Device-only settings (never synced). A phone that never chose has it on (TimerPrefs, Build 47). */
 data class TimerSettings(
     val enabled: Boolean = false,
     val mode: TimerMode = TimerMode.APP,
@@ -182,4 +182,22 @@ object TimerLogic {
 
     /** What the chip says: the timer, the count, or both ("0:08:42 · 12/30"). */
     fun chipText(timer: String?, count: String?): String = listOfNotNull(timer, count).joinToString(" · ")
+}
+
+/**
+ * The flow timer's colour (Build 47, the Your Hour look): green while there's room, amber from 70%
+ * of the way, red once past it. "The way" is the app's daily allowance when a profile sets one, the
+ * check's 30 minutes otherwise, and the scroll limit when one is set: the furthest along wins.
+ */
+enum class Flow { GREEN, AMBER, RED;
+    companion object {
+        fun of(fraction: Float?): Flow = when {
+            fraction == null || fraction < 0.7f -> GREEN
+            fraction < 1f -> AMBER
+            else -> RED
+        }
+
+        /** The furthest along of the parts that apply (null: none apply). */
+        fun furthest(vararg fractions: Float?): Float? = fractions.filterNotNull().maxOrNull()
+    }
 }

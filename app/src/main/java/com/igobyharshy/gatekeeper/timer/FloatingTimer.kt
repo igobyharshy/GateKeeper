@@ -28,8 +28,13 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.igobyharshy.gatekeeper.block.OverlayOwner
+import com.igobyharshy.gatekeeper.count.CountKind
 import com.igobyharshy.gatekeeper.count.CountLimits
 import com.igobyharshy.gatekeeper.count.Counts
+import com.igobyharshy.gatekeeper.focus.Focus
+import com.igobyharshy.gatekeeper.focus.FocusPrefs
+import com.igobyharshy.gatekeeper.strict.StrictModeManager
+import com.igobyharshy.gatekeeper.util.Apps
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.UsageTracker
@@ -48,7 +53,14 @@ import kotlin.math.roundToInt
  * Cheap by design: it ticks once a second only while it is on screen, reads the usage totals at
  * most every 30 s (and adds the seconds since), and stops entirely while the screen is off.
  */
-class FloatingTimer(private val service: AccessibilityService, private val store: Store) {
+class FloatingTimer(
+    private val service: AccessibilityService,
+    private val store: Store,
+    /** How far the app in front is into the check's 30 minutes (focus/FlowCheck.kt); null when the check is off there. */
+    private val checkProgress: (String) -> Float? = { null },
+    /** Blocks [pkg] now (the block screen shows at once): a quick block from the menu. */
+    private val onQuickBlock: (pkg: String) -> Unit = {},
+) {
 
     private val main = Handler(Looper.getMainLooper())
     private val wm = service.getSystemService(WindowManager::class.java)
@@ -75,6 +87,13 @@ class FloatingTimer(private val service: AccessibilityService, private val store
     private var spoken by mutableStateOf("")
     private var menuOpen by mutableStateOf(false)
     private var timerShown by mutableStateOf(false)
+    private var flow by mutableStateOf(Flow.GREEN)
+    private var menuApp by mutableStateOf<String?>(null)
+    private var strictOffered by mutableStateOf(false)
+    /** A count warning ("5 posts left") shown in the chip's place until [flashUntil]. */
+    private var flash: String? = null
+    private var flashUntil = 0L
+    private val warned = HashSet<String>()
     private var ticking = false
     private var receiverOn = false
 
@@ -86,6 +105,7 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         }
     }
     private val closeMenu = Runnable { menuOpen = false }
+    private val focusChanged: () -> Unit = { evaluate() }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -98,6 +118,7 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         TimerPrefs.onChange = { settings = TimerPrefs.load(service); evaluate() }
         TimerPrefs.onPreview = ::preview
         counts.onChange = { main.post(::evaluate) }
+        FocusPrefs.listeners += focusChanged
         screenOn = service.getSystemService(PowerManager::class.java)?.isInteractive != false
         // Screen on/off and unlock: system broadcasts, listened to for as long as the service runs.
         runCatching {
@@ -115,6 +136,7 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         TimerPrefs.onChange = null
         TimerPrefs.onPreview = null
         counts.onChange = null
+        FocusPrefs.listeners -= focusChanged
         stopTicking()
         remove()
         if (receiverOn) { runCatching { service.unregisterReceiver(screen) }; receiverOn = false }
@@ -157,12 +179,28 @@ class FloatingTimer(private val service: AccessibilityService, private val store
     private fun keyboardOpen(): Boolean =
         runCatching { service.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD } }.getOrDefault(false)
 
-    /** The counter's words for the app in front, or null where nothing counts or it shouldn't show. */
-    private fun countLine(now: Long): Pair<String, String>? {
+    /** What the counter shows: its words, what TalkBack says, how far along the limit is, and how many are left. */
+    private data class CountView(val text: String, val spoken: String, val fraction: Float?, val left: Int?, val word: (Int) -> String)
+
+    /**
+     * The counter for the app in front, or null where nothing counts or it shouldn't show. A scroll
+     * limit set on this phone (Blocking → While you scroll) comes first; then a profile's. Scrolls
+     * (apps no reader understands) show only where a limit is set.
+     */
+    private fun countLine(now: Long): CountView? {
         val p = pkg ?: return null
         val here = counts.here?.takeIf { it.pkg == p } ?: return null
         val diag = counts.diagnostics
-        val kind = here.kind ?: return if (diag) "${here.section ?: "?"} · not counted" to "Nothing is counted here" else null
+        val kind = here.kind ?: return if (diag) CountView("${here.section ?: "?"} · not counted", "Nothing is counted here", null, null) { "" } else null
+        val focusLimit = FocusPrefs.load(service).limits[p]?.takeIf { it > 0 }
+        val fk = Focus.kindFor(p)
+        // A Reels limit counts in the Reels; any other limit counts everywhere in the app.
+        if (focusLimit != null && (Focus.closesApp(p, fk) || kind == CountKind.REELS)) {
+            val used = counts.todayOf(p).let { (r, po, sc) -> Focus.used(p, r, po, sc) }
+            val word = { n: Int -> Focus.word(fk, p, n) }
+            return CountView("$used/$focusLimit", "$used of $focusLimit ${word(2)} today", used.toFloat() / focusLimit, focusLimit - used, word)
+        }
+        if (kind == CountKind.SCROLLS && !diag) return null
         if (counts.counter == Counts.Counter.NEVER && !diag) return null
         val t = LocalDateTime.now()
         val limit = CountLimits.limitFor(store.current.profiles, p, kind, t.dayOfWeek.value, t.hour * 60 + t.minute, now)
@@ -174,8 +212,12 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         if (!show) return null
         val n = counts.count(p, kind)
         val unavailable = counts.unavailable(p)
-        return CountLimits.text(kind, here.app, n, limit?.count, unavailable, if (diag) here.section else null) to
-            CountLimits.spoken(kind, here.app, n, limit?.count, unavailable)
+        val word = { k: Int -> Focus.word(kind, p, k) }
+        return CountView(
+            CountLimits.text(kind, here.app, n, limit?.count, unavailable, if (diag) here.section else null),
+            CountLimits.spoken(kind, here.app, n, limit?.count, unavailable),
+            limit?.count?.let { n.toFloat() / it }, limit?.count?.let { it - n }, word,
+        )
     }
 
     /**
@@ -206,10 +248,12 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         // Kept up (invisible) while only the keyboard or fullscreen video hides it.
         val calm = sit.copy(keyboardOpen = false, fullscreen = false)
         val timerSoon = TimerLogic.visible(settings, calm)
-        val countSoon = TimerLogic.countVisible(calm, count?.first)
+        val countSoon = TimerLogic.countVisible(calm, count?.text)
         if (!timerSoon && !countSoon) { stopTicking(); remove(); return }
         add()
-        val countNow = TimerLogic.countVisible(sit, count?.first)
+        menuApp = p?.takeIf { !sit.notAnApp && it != service.packageName }?.let { Apps.label(service, it) }
+        strictOffered = StrictModeManager.quickOffered(store.current.strict)
+        val countNow = TimerLogic.countVisible(sit, count?.text)
         val show = timer || countNow
         timerShown = timer
         setShown(show)
@@ -220,13 +264,14 @@ class FloatingTimer(private val service: AccessibilityService, private val store
     private fun startTicking() { if (!ticking) { ticking = true; main.postDelayed(tick, 1000) } }
     private fun stopTicking() { ticking = false; main.removeCallbacks(tick) }
 
-    /** The words, from the last usage read plus the seconds since (re-read every 30 s). */
-    private fun refresh(timer: Boolean, count: Pair<String, String>?) {
+    /** The words and the colour, from the last usage read plus the seconds since (re-read every 30 s). */
+    private fun refresh(timer: Boolean, count: CountView?) {
         var timerText: String? = null
         var timerSpoken: String? = null
+        val p = pkg
+        val nowWall = System.currentTimeMillis()
+        var allowanceFraction: Float? = null
         if (timer) {
-            val p = pkg
-            val nowWall = System.currentTimeMillis()
             val now = SystemClock.elapsedRealtime()
             if (baseFor != p || now - baseAt > REFRESH_MS) { base = usage.freshToday(nowWall); baseAt = now; baseFor = p }
             val since = now - baseAt
@@ -234,17 +279,31 @@ class FloatingTimer(private val service: AccessibilityService, private val store
             val totalMs = base.values.sum() + since
             val allowance = p?.let { TimerLogic.allowanceFor(store.current.profiles, it, LocalDate.now().dayOfWeek.value, nowWall) }
             val groupMs = allowance?.let { a -> a.pkgs.sumOf { base[it] ?: 0L } + (if (p != null && p in a.pkgs) since else 0L) } ?: 0L
+            allowanceFraction = allowance?.let { groupMs.toFloat() / (it.minutes * 60_000f) }
             val ms = TimerLogic.valueMs(settings.mode, appMs, totalMs, allowance, groupMs)
-            timerText = TimerLogic.format(ms, settings.format)
+            val over = if (settings.mode == TimerMode.COUNTDOWN && allowance != null) groupMs - allowance.minutes * 60_000L else 0L
+            // Past the allowance the countdown counts on, in red: "+12m".
+            timerText = if (over > 0) "+" + TimerLogic.format(over, settings.format) else TimerLogic.format(ms, settings.format)
             val minutes = ms / 60_000
             timerSpoken = when {
+                over > 0 -> "${over / 60_000} minutes over today's limit"
                 settings.mode == TimerMode.COUNTDOWN && allowance != null -> "$minutes minutes left today"
                 settings.mode == TimerMode.PHONE -> "$minutes minutes on the phone today"
                 else -> "$minutes minutes in this app today"
             }
         }
-        text = TimerLogic.chipText(timerText, count?.first)
-        spoken = listOfNotNull(timerSpoken, count?.second).joinToString(", ")
+        val checkFraction = p?.let { runCatching { checkProgress(it) }.getOrNull() }
+        flow = Flow.of(Flow.furthest(allowanceFraction, checkFraction, count?.fraction))
+        // "5 posts left", "1 post left": once each a day per app, for a few seconds (BrainPal's heads-up).
+        val left = count?.left
+        if (p != null && left != null && (left == 5 || left == 1)) {
+            val key = "${LocalDate.now()}|$p|$left"
+            if (warned.add(key)) { flash = "$left ${count.word(left)} left"; flashUntil = nowWall + FLASH_MS }
+        }
+        val flashing = flash?.takeIf { nowWall < flashUntil }
+        if (flashing == null) flash = null
+        text = flashing ?: TimerLogic.chipText(timerText, count?.text)
+        spoken = listOfNotNull(timerSpoken, count?.spoken).joinToString(", ")
     }
 
     private fun setShown(show: Boolean) {
@@ -267,10 +326,13 @@ class FloatingTimer(private val service: AccessibilityService, private val store
             setContent {
                 GatekeeperTheme {
                     FloatingTimerChip(
-                        text = text, spoken = spoken,
+                        text = text, spoken = spoken, flow = flow,
                         opacity = settings.opacityPct / 100f, textScale = settings.textPct / 100f,
-                        hideMinutes = settings.hideMinutes, menuOpen = menuOpen, canHideInApp = timerShown,
-                        onTap = ::toggleMenu, onHideForAWhile = ::hideForAWhile, onHideInApp = ::hideInApp,
+                        menuOpen = menuOpen,
+                        menu = ChipMenu(app = menuApp, hideMinutes = settings.hideMinutes, canHideInApp = timerShown, strict = strictOffered),
+                        onTap = ::toggleMenu,
+                        onBlockHour = { quickBlock(60) }, onBlockToday = { quickBlock(0) },
+                        onHideForAWhile = ::hideForAWhile, onHideInApp = ::hideInApp, onStrict = ::strictHour,
                         onDrag = ::drag, onDragEnd = ::savePosition,
                     )
                 }
@@ -321,6 +383,22 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         if (menuOpen) main.postDelayed(closeMenu, MENU_MS)
     }
 
+    /** Blocks the app in front for [minutes] (0: until tomorrow), and the block screen shows at once. */
+    private fun quickBlock(minutes: Int) {
+        val p = pkg ?: return
+        menuOpen = false
+        val now = System.currentTimeMillis()
+        FocusPrefs.block(service, p, if (minutes > 0) now + minutes * 60_000L else Focus.tomorrow(now))
+        onQuickBlock(p)
+    }
+
+    /** Quick Strict for an hour: this phone's Strict Mode locks, as from the block screen. */
+    private fun strictHour() {
+        menuOpen = false
+        runCatching { StrictModeManager.quickLock(store, 60) }
+        evaluate()
+    }
+
     private fun hideForAWhile() {
         hiddenUntil = System.currentTimeMillis() + settings.hideMinutes * 60_000L
         menuOpen = false
@@ -353,5 +431,6 @@ class FloatingTimer(private val service: AccessibilityService, private val store
         const val REFRESH_MS = 30_000L
         const val MENU_MS = 5_000L
         const val PREVIEW_MS = 10_000L
+        const val FLASH_MS = 4_000L
     }
 }
