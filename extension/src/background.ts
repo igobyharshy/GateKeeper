@@ -652,6 +652,9 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           syncError: st.syncError ?? null,
           appearance: st.appearance ?? null,
           strictLocked: strictLocked(st.strict),
+          // Quick Strict in the popup: a running one's end, and the last length used.
+          quickUntil: (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null,
+          quickMinutes: st.quickMinutes ?? 15,
           web: sb.WEB_APP_URL,
         }
       }

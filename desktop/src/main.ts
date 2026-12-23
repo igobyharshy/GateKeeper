@@ -8,13 +8,13 @@
  * fight over Supabase's rotating refresh token. The window is hidden, not closed, so the web app
  * keeps running in the tray.
  */
-import { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
+import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
-import type { BlockSet, TrackingSettings } from '../../shared/model'
+import { strictLocked, type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
 import { Blocker, appSets, type InUse } from './blocker'
@@ -53,6 +53,8 @@ interface Config {
   registered: boolean
   openAtLogin: boolean
   paused: boolean
+  /** Quick Strict's last length (minutes). */
+  quickMinutes?: number
 }
 
 const config: Config = { deviceId: randomUUID(), registered: false, openAtLogin: true, paused: false, ...readJson<Partial<Config>>('config.json', {}) }
@@ -156,8 +158,9 @@ function stopTracking() {
 async function refreshRules(token: string) {
   const [sets, st] = await Promise.all([
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
-    sb.select<{ tracking: TrackingSettings | null }>(token, 'settings', 'select=tracking'),
+    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null }>(token, 'settings', 'select=tracking,strict'),
   ])
+  strict = st[0]?.strict ?? null
   rules = { sets: forDevice(sets, [config.deviceId]), background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
   writeJson('rules.json', rules)
 }
@@ -224,6 +227,56 @@ async function sync() {
     syncing = false
     updateTray()
   }
+}
+
+// ---- Quick Strict ----------------------------------------------------------------------------
+// One click (or Ctrl+Alt+Shift+L anywhere) locks Strict Mode on every computer and browser for a while,
+// through the same database function as the dashboard and the extension's block page. Nothing ends it early.
+
+/** The account's Strict Mode, as of the last sync. */
+let strict: StrictSettings | null = null
+const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
+const QUICK_KEY = 'Control+Alt+Shift+L'
+const quickMinutes = () => Math.min(1440, Math.max(1, config.quickMinutes ?? 15))
+const clockAt = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+export function fmtLen(m: number): string {
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60), r = m % 60
+  return r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min`
+}
+const quickUntil = () => ((strict?.quickUntil ?? 0) > Date.now() ? strict!.quickUntil! : null)
+
+async function quickLock(minutes = quickMinutes()) {
+  const s = session
+  config.quickMinutes = minutes
+  saveConfig()
+  if (!s || s.expires_at - 30 < Date.now() / 1000) {
+    notify('Couldn’t lock', 'Open Gatekeeper and sign in, then try again.')
+    return
+  }
+  try {
+    strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
+    notify('Strict Mode is locked', `Every computer and browser stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
+    // The dashboard shows the lock now, not at its next reload.
+    if (win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
+  } catch (e: any) {
+    notify('Couldn’t lock', net.isOnline() ? String(e?.message ?? e) : 'You’re offline. Connect and try again.')
+  }
+  updateTray()
+  // A running lock leaves the tray when it ends.
+  const u = quickUntil()
+  if (u) setTimeout(updateTray, Math.min(u - Date.now() + 1000, 2 ** 31 - 1))
+}
+
+function quickMenu(): Electron.MenuItemConstructorOptions[] {
+  const until = quickUntil()
+  if (until) return [{ label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }]
+  // Already locked another way: nothing to add.
+  if (strictLocked(strict)) return [{ label: 'Strict Mode is locked', enabled: false }]
+  return [
+    { label: `Lock for ${fmtLen(quickMinutes())}`, accelerator: QUICK_KEY, enabled: !!session, click: () => void quickLock() },
+    { label: 'Lock for', enabled: !!session, submenu: QUICK_LENGTHS.map((m) => ({ label: fmtLen(m), type: 'radio' as const, checked: m === quickMinutes(), click: () => void quickLock(m) })) },
+  ]
 }
 
 // ---- window and tray -------------------------------------------------------------------------
@@ -303,6 +356,8 @@ function updateTray() {
     Menu.buildFromTemplate([
       { label: 'Open Gatekeeper', click: showWindow },
       { label: status, enabled: false },
+      { type: 'separator' },
+      ...quickMenu(),
       { type: 'separator' },
       {
         label: 'Pause tracking',
@@ -414,6 +469,8 @@ if (selfTest) {
     tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
     tray.on('click', showWindow)
     updateTray()
+    // Taken by another app: the tray item still works, it just shows no shortcut.
+    if (!globalShortcut.register(QUICK_KEY, () => void quickLock())) console.warn(`Quick Strict: ${QUICK_KEY} is taken`)
 
     setInterval(poll, POLL_MS)
     setInterval(checkpoint, 60_000)
@@ -434,6 +491,7 @@ if (selfTest) {
     })
   })
 
+  app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('before-quit', () => {
     quitting = true
     stopTracking()

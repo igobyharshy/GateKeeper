@@ -38,6 +38,21 @@
     .btn.text.sm-btn { padding: 0 8px; }
     .qa-note { display: flex; align-items: center; gap: 6px; padding: 2px 4px 0; }
     .qa-note svg { width: 16px; height: 16px; }
+    /* Quick Strict: an M3 split button across the popup, the lengths opening in place under it. */
+    .qs-split { display: flex; gap: 2px; }
+    .qs-split .qs-main { flex: 1; border-radius: var(--r-full) var(--r-xs) var(--r-xs) var(--r-full); }
+    .qs-split .qs-more { width: 48px; padding: 0; border-radius: var(--r-xs) var(--r-full) var(--r-full) var(--r-xs); }
+    .qs-split .qs-more[aria-expanded="true"] { border-radius: var(--r-full); }
+    .qs-split .qs-more svg { transform: rotate(180deg); transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
+    .qs-split .qs-more[aria-expanded="true"] svg { transform: none; }
+    .qs-lens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+    .qs-lens[hidden] { display: none; }
+    .qs-lens button { position: relative; height: 32px; border-radius: var(--r-sm); border: 1px solid var(--outline-variant); background: none; color: var(--on-surface-variant); font: var(--md-sys-typescale-label-large); cursor: pointer; }
+    .qs-lens button.sel { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
+    .qs-line { margin: 6px 4px 0; }
+    .qs-line.err { color: var(--error); }
+    .qs-note { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--md-sys-typescale-label-large); }
+    .qs-note svg { width: 18px; height: 18px; fill: currentColor; }
     /* Status labels: the dashboard's pill badges (24, label-medium). */
     .tag { height: 24px; padding: 0 8px; border-radius: var(--r-full); font: var(--md-sys-typescale-label-medium); letter-spacing: var(--md-sys-typescale-label-medium-tracking); }
     .tag.ok { background: var(--primary-container); color: var(--on-primary-container); }
@@ -57,6 +72,7 @@
       footer { gap: 8px; margin: 16px 4px 0; }
       footer .ibtn { width: 48px; height: 48px; }
       footer .btn, #grant { height: 48px; }
+      .qs-lens button { height: 44px; }
     }
   </style>
 </head>

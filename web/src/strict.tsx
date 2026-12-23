@@ -17,6 +17,8 @@ import { StrictComputers, dayList } from './blocking/StrictComputers'
 import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
 import { StrictDeviceList, type StrictListRow } from './blocking/StrictDeviceList'
+import { QuickLengths, QuickStrictRow, useQuickLock } from './blocking/QuickStrict'
+import { MoreMenu } from './ui/Menu'
 import { choosable } from './blocking/ProfileDevices'
 import { deviceIcon, shortDevice } from './report/parts'
 import { useShares } from './share'
@@ -356,6 +358,7 @@ export function StrictSection() {
           <span className="t-ls c-muted">{KEEPS_TITLE}</span>
           <ul className="strict-list">{PC_KEEPS.map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
         </div>
+        <QuickStrictRow />
       </div>
 
       {!editable && (
@@ -609,18 +612,36 @@ function ThisPhonePane({ phone }: { phone: Device }) {
 }
 
 /** Small status line for the sidebar. */
+/**
+ * The sidebar's Strict Mode chip (computers only). Locked: it says until when and opens the details.
+ * Otherwise it opens a menu right above it: lock every computer and browser for a length (Quick Strict),
+ * or the Strict Mode page. Shown when Strict Mode is off too, so Quick Strict is always one click away.
+ */
 export function StrictChip() {
   const { st, locked } = useStrict()
+  const q = useQuickLock(true)
   const nav = useNavigate()
-  if (!st.enabled) return null
-  return (
-    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav(STRICT_PATH)}
-      aria-label={`Strict Mode: ${locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}`}>
-      <Icon name={locked ? 'lock' : 'lockOpen'} size={18} />
+  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : st.enabled ? strictLine(st).replace(/^On · l/, 'L') : 'Off'
+  const chip = (p: { onClick: () => void; expanded?: boolean }) => (
+    <button type="button" className={cx('strict-chip state', (locked || !!q.until) && 'locked')} onClick={p.onClick}
+      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={`Strict Mode: ${sub}`}>
+      <Icon name={locked || q.until ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>
-        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}</span>
+        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{sub}</span>
       </span>
     </button>
   )
+  if (!q.offered) return chip({ onClick: () => nav(STRICT_PATH) })
+  return (
+    <div className="strict-chip-wrap">
+      <MoreMenu label="Strict Mode" trigger={({ onClick, expanded }) => chip({ onClick, expanded })}>
+        <QuickLengths q={q} />
+        <hr className="divider" />
+        <button type="button" role="menuitem" className="menu-item" onClick={() => nav(STRICT_PATH)}><Icon name="settings" />Strict Mode settings</button>
+      </MoreMenu>
+    </div>
+  )
 }
+
+const clock12FromMs = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })

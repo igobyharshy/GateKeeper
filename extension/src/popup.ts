@@ -254,6 +254,60 @@ async function blocking(st: any, box: HTMLElement) {
   draw()
 }
 
+// ---- Quick Strict ------------------------------------------------------------------------------
+// Lock Strict Mode on every computer and browser for a while, as on the block page and the dashboard.
+// The chevron opens the lengths in place under the button; picking one locks for that long.
+
+const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
+const lengthWords = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min` }
+const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+const quickNote = (until: number) => `<div class="qs-note" role="status">${icon('lock')}<span>Strict Mode is locked until ${clockAt(until)}</span></div>`
+
+function quickHtml(st: any): string {
+  if (st.quickUntil) return `<div class="section">Strict Mode</div><div id="qs-box">${quickNote(st.quickUntil)}</div>`
+  if (st.strictLocked) return '' // Already locked: the footer says so.
+  const m = st.quickMinutes ?? 15
+  return `<div class="section">Strict Mode</div>
+    <div id="qs-box">
+      <div class="qs-split">
+        <button type="button" class="btn tonal state qs-main" id="qs-lock">${icon('lock')}Lock for ${lengthWords(m)}</button>
+        <button type="button" class="btn tonal state qs-more" id="qs-more" aria-label="Lock for another length" aria-expanded="false" aria-controls="qs-lens">${icon('chev')}</button>
+      </div>
+      <div class="qs-lens" id="qs-lens" role="group" aria-label="Lock for" hidden>
+        ${QUICK_LENGTHS.map((x) => `<button type="button" class="state${x === m ? ' sel' : ''}" data-m="${x}">${lengthWords(x)}</button>`).join('')}
+      </div>
+      <p class="small muted qs-line" id="qs-line">Locks every computer and browser right away. Nothing ends it early.</p>
+    </div>`
+}
+
+function wireQuick(st: any) {
+  const box = document.getElementById('qs-box')
+  const main = document.getElementById('qs-lock') as HTMLButtonElement | null
+  if (!box || !main) return
+  const more = document.getElementById('qs-more')!
+  const lens = document.getElementById('qs-lens')!
+  const line = document.getElementById('qs-line')!
+  const lock = async (minutes: number) => {
+    box.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true))
+    const r = await send({ t: 'quickStrict', minutes }).catch((e: any) => ({ error: String(e?.message ?? e) }))
+    if (!r || r.error) {
+      box.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = false))
+      line.textContent = r?.error ?? 'That didn’t work. Try again.'
+      line.classList.add('err')
+      return
+    }
+    box.innerHTML = quickNote(r.until)
+  }
+  main.onclick = () => void lock(st.quickMinutes ?? 15)
+  more.onclick = () => {
+    const open = lens.hidden
+    lens.hidden = !open
+    more.setAttribute('aria-expanded', String(open))
+    if (open) lens.querySelector<HTMLButtonElement>('.sel, button')?.focus()
+  }
+  lens.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => void lock(Number(b.dataset.m))))
+}
+
 async function render(refresh = false) {
   const st = await send({ t: 'status' })
   if (!st) return
@@ -267,6 +321,7 @@ async function render(refresh = false) {
         <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
     <div class="section first">Block from this page · tap a profile</div>
     <div id="blocking"></div>
+    ${quickHtml(st)}
     <div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
       <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>
@@ -278,6 +333,7 @@ async function render(refresh = false) {
     </footer>`
 
   blocking(st, document.getElementById('blocking')!)
+  wireQuick(st)
   document.getElementById('grant')?.addEventListener('click', async () => {
     await chrome.permissions.request({ origins: ['<all_urls>'] })
     render()

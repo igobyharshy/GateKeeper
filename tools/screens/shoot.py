@@ -65,6 +65,13 @@ def handle(state):
                 a, b = ts(body["p_from"]), ts(body["p_to"])
                 rows = [r for r in state.get("usage_rows", FX["usage_rows"]) if a <= ts(r["first_at"]) < b]
             elif name == "strict_locked": rows = False
+            elif name == "strict_quick":
+                # Quick Strict: locked until now + p_minutes on top of the stored Strict Mode (never shorter).
+                body = json.loads(req.post_data or "{}")
+                cur = dict((state.get("settings") or [{}])[0].get("strict") or {})
+                cur["quickUntil"] = max(cur.get("quickUntil") or 0, NOW_MS + int(body.get("p_minutes", 15)) * 60000)
+                if state.get("settings"): state["settings"][0]["strict"] = cur
+                rows = cur
             elif name in RPC_DEFAULTS: rows = RPC_DEFAULTS[name]
             else: rows = None
         elif req.method == "POST":
