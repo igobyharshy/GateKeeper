@@ -93,6 +93,8 @@ interface State {
   distractions?: Distractions
   /** Quick Strict on the block page: the last length picked, in minutes. */
   quickMinutes?: number
+  /** Sites the flow timer is never shown on ("Hide on this site"). */
+  flowHidden?: string[]
   /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
   hiddenTabs?: Record<string, true>
   /** The last website tab that was in front, for the popup when it opens as a tab of its own. */
@@ -621,6 +623,30 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         await retrack(st)
         await save({ hiddenTabs: hidden, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         return null
+      }
+      case 'flow': {
+        // The flow timer on a page: what's left of the closest daily allowance that applies to it now
+        // (none: no chip). Hidden on sites you chose; never on the dashboard.
+        const tabId = sender.tab?.id
+        if (tabId == null || sender.tab.incognito) return null
+        const st = await load()
+        const url: string = msg.url
+        let site = ''
+        try { site = new URL(url).hostname.replace(/^www\./, '') } catch { return null }
+        if ((st.flowHidden ?? []).includes(site) || url.startsWith(sb.WEB_APP_URL)) return null
+        const page = st.pages?.[tabId]
+        const v = evaluate(st.sets ?? [], subjectFor(url, page?.title, page), st.usage ?? {}, new Date()).filter((x) => x.allowS > 0 && !x.blocked)
+        if (!v.length) return null
+        const x = v.reduce((a, b) => (b.allowS - b.usedS < a.allowS - a.usedS ? b : a))
+        const until = (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null
+        return { site, leftS: Math.max(0, x.allowS - x.usedS), frac: Math.min(1, x.usedS / x.allowS), set: x.set.name,
+          quick: { signedIn: !!st.session, locked: strictLocked(st.strict), until, minutes: st.quickMinutes ?? 15 } }
+      }
+      case 'flowHide': {
+        const st = await load()
+        const list = [...new Set([...(st.flowHidden ?? []), String(msg.site)])]
+        await save({ flowHidden: list })
+        return { ok: true }
       }
       case 'frontTab': {
         // The popup on a phone can open as a page of its own: it asks which site you were on.

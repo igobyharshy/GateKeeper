@@ -9,6 +9,7 @@
  */
 import { icon as extIcon, esc, fmt } from '../../../extension/src/icons'
 import { installRipple } from '../../../web/src/ui/ripple'
+import { flowColour } from '../../../shared/flowColour'
 
 interface Bridge {
   quickLock(minutes: number): Promise<{ until?: number; error?: string }>
@@ -159,17 +160,14 @@ function check() {
 
 /** The timer chip: what's left or the time in the app, green → amber → red. Drag to move; click for its menu. */
 function timer() {
-  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Flow timer"><i class="dot"></i><span id="tt" class="t-num"></span></button>`
+  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Flow timer"><span id="tt" class="t-num"></span></button>`
   const t = document.getElementById('t')!
   const text = document.getElementById('tt')!
-  // Green to amber at 70 %, to red at 100 %: the phone's FlowColors.
-  const mix = (a: number[], b: number[], k: number) => a.map((x, i) => Math.round(x + (b[i] - x) * k))
-  const G = [46, 125, 50], A = [245, 166, 35], R = [211, 47, 47]
-  const colour = (f: number) => (f < 0.7 ? mix(G, A, f / 0.7) : mix(A, R, Math.min(1, (f - 0.7) / 0.3)))
   bridge?.onTimer((v) => {
     text.textContent = v.text
-    const [r, g, b] = colour(v.frac)
-    t.style.setProperty('--flow', `rgb(${r} ${g} ${b})`)
+    const c = flowColour(v.frac)
+    t.style.setProperty('--flow', c.bg)
+    t.style.setProperty('--on-flow', c.fg)
     t.setAttribute('aria-label', `${v.appName}: ${v.text}`)
   })
   let down: { x: number; y: number; moved: boolean } | null = null

@@ -6,6 +6,7 @@
 import { WEB_APP_URL } from '../../shared/sbrest'
 import { initYouTube, videoMeta } from './youtube'
 import { initReddit, redditPage } from './reddit'
+import { initFlowChip } from './flowChip'
 
 declare const chrome: any
 
@@ -27,6 +28,9 @@ if (/Android/.test(navigator.userAgent) && window === window.top) {
   window.addEventListener('pageshow', vis)
   if (document.visibilityState === 'hidden') vis()
 }
+
+// The flow timer on sites with a daily allowance (not on the dashboard itself, nor on Android, which has its own).
+if (location.origin !== new URL(WEB_APP_URL).origin && !/Android/.test(navigator.userAgent)) initFlowChip()
 
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
 // Hide blocked channels' videos everywhere on YouTube, and put a ✕ beside every channel name.

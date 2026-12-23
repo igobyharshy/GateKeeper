@@ -42,12 +42,11 @@ body[data-page="check"] h1 { margin-top: 16px; }
 .acts.row2 { flex-direction: row; }
 .acts.row2 > .btn { flex: 1; }
 .btn.wide { width: 100%; margin-top: 12px; }
-/* The timer chip: a pill on a transparent window, a dot in the flow colour and the time. */
+/* The timer chip: a pill in the flow colour on a transparent window, as on the phone. */
 body.chip-page { background: transparent; display: block; }
 body.chip-page main { width: auto; padding: 4px; }
-.chip-timer { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: var(--md-sys-shape-corner-full);
-  background: color-mix(in srgb, var(--md-sys-color-inverse-surface) 92%, transparent); color: var(--md-sys-color-inverse-on-surface);
+.chip-timer { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border: 0; border-radius: var(--md-sys-shape-corner-full);
+  background: var(--flow, #00b062); color: var(--on-flow, #fff); transition: background-color 600ms linear, color 600ms linear;
   font: var(--md-sys-typescale-label-large); font-variant-numeric: tabular-nums; cursor: grab; box-shadow: var(--md-sys-elevation-level2); white-space: nowrap; }
 .chip-timer:active { cursor: grabbing; }
-.chip-timer .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--flow, rgb(46 125 50)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow, rgb(46 125 50)) 35%, transparent); transition: background-color 600ms linear; }
 body[data-page="check"] h1 { font: var(--md-sys-typescale-title-large); }
