@@ -7,7 +7,16 @@ import { indexCategories, type CategoryIndex } from '../../shared/stats'
 import { phoneSyncNow } from './phone'
 import type { Snack } from './ui/kit'
 
-const DEFAULT_APPEARANCE: Appearance = { theme: 'system', accent: 'purple' }
+// Before settings load (and on the sign-in page) keep the theme this browser last used, so a
+// dark-mode user isn't flashed to light, and signing out doesn't reset the saved choice.
+const DEFAULT_APPEARANCE: Appearance = (() => {
+  try {
+    const t = localStorage.getItem('gk-theme')
+    return { theme: t === 'light' || t === 'dark' ? t : 'system', accent: localStorage.getItem('gk-accent') || 'purple' }
+  } catch {
+    return { theme: 'system', accent: 'purple' }
+  }
+})()
 
 interface Store {
   session: Session | null

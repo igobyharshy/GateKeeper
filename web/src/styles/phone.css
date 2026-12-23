@@ -68,20 +68,6 @@
   .content.page-pop > :not(.topbar) { animation: page-pop var(--motion-medium) var(--ease); }
   .content.page-fade > :not(.topbar) { animation: fade var(--motion-short) var(--ease); }
 
-  /* ---------- Type ramp (M3 phone roles) ---------- */
-  .t-bl { font: var(--t-body-l); letter-spacing: 0.5px; }
-  .t-bm { font: var(--t-body-m); letter-spacing: 0.25px; }
-  .t-bs { font: var(--t-body-s); letter-spacing: 0.4px; }
-  .t-tl { font: var(--t-title-m); letter-spacing: 0.15px; }
-  .t-tm, .t-ts { font: var(--t-title-s); letter-spacing: 0.1px; }
-  .t-hl, .t-hm, .t-hs { font: var(--t-title-l); letter-spacing: 0; }
-  .t-ll { font: var(--t-label-l); letter-spacing: 0.1px; }
-  .t-lm { font: var(--t-label-m); letter-spacing: 0.5px; }
-  .t-ls { font: var(--t-label-s); letter-spacing: 0.5px; }
-  /* Weights 400 and 500 only. */
-  :where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 500; }
-  .accent-sw.on, .and-tag, .rule-line .v .and b, .set-nav a.on { font-weight: 500; }
-
   /* ---------- Text colours: --on-surface or --on-surface-variant, never --outline, no opacity ---------- */
   .tl2-axis .ticks span, .wk-row.axis .ticks span, .hr .lab, .hours-axis, .tl-axis .ticks, .section-label .n, .mcell.none, .jcal-day.out { color: var(--on-surface-variant); }
   .wk-row.none .when, .plist-row:disabled, .lock-banner.locked .c-muted, .card.hi .c-muted { opacity: 1; }
@@ -93,108 +79,23 @@
   .hero-legend .over { color: var(--on-surface); }
   .tooltip { white-space: normal; max-width: calc(100vw - 2 * var(--space-2)); }
 
-  /* ---------- Kit: controls ---------- */
-  /* Common buttons: 40 tall, fully rounded, 48 hit area. */
-  .btn { height: var(--btn-h); min-height: var(--btn-h); padding: 0 var(--space-4); border-radius: var(--btn-r); font: var(--t-label-l); letter-spacing: 0.1px; }
-  .btn.has-icon { padding-left: var(--space-3); }
-  .btn.has-trail { padding-right: var(--space-3); }
-  .btn.text { padding: 0 var(--space-3); }
-  .btn.big { height: var(--btn-h); border-radius: var(--btn-r); }
-  .btn::before, .chip::before, .opt-chip::before, .mini-chip::before, .seg > button::before, .mini-seg > button::before, .switch::before { content: ''; position: absolute; inset: calc((var(--btn-h) - var(--target)) / 2) 0; }
-  .opt-chip, .mini-chip, .switch, .mini-seg > button { position: relative; }
-
-  /* Icon buttons: 48 target; the ones with a container are 40 inside it. */
-  .ibtn { width: var(--target); height: var(--target); border-radius: var(--r-full); }
-  .ibtn .icon { width: 24px; height: 24px; }
-  .ibtn.sm, .ibtn.tonal, .ibtn.filled, .ibtn.selected, .ibtn.outlined, .ibtn.pc { width: var(--btn-h); height: var(--btn-h); border-radius: var(--r-full); }
-  .rule-line .ibtn::before, .rule-search .ibtn::before, .ibtn.sm::before, .ibtn.tonal::before, .ibtn.filled::before, .ibtn.selected::before, .ibtn.outlined::before, .ibtn.pc::before { content: ''; position: absolute; inset: calc((var(--btn-h) - var(--target)) / 2); }
-
-  /* Chips (assist, filter, input): 32 visual, 48 target, 8 radius. */
-  .chip, .opt-chip, .mini-chip { height: 32px; border-radius: var(--r-sm); font: var(--t-label-l); letter-spacing: 0.1px; }
-  .chip::before, .opt-chip::before, .mini-chip::before { inset: calc((32px - var(--target)) / 2) 0; }
-  .chip .icon, .opt-chip .icon { width: 18px; height: 18px; }
+  /* ---------- Kit: phone-only behaviour (component looks are in base.css) ---------- */
   /* A row of chips scrolls sideways on one line: no chip alone on a second row. */
   .chip-row { display: flex; flex-wrap: nowrap; gap: var(--space-2); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--card-pad)); padding: var(--space-2) var(--card-pad); }
   .chip-row::-webkit-scrollbar { display: none; }
-
   /* Chips that wrap sit 16 px apart, so each keeps its own 48 px target. */
   .opt-row { row-gap: var(--space-4); }
-
-  /* Segmented buttons: one outlined M3 style everywhere, 40 visual, 48 target, ring drawn inside. */
-  .seg { height: var(--btn-h); border: 1px solid var(--outline); border-radius: var(--r-full); overflow: visible; }
-  .seg > button { position: relative; min-width: var(--target); padding: 0 var(--space-3); font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface); }
-  .seg > button:first-child { border-radius: var(--r-full) 0 0 var(--r-full); }
-  .seg > button:last-child { border-radius: 0 var(--r-full) var(--r-full) 0; }
-  .seg > button + button { border-left: 1px solid var(--outline); }
-  .seg > button.on { background: var(--secondary-container); color: var(--on-secondary-container); }
-  /* The segments sit inside a 1 px border, so their own height is 2 px less than the group's. */
-  .seg > button::before { inset: calc((var(--btn-h) - 2px - var(--target)) / 2) 0; }
-  .seg.full { display: flex; width: 100%; }
-  .seg.full > button { flex: 1 1 0; min-width: 0; }
-  .mini-seg > button { height: var(--btn-h); padding: 0 var(--space-3); border-radius: var(--btn-r); font: var(--t-label-l); }
-
+  .opt-chip, .mini-chip { height: var(--chip-h); border-radius: var(--r-sm); font: var(--t-label-l); letter-spacing: 0.1px; }
+  .opt-chip::before, .mini-chip::before, .mini-seg > button::before { content: ''; position: absolute; inset: -4px 0; }
+  .mini-seg { height: var(--btn-h); }
   /* App letters on 32 px marks and larger use the label role (14 px), not a one-off 13. */
   .appmark.letter.big { --mark-fs: var(--fs-label-l); }
-
-  /* Switch: M3 52×32, thumb 16 off / 24 on, 48 target. */
-  .switch { width: 52px; height: 32px; border-radius: var(--r-lg); padding: 0 6px; }
-  .switch::before { inset: calc((32px - var(--target)) / 2) 0; }
-  .switch .thumb { width: 16px; height: 16px; border-radius: var(--r-full); }
-  .switch.on { padding: 0 2px; }
-  .switch.on .thumb { width: 24px; height: 24px; }
-  .switch.on .thumb .icon { width: 16px; height: 16px; }
-
-  /* Fields and selects: 48 tall; a button beside a field matches it. */
-  .field, .field.sm { min-height: var(--field-h); border-radius: var(--r-sm); }
-  .field input, .field.sm input { padding: 0; height: calc(var(--field-h) - 2px); font: var(--t-body-l); }
-  .field textarea { font: var(--t-body-l); }
-  .field > label { font: var(--t-body-s); }
-  .select-btn, .sel-native, .time-input { height: var(--field-h); font: var(--t-body-l); }
+  /* A button beside a field matches its height. */
   .add-line > .btn, .rule-add > .btn, .field + .btn, .sel-native + .btn { height: var(--field-h); }
-  .menu-item { min-height: var(--target); font: var(--t-body-l); }
-  .menu-item .sub, .menu-item .sup { font: var(--t-body-s); }
-
-  /* Status badge (Off / On / Locked): never a tap target. */
-  .st-badge { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; height: 24px; padding: 0 var(--space-2); border-radius: var(--r-full);
-    font: var(--t-label-m); white-space: nowrap; background: var(--surface-high); color: var(--on-surface-variant); }
-  .st-badge .icon { width: 16px; height: 16px; }
-  .st-badge.on { background: var(--secondary-container); color: var(--on-secondary-container); }
-  .st-badge.locked { background: var(--primary); color: var(--on-primary); }
-
-  /* ---------- Kit: lists, sections, cards ---------- */
-  .lgroup { display: flex; flex-direction: column; gap: 2px; }
-  .lrow { position: relative; display: flex; align-items: center; gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4);
-    border-radius: var(--r-xs); background: var(--surface-low); color: var(--on-surface); }
-  .lrow.two { min-height: var(--row-2); }
-  .lgroup > .lrow:first-child { border-top-left-radius: var(--r-md); border-top-right-radius: var(--r-md); }
-  .lgroup > .lrow:last-child { border-bottom-left-radius: var(--r-md); border-bottom-right-radius: var(--r-md); }
-  .lrow-main { display: flex; align-items: center; gap: var(--space-4); flex: 1; min-width: 0; align-self: stretch; padding: 0; border: 0; background: none;
-    color: inherit; font: inherit; text-align: left; text-decoration: none; }
-  /* The whole row is the target; its trailing control sits above that. */
-  button.lrow-main::before, a.lrow-main::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0;
-    transition: opacity var(--motion-short) var(--ease); }
-  button.lrow-main:active::before, a.lrow-main:active::before { opacity: 0.12; }
-  .lrow-main:focus-visible { outline: none; }
-  .lrow:has(> .lrow-main:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
-  .lrow-lead { display: grid; place-items: center; flex: none; color: var(--on-surface-variant); }
-  .lrow-lead > .icon { width: 24px; height: 24px; }
-  .lrow-lead.box { width: 40px; height: 40px; border-radius: var(--r-md); background: var(--surface-high); }
-  .lrow-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
-  .lrow-title { font: var(--t-body-l); letter-spacing: 0.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lrow-sub { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .lrow-meta { flex: none; font: var(--t-label-m); color: var(--on-surface-variant); white-space: nowrap; }
-  .lrow-trail { position: relative; z-index: 1; display: flex; align-items: center; gap: var(--space-2); flex: none; }
-  .lrow-chev { flex: none; color: var(--on-surface-variant); }
-  .lrow.danger .lrow-title { color: var(--error); }
-
-  .sec-head { display: flex; align-items: center; gap: var(--space-2); min-height: var(--space-6); margin: var(--space-6) var(--space-1) var(--space-2); }
-  .sec-head.first { margin-top: var(--space-2); }
-  .sec-head > h2 { flex: 1; min-width: 0; margin: 0; font: var(--t-title-s); letter-spacing: 0.1px; color: var(--on-surface-variant); }
-  .sec-head > .btn { margin-right: calc(-1 * var(--space-3)); }
-
-  .card.kit { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--card-pad); border-radius: var(--r-md); background: var(--surface-low); }
-  .card-row { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target); margin: calc(-1 * var(--space-2)) 0; }
-  .card-row > .card-title { flex: 1; min-width: 0; margin: 0; font: var(--t-title-m); letter-spacing: 0.15px; }
+  .select-btn, .sel-native, .time-input { height: var(--field-h); font: var(--t-body-l); }
+  /* Standard icon buttons on a phone draw at the full 48 px target (a bar's actions, a row's menu). */
+  .ibtn:not(.sm, .tonal, .filled, .selected, .outlined, .pc) { width: var(--target); height: var(--target); }
+  .ibtn:not(.sm, .tonal, .filled, .selected, .outlined, .pc)::before { inset: 0; }
 
   /* Banner (blocking off, Strict break): icon and words carry the meaning, not the colour. */
   .banner { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
@@ -308,7 +209,7 @@
   .sd-state { font: var(--t-label-m); padding: var(--space-1) var(--space-3); }
   .rows > .r { gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4); }
   .rows.flat > .r { min-height: var(--target); padding: var(--space-1) var(--space-2); }
-  .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--on-surface-variant); }
+  .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--md-sys-color-primary); }
   .sort-row { min-height: var(--row-1); }
   .wl-row { min-height: var(--target); }
   .rule-line { min-height: var(--target); }
@@ -324,8 +225,8 @@
   /* Dashboard controls under the top bar. */
   .dash-bar { display: flex; align-items: center; gap: var(--space-2); }
   .dash-bar > .pop-wrap:first-child > .menu, .dash-bar > .pop-wrap:first-child .pop-wrap > .menu { left: 0; right: auto; }
-  .dash-bar .menu-btn { height: var(--target); padding: 0 var(--space-3) 0 var(--space-4); border-radius: var(--r-full); font: var(--t-label-l); }
-  .dash-bar .daynav { height: var(--target); gap: 0; padding: 0; border-radius: var(--r-full); }
+  .dash-bar .menu-btn { position: relative; }
+  .dash-bar .menu-btn::before { content: ''; position: absolute; inset: -4px 0; }
   .dash-bar .daynav .ibtn { width: var(--target); height: var(--target); }
   .now-chip { position: relative; height: 32px; padding: 0 var(--space-3); border-radius: var(--r-sm); font: var(--t-label-l); }
   .now-chip::before { content: ''; position: absolute; inset: calc((32px - var(--target)) / 2) 0; }
@@ -354,7 +255,7 @@
     border: 1px solid var(--outline); border-radius: var(--r-xs); background: transparent; color: var(--on-surface); font: var(--t-body-l); letter-spacing: 0.5px; cursor: pointer; text-align: left; }
   .tf-field > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
   .tf-field:disabled { opacity: 0.38; cursor: default; }
-  .tf-field:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .tf-field:focus-visible { outline: var(--md-focus-ring); outline-offset: 1px; }
   .tf-now { display: block; font: var(--t-display); font-variant-numeric: tabular-nums; color: var(--on-surface); padding-bottom: var(--space-2); }
   .tf-grid { display: flex; flex-direction: column; gap: var(--space-2); }
   .tf-label { font: var(--t-label-l); letter-spacing: 0.1px; color: var(--on-surface-variant); padding-top: var(--space-2); }
@@ -368,7 +269,7 @@
   .tf-day-n { font: var(--t-title-m); font-variant-numeric: tabular-nums; }
   .tf-day.on { background: var(--secondary-container); color: var(--on-secondary-container); }
   .tf-day.on .tf-day-w { color: inherit; }
-  .tf-cell:focus-visible, .tf-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+  .tf-cell:focus-visible, .tf-day:focus-visible { outline: var(--md-focus-ring); outline-offset: 1px; }
 }
 
 /* The permissions card at the top of the phone's dashboard (activity/PermissionCard.tsx): the

@@ -1,7 +1,11 @@
 import { icon, fmt, esc } from './icons'
 import { applyTheme, initTheme } from './theme'
+// The dashboard's M3 ripple, so a press looks the same in the popup and on the block page.
+import { installRipple } from '../../web/src/ui/ripple'
 
 declare const chrome: any
+
+installRipple()
 
 /**
  * The block page: the phone's block screen shaped for a computer. It says why (profile, what matched,

@@ -6,7 +6,7 @@ import { Icon, type IconName } from './Icon'
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 
-type BtnKind = 'filled' | 'tonal' | 'outlined' | 'text' | 'error' | 'error-text'
+type BtnKind = 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'error' | 'error-text'
 
 export function Btn({ kind = 'filled', icon, trail, big, children, className, ...rest }: {
   kind?: BtnKind; icon?: IconName; trail?: IconName; big?: boolean; children?: ReactNode

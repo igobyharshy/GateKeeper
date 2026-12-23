@@ -182,9 +182,8 @@ private fun ChecklistScreen(
     ) {
         if (heading != null) PageTitle(heading, subtitle)
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(2.dp))) {
-                Box(Modifier.fillMaxWidth(progress.coerceAtLeast(0.01f)).fillMaxHeight().background(MaterialTheme.colorScheme.primary, RoundedCornerShape(2.dp)))
-            }
+            // M3 linear progress: the gap and the stop dot at the end come with it.
+            androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
             Text("$done of $total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         listOf("Required" to Permissions.required, "Recommended" to Permissions.recommended, "Optional" to Permissions.optional).forEach { (label, list) ->

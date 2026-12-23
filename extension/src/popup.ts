@@ -1,8 +1,12 @@
 import { icon, LOGO, fmt, esc } from './icons'
 import { applyTheme, initTheme } from './theme'
+// The dashboard's M3 ripple, so a press looks the same in the popup and on the block page.
+import { installRipple } from '../../web/src/ui/ripple'
 import { domainOf, redditOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 
 declare const chrome: any
+
+installRipple()
 
 const app = document.getElementById('app')!
 const send = (msg: object): Promise<any> => chrome.runtime.sendMessage(msg)

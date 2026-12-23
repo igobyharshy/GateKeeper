@@ -1,0 +1,8 @@
+{
+  "name": "gatekeeper-themes",
+  "private": true,
+  "type": "module",
+  "description": "Generates the 12 Material 3 colour themes for web, extension and Android from one set of seeds.",
+  "scripts": { "gen": "node gen-themes.mjs" },
+  "dependencies": { "@material/material-color-utilities": "^0.3.0" }
+}

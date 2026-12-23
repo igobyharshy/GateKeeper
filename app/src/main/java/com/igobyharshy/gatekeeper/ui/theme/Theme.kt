@@ -26,8 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Gatekeeper's look is Ontrack's: plain Material 3, Roboto, 12 colour themes (see Accents.kt) and
- * light / dark / system. The choice is the account's (Settings › Appearance on the dashboard) and
+ * Gatekeeper's look is Material 3: Roboto, the M3 type scale, 12 colour themes generated with
+ * material-color-utilities (Accents.kt, tools/themes) and light / dark / system. The choice is the account's (Settings › Appearance on the dashboard) and
  * is mirrored here so the phone matches the web.
  */
 object ThemePrefs {
@@ -95,23 +95,24 @@ private fun roboto(size: Int, line: Int, weight: FontWeight = FontWeight.Normal,
     letterSpacing = spacing.sp,
 )
 
-// Ontrack's phone type ramp: Roboto, a step smaller than the M3 defaults, medium-weight titles.
+// The Material 3 baseline type scale (md.sys.typescale), the same roles and sizes as the web dashboard,
+// the Windows app and the extension (web/src/styles/tokens.css). Roboto, weights 400 and 500.
 private val GkTypography = Typography(
-    displayLarge = roboto(48, 56, spacing = -0.25),
-    displayMedium = roboto(40, 48),
-    displaySmall = roboto(34, 42),
-    headlineLarge = roboto(28, 36),
-    headlineMedium = roboto(26, 34),
+    displayLarge = roboto(57, 64, spacing = -0.25),
+    displayMedium = roboto(45, 52),
+    displaySmall = roboto(36, 44),
+    headlineLarge = roboto(32, 40),
+    headlineMedium = roboto(28, 36),
     headlineSmall = roboto(24, 32),
-    titleLarge = roboto(20, 28, FontWeight.Medium),
+    titleLarge = roboto(22, 28),
     titleMedium = roboto(16, 24, FontWeight.Medium, 0.15),
     titleSmall = roboto(14, 20, FontWeight.Medium, 0.1),
-    bodyLarge = roboto(16, 24, spacing = 0.15),
-    bodyMedium = roboto(14, 20, spacing = 0.2),
-    bodySmall = roboto(12, 16, spacing = 0.3),
+    bodyLarge = roboto(16, 24, spacing = 0.5),
+    bodyMedium = roboto(14, 20, spacing = 0.25),
+    bodySmall = roboto(12, 16, spacing = 0.4),
     labelLarge = roboto(14, 20, FontWeight.Medium, 0.1),
-    labelMedium = roboto(12, 16, FontWeight.Medium, 0.4),
-    labelSmall = roboto(11, 16, FontWeight.Medium, 0.4),
+    labelMedium = roboto(12, 16, FontWeight.Medium, 0.5),
+    labelSmall = roboto(11, 16, FontWeight.Medium, 0.5),
 )
 
 private val GkShapes = Shapes(

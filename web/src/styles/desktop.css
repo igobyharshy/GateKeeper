@@ -1,31 +1,31 @@
 /* Computers only (desktop sweep). Everything here is inside min-width: 861px, so phones (and the Android
    app, ≤ 860 px) can never change. Tokens only. */
 @media (min-width: 861px) {
-  /* ---------- Shell: a navigation rail in narrow windows (861–1100 px) ---------- */
+  /* ---------- Shell: a navigation rail (md.comp.navigation-rail) in narrow windows (861–1100 px) ---------- */
   @media (max-width: 1100px) {
-    .side { --nav-w: 88px; align-items: stretch; padding: 8px 4px; }
-    .side-top { justify-content: center; padding: 0; }
-    .side-brand { flex: none; justify-content: center; padding: 0; width: 48px; }
+    .side { --nav-w: var(--rail-w); align-items: stretch; padding: 12px 8px; }
+    .side-top { justify-content: center; margin-bottom: 4px; }
+    .side-brand { flex: none; justify-content: center; padding: 0; width: 56px; }
     .side-brand > .t-ts { display: none; }
-    .side .nav { margin-top: var(--space-3); gap: var(--space-1); }
-    .side .nav-item { flex-direction: column; justify-content: center; gap: var(--space-1); height: auto; min-height: 56px; padding: var(--space-1) 0;
-      background: none; font: var(--t-label-m); text-align: center; }
-    .side .nav-item::after { display: none; }
+    .side .nav { gap: 4px; }
+    .side .nav-item { flex-direction: column; justify-content: center; gap: 4px; height: auto; min-height: 64px; padding: 4px 0; background: none;
+      font: var(--md-sys-typescale-label-medium); letter-spacing: var(--md-sys-typescale-label-medium-tracking); text-align: center; }
+    .side .nav-item::after, .side .nav-item > .md-ripple { display: none; }
     .side .nav-item .nav-ico, .side .nav-item > .icon { display: grid; place-items: center; box-sizing: content-box; width: 24px; height: 24px; padding: 4px 16px;
-      border-radius: var(--r-full); position: relative; transition: background-color var(--motion-short) var(--ease); }
-    .side .nav-item .nav-ico > .icon { width: 24px; height: 24px; }
-    .side .nav-item.on .nav-ico, .side .nav-item.on > .icon { background: var(--secondary-container); color: var(--on-secondary-container); }
-    .side .nav-item.on { color: var(--on-surface); font-weight: 500; }
+      border-radius: var(--md-sys-shape-corner-full); position: relative; overflow: hidden; isolation: isolate; transition: background-color var(--md-sys-motion-duration-short3) linear; }
+    .side .nav-item.on .nav-ico, .side .nav-item.on > .icon { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+    .side .nav-item.on { color: var(--md-sys-color-on-surface); }
     .side .nav-item .nav-dot { top: 2px; right: 12px; }
-    .side .strict-chip { flex-direction: column; justify-content: center; gap: var(--space-1); min-height: 56px; margin: 0 0 var(--space-1); padding: var(--space-2) 0; font: var(--t-label-m); text-align: center; }
+    .side .strict-chip { flex-direction: column; justify-content: center; gap: 4px; min-height: 64px; margin: 0 0 4px; padding: 8px 0;
+      font: var(--md-sys-typescale-label-medium); text-align: center; background: none; }
     .side .strict-chip .col { padding: 0 !important; align-items: center; }
     .side .strict-chip .t-bs { display: none; }
     @media (hover: hover) {
       .side .nav-item:hover .nav-ico, .side .nav-item:hover > .icon { background: var(--hover); }
-      .side .nav-item.on:hover .nav-ico, .side .nav-item.on:hover > .icon { background: var(--secondary-container); }
+      .side .nav-item.on:hover .nav-ico, .side .nav-item.on:hover > .icon { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 8%, var(--md-sys-color-secondary-container)); }
     }
     .side .nav-item:focus-visible { outline: none; }
-    .side .nav-item:focus-visible .nav-ico, .side .nav-item:focus-visible > .icon { outline: 2px solid var(--primary); outline-offset: 2px; }
+    .side .nav-item:focus-visible .nav-ico, .side .nav-item:focus-visible > .icon { outline: var(--md-focus-ring); outline-offset: 2px; }
   }
 
   /* ---------- Text colours, as the phone decided (phone.css): never --outline for text, and rating and
@@ -74,15 +74,8 @@
   .apd-pane .apd-sec.card { padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
   .apd-pane .apd-sec.apd-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
   .apd-pane .apd-limit-row { min-height: 48px; font: var(--t-body-m); }
-  /* The chart's switch: the desktop's compact segmented control, as in every card head. */
-  .pane-chart .seg { align-self: stretch; height: 32px; border: 0; background: var(--surface-high); border-radius: var(--r-lg); padding: 2px; gap: 2px; }
-  .pane-chart .seg > button { border: 0 !important; border-radius: 14px; padding: 0 14px; color: var(--on-surface-variant); }
-  .pane-chart .seg > button.on { background: var(--surface-lowest); color: var(--on-surface); box-shadow: var(--shadow-thumb); }
-  .pane-chart .seg > button .icon { display: none; }
   /* Dark: the pane itself is surface-container, so what sits on it goes one step up (dark raises with lighter surfaces). */
   [data-theme='dark'] .apd-pane .apd-tile, [data-theme='dark'] .apd-pane .apd-sec.card { background: var(--surface-high); }
-  [data-theme='dark'] .pane-chart .seg { background: var(--surface-container); }
-  [data-theme='dark'] .pane-chart .seg > button.on { background: var(--surface-highest); box-shadow: none; }
   .pane-chart .apd-chart { min-height: 152px; }
   .apd-pane .apd-bars { height: 120px; }
   .apd-pane .apd-bars.seven { margin: 0; }
@@ -92,7 +85,7 @@
   .apd-pane .apd-bar-label { min-height: 16px; }
   .apd-pane .apd-bars:has(.on) .apd-bar:not(.on) .apd-bar-track > i { background: var(--primary-container); }
   .apd-pane .apd-bars .apd-bar.on .apd-bar-track > i { background: var(--primary); }
-  .apd-pane .apd-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .apd-pane .apd-bar:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
   .apd-pane .apd-pop { pointer-events: none; min-height: 48px; padding: var(--space-1) var(--space-3); }
   .apd-pane .apd-pattern-line { font: var(--t-body-m); }
   .apd-pane .apd-hours { height: 96px; }
@@ -115,10 +108,10 @@
   .apd-pane .pick-row.sel .pick-time { color: inherit; }
   .apd-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
   .apd-pane .pick-check .icon { width: 18px; height: 18px; }
-  .apd-pane .pick-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .apd-pane .pick-row:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 
   /* ── Blocking (desktop sweep) ── */
-  :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; }
+  :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; --skel-cat-row: 41px; }
   /* Skeleton rows in the PC's row sizes (the phone's are in phone.css). */
   .skel-list { display: flex; flex-direction: column; gap: 2px; }
   .skel-list > .skeleton { height: 64px; border-radius: var(--r-xs); }
@@ -138,7 +131,7 @@
   /* Profile rows: the ⋮ sits after the switch, the same size everywhere. */
   .rows > .r.blk-row .end { gap: var(--space-2); }
   .rows > .r.blk-row .end .switch { margin-right: var(--space-1); }
-  .rows > .r.blk-row:focus-visible, .rows > .r.blk-arch-head:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .rows > .r.blk-row:focus-visible, .rows > .r.blk-arch-head:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
   .blk-archived { margin-top: var(--space-2); }
   .rows > .r.blk-arch-head { min-height: 56px; padding: 8px 12px 8px 12px; border: 0; font: inherit; }
   .rows > .r.blk-arch-head .end { gap: var(--space-2); padding-right: var(--space-2); }
@@ -154,19 +147,14 @@
   .pause-body { flex: none; }
   .pause-actions { max-width: 360px; margin-top: var(--space-8); }
   .pause-go { height: 48px; }
-  .pause-go:focus-visible, .pause-x:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .pause-go:focus-visible, .pause-x:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
 
   /* Strict Mode pane: the action beside the state; locked, how you unlock in one line. */
   .strict-act { flex: none; align-items: flex-end; text-align: right; max-width: 220px; }
   .strict-fixed { align-items: flex-start; padding: var(--space-2) 0; }
   .strict-fixed > .icon { margin-top: 2px; }
 
-  /* Pointer targets: switches (40 × 24) and chips (28 tall) answer over 32 px without growing, as on the phone (phone.css). */
-  .switch { position: relative; }
-  .switch::before { content: ''; position: absolute; inset: -6px -2px; }
-  .chip::before { content: ''; position: absolute; inset: -3px 0; }
-  /* Same for the compact Segs in card headers (28), the rating legend (22) and colour swatches (28). */
-  .card-head .seg > button::before { content: ''; position: absolute; inset: -2px 0; }
+  /* Small marks that answer over a bigger area without growing: the rating legend and colour swatches. */
   .hero-legend .cell::before { content: ''; position: absolute; inset: -5px -2px; }
   .swatches button { position: relative; }
   .swatches button::before { content: ''; position: absolute; inset: -2px; border-radius: 50%; }
@@ -220,7 +208,7 @@
   .set-layout.set-desk { grid-template-columns: 280px minmax(0, 1fr); gap: var(--space-6); }
   .set-desk .set-pnav { top: var(--space-4); }
   .set-desk .pnav-row { text-decoration: none; }
-  .set-desk .pnav-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .set-desk .pnav-row:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
   /* A failed save: the phone's banner. */
   .set-body .set-error, .cat-ed .set-error { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
     border-radius: var(--r-md); background: var(--error-container); color: var(--on-error-container); }
@@ -241,7 +229,7 @@
   /* Downloads: the whole card is the link. */
   a.dl-card { color: var(--on-surface); text-decoration: none; }
   a.dl-card .t-tm { flex: 1; }
-  a.dl-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  a.dl-card:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
   /* Add a PC app: a row like the apps above it. */
   .set-add { width: 100%; border: 0; border-top: 1px solid var(--outline-variant); background: none; color: var(--on-surface); text-align: left; font: inherit; cursor: pointer; border-radius: 0; }
   .set-add:first-of-type { border-top: 0; }
@@ -255,3 +243,10 @@
   .cat-node { position: relative; }
   .cat-node .grip { position: absolute; left: calc(-1 * var(--space-1)); top: 50%; transform: translateY(-50%); }
 }
+
+/* M3 fade-through between the sidebar's destinations: the new page fades in and settles 8 px up, quickly
+   (seen many times a day, so short and opacity-led). The sidebar never moves. */
+@media (min-width: 861px) {
+  .content.page-fade > * { animation: md-fade-through var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate); }
+}
+@keyframes md-fade-through { 0% { opacity: 0; transform: translateY(8px); } 30% { opacity: 0; } }

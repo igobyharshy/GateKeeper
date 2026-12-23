@@ -95,7 +95,7 @@ const depth = (path: string) => (TOP_LEVEL.test(path) ? 0 : path.replace(/^\/par
 const tabOf = (path: string) => TABS.find((t) => t.match.test(path))
 /**
  * Phones: each new page starts at the top; a sub-page slides in (and back out on the way back), a
- * tab fades in. Only the content moves, never the bars.
+ * tab fades in. Computers: a new section fades through (M3). Only the content moves, never the bars.
  */
 function usePageMotion(content: React.RefObject<HTMLDivElement | null>, phone: boolean) {
   const loc = useLocation()
@@ -106,10 +106,12 @@ function usePageMotion(content: React.RefObject<HTMLDivElement | null>, phone: b
     const from = prev.current
     prev.current = pathname
     const el = content.current
-    if (!phone || !el || from === pathname) return
+    if (!el || from === pathname) return
+    // Computers: M3 fade-through between the sidebar's destinations only; inside a section nothing moves.
+    if (!phone && tabOf(pathname) === tabOf(from)) return
     document.querySelector('.main')?.scrollTo({ top: 0 })
     const [a, b] = [depth(from), depth(pathname)]
-    const anim = b > a ? 'page-push' : b < a ? 'page-pop' : b > 0 ? 'page-push' : tabOf(pathname) !== tabOf(from) ? 'page-fade' : null
+    const anim = !phone ? 'page-fade' : b > a ? 'page-push' : b < a ? 'page-pop' : b > 0 ? 'page-push' : tabOf(pathname) !== tabOf(from) ? 'page-fade' : null
     if (!anim) return
     el.classList.remove(...PAGE_ANIMS)
     void el.offsetWidth // restarts the animation

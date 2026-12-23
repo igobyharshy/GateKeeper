@@ -4,6 +4,9 @@ import com.igobyharshy.gatekeeper.ui.theme.ACCENTS
 import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
 import com.igobyharshy.gatekeeper.ui.components.GkCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -77,21 +80,17 @@ import com.igobyharshy.gatekeeper.ui.components.TabHeader
 import com.igobyharshy.gatekeeper.util.Permissions
 import java.time.LocalDate
 
-/** Ontrack's segmented button. */
+/** M3 single-choice segmented button: a check on the picked segment, one row across the width. */
 @Composable
 fun SegmentedChoice(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(40.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, (id, label) ->
-            val on = id == selected
-            if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outline))
-            Row(
-                Modifier.weight(1f).fillMaxHeight().background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).clickable { onPick(id) },
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (on) { Icon(Icons.Rounded.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer); Spacer(Modifier.width(6.dp)) }
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
-            }
+            SegmentedButton(
+                selected = id == selected,
+                onClick = { onPick(id) },
+                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                label = { Text(label, style = MaterialTheme.typography.labelLarge) },
+            )
         }
     }
 }
@@ -111,8 +110,8 @@ fun AccentGrid(selected: String, onPick: (String) -> Unit) {
             val on = a.id == selected
             Column(Modifier.weight(1f).clickable { onPick(a.id) }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(
-                    Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(sch.surface)
-                        .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.onSurface else sch.primaryContainer, RoundedCornerShape(14.dp)),
+                    Modifier.size(40.dp).clip(RoundedCornerShape(16.dp)).background(sch.surface)
+                        .border(if (on) 2.dp else 1.dp, if (on) MaterialTheme.colorScheme.onSurface else sch.primaryContainer, RoundedCornerShape(16.dp)),
                 ) {
                     Box(Modifier.fillMaxHeight().width(20.dp).background(sch.primary))
                     Box(Modifier.align(Alignment.BottomEnd).size(20.dp).background(sch.primaryContainer))

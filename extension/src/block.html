@@ -12,7 +12,7 @@
     main { width: min(520px, 100%); display: flex; flex-direction: column; align-items: center; text-align: center; }
     .badge { width: 96px; height: 96px; display: grid; place-items: center; background: var(--primary-container); color: var(--primary); }
     .badge svg { width: 48px; height: 48px; }
-    h1 { font: 400 32px/40px var(--font); margin: var(--space-6) 0 var(--space-2); text-wrap: balance; }
+    h1 { font: var(--md-sys-typescale-headline-large); margin: var(--space-6) 0 var(--space-2); text-wrap: balance; }
     .where { font: var(--t-body-l); color: var(--on-surface-variant); max-width: 100%; overflow-wrap: anywhere; }
     .why { width: 100%; margin-top: var(--space-7); text-align: left; }
     .why .r { min-height: 56px; padding: var(--space-2) var(--space-4); align-items: center; }
@@ -20,48 +20,48 @@
     .why .v { font: var(--t-body-l); color: var(--on-surface); overflow-wrap: anywhere; }
     .why .l { font: var(--t-body-m); color: var(--on-surface-variant); }
     .acts { display: flex; gap: var(--space-3); margin-top: var(--space-7); justify-content: center; flex-wrap: wrap; width: 100%; }
-    .acts .btn.big { height: 48px; border-radius: 24px; padding: 0 var(--space-6); font: var(--t-title-s); }
-    /* Quick Strict: one tap locks for the last length; the chevron opens the lengths right above it. */
-    .qs { position: relative; display: flex; min-width: 248px; }
-    .qs-lock { flex: 1; height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-      padding: 0 var(--space-5); border-radius: 24px 0 0 24px; background: var(--primary); color: var(--on-primary); font: var(--t-title-s); }
-    .qs-more { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 0 24px 24px 0; background: var(--primary); color: var(--on-primary);
-      box-shadow: inset 1px 0 0 color-mix(in srgb, var(--on-primary) 30%, transparent); }
-    .qs-more svg { transform: rotate(180deg); transition: transform var(--motion-short) var(--ease); }
+    /* M3 medium buttons (56) for the page's two ways on. */
+    .acts .btn.big { height: 56px; padding: 0 var(--space-6); font: var(--md-sys-typescale-title-medium); }
+    /* Quick Strict: an M3 split button. One tap locks for the last length; the menu half opens the lengths right above it. */
+    .qs { position: relative; display: flex; gap: 2px; min-width: 248px; }
+    .qs-lock { flex: 1; height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      padding: 0 var(--space-5); border-radius: var(--r-full) var(--r-xs) var(--r-xs) var(--r-full); background: var(--primary); color: var(--on-primary); font: var(--md-sys-typescale-title-medium); }
+    .qs-more { width: 56px; height: 56px; display: grid; place-items: center; border-radius: var(--r-xs) var(--r-full) var(--r-full) var(--r-xs); background: var(--primary); color: var(--on-primary);
+      transition: border-radius var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
+    .qs-more[aria-expanded="true"] { border-radius: var(--r-full); }
+    .qs-more svg { transform: rotate(180deg); transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
     .qs-more[aria-expanded="true"] svg { transform: none; }
-    .qs-lock:hover, .qs-more:hover { background: color-mix(in srgb, var(--primary) 92%, var(--on-primary)); }
-    .qs-note { min-width: 248px; height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
-      padding: 0 var(--space-5); border-radius: 24px; background: var(--secondary-container); color: var(--on-secondary-container); font: var(--t-title-s); }
-    .qs-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); min-width: 360px; padding: var(--space-4); border-radius: var(--r-xl);
-      background: var(--surface-container-high); box-shadow: var(--elev-2); text-align: left; display: flex; flex-direction: column; gap: var(--space-3); z-index: 2; }
+    .qs-lock:hover, .qs-more:hover { background: color-mix(in srgb, var(--primary) 92%, var(--on-primary)); box-shadow: var(--md-sys-elevation-level1); }
+    .qs-note { min-width: 248px; height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2);
+      padding: 0 var(--space-5); border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--md-sys-typescale-title-medium); }
+    .qs-pop { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-2)); min-width: 360px; padding: var(--space-4); border-radius: var(--r-lg);
+      background: var(--surface-container); box-shadow: var(--elev-2); transform-origin: bottom center; animation: md-menu-in var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate); text-align: left; display: flex; flex-direction: column; gap: var(--space-3); z-index: 2; }
     .qs-pop[hidden] { display: none; }
     .qs-pop h2 { font: var(--t-title-s); color: var(--on-surface-variant); padding: 0 var(--space-1); }
     .qs-lens { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
-    .qs-lens button { height: 40px; border-radius: var(--r-sm); border: 1px solid var(--outline); color: var(--on-surface-variant); font: var(--t-label-l);
+    .qs-lens button { position: relative; height: 32px; border-radius: var(--r-sm); border: 1px solid var(--outline-variant); color: var(--on-surface-variant); font: var(--t-label-l);
       display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); white-space: nowrap; }
     .qs-lens button[aria-checked="true"] { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
     .qs-lens button svg { width: 18px; height: 18px; }
     .qs-other { display: flex; gap: var(--space-3); align-items: end; }
     .qs-other[hidden] { display: none; }
     .qs-other label { display: flex; flex-direction: column; gap: var(--space-1); font: var(--t-body-s); color: var(--on-surface-variant); flex: 1; }
-    .qs-other input { height: 40px; padding: 0 var(--space-3); border-radius: var(--r-xs); border: 1px solid var(--outline); background: transparent;
+    .qs-other input { height: 56px; padding: 0 var(--space-4); border-radius: var(--r-xs); border: 1px solid var(--outline); background: transparent;
       color: var(--on-surface); font: var(--t-body-l); width: 100%; }
     .qs-other .small { flex: none; padding-bottom: 10px; }
     .err { margin-top: var(--space-3); font: var(--t-body-m); color: var(--error); }
-    :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     /* Phone (Firefox for Android): one column the width of the screen, buttons full width, 48 px targets. */
     @media (pointer: coarse) {
       body { padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom, 0px)); }
       .badge { width: 80px; height: 80px; }
       .badge svg { width: 40px; height: 40px; }
-      h1 { font: 400 28px/36px var(--font); margin-top: var(--space-5); }
+      h1 { font: var(--md-sys-typescale-headline-medium); margin-top: var(--space-5); }
       .why { margin-top: var(--space-6); }
       .acts { flex-direction: column; align-items: stretch; margin-top: var(--space-6); }
       .acts .btn.big { width: 100%; }
       .qs, .qs-note { min-width: 0; width: 100%; }
       .qs-pop { min-width: 0; }
-      .qs-lens button { height: 48px; }
-      .qs-other input { height: 48px; }
+      .qs-lens button::before { content: ''; position: absolute; inset: -8px 0; }
       .qs-lock:hover, .qs-more:hover { background: var(--primary); }
     }
   </style>
