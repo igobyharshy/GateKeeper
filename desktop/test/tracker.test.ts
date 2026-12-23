@@ -63,6 +63,7 @@ console.log('tracker tests passed')
 
 // ---- Build 24: background apps -----------------------------------------------------------------
 import { BackgroundTracker, seenApps } from '../src/tracker'
+import { Flow, FLOW_DEFAULTS } from '../src/flow'
 import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
 {
   const M = 60 * S
@@ -148,3 +149,51 @@ import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
   assert.equal(b2.check(block, [sol], new Date(now.getTime() + 20_000)).end.length, 0)
 }
 console.log('background + blocker tests passed')
+
+// ---- The flow timer and the check -------------------------------------------------------------
+{
+  const M = 60_000
+  const cfg = (o: object) => ({ days: [true, true, true, true, true, true, true], from: 0, to: 0, allowanceMinutes: 0, resetMinute: 0, activeOnly: true, block: [], allow: [], ...o })
+  const games = [{ id: 'g', name: 'Games', enabled: true, position: 0, config: cfg({ allowanceMinutes: 60, block: [{ field: 'app', op: 'equals', value: 'eldenring.exe' }] }) }] as any
+  const er = { app: 'eldenring.exe', appName: 'ELDEN RING', title: 'ELDEN RING' }
+  const code = { app: 'code.exe', appName: 'Visual Studio Code', title: 'main.ts' }
+  const t0 = new Date(2026, 11, 6, 20, 0).getTime()
+  const f = new Flow({ ...FLOW_DEFAULTS })
+  // A limit: what's left, coloured by how much is used.
+  let r = f.step(er, false, games, {}, new Date(t0))
+  assert.ok(r.view && /left$/.test(r.view.text))
+  // No limit, Apps with a daily limit: nothing; Every app: the time in it.
+  assert.equal(f.step(code, false, games, {}, new Date(t0)).view, null)
+  f.prefs = { ...FLOW_DEFAULTS, apps: 'all', check: true, checkMinutes: 30 }
+  r = f.step(code, false, games, {}, new Date(t0))
+  assert.equal(r.view?.text, '0m')
+  // Browsers and Gatekeeper never get a timer.
+  assert.equal(f.step({ app: 'chrome.exe', appName: 'Chrome', title: '' }, false, games, {}, new Date(t0)).view, null)
+  // 30 minutes in VS Code (polled every 20 s) asks once.
+  const S20 = 20_000
+  for (let t = t0 + S20; t < t0 + 30 * M; t += S20) assert.equal(f.step(code, false, games, {}, new Date(t)).ask, null)
+  r = f.step(code, false, games, {}, new Date(t0 + 30 * M))
+  assert.equal(r.ask?.app, 'code.exe')
+  assert.equal(r.view?.frac, 1)
+  const walk = (from: number, to: number) => { let asked = 0; for (let t = from; t <= to; t += S20) if (f.step(code, false, games, {}, new Date(t)).ask) asked++; return asked }
+  assert.equal(walk(t0 + 30 * M + S20, t0 + 31 * M), 0)
+  // "5 more min" asks again 5 minutes later.
+  f.answer('code.exe', 5, t0 + 31 * M)
+  assert.equal(walk(t0 + 31 * M + S20, t0 + 36 * M - S20), 0)
+  assert.equal(walk(t0 + 36 * M, t0 + 36 * M), 1)
+  // "Close it" ends the run: the next 30 minutes start from scratch.
+  f.answer('code.exe', null, t0 + 36 * M)
+  assert.equal(f.minutesIn(t0 + 36 * M), 0)
+  // A short glance at a browser keeps the run going.
+  f.step(code, false, games, {}, new Date(t0 + 40 * M))
+  f.step({ app: 'chrome.exe', appName: 'Chrome', title: '' }, false, games, {}, new Date(t0 + 40 * M + 10_000))
+  f.step(code, false, games, {}, new Date(t0 + 40 * M + 20_000))
+  assert.ok(f.minutesIn(t0 + 40 * M + 20_000) > 0)
+  // Never show in this app, and hidden for a while.
+  f.prefs.hidden = ['code.exe']
+  assert.equal(f.step(code, false, games, {}, new Date(t0 + 40 * M + 40_000)).view, null)
+  f.prefs.hidden = []
+  f.hiddenUntil = t0 + 50 * M
+  assert.equal(f.step(code, false, games, {}, new Date(t0 + 40 * M + 60_000)).view, null)
+  console.log('flow tests passed')
+}

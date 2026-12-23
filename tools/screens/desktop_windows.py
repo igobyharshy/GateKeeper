@@ -9,7 +9,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ASSETS = os.path.join(ROOT, "desktop", "assets")
 OUT = sys.argv[1] if len(sys.argv) > 1 else "/tmp/desk-win"
 os.makedirs(OUT, exist_ok=True)
-STUB = "window.GatekeeperWindow = { quickLock: async (m) => { window.__m = m; return { until: Date.now() + m * 60000 } }, done: (ok) => { window.__done = ok } };"
+STUB = "window.GatekeeperWindow = { quickLock: async (m) => { window.__m = m; return { until: Date.now() + m * 60000 } }, done: (ok, m) => { window.__done = ok; window.__more = m }, onTimer: (cb) => { window.__timer = cb }, move() {}, moved() {}, menu: () => { window.__menu = (window.__menu || 0) + 1 } };"
 fails = []
 def check(n, ok):
     print(("PASS " if ok else "FAIL ") + n)
@@ -45,6 +45,32 @@ with sync_playwright() as p:
         check(f"pause {theme}: Continue after the seconds", not pg.is_disabled("#go"))
         pg.click("#go")
         check(f"pause {theme}: Continue says yes", pg.evaluate("window.__done") is True)
+        pg.close()
+    b.close()
+    b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
+    for theme in ("light", "dark"):
+        pg = b.new_page(viewport={"width": 360, "height": 340}, device_scale_factor=2)
+        pg.add_init_script(STUB)
+        pg.goto(url("check", theme=theme, appName="Visual Studio Code", minutes=30)); pg.wait_for_timeout(300)
+        check(f"check {theme}: says how long, in which app", "30 min in Visual Studio Code" in pg.inner_text("main"))
+        pg.screenshot(path=f"{OUT}/check_{theme}.png")
+        pg.click("[data-m='15']")
+        check(f"check {theme}: 15 more min", pg.evaluate("window.__done") is True and pg.evaluate("window.__more") == 15)
+        pg.keyboard.press("Escape")
+        check(f"check {theme}: Esc is 5 more min, never closes the app", pg.evaluate("window.__more") == 5)
+        pg.close()
+        for frac, name in ((0.2, "green"), (0.8, "amber"), (1.0, "red")):
+            pg = b.new_page(viewport={"width": 132, "height": 44}, device_scale_factor=2)
+            pg.add_init_script(STUB)
+            pg.goto(url("timer", theme=theme)); pg.wait_for_timeout(200)
+            pg.evaluate(f"window.__timer({{ text: '12m left', frac: {frac}, appName: 'ELDEN RING' }})"); pg.wait_for_timeout(700)
+            pg.screenshot(path=f"{OUT}/timer_{name}_{theme}.png", omit_background=True)
+            pg.close()
+        pg = b.new_page(viewport={"width": 132, "height": 44})
+        pg.add_init_script(STUB); pg.goto(url("timer", theme=theme)); pg.wait_for_timeout(200)
+        pg.evaluate("window.__timer({ text: '4m', frac: 0.1, appName: 'Code' })")
+        pg.click("#t")
+        check(f"timer {theme}: a click opens its menu", pg.evaluate("window.__menu") == 1)
         pg.close()
     b.close()
 sys.exit(1 if fails else 0)

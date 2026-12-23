@@ -12,7 +12,11 @@ import { installRipple } from '../../../web/src/ui/ripple'
 
 interface Bridge {
   quickLock(minutes: number): Promise<{ until?: number; error?: string }>
-  done(ok: boolean): void
+  done(ok: boolean, minutes?: number): void
+  onTimer(cb: (v: { text: string; frac: number; appName: string }) => void): void
+  move(dx: number, dy: number): void
+  moved(): void
+  menu(): void
 }
 const bridge = (window as unknown as { GatekeeperWindow?: Bridge }).GatekeeperWindow
 
@@ -133,5 +137,56 @@ function pause() {
   go.onclick = () => bridge?.done(true)
 }
 
-if (document.body.dataset.page === 'block') block()
+/** The check after a long stretch in one app: keep going a little, or close it. Shown without taking focus. */
+function check() {
+  const name = q.get('appName') || 'this app'
+  const minutes = Number(q.get('minutes') || 30)
+  app.innerHTML = `
+    <div class="badge sm">${icon('timer')}</div>
+    <h1>${minutes} min in ${esc(name)}</h1>
+    <p class="sub">Keep going?</p>
+    <div class="acts row2">
+      <button type="button" class="btn tonal state" data-m="5">5 more min</button>
+      <button type="button" class="btn tonal state" data-m="15">15 more min</button>
+    </div>
+    <button type="button" class="btn filled state wide" id="close">Close ${esc(name)}</button>`
+  document.title = 'Keep going? · Gatekeeper'
+  app.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => bridge?.done(true, Number(b.dataset.m))))
+  document.getElementById('close')!.onclick = () => bridge?.done(true)
+  // Esc or the window's X is "5 more min": it never closes the app by accident.
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); bridge?.done(true, 5) } }, true)
+}
+
+/** The timer chip: what's left or the time in the app, green → amber → red. Drag to move; click for its menu. */
+function timer() {
+  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Flow timer"><i class="dot"></i><span id="tt" class="t-num"></span></button>`
+  const t = document.getElementById('t')!
+  const text = document.getElementById('tt')!
+  // Green to amber at 70 %, to red at 100 %: the phone's FlowColors.
+  const mix = (a: number[], b: number[], k: number) => a.map((x, i) => Math.round(x + (b[i] - x) * k))
+  const G = [46, 125, 50], A = [245, 166, 35], R = [211, 47, 47]
+  const colour = (f: number) => (f < 0.7 ? mix(G, A, f / 0.7) : mix(A, R, Math.min(1, (f - 0.7) / 0.3)))
+  bridge?.onTimer((v) => {
+    text.textContent = v.text
+    const [r, g, b] = colour(v.frac)
+    t.style.setProperty('--flow', `rgb(${r} ${g} ${b})`)
+    t.setAttribute('aria-label', `${v.appName}: ${v.text}`)
+  })
+  let down: { x: number; y: number; moved: boolean } | null = null
+  t.addEventListener('pointerdown', (e) => { down = { x: e.screenX, y: e.screenY, moved: false }; t.setPointerCapture(e.pointerId) })
+  t.addEventListener('pointermove', (e) => {
+    if (!down) return
+    const dx = e.screenX - down.x, dy = e.screenY - down.y
+    if (!down.moved && Math.hypot(dx, dy) < 4) return
+    down.moved = true
+    bridge?.move(dx, dy)
+    down.x = e.screenX; down.y = e.screenY
+  })
+  t.addEventListener('pointerup', () => { if (down?.moved) bridge?.moved(); else bridge?.menu(); down = null })
+}
+
+const page = document.body.dataset.page
+if (page === 'block') block()
+else if (page === 'check') check()
+else if (page === 'timer') timer()
 else pause()

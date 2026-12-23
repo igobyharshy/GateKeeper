@@ -20,6 +20,7 @@ import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
+import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -57,6 +58,10 @@ interface Config {
   paused: boolean
   /** Quick Strict's last length (minutes). */
   quickMinutes?: number
+  /** The flow timer and the check (this PC only, like the phone's). */
+  flow?: Partial<FlowPrefs>
+  /** Where the timer chip was dragged to (screen coordinates). */
+  timerAt?: { x: number; y: number }
 }
 
 const config: Config = { deviceId: randomUUID(), registered: false, openAtLogin: true, paused: false, ...readJson<Partial<Config>>('config.json', {}) }
@@ -110,8 +115,10 @@ function poll() {
   lastTick = now
   const sample = locked ? null : foreground()
   const systemIdle = powerMonitor.getSystemIdleTime() * 1000
-  const idleMs = sample && fullScreen() ? 0 : systemIdle
+  const full = !!sample && fullScreen()
+  const idleMs = full ? 0 : systemIdle
   if (!config.paused) enqueue(tracker.beat(sample, now, idleMs))
+  flowStep(sample && !ownWindow(sample) ? sample : null, idleMs >= AFK_MS, full, now)
 
   // The window list is only needed for background apps and app blocking.
   const blocking = appSets(rules.sets).length > 0
@@ -294,28 +301,31 @@ function quickMenu(): Electron.MenuItemConstructorOptions[] {
 // before quitting and pausing tracking, like the dashboard's before loosening a profile.
 
 let small: BrowserWindow | null = null
-let smallDone: ((ok: boolean) => void) | null = null
+let smallDone: ((ok: boolean, minutes?: number) => void) | null = null
 let lastBlock = { app: '', at: 0 }
 
-function openSmall(page: 'block' | 'pause', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean) => void) {
+function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean, minutes?: number) => void, opts: { corner?: boolean } = {}) {
   const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' }
   for (const [k, v] of Object.entries(params)) if (v != null) query[k] = String(v)
   smallDone?.(false)
   smallDone = onDone ?? null
+  // A different kind of window (the check after a block) starts afresh, sized and placed for it.
+  if (small && !small.isDestroyed() && small.webContents.getURL().indexOf(`/${page}.html`) < 0) { small.removeAllListeners('closed'); small.destroy(); small = null }
   if (!small || small.isDestroyed()) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-    const [w, h] = page === 'block' ? [440, 640] : [400, 420]
+    const [w, h] = page === 'block' ? [440, 640] : page === 'check' ? [360, 340] : [400, 420]
+    const at = opts.corner ? { x: area.x + area.width - w - 24, y: area.y + area.height - h - CHIP.h - 40 } : { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2) }
     small = new BrowserWindow({
-      width: w, height: h, x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2),
+      width: w, height: h, ...at, focusable: true,
       resizable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: false,
       show: false, title: 'Gatekeeper', icon: asset('icon.ico'), autoHideMenuBar: true,
       backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
       webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
     })
     small.on('closed', () => { small = null; const d = smallDone; smallDone = null; d?.(false) })
+    small.once('ready-to-show', () => { if (opts.corner) small?.showInactive(); else { small?.show(); small?.focus() } })
     small.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     small.webContents.on('will-navigate', (e) => e.preventDefault())
-    small.once('ready-to-show', () => { small?.show(); small?.focus() })
   } else {
     small.show()
     small.focus()
@@ -349,11 +359,124 @@ ipcMain.handle('gk:win-quick', async (_e, minutes: number) => {
   const u = quickUntil()
   return u ? { until: u } : { error: session ? 'Couldn’t lock. Check your connection and try again.' : 'Open Gatekeeper and sign in first.' }
 })
-ipcMain.on('gk:win-done', (_e, ok: boolean) => {
+ipcMain.on('gk:win-done', (_e, ok: boolean, minutes?: number) => {
   const d = smallDone
   smallDone = null
-  d?.(ok)
+  d?.(ok, minutes)
   small?.close()
+})
+
+// ---- flow timer and check ----------------------------------------------------------------------
+// The timer is a small chip that stays on top, never takes focus and can be dragged anywhere; a click
+// opens its menu. The check is a small card in the screen's corner, shown without taking focus, so
+// typing goes on where it was.
+
+const flow = new Flow({ ...FLOW_DEFAULTS, ...config.flow })
+let chip: BrowserWindow | null = null
+let chipView: FlowView | null = null
+let asking: FlowAsk | null = null
+const CHIP = { w: 132, h: 44 }
+const ownWindow = (s: InUse) => s.app === 'gatekeeper.exe' || s.app === 'electron.exe'
+
+function flowStep(fg: InUse | null, idle: boolean, full: boolean, now: number) {
+  const { view, ask } = flow.step(fg, idle, rules.sets, blocker.usage, new Date(now), full)
+  showChip(view)
+  if (ask && !asking) showCheck(ask)
+}
+
+function chipPlace() {
+  const area = screen.getPrimaryDisplay().workArea
+  const at = config.timerAt
+  const on = at && screen.getAllDisplays().some((d) => at.x >= d.workArea.x && at.y >= d.workArea.y && at.x + CHIP.w <= d.workArea.x + d.workArea.width && at.y + CHIP.h <= d.workArea.y + d.workArea.height)
+  return on ? at! : { x: area.x + area.width - CHIP.w - 24, y: area.y + area.height - CHIP.h - 24 }
+}
+
+function showChip(view: FlowView | null) {
+  chipView = view
+  if (!view) { if (chip && !chip.isDestroyed() && chip.isVisible()) chip.hide(); return }
+  if (!chip || chip.isDestroyed()) {
+    const at = chipPlace()
+    chip = new BrowserWindow({
+      ...CHIP, ...at, frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false,
+      focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false, title: 'Gatekeeper timer',
+      webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    chip.setAlwaysOnTop(true, 'screen-saver')
+    chip.setVisibleOnAllWorkspaces(true)
+    chip.loadFile(asset('timer.html'), { query: { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' } })
+    chip.webContents.once('did-finish-load', () => { if (chipView) { chip?.webContents.send('gk:timer', chipView); chip?.showInactive() } })
+    chip.on('closed', () => { chip = null })
+    return
+  }
+  if (chip.webContents.isLoading()) return
+  chip.webContents.send('gk:timer', view)
+  if (!chip.isVisible()) chip.showInactive()
+}
+
+ipcMain.on('gk:timer-move', (_e, dx: number, dy: number) => {
+  if (!chip || chip.isDestroyed()) return
+  const [x, y] = chip.getPosition()
+  chip.setPosition(Math.round(x + dx), Math.round(y + dy))
+})
+ipcMain.on('gk:timer-moved', () => {
+  if (!chip || chip.isDestroyed()) return
+  const [x, y] = chip.getPosition()
+  config.timerAt = { x, y }
+  saveConfig()
+})
+ipcMain.on('gk:timer-menu', () => {
+  const v = chipView
+  if (!v) return
+  const until = quickUntil()
+  Menu.buildFromTemplate([
+    { label: v.appName, enabled: false },
+    { type: 'separator' },
+    until ? { label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }
+      : strictLocked(strict) ? { label: 'Strict Mode is locked', enabled: false }
+      : { label: `Lock for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
+    { label: 'Hide for 15 minutes', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
+    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+    { type: 'separator' },
+    { label: 'Timer settings', click: () => openDashboard('/settings/computer') },
+  ]).popup()
+})
+
+function showCheck(ask: FlowAsk) {
+  asking = ask
+  openSmall('check', { appName: ask.appName, minutes: ask.minutes }, (ok, minutes) => {
+    const a = asking
+    asking = null
+    if (!a) return
+    if (ok && minutes) { flow.answer(a.app, minutes, Date.now()); return }
+    // "Close it": the app closes as a blocked one does (politely, like its X).
+    flow.answer(a.app, null, Date.now())
+    if (ok) for (const w of windowList().filter((w) => w.app === a.app && w.visible)) closeWindow(w)
+  }, { corner: true })
+}
+
+function setFlow(patch: Partial<FlowPrefs>) {
+  flow.prefs = { ...flow.prefs, ...patch }
+  config.flow = flow.prefs
+  saveConfig()
+  if (!flow.prefs.timer) showChip(null)
+}
+
+/** Opens the dashboard window at [path]. */
+function openDashboard(path: string) {
+  showWindow()
+  win?.webContents.executeJavaScript(`window.gkNavigate ? window.gkNavigate(${JSON.stringify(path)}) : location.assign(${JSON.stringify(path)})`).catch(() => {})
+}
+
+// The dashboard's Settings › This computer reads and writes these.
+ipcMain.on('gk:getFlow', (e) => { e.returnValue = JSON.stringify(flow.prefs) })
+ipcMain.on('gk:setFlow', (e, json: string) => {
+  try { setFlow(JSON.parse(json)) } catch { /* bad input */ }
+  e.returnValue = JSON.stringify(flow.prefs)
+})
+ipcMain.on('gk:previewTimer', () => {
+  flow.hiddenUntil = 0
+  showChip({ app: 'preview', appName: 'Gatekeeper', text: '12m left', frac: 0.6 })
+  setTimeout(() => { if (chipView?.app === 'preview') showChip(null) }, 10_000)
 })
 
 // ---- window and tray -------------------------------------------------------------------------

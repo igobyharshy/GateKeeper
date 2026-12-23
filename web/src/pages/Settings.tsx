@@ -16,10 +16,12 @@ import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { DOWNLOADS as PHONE_DOWNLOADS, PHONE_PAGES, syncedLine, useSettingsGroups, useSettingsSaver } from './SettingsPhone'
 import { AutoField, Note, SaveError } from '../settings/parts'
 import { PauseScreen } from '../blocking/PauseScreen'
+import { ThisComputer, hasComputerSettings } from '../settings/ThisComputer'
 import { PAUSE_OFF_LINE, PAUSE_TITLE, pauseLine, usePauseLocked, usePauseSetting } from '../blocking/prefs'
 
 const SECTIONS: { id: string; label: string; icon: IconName }[] = [
   ...(inPhoneApp() ? [{ id: 'phone', label: 'This phone', icon: 'phone' as IconName }] : []),
+  ...(hasComputerSettings() ? [{ id: 'computer', label: 'This computer', icon: 'pc' as IconName }] : []),
   { id: 'general', label: 'General', icon: 'today' },
   { id: 'devices', label: 'Devices', icon: 'devices' },
   { id: 'tracking', label: 'Tracking', icon: 'apps' },
@@ -41,6 +43,7 @@ export default function Settings() {
   const content = (
     <>
       {section === 'phone' && <ThisPhone />}
+      {section === 'computer' && <ThisComputer />}
       {section === 'general' && <General />}
       {section === 'appearance' && <AppearanceSection />}
       {section === 'devices' && <Devices />}

@@ -7,6 +7,10 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   retry: () => ipcRenderer.send('gk:retry'),
   /** Pause or resume tracking (the dashboard's health card resumes it; pausing goes through the tray's pause). */
   setPaused: (on: boolean) => ipcRenderer.send('gk:setPaused', !!on),
+  /** Settings › This computer: the flow timer and the check (this PC only). */
+  getFlow: (): string => ipcRenderer.sendSync('gk:getFlow'),
+  setFlow: (json: string): string => ipcRenderer.sendSync('gk:setFlow', String(json)),
+  previewTimer: () => ipcRenderer.send('gk:previewTimer'),
 })
 
 // The dashboard announces profile changes to the extension this way; the Windows app listens too.
