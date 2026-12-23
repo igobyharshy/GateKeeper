@@ -12,6 +12,7 @@
  */
 import { evaluate, usageKey, pruneUsage } from '../../shared/engine'
 import { normalizeBlockConfig, type BlockSet } from '../../shared/model'
+import { anyRuleMatches, describeRule } from '../../shared/rules'
 import { browserOfWindow } from '../../shared/stats'
 
 export interface AppWindow {
@@ -28,10 +29,25 @@ export interface AppWindow {
 
 export interface InUse { app: string; appName: string; title: string }
 
+/** What the block window says about an app it just closed: the profile, the rule that matched, and when. */
+export interface Blocked {
+  app: string
+  appName: string
+  setName: string
+  /** The App rule that matched, in the dashboard's words. */
+  rule: string
+  allowanceMinutes: number
+  usedS: number
+  /** When it opens again (ms); null = whenever the profile is on. */
+  until: number | null
+}
+
 export interface Action {
   close: AppWindow[]
   end: { pid: number; app: string; appName: string }[]
   notices: { key: string; title: string; body: string }[]
+  /** Apps closed in this check, one entry each (for the block window). */
+  blocked: Blocked[]
 }
 
 /** Never closed, whatever a rule says. */
@@ -81,7 +97,7 @@ export class Blocker {
 
   /** What to do about the windows open right now. */
   check(sets: BlockSet[], wins: AppWindow[], now: Date): Action {
-    const act: Action = { close: [], end: [], notices: [] }
+    const act: Action = { close: [], end: [], notices: [], blocked: [] }
     const live = appSets(sets)
     if (!live.length) return act
     const t = now.getTime()
@@ -92,6 +108,10 @@ export class Blocker {
       const hit = v.find((x) => x.blocked)
       if (hit) {
         blockedApps.set(w.app, hit.set.name)
+        if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
+          const rule = anyRuleMatches(hit.config.block, subject(w))
+          act.blocked.push({ app: w.app, appName: w.appName, setName: hit.set.name, rule: rule ? describeRule(rule) : '', allowanceMinutes: hit.config.allowanceMinutes, usedS: hit.usedS, until: hit.until })
+        }
         if (w.visible) act.close.push(w)
         if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)
         continue

@@ -1,0 +1,35 @@
+/* The Windows app's own small windows (block window, pause), on the dashboard's M3 tokens and components. */
+html, body { height: 100%; margin: 0; }
+body { background: var(--md-sys-color-surface); color: var(--md-sys-color-on-surface); font: var(--md-sys-typescale-body-medium); display: grid; place-items: center; overflow: hidden; user-select: none; }
+main { width: min(440px, 100%); padding: 32px 32px 28px; display: flex; flex-direction: column; align-items: center; text-align: center; box-sizing: border-box; }
+.badge { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--md-sys-shape-corner-extra-large); background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.badge svg { width: 36px; height: 36px; fill: currentColor; }
+h1 { margin: 20px 0 4px; font: var(--md-sys-typescale-headline-small); color: var(--md-sys-color-on-surface); text-wrap: balance; }
+.sub { margin: 0; font: var(--md-sys-typescale-body-large); letter-spacing: var(--md-sys-typescale-body-large-tracking); color: var(--md-sys-color-on-surface-variant); text-wrap: pretty; }
+.why { width: 100%; margin: 24px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; text-align: left; }
+.why li { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; background: var(--md-sys-color-surface-container); border-radius: var(--md-sys-shape-corner-extra-small); }
+.why li:first-child { border-top-left-radius: var(--md-sys-shape-corner-large); border-top-right-radius: var(--md-sys-shape-corner-large); }
+.why li:last-child { border-bottom-left-radius: var(--md-sys-shape-corner-large); border-bottom-right-radius: var(--md-sys-shape-corner-large); }
+.why .v { font: var(--md-sys-typescale-body-large); letter-spacing: var(--md-sys-typescale-body-large-tracking); overflow-wrap: anywhere; }
+.why .l { font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-on-surface-variant); }
+.acts { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+.acts > .btn, .acts .split-btn { width: 100%; }
+.acts .split-btn > .btn:first-child { flex: 1; }
+.lens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lens[hidden] { display: none; }
+.lens button { height: 32px; border-radius: var(--md-sys-shape-corner-small); border: 1px solid var(--md-sys-color-outline-variant); background: none; color: var(--md-sys-color-on-surface-variant); font: var(--md-sys-typescale-label-large); cursor: pointer; }
+.lens button.sel { border-color: transparent; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.note { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: var(--md-sys-shape-corner-full); background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); font: var(--md-sys-typescale-label-large); }
+.note svg { width: 18px; height: 18px; fill: currentColor; }
+.err { min-height: 20px; margin: 4px 0 0; font: var(--md-sys-typescale-body-small); color: var(--md-sys-color-error); }
+/* The pause: Continue is its own progress bar, as on the dashboard. */
+.go { position: relative; overflow: hidden; }
+.go .fill { position: absolute; inset: 0; background: var(--md-sys-color-primary); opacity: 0.16; transform-origin: left; animation: fill linear forwards; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.x { position: fixed; top: 12px; right: 12px; }
+.split-btn .split-menu svg { transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
+.split-btn .split-menu[aria-expanded="true"] svg { transform: rotate(180deg); }
+.split-btn .split-menu[aria-expanded="true"] { border-radius: var(--md-sys-shape-corner-full); }
+@media (prefers-reduced-motion: reduce) { .go .fill { display: none; } }
+svg.icon { fill: currentColor; }
+.ibtn { color: var(--md-sys-color-on-surface-variant); }

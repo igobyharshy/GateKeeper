@@ -8,16 +8,18 @@
  * fight over Supabase's rotating refresh token. The window is hidden, not closed, so the web app
  * keeps running in the tray.
  */
-import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
+import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, screen, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
 import { strictLocked, type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
+type ProtectionSettings = { pause?: boolean }
+import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
-import { Blocker, appSets, type InUse } from './blocker'
+import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -128,7 +130,9 @@ function poll() {
   const act = blocker.check(rules.sets, wins, new Date(now))
   for (const w of act.close) closeWindow(w)
   for (const p of act.end) endProcess(p.pid)
-  for (const n of act.notices) notify(n.title, n.body)
+  // A closed app gets the block window; its notification is only for when the window can't show.
+  if (act.blocked.length) showBlock(act.blocked[0])
+  for (const n of act.notices) if (!(act.blocked.length && n.key.startsWith('closed:'))) notify(n.title, n.body)
 }
 
 function notify(title: string, body: string) {
@@ -158,9 +162,12 @@ function stopTracking() {
 async function refreshRules(token: string) {
   const [sets, st] = await Promise.all([
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
-    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null }>(token, 'settings', 'select=tracking,strict'),
+    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null }>(token, 'settings', 'select=tracking,strict,protection,appearance'),
   ])
   strict = st[0]?.strict ?? null
+  protection = st[0]?.protection ?? null
+  appearance = st[0]?.appearance ?? null
+  updateTray()
   rules = { sets: forDevice(sets, [config.deviceId]), background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
   writeJson('rules.json', rules)
 }
@@ -233,8 +240,10 @@ async function sync() {
 // One click (or Ctrl+Alt+Shift+L anywhere) locks Strict Mode on every computer and browser for a while,
 // through the same database function as the dashboard and the extension's block page. Nothing ends it early.
 
-/** The account's Strict Mode, as of the last sync. */
+/** The account's Strict Mode, the 10-second pause setting and the dashboard's theme, as of the last sync. */
 let strict: StrictSettings | null = null
+let protection: ProtectionSettings | null = null
+let appearance: { theme?: string; accent?: string } | null = null
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
 const QUICK_KEY = 'Control+Alt+Shift+L'
 const quickMinutes = () => Math.min(1440, Math.max(1, config.quickMinutes ?? 15))
@@ -246,7 +255,7 @@ export function fmtLen(m: number): string {
 }
 const quickUntil = () => ((strict?.quickUntil ?? 0) > Date.now() ? strict!.quickUntil! : null)
 
-async function quickLock(minutes = quickMinutes()) {
+async function quickLock(minutes = quickMinutes(), tell = true) {
   const s = session
   config.quickMinutes = minutes
   saveConfig()
@@ -256,7 +265,7 @@ async function quickLock(minutes = quickMinutes()) {
   }
   try {
     strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
-    notify('Strict Mode is locked', `Every computer and browser stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
+    if (tell) notify('Strict Mode is locked', `Every computer and browser stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
     // The dashboard shows the lock now, not at its next reload.
     if (win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
   } catch (e: any) {
@@ -278,6 +287,74 @@ function quickMenu(): Electron.MenuItemConstructorOptions[] {
     { label: 'Lock for', enabled: !!session, submenu: QUICK_LENGTHS.map((m) => ({ label: fmtLen(m), type: 'radio' as const, checked: m === quickMinutes(), click: () => void quickLock(m) })) },
   ]
 }
+
+// ---- block window and pause --------------------------------------------------------------------
+// The block window opens where the closed app was (its monitor's middle), says why and lets you go back;
+// the same app again within a minute brings the same window back instead of another. The pause comes
+// before quitting and pausing tracking, like the dashboard's before loosening a profile.
+
+let small: BrowserWindow | null = null
+let smallDone: ((ok: boolean) => void) | null = null
+let lastBlock = { app: '', at: 0 }
+
+function openSmall(page: 'block' | 'pause', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean) => void) {
+  const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' }
+  for (const [k, v] of Object.entries(params)) if (v != null) query[k] = String(v)
+  smallDone?.(false)
+  smallDone = onDone ?? null
+  if (!small || small.isDestroyed()) {
+    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
+    const [w, h] = page === 'block' ? [440, 640] : [400, 420]
+    small = new BrowserWindow({
+      width: w, height: h, x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2),
+      resizable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: false,
+      show: false, title: 'Gatekeeper', icon: asset('icon.ico'), autoHideMenuBar: true,
+      backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
+      webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    small.on('closed', () => { small = null; const d = smallDone; smallDone = null; d?.(false) })
+    small.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    small.webContents.on('will-navigate', (e) => e.preventDefault())
+    small.once('ready-to-show', () => { small?.show(); small?.focus() })
+  } else {
+    small.show()
+    small.focus()
+  }
+  small.loadFile(asset(`${page}.html`), { query })
+}
+
+function showBlock(b: Blocked) {
+  const now = Date.now()
+  const again = lastBlock.app === b.app && now - lastBlock.at < 60_000 && small && !small.isDestroyed()
+  lastBlock = { app: b.app, at: now }
+  if (again) { small!.show(); small!.focus(); return }
+  try {
+    openSmall('block', {
+      appName: b.appName, set: b.setName, rule: b.rule, until: b.until, allowance: b.allowanceMinutes, used: Math.round(b.usedS),
+      quick: session && !strictLocked(strict) ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(),
+    })
+  } catch {
+    notify(`${b.appName} is blocked`, `${b.setName}: blocked right now.`)
+  }
+}
+
+/** Runs [then] after the 10-second pause (at once when the pause is off in Settings › Blocking). */
+function afterPause(title: string, line: string, then: () => void) {
+  if (protection && !pauseOn(protection)) { then(); return }
+  openSmall('pause', { title, line, seconds: PAUSE_SECONDS }, (ok) => { if (ok) then() })
+}
+
+ipcMain.handle('gk:win-quick', async (_e, minutes: number) => {
+  await quickLock(Math.min(1440, Math.max(1, Math.round(minutes) || 15)), false)
+  const u = quickUntil()
+  return u ? { until: u } : { error: session ? 'Couldn’t lock. Check your connection and try again.' : 'Open Gatekeeper and sign in first.' }
+})
+ipcMain.on('gk:win-done', (_e, ok: boolean) => {
+  const d = smallDone
+  smallDone = null
+  d?.(ok)
+  small?.close()
+})
 
 // ---- window and tray -------------------------------------------------------------------------
 
@@ -364,10 +441,16 @@ function updateTray() {
         type: 'checkbox',
         checked: config.paused,
         click: (i) => {
-          if (i.checked) stopTracking()
-          config.paused = i.checked
-          saveConfig()
-          updateTray()
+          const set = (on: boolean) => {
+            if (on) stopTracking()
+            config.paused = on
+            saveConfig()
+            updateTray()
+          }
+          // Resuming never waits; pausing waits for the 10-second pause.
+          if (!i.checked) return set(false)
+          updateTray() // leave it unchecked until the pause is passed
+          afterPause('Pause tracking', 'A short pause before tracking stops. Blocking keeps working.', () => set(true))
         },
       },
       { label: 'Sync now', click: () => sync() },
@@ -382,13 +465,16 @@ function updateTray() {
         },
       },
       { type: 'separator' },
-      {
-        label: 'Quit Gatekeeper',
-        click: () => {
-          quitting = true
-          app.quit()
-        },
-      },
+      // Quitting stops app blocking until Gatekeeper starts again: not while Strict Mode is locked, and after the pause.
+      strictLocked(strict)
+        ? { label: 'Quit Gatekeeper (Strict Mode is locked)', enabled: false }
+        : {
+            label: 'Quit Gatekeeper',
+            click: () => afterPause('Quit Gatekeeper', 'A short pause before you quit. Apps stop being blocked until Gatekeeper starts again.', () => {
+              quitting = true
+              app.quit()
+            }),
+          },
     ]),
   )
 }

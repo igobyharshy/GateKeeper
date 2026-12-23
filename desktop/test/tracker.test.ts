@@ -127,6 +127,13 @@ import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
   assert.deepEqual(act.close.map((w) => w.app), ['eldenring.exe'])
   assert.equal(act.end.length, 0)
   assert.equal(act.notices.filter((n) => /blocked/.test(n.title)).length, 1)
+  // The block window's words: profile, the matched App rule, the hour used, opens again at the reset.
+  assert.equal(act.blocked.length, 1)
+  assert.equal(act.blocked[0].setName, 'Games')
+  assert.match(act.blocked[0].rule, /eldenring\.exe/)
+  assert.equal(act.blocked[0].allowanceMinutes, 60)
+  assert.ok(act.blocked[0].usedS >= 3600)
+  assert.ok((act.blocked[0].until ?? 0) > now.getTime())
   // Still open 8 seconds later: ended.
   act = b.check(sets, [er], new Date(now.getTime() + 9000))
   assert.deepEqual(act.end.map((p) => p.pid), [42])
