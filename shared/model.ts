@@ -130,6 +130,8 @@ export interface Settings {
   tracking?: TrackingSettings
   /** How each notice reaches you (Build 37): 'off', 'app' (in Gatekeeper) or 'phone' (also on your phone). */
   notify?: { partnerBlocked?: NotifyMode; partnerAsks?: NotifyMode }
+  /** Quick blocks: one app or site blocked for a while on every device (shared/quickBlocks.ts). */
+  quick_blocks?: import('./quickBlocks').QuickBlock[]
 }
 
 export type NotifyMode = 'off' | 'app' | 'phone'

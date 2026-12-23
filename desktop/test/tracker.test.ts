@@ -120,6 +120,16 @@ import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
   assert.deepEqual(act.close.map((w) => w.app), ['steam.exe'])
   assert.equal(act.blocked[0].rule, '2 opens a day, all used')
   console.log('opens tests passed')
+  // Blocked for now: a quick block closes the app with no profile at all, and lets it be once it ends.
+  const q = [{ kind: 'app' as const, id: 'steam.exe', name: 'Steam', until: t0 + 3_600_000 }]
+  const qb = new Blocker()
+  let qa = qb.check([], [steam], at(0), q)
+  assert.deepEqual(qa.close.map((w) => w.app), ['steam.exe'])
+  assert.equal(qa.blocked[0].setName, 'Blocked for now')
+  assert.equal(qa.blocked[0].until, t0 + 3_600_000)
+  qa = new Blocker().check([], [steam], at(61), q)
+  assert.equal(qa.close.length, 0)
+  console.log('quick block tests passed')
 }
 
 // ---- Build 24: app blocking ---------------------------------------------------------------------

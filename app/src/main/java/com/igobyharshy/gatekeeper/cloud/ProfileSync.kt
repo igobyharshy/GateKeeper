@@ -31,6 +31,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -91,7 +92,8 @@ object ProfileSync {
         PartnerUnlock.apply(context, pulled["strict_grants"] as? JsonArray)
         // Turn on, lock now or Quick Strict, sent from a computer: only ever tighter.
         StrictCommands.apply(context, pulled["strict_commands"] as? JsonArray)
-        val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let { b -> toProfile(b, cloud.deviceId) } }
+        val sets = (pulled["block_sets"] as? JsonArray).arr().mapNotNull { (it as? JsonObject)?.let { b -> toProfile(b, cloud.deviceId) } } +
+            quickProfiles(pulled["quick_blocks"] as? JsonArray)
         val distractions = pulled["distractions"] as? JsonObject
         val adult = (distractions?.get("adult") as? JsonObject)?.bool("on") == true
         val hide = hideProfile(distractions)
@@ -112,11 +114,12 @@ object ProfileSync {
 
     private fun pullWithSession(s: CloudSession): JsonObject {
         val sets = json.parseToJsonElement(Rest.select(s.access_token, "block_sets", "select=id,name,enabled,position,config&order=position"))
-        val st = json.parseToJsonElement(Rest.select(s.access_token, "settings", "select=distractions,tracking")).let { (it as? JsonArray)?.firstOrNull() as? JsonObject }
+        val st = json.parseToJsonElement(Rest.select(s.access_token, "settings", "select=distractions,tracking,quick_blocks")).let { (it as? JsonArray)?.firstOrNull() as? JsonObject }
         return buildJsonObject {
             put("block_sets", sets)
             st?.get("distractions")?.let { put("distractions", it) }
             st?.get("tracking")?.let { put("tracking", it) }
+            st?.get("quick_blocks")?.let { put("quick_blocks", it) }
         }
     }
 
@@ -209,6 +212,29 @@ object ProfileSync {
             updatedAt = 0,
         )
     }
+
+    /**
+     * Quick blocks (settings.quick_blocks): one app or site blocked for a while from any device, each
+     * as a profile of its own that blocks all day until its end. Its id carries the end, so a sync drops
+     * it once ended even while Strict Mode is locked ([LockedMerge.quickEnded]).
+     */
+    fun quickProfiles(list: JsonArray?, now: Long = System.currentTimeMillis()): List<Profile> =
+        list.arr().mapNotNull { e ->
+            val q = e as? JsonObject ?: return@mapNotNull null
+            val kind = q.str("kind") ?: return@mapNotNull null
+            val value = q.str("id")?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val until = (q["until"] as? JsonPrimitive)?.longOrNull ?: return@mapNotNull null
+            if (until <= now) return@mapNotNull null
+            if (kind == "app" && !isPhoneApp(value)) return@mapNotNull null
+            toProfile(buildJsonObject {
+                put("id", "${LockedMerge.QUICK_PREFIX}$until:$kind:$value")
+                put("name", "Blocked for now")
+                put("enabled", true)
+                put("config", buildJsonObject {
+                    put("block", buildJsonArray { add(buildJsonObject { put("field", if (kind == "app") "app" else "domain"); put("op", "equals"); put("value", value) }) })
+                })
+            })
+        }
 
     /** Hide distractions, as far as an Android app can: close Shorts and Reels, switch feeds. */
     fun hideProfile(d: JsonObject?): Profile? {

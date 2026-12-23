@@ -150,10 +150,14 @@ function check() {
       <button type="button" class="btn tonal state" data-m="5">5 more min</button>
       <button type="button" class="btn tonal state" data-m="15">15 more min</button>
     </div>
-    <button type="button" class="btn filled state wide" id="close">Close ${esc(name)}</button>`
+    <button type="button" class="btn filled state wide" id="close">Close ${esc(name)}</button>
+    ${q.get('quick') === '1' ? '<button type="button" class="btn text state wide" id="tomorrow">Block it until tomorrow</button>' : ''}`
   document.title = 'Keep going? · Gatekeeper'
   app.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => bridge?.done(true, Number(b.dataset.m))))
   document.getElementById('close')!.onclick = () => bridge?.done(true)
+  // Block it until tomorrow (a quick block, on every device): told apart from Close by minutes -1.
+  const tm = document.getElementById('tomorrow')
+  if (tm) tm.onclick = () => bridge?.done(true, -1)
   // Esc or the window's X is "5 more min": it never closes the app by accident.
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); bridge?.done(true, 5) } }, true)
 }

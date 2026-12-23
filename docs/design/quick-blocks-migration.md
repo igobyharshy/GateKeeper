@@ -1,4 +1,4 @@
-# Quick blocks: proposed database change (NOT APPLIED)
+# Quick blocks: database change (APPLIED 23 Dec 2026 with the owner's OK, migration `quick_blocks`)
 
 Quick blocks block one app or site for a while (1 hour, until tomorrow) without editing a profile, on every device. Read from the live schema with the connector (read-only). Nothing here has been run. Apply only when the owner approves in that turn.
 

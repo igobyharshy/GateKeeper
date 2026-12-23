@@ -119,4 +119,23 @@ class ProfileSyncTest {
         assertTrue(!ProfileSync.isPhoneApp("victory.exe"))
         assertTrue(!ProfileSync.isPhoneApp("uwp:Microsoft.Photos"))
     }
+
+    /** Quick blocks: one profile each, blocking all day until its end; ended ones are dropped even while locked. */
+    @Test fun quickBlocksAreProfilesUntilTheirEnd() {
+        val now = 1_000_000L
+        val list = Store.json.parseToJsonElement(
+            """[{"kind":"app","id":"com.instagram.android","name":"Instagram","until":2000000},
+               {"kind":"site","id":"reddit.com","name":"reddit.com","until":2000000},
+               {"kind":"site","id":"x.com","name":"x.com","until":500000},
+               {"kind":"app","id":"steam.exe","name":"Steam","until":2000000}]"""
+        ) as kotlinx.serialization.json.JsonArray
+        val ps = ProfileSync.quickProfiles(list, now)
+        assertEquals(2, ps.size)
+        assertEquals(Item.Apps(listOf("com.instagram.android")), ps[0].items.single())
+        assertEquals(Item.Sites(listOf(SiteRule("domain", "equals", "reddit.com"))), ps[1].items.single())
+        assertTrue(ps.all { it.conditions.isEmpty() && it.pausedUntil == null && it.name == "Blocked for now" })
+        assertTrue(com.igobyharshy.gatekeeper.cloud.LockedMerge.quickEnded(ps[0].id, 2_000_000L))
+        assertTrue(!com.igobyharshy.gatekeeper.cloud.LockedMerge.quickEnded(ps[0].id, now))
+        assertTrue(!com.igobyharshy.gatekeeper.cloud.LockedMerge.quickEnded("p1", now))
+    }
 }

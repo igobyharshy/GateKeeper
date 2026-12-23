@@ -16,6 +16,7 @@ import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
+import { addQuick, quickMatch, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 import { allowOnlyBlocked, countWords, pruneCounts, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsCounted, scrollsLeft, stillIn, type CountHit } from '../../shared/limits'
 
 declare const chrome: any
@@ -100,6 +101,10 @@ interface State {
   lastIn?: Record<string, number>
   /** Posts, Reels and Shorts already counted today (each counts once a day). */
   seen?: { day: string; ids: string[] }
+  /** Quick blocks from any device (settings.quick_blocks). */
+  quick?: QuickBlock[]
+  /** The account's day start (minutes after midnight), for "Until tomorrow". */
+  dayStart?: number
   /** Sites the flow timer is never shown on ("Hide on this site"). */
   flowHidden?: string[]
   /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
@@ -319,7 +324,15 @@ async function enforceSafeSearch(st: State, tabId: number, url: string): Promise
 async function enforceTab(st: State, tabId: number, url: string, title?: string) {
   if (await enforceSafeSearch(st, tabId, url)) return
   if (await enforceAdult(st, tabId, url, title, st.pages?.[tabId])) return
-  if (!trackable(url) || !st.sets?.length) return
+  if (!trackable(url)) return
+  // Blocked for now (a quick block from any device), never the dashboard itself.
+  const q = url.startsWith(sb.WEB_APP_URL) ? null : quickMatch(st.quick, { url, domain: domainOf(url) })
+  if (q) {
+    await chrome.tabs.update(tabId, { url: `${BLOCK_PAGE}?u=${encodeURIComponent(url)}&k=quick&w=${q.until}` }).catch(() => {})
+    void reportBlock(st, url, 'Blocked for now', q.name)
+    return
+  }
+  if (!st.sets?.length) return
   const subject = subjectFor(url, title, st.pages?.[tabId])
   const verdicts = evaluate(st.sets, subject, st.usage ?? {}, new Date())
   const hit = verdicts.find((v) => v.blocked)
@@ -431,8 +444,12 @@ async function sync(force = false) {
       // A profile meant for other devices only counts as off in this browser.
       const sets = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
       st.sets = sets
-      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions').catch(() => [])
+      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions,quick_blocks,day_start_minute').catch(() => [])
       const st2: Partial<State> = { sets, setsAt: Date.now() }
+      if (prefs) {
+        st2.quick = st.quick = prefs.quick_blocks ?? []
+        st2.dayStart = prefs.day_start_minute ?? 0
+      }
       if (prefs?.appearance) st2.appearance = prefs.appearance as State['appearance']
       if (prefs) st2.strict = prefs.strict ?? null
       // Only rewrite when it changed, so YouTube/Instagram tabs don't redo their work every minute.
@@ -707,6 +724,25 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         const list = [...new Set([...(st.flowHidden ?? []), String(msg.site)])]
         await save({ flowHidden: list })
         return { ok: true }
+      }
+      case 'quickBlock': {
+        // Block this site for now, on every device: an hour, or until tomorrow.
+        const st = await load()
+        const s = await session(st)
+        if (!s) return { error: 'Sign in first.' }
+        const site = String(msg.site)
+        const until = msg.tomorrow ? untilTomorrow(st.dayStart ?? 0) : Date.now() + Math.max(1, Number(msg.minutes) || 60) * 60_000
+        try {
+          const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+          const quick = addQuick(cur?.quick_blocks, { kind: 'site', id: site, name: site, until })
+          await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+          st.quick = quick
+          await save({ quick })
+          await enforceAll(st)
+          return { until }
+        } catch (e: any) {
+          return { error: 'Couldn’t block it. Check your connection and try again.' }
+        }
       }
       case 'flowShow': {
         const st = await load()

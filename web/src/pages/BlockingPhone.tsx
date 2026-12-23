@@ -18,6 +18,7 @@ import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
 import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { ScrollSection } from '../blocking/Scrolling'
+import { QuickBlocksSection } from '../blocking/QuickBlocks'
 import { PAUSE_OFF, useProfileActions } from '../blocking/useProfileActions'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { Icon } from '../ui/Icon'
@@ -123,6 +124,7 @@ export default function BlockingPhone() {
       {!sel && active.length > 0 && <Fab icon="add" label="New profile" onClick={() => nav('/blocking/browser/new')} />}
 
       <div ref={strictRef}><StrictCard devices={strictDevices} onOpen={() => nav(STRICT_PATH)} /></div>
+      <QuickBlocksSection />
       {/* This phone's own: the flow timer, the check and scroll limits, ready before profiles load. */}
       <ScrollSection />
 

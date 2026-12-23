@@ -11,6 +11,8 @@ import { browserOfWindow, fmtDuration, machineOf } from '../../../shared/stats'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Dialog, Field, cx } from '../ui/kit'
+import { useQuickBlocks } from '../blocking/QuickBlocks'
+import { quickKind } from '../../../shared/quickBlocks'
 
 export interface ComputerApp { app: string; name: string; seconds: number }
 
@@ -156,6 +158,9 @@ export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
     return () => document.removeEventListener('mousedown', h)
   }, [open])
   const inSet = new Set(blockSets.filter((b) => b.config.block.some((r) => sameRule(r, rule))).map((b) => b.id))
+  const quick = useQuickBlocks()
+  // Only a whole app or site can be blocked for now (not a title or a page).
+  const canQuick = (rule.field === 'app' || rule.field === 'domain') && rule.op === 'equals'
   const add = async (id: string) => {
     setOpen(false)
     if (id === 'new') {
@@ -189,6 +194,12 @@ export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
             </button>
           ))}
           <button type="button" className="menu-item" onClick={() => add('new')}><Icon name="add" />New profile</button>
+          {canQuick && <>
+            <div className="menu-sep" role="separator" />
+            <span className="menu-label">Block for now, on every device</span>
+            <button type="button" className="menu-item" onClick={() => { setOpen(false); void quick.block(quickKind(rule.value), rule.value, label, false) }}><Icon name="timer" />For 1 hour</button>
+            <button type="button" className="menu-item" onClick={() => { setOpen(false); void quick.block(quickKind(rule.value), rule.value, label, true) }}><Icon name="today" />Until tomorrow</button>
+          </>}
         </div>
       )}
     </div>

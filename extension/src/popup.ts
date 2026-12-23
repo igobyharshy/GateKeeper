@@ -308,6 +308,30 @@ function wireQuick(st: any) {
   lens.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => void lock(Number(b.dataset.m))))
 }
 
+/** Block this site for now, on every device, without a profile: an hour or until tomorrow. */
+async function quickSite(web: string) {
+  const box = document.getElementById('quick-site')
+  if (!box) return
+  const tab = await send({ t: 'frontTab' })
+  let site = ''
+  try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
+  if (!site || (web && String(tab?.url).startsWith(web))) return
+  box.innerHTML = `<div class="section">Block ${esc(site)} for now</div>
+    <div class="qb-row"><button type="button" class="btn tonal state" data-q="60">For 1 hour</button><button type="button" class="btn tonal state" data-q="tomorrow">Until tomorrow</button></div>
+    <p class="small muted qb-note" role="status">On every device. Nothing else in your profiles changes.</p>`
+  box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) => (b.onclick = async () => {
+    const tomorrow = b.dataset.q === 'tomorrow'
+    box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((x) => (x.disabled = true))
+    const r = await send({ t: 'quickBlock', site, minutes: tomorrow ? 0 : 60, tomorrow })
+    const note = box.querySelector('.qb-note')!
+    if (r?.until) note.textContent = `${site} is blocked until ${new Date(r.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}, on every device.`
+    else {
+      note.textContent = r?.error ?? 'Couldn’t block it. Try again.'
+      box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((x) => (x.disabled = false))
+    }
+  }))
+}
+
 /** "Hide on this site" from the flow timer can be undone here, on the site it was hidden on. */
 async function flowHiddenLine(hidden: string[]) {
   const box = document.getElementById('flow-hidden')
@@ -336,6 +360,7 @@ async function render(refresh = false) {
         <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
     <div class="section first">Block from this page · tap a profile</div>
     <div id="blocking"></div>
+    <div id="quick-site"></div>
     ${quickHtml(st)}
     <div id="flow-hidden"></div>
     <div class="actions">
@@ -351,6 +376,7 @@ async function render(refresh = false) {
   blocking(st, document.getElementById('blocking')!)
   wireQuick(st)
   void flowHiddenLine(st.flowHidden ?? [])
+  void quickSite(st.web)
   document.getElementById('grant')?.addEventListener('click', async () => {
     await chrome.permissions.request({ origins: ['<all_urls>'] })
     render()

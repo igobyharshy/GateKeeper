@@ -15,6 +15,7 @@ import { normalizeBlockConfig, type BlockSet } from '../../shared/model'
 import { anyRuleMatches, describeRule } from '../../shared/rules'
 import { browserOfWindow } from '../../shared/stats'
 import { countWords, registerOpen, type CountHit } from '../../shared/limits'
+import { quickMatch, type QuickBlock } from '../../shared/quickBlocks'
 
 export interface AppWindow {
   /** Native window handle (opaque). */
@@ -115,15 +116,26 @@ export class Blocker {
   }
 
   /** What to do about the windows open right now. */
-  check(sets: BlockSet[], wins: AppWindow[], now: Date): Action {
+  check(sets: BlockSet[], wins: AppWindow[], now: Date, quick: QuickBlock[] = []): Action {
     const act: Action = { close: [], end: [], notices: [], blocked: [] }
     const live = appSets(sets)
-    if (!live.length) return act
+    if (!live.length && !quick.some((x) => x.kind === 'app' && x.until > now.getTime())) return act
     const t = now.getTime()
     const blockedApps = new Map<string, string>()
     for (const [app, r] of [...this.refused]) if (t - r.at > 15_000) this.refused.delete(app)
     for (const w of wins) {
       if (protectedApp(w.app)) continue
+      // Blocked for now (a quick block from any device).
+      const qb = quickMatch(quick, { app: w.app }, t)
+      if (qb) {
+        blockedApps.set(w.app, 'Blocked for now')
+        if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
+          act.blocked.push({ app: w.app, appName: w.appName, setName: 'Blocked for now', rule: 'You chose to block it for a while', allowanceMinutes: 0, usedS: 0, until: qb.until })
+        }
+        if (w.visible) act.close.push(w)
+        if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)
+        continue
+      }
       const r = this.refused.get(w.app)
       if (r) {
         blockedApps.set(w.app, r.hit.set.name)

@@ -19,6 +19,7 @@ import { useProfileActions } from '../blocking/useProfileActions'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Empty, Skeleton, Switch, cx, lastCount, lastHeight, rememberCount, rememberHeight, useNarrow } from '../ui/kit'
 import BlockingPhone from './BlockingPhone'
+import { QuickBlocksSection } from '../blocking/QuickBlocks'
 import { MoreMenu } from '../ui/Menu'
 
 // Phones get their own page (BlockingPhone.tsx); this one is the computer's.
@@ -103,6 +104,7 @@ function BlockingDesktop() {
     <>
       {head}
       <StrictRow innerRef={strictRef} />
+      <QuickBlocksSection desktop />
 
       <section className="col gap-8" aria-labelledby="profiles-h">
         <h2 className="sec-label" id="profiles-h">Profiles</h2>

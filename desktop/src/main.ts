@@ -15,6 +15,7 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
 import { strictLocked, type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
+import { activeQuick, addQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 type ProtectionSettings = { pause?: boolean }
 import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
@@ -121,7 +122,7 @@ function poll() {
   flowStep(sample && !ownWindow(sample) ? sample : null, idleMs >= AFK_MS, full, now)
 
   // The window list is only needed for background apps and app blocking.
-  const blocking = appSets(rules.sets).length > 0
+  const blocking = appSets(rules.sets).length > 0 || activeQuick(quick, now).some((x) => x.kind === 'app')
   if (locked || (!blocking && !rules.background.length)) {
     if (background.cur.size) enqueue(background.flush(now))
     return
@@ -135,7 +136,7 @@ function poll() {
   if (sample && idleMs < AFK_MS) inUse.push(sample)
   if (dt > 0 && blocker.count(rules.sets, inUse, dt, new Date(now))) allowanceDirty = true
   if (blocker.opened(rules.sets, sample && idleMs < AFK_MS ? sample : null, new Date(now))) allowanceDirty = true
-  const act = blocker.check(rules.sets, wins, new Date(now))
+  const act = blocker.check(rules.sets, wins, new Date(now), quick)
   for (const w of act.close) closeWindow(w)
   for (const p of act.end) endProcess(p.pid)
   // A closed app gets the block window; its notification is only for when the window can't show.
@@ -170,8 +171,10 @@ function stopTracking() {
 async function refreshRules(token: string) {
   const [sets, st] = await Promise.all([
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
-    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null }>(token, 'settings', 'select=tracking,strict,protection,appearance'),
+    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(token, 'settings', 'select=tracking,strict,protection,appearance,quick_blocks,day_start_minute'),
   ])
+  quick = st[0]?.quick_blocks ?? []
+  dayStart = st[0]?.day_start_minute ?? 0
   strict = st[0]?.strict ?? null
   protection = st[0]?.protection ?? null
   appearance = st[0]?.appearance ?? null
@@ -250,6 +253,9 @@ async function sync() {
 
 /** The account's Strict Mode, the 10-second pause setting and the dashboard's theme, as of the last sync. */
 let strict: StrictSettings | null = null
+/** Quick blocks from any device (settings.quick_blocks), and the account's day start for "until tomorrow". */
+let quick: QuickBlock[] = []
+let dayStart = 0
 let protection: ProtectionSettings | null = null
 let appearance: { theme?: string; accent?: string } | null = null
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
@@ -314,7 +320,7 @@ function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, str
   if (small && !small.isDestroyed() && small.webContents.getURL().indexOf(`/${page}.html`) < 0) { small.removeAllListeners('closed'); small.destroy(); small = null }
   if (!small || small.isDestroyed()) {
     const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-    const [w, h] = page === 'block' ? [440, 640] : page === 'check' ? [360, 340] : [400, 420]
+    const [w, h] = page === 'block' ? [440, 640] : page === 'check' ? [360, 392] : [400, 420]
     const at = opts.corner ? { x: area.x + area.width - w - 24, y: area.y + area.height - h - CHIP.h - 40 } : { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2) }
     small = new BrowserWindow({
       width: w, height: h, ...at, focusable: true,
@@ -435,6 +441,7 @@ ipcMain.on('gk:timer-menu', () => {
     until ? { label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }
       : strictLocked(strict) ? { label: 'Strict Mode is locked', enabled: false }
       : { label: `Lock for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
+    { label: 'Block it until tomorrow', enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
     { label: 'Hide for 15 minutes', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
     { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
     { type: 'separator' },
@@ -444,15 +451,31 @@ ipcMain.on('gk:timer-menu', () => {
 
 function showCheck(ask: FlowAsk) {
   asking = ask
-  openSmall('check', { appName: ask.appName, minutes: ask.minutes }, (ok, minutes) => {
+  openSmall('check', { appName: ask.appName, minutes: ask.minutes, quick: session ? 1 : 0 }, (ok, minutes) => {
     const a = asking
     asking = null
     if (!a) return
+    if (ok && minutes === -1) { flow.answer(a.app, null, Date.now()); void quickBlockApp(a.app, a.appName); return }
     if (ok && minutes) { flow.answer(a.app, minutes, Date.now()); return }
     // "Close it": the app closes as a blocked one does (politely, like its X).
     flow.answer(a.app, null, Date.now())
     if (ok) for (const w of windowList().filter((w) => w.app === a.app && w.visible)) closeWindow(w)
   }, { corner: true })
+}
+
+/** Blocks an app until tomorrow on every device (a quick block), then closes it here at once. */
+async function quickBlockApp(app: string, appName: string) {
+  const s = session
+  if (!s) return
+  const until = untilTomorrow(dayStart)
+  try {
+    const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+    quick = addQuick(cur?.quick_blocks, { kind: 'app', id: app, name: appName, until })
+    await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+    poll()
+  } catch {
+    notify('Couldn’t block it', 'Check your connection and try again.')
+  }
 }
 
 function setFlow(patch: Partial<FlowPrefs>) {
