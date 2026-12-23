@@ -141,7 +141,7 @@ export function PhoneStrictPane({ phone }: { phone: Device }) {
                 })}
               </div>
               {method === 'cooldown' && (!keepsPin || picked) && (
-                <div className="col gap-8"><span className="t-ls c-muted">How long</span>
+                <div className="col gap-8"><span className="t-ls c-muted">Wait before it unlocks</span>
                   <div className="row gap-8 wrap">{[...WAIT_CHOICES, 120].map((n) => <Chip key={n} sel={wait === n} onClick={() => setWait(n)}>{lengthWords(n)}</Chip>)}</div>
                 </div>
               )}

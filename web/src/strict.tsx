@@ -383,7 +383,7 @@ export function StrictSection() {
           ))}
         </div>
         {draft.method === 'cooldown' && (
-          <div className="col gap-8"><span className="t-ls c-muted">How long</span>
+          <div className="col gap-8"><span className="t-ls c-muted">Wait before it unlocks</span>
             <div className="row gap-8 wrap">{WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => editable && set({ cooldownMinutes: n })}>{n} min</Chip>)}</div>
           </div>
         )}

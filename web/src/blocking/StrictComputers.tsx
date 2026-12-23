@@ -155,7 +155,7 @@ function MethodMore(p: StrictComputersProps) {
     case 'cooldown':
       return (
         <div className="sx-more">
-          <span className="sx-more-label" id="sx-wait">How long</span>
+          <span className="sx-more-label" id="sx-wait">Wait before it unlocks</span>
           <div className="sx-grid" role="group" aria-labelledby="sx-wait">
             {WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => p.onSet({ cooldownMinutes: n })}>{n} min</Chip>)}
           </div>
