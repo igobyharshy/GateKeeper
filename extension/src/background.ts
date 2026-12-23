@@ -708,6 +708,11 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         await save({ flowHidden: list })
         return { ok: true }
       }
+      case 'flowShow': {
+        const st = await load()
+        await save({ flowHidden: (st.flowHidden ?? []).filter((x) => x !== String(msg.site)) })
+        return { ok: true }
+      }
       case 'frontTab': {
         // The popup on a phone can open as a page of its own: it asks which site you were on.
         const web = (t: any) => !!t && trackable(t.url) && !t.incognito
@@ -726,6 +731,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return {
           signedIn: !!st.session,
           email: st.session?.user.email,
+          flowHidden: st.flowHidden ?? [],
           browser: BROWSER.name,
           version: VERSION,
           today: st.today?.day === localDay() ? st.today.sites : {},

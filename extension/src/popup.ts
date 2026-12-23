@@ -308,6 +308,21 @@ function wireQuick(st: any) {
   lens.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => void lock(Number(b.dataset.m))))
 }
 
+/** "Hide on this site" from the flow timer can be undone here, on the site it was hidden on. */
+async function flowHiddenLine(hidden: string[]) {
+  const box = document.getElementById('flow-hidden')
+  if (!box || !hidden.length) return
+  const tab = await send({ t: 'frontTab' })
+  let site = ''
+  try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
+  if (!hidden.includes(site)) return
+  box.innerHTML = `<div class="flow-off small"><span class="grow">The flow timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
+  document.getElementById('flow-show')!.onclick = async () => {
+    await send({ t: 'flowShow', site })
+    box.innerHTML = ''
+  }
+}
+
 async function render(refresh = false) {
   const st = await send({ t: 'status' })
   if (!st) return
@@ -322,6 +337,7 @@ async function render(refresh = false) {
     <div class="section first">Block from this page · tap a profile</div>
     <div id="blocking"></div>
     ${quickHtml(st)}
+    <div id="flow-hidden"></div>
     <div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
       <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>
@@ -334,6 +350,7 @@ async function render(refresh = false) {
 
   blocking(st, document.getElementById('blocking')!)
   wireQuick(st)
+  void flowHiddenLine(st.flowHidden ?? [])
   document.getElementById('grant')?.addEventListener('click', async () => {
     await chrome.permissions.request({ origins: ['<all_urls>'] })
     render()

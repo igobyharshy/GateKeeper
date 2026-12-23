@@ -15,6 +15,8 @@ window.chrome = { runtime: { sendMessage: async (m) => {
   if (m.t === 'status') return window.__status;
   if (m.t === 'quickStrict') { window.__locked = m.minutes; return { until: Date.now() + m.minutes * 60000 } }
   if (m.t === 'activeDetails' || m.t === 'details') return null;
+  if (m.t === 'frontTab') return { id: 1, url: 'https://www.youtube.com/watch?v=x' };
+  if (m.t === 'flowShow') { window.__shown = m.site; return { ok: true } }
   return { ok: true };
 } }, permissions: { contains: async () => true }, storage: { local: { get: async () => ({}), set: async () => {} } },
   tabs: { query: async () => [{ id: 1, url: 'https://www.youtube.com/watch?v=x' }] } };
@@ -45,5 +47,14 @@ with sync_playwright() as p:
         check(f"{name}: locked for the picked length", pg.evaluate("window.__locked") == 60)
         pg.screenshot(path=f"{OUT}/{name}_locked.png", full_page=True)
         pg.close()
+    # The flow timer hidden on this site: the popup says so and brings it back.
+    pg = b.new_page(viewport={"width": 384, "height": 600}, device_scale_factor=2)
+    pg.add_init_script(STUB % json.dumps(status(flowHidden=["youtube.com"])))
+    pg.goto(POP); pg.wait_for_timeout(800)
+    check("hidden timer: the popup says so", "flow timer is hidden on youtube.com" in pg.locator("#flow-hidden").inner_text())
+    pg.screenshot(path=f"{OUT}/popup_flow_hidden.png", full_page=True)
+    pg.click("#flow-show"); pg.wait_for_timeout(200)
+    check("hidden timer: Show it brings it back", pg.evaluate("window.__shown") == "youtube.com" and pg.locator("#flow-hidden").inner_text() == "")
+    pg.close()
     b.close()
 sys.exit(1 if fails else 0)

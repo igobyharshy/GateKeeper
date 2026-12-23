@@ -805,7 +805,7 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
           <span className="t-ts">Limits</span>
           <div className="row gap-12">
             <span className="t-bl grow">Opens a day</span>
-            <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked} onChange={(opens) => setPhone({ ...phone, opens })} />
+            <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && (phone.opens ?? 0) - 1 < 1} raiseLocked={locked && (phone.opens ?? 0) > 0} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
           {/* Scrolls a day (Build 50): the profile's apps together; each post, Reel or full swipe counts once.
               A profile that already has Reels or posts limits keeps them, where they can be lowered or taken out. */}
