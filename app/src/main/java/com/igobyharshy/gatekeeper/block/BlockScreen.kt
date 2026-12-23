@@ -71,6 +71,7 @@ fun BlockScreen(
     seconds: Int,
     quick: QuickStrict? = null,
     startOpen: Boolean = false,
+    onUnblock: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     var whyOpen by remember { mutableStateOf(false) }
@@ -121,6 +122,8 @@ fun BlockScreen(
                     Text(if (whyOpen) "Hide details" else "Why was this blocked?")
                 }
             }
+            // A block you started yourself (timer or check), outside Strict Mode: undo it right here.
+            if (onUnblock != null) TextButton(onClick = onUnblock, modifier = Modifier.heightIn(min = 48.dp)) { Text("Unblock it") }
             if (ui != null) QuickStrictSlot(ui)
             // Close fills up during the countdown, like Continue on the pause.
             CountdownButton("Close", seconds, tonal = ui != null, onClick = onClose)

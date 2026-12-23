@@ -71,10 +71,13 @@ function block() {
         <div class="lens" id="qs-lens" role="group" aria-label="Lock for" hidden style="margin-top:8px">
           ${LENGTHS.map((m) => `<button type="button" class="state${m === minutes ? ' sel' : ''}" data-m="${m}">${lengthWords(m)}</button>`).join('')}
         </div></div>` : ''}
+      ${q.get('unblock') === '1' ? '<button type="button" class="btn text state" id="unblock">Unblock it</button>' : ''}
       <button type="button" class="btn ${quickOffered ? 'tonal' : 'filled'} has-icon state" id="back">${icon('back')}Go back</button>
     </div>
     <p class="err" id="err" role="alert"></p>`
   document.title = `${name} is blocked · Gatekeeper`
+  const un = document.getElementById('unblock')
+  if (un) un.onclick = () => bridge?.done(true, -2)
   const back = document.getElementById('back')!
   back.onclick = () => bridge?.done(false)
   back.focus()

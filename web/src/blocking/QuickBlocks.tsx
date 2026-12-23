@@ -1,6 +1,8 @@
 // Quick blocks: one app or site blocked for an hour or until tomorrow, on every device, without editing a
 // profile. Added from an app's Block menu, the extension popup, and the Windows timer and check; listed
 // on Blocking as "Blocked for now" with Unblock, which the database refuses while Strict Mode is locked.
+// In the phone app the same list also holds this phone's own blocks from the flow timer and the 30-minute
+// check (blocking/Scrolling.tsx useFocus), so every "block it for now" is undone in one place.
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
 import { useStore } from '../store'
@@ -9,6 +11,8 @@ import { LOCK_WHY } from '../strictLock'
 import { activeQuick, addQuick, removeQuick, untilTomorrow, type QuickBlock } from '../../../shared/quickBlocks'
 import { Icon } from '../ui/Icon'
 import { Btn } from '../ui/kit'
+import { AppMark } from '../ui/AppMark'
+import { useFocus } from './Scrolling'
 
 const at = (ms: number) => {
   const d = new Date(ms)
@@ -39,29 +43,46 @@ export function useQuickBlocks() {
   }
 }
 
-/** Blocking › Blocked for now: only there while something is blocked; each row says until when. */
-export function QuickBlocksSection({ desktop = false }: { desktop?: boolean }) {
+/** One row of Blocked for now: an account quick block, or (phone app) this phone's own from the timer or the check. */
+interface Row { key: string; name: string; app?: string; site: boolean; until: number; sub: string; locked: boolean; unblock: () => void }
+
+/**
+ * Blocking › Blocked for now: only there while something is blocked; each row says until when and can be
+ * unblocked (after the same short pause as turning a profile off), except while Strict Mode is locked.
+ */
+export function QuickBlocksSection({ desktop = false, pauseFor }: { desktop?: boolean; pauseFor: (title: string, line: string, run: () => void) => void }) {
   const { list, unblock } = useQuickBlocks()
   const { locked } = useLock()
+  const focus = useFocus()
+  const here = focus.value
+  const rows: Row[] = [
+    ...list.map((q) => ({ key: `${q.kind}:${q.id}`, name: q.name, app: q.kind === 'app' ? q.id : undefined, site: q.kind === 'site', until: q.until,
+      sub: `Until ${at(q.until)} · every device`, locked, unblock: () => void unblock(q) })),
+    ...(here?.apps ?? []).filter((a) => a.until && a.untilWords && !list.some((q) => q.id === a.pkg)).map((a) => ({
+      key: `phone:${a.pkg}`, name: a.label, app: a.pkg, site: false, until: a.until!,
+      sub: `${a.untilWords![0].toUpperCase()}${a.untilWords!.slice(1)} · this phone`, locked: here!.locked, unblock: () => focus.set({ unblock: a.pkg }) })),
+  ].sort((a, b) => a.until - b.until)
   // Rows leave on their own when their time is up.
   const [, tick] = useState(0)
   useEffect(() => {
-    if (!list.length) return
-    const next = Math.min(...list.map((q) => q.until)) - Date.now() + 500
+    if (!rows.length) return
+    const next = Math.min(...rows.map((r) => r.until)) - Date.now() + 500
     const t = setTimeout(() => tick((n) => n + 1), Math.max(1000, Math.min(next, 2 ** 31 - 1)))
     return () => clearTimeout(t)
-  }, [list])
-  if (!list.length) return null
-  const unblockBtn = (q: QuickBlock) => <Btn kind="text" disabled={locked} title={locked ? LOCK_WHY : undefined} onClick={() => void unblock(q)}>Unblock</Btn>
+  })
+  if (!rows.length) return null
+  const ask = (r: Row) => pauseFor(`Unblock ${r.name}`, 'A short pause before you unblock it.', r.unblock)
+  const btn = (r: Row) => <Btn kind="text" disabled={r.locked} title={r.locked ? LOCK_WHY : undefined} onClick={() => ask(r)}>Unblock</Btn>
+  const lead = (r: Row) => (r.app ? <AppMark label={r.name} app={r.app} size={desktop ? 24 : 40} /> : <Icon name="globe" />)
   if (desktop) return (
     <section className="col gap-8" aria-labelledby="quick-h">
       <h2 className="sec-label" id="quick-h">Blocked for now</h2>
       <div className="rows">
-        {list.map((q) => (
-          <div key={`${q.kind}:${q.id}`} className="r lrow">
-            <span className="lead-icon"><Icon name={q.kind === 'app' ? 'apps' : 'globe'} /></span>
-            <span className="text"><span className="t-bl">{q.name}</span><span className="t-bs c-muted">Until {at(q.until)} · every device</span></span>
-            <span className="end">{unblockBtn(q)}</span>
+        {rows.map((r) => (
+          <div key={r.key} className="r lrow">
+            <span className="lead-icon">{lead(r)}</span>
+            <span className="text"><span className="t-bl">{r.name}</span><span className="t-bs c-muted">{r.locked ? 'Strict Mode keeps it blocked' : r.sub}</span></span>
+            <span className="end">{btn(r)}</span>
           </div>
         ))}
       </div>
@@ -71,15 +92,13 @@ export function QuickBlocksSection({ desktop = false }: { desktop?: boolean }) {
     <section className="col" aria-labelledby="quick-h">
       <div className="sec-head"><h2 id="quick-h">Blocked for now</h2></div>
       <div className="lgroup">
-        {list.map((q) => (
-          <div key={`${q.kind}:${q.id}`} className="lrow two">
+        {rows.map((r) => (
+          <div key={r.key} className="lrow two">
             <span className="lrow-main" role="presentation">
-              <span className="lrow-lead box"><Icon name={q.kind === 'app' ? 'apps' : 'globe'} /></span>
-              <span className="lrow-text"><span className="lrow-title">{q.name}</span><span className="lrow-sub">Until {at(q.until)} · every device</span></span>
+              <span className={r.app ? 'lrow-lead' : 'lrow-lead box'}>{lead(r)}</span>
+              <span className="lrow-text"><span className="lrow-title">{r.name}</span><span className="lrow-sub">{r.locked ? 'Strict Mode keeps it blocked' : r.sub}</span></span>
             </span>
-            <span className="lrow-trail">
-              {unblockBtn(q)}
-            </span>
+            <span className="lrow-trail">{btn(r)}</span>
           </div>
         ))}
       </div>

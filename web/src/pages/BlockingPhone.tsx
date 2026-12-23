@@ -124,7 +124,7 @@ export default function BlockingPhone() {
       {!sel && active.length > 0 && <Fab icon="add" label="New profile" onClick={() => nav('/blocking/browser/new')} />}
 
       <div ref={strictRef}><StrictCard devices={strictDevices} onOpen={() => nav(STRICT_PATH)} /></div>
-      <QuickBlocksSection />
+      <QuickBlocksSection pauseFor={pauseFor} />
       {/* This phone's own: the flow timer, the check and scroll limits, ready before profiles load. */}
       <ScrollSection />
 

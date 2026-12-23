@@ -136,7 +136,7 @@ function wireQuick(q: Quick | undefined) {
   paint()
 }
 
-function render(o: { title: string; headline: string; where: string; rows: string[]; quick?: Quick }) {
+function render(o: { title: string; headline: string; where: string; rows: string[]; quick?: Quick; unblock?: string; unblockUrl?: string }) {
   const app = document.getElementById('app')!
   app.innerHTML = `
     <div class="badge cookie">${icon('shield')}</div>
@@ -145,11 +145,19 @@ function render(o: { title: string; headline: string; where: string; rows: strin
     <div class="rows why">${o.rows.join('')}</div>
     <div class="acts">
       ${quickHtml(o.quick)}
+      ${o.unblock ? `<button type="button" class="btn text big state" id="unblock">Unblock it</button>` : ''}
       <button type="button" class="btn tonal big state" id="back">${icon('back')}${canBack() ? 'Go back' : 'Close tab'}</button>
     </div>
     <p class="err" id="err" role="alert"></p>`
   document.getElementById('back')!.onclick = () => void goBack()
   wireQuick(o.quick)
+  const un = document.getElementById('unblock') as HTMLButtonElement | null
+  if (un && o.unblock) un.onclick = async () => {
+    un.disabled = true
+    const r = await chrome.runtime.sendMessage({ t: 'quickUnblock', site: o.unblock }).catch(() => ({ error: 'Couldn’t unblock it.' }))
+    if (r?.error) { un.disabled = false; document.getElementById('err')!.textContent = r.error; return }
+    location.replace(o.unblockUrl ?? '')
+  }
   document.title = o.title
 }
 
@@ -194,6 +202,9 @@ async function main() {
       where: esc(host),
       rows: [row('Blocked for now', 'You chose to block this site for a while'), row(whenText(w), 'When')],
       quick: info?.quick,
+      // Outside Strict Mode a block you chose can be undone here.
+      unblock: info?.quick?.locked ? undefined : q.get('q') ?? undefined,
+      unblockUrl: url,
     })
     if (w) {
       const wait = w - Date.now() + 2000

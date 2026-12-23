@@ -523,8 +523,11 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
         // 1. Block screen first, as fast as possible.
         val settings = store.current.settings
+        // Blocked from the timer or the check: outside Strict Mode it can be undone from the block screen.
+        val ownPkg = d.label.removePrefix("quick|").takeIf { d.label.startsWith("quick|") && !store.current.strict.isLocked() }
+        val unblock = ownPkg?.let { p -> { worker.post { FocusPrefs.unblock(this, p) }; Unit } }
         main.postAtFrontOfQueue {
-            overlay.show(d.reason, settings.blockCountdownSeconds, settings.blockHeadline, settings.showWhy)
+            overlay.show(d.reason, settings.blockCountdownSeconds, settings.blockHeadline, settings.showWhy, unblock)
             if (!overlay.isShowing) overlayUp = false
         }
         // 2. One Back inside the app (closes the search or page that matched), then

@@ -16,7 +16,7 @@ import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
-import { addQuick, quickMatch, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+import { addQuick, quickMatch, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 import { allowOnlyBlocked, countWords, pruneCounts, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsCounted, scrollsLeft, stillIn, type CountHit } from '../../shared/limits'
 
 declare const chrome: any
@@ -328,7 +328,7 @@ async function enforceTab(st: State, tabId: number, url: string, title?: string)
   // Blocked for now (a quick block from any device), never the dashboard itself.
   const q = url.startsWith(sb.WEB_APP_URL) ? null : quickMatch(st.quick, { url, domain: domainOf(url) })
   if (q) {
-    await chrome.tabs.update(tabId, { url: `${BLOCK_PAGE}?u=${encodeURIComponent(url)}&k=quick&w=${q.until}` }).catch(() => {})
+    await chrome.tabs.update(tabId, { url: `${BLOCK_PAGE}?u=${encodeURIComponent(url)}&k=quick&w=${q.until}&q=${encodeURIComponent(q.id)}` }).catch(() => {})
     void reportBlock(st, url, 'Blocked for now', q.name)
     return
   }
@@ -742,6 +742,23 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           return { until }
         } catch (e: any) {
           return { error: 'Couldn’t block it. Check your connection and try again.' }
+        }
+      }
+      case 'quickUnblock': {
+        // Undo a block-for-now early (from its block page). The database refuses it while Strict Mode is locked.
+        const st = await load()
+        const s = await session(st)
+        if (!s) return { error: 'Sign in first.' }
+        if (strictLocked(st.strict)) return { error: 'Strict Mode keeps it blocked.' }
+        try {
+          const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+          const quick = removeQuick(cur?.quick_blocks, 'site', String(msg.site))
+          await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+          st.quick = quick
+          await save({ quick })
+          return { ok: true }
+        } catch {
+          return { error: 'Couldn’t unblock it. Check your connection and try again.' }
         }
       }
       case 'flowShow': {

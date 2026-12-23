@@ -104,7 +104,7 @@ function BlockingDesktop() {
     <>
       {head}
       <StrictRow innerRef={strictRef} />
-      <QuickBlocksSection desktop />
+      <QuickBlocksSection desktop pauseFor={acts.pauseFor} />
 
       <section className="col gap-8" aria-labelledby="profiles-h">
         <h2 className="sec-label" id="profiles-h">Profiles</h2>

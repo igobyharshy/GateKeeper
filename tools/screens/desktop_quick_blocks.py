@@ -15,7 +15,24 @@ def check(n, ok, extra=""):
 H = 3_600_000
 QUICK = [{"kind": "site", "id": "reddit.com", "name": "reddit.com", "until": NOW_MS + H}, {"kind": "app", "id": "steam.exe", "name": "Steam", "until": NOW_MS + 9 * H}]
 
-def open_page(b, path, quick=None, strict=None, dark=False, wait=".page-head"):
+def through_pause(page):
+    """Unblock waits behind the short pause (when it's on): wait it out, then Continue."""
+    page.wait_for_timeout(400)
+    go = page.locator("button", has_text=re.compile(r"^Continue"))
+    if go.count():
+        page.wait_for_timeout(10_500)
+        go.first.click()
+    page.wait_for_timeout(500)
+
+FOCUS_JS = """(() => { let s = { checkOn: true, checkMinutes: 30, checkSkip: [], locked: false, tomorrow: %d,
+  apps: [{ pkg: 'com.google.android.youtube', label: 'YouTube', until: %d, untilWords: 'until tomorrow' }] };
+  window.__unblocked = [];
+  const add = () => { const g = window.GatekeeperAndroid; if (!g) return setTimeout(add, 0);
+    g.getFocus = () => JSON.stringify(s);
+    g.setFocus = (j) => { const o = JSON.parse(j); if (o.unblock) { window.__unblocked.push(o.unblock); s = { ...s, apps: s.apps.filter((a) => a.pkg !== o.unblock) } } return JSON.stringify(s) } };
+  add() })();"""
+
+def open_page(b, path, quick=None, strict=None, dark=False, wait=".page-head", phone=False):
     state = {k: copy.deepcopy(FX[k]) for k in ("devices", "categories", "block_sets", "phone_profiles")}
     s = dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})
     if quick is not None: s["quick_blocks"] = quick
@@ -23,18 +40,20 @@ def open_page(b, path, quick=None, strict=None, dark=False, wait=".page-head"):
     state["settings"] = [s]
     state["usage_events"] = FX["events"]
     writes = []
-    ctx = b.new_context(viewport={"width": 1280, "height": 900}, timezone_id="Asia/Calcutta")
+    ctx = b.new_context(viewport={"width": 412, "height": 915} if phone else {"width": 1280, "height": 900}, timezone_id="Asia/Calcutta", device_scale_factor=2 if phone else 1)
     h = handle(state)
     def spy(route):
         r = route.request
         if r.method == "PATCH" and "/rest/v1/settings" in r.url: writes.append(json.loads(r.post_data or "{}"))
         return h(route)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), spy)
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "false", json.dumps("x"), "false", "false", "false"))
+    em = "true" if phone else "false"
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), em, json.dumps("x"), "false", "false", em))
+    if phone: ctx.add_init_script(FOCUS_JS % (NOW_MS + 15 * H, NOW_MS + 15 * H))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
-    page.goto(BASE + path)
+    page.goto(BASE + path + ("?embed=android" if phone else ""))
     if wait: page.wait_for_selector(wait, timeout=10000)
     page.wait_for_timeout(800)
     return ctx, page, writes, errs
@@ -49,9 +68,20 @@ with sync_playwright() as p:
     rows = page.locator("section:has(#quick-h) .lrow")
     check("two rows, with until when", rows.count() == 2 and "Until" in rows.first.inner_text(), rows.all_inner_texts() if rows.count() else "")
     page.mouse.move(0, 0); page.screenshot(path=f"{OUT}/blocked_for_now.png")
-    rows.first.locator("button", has_text="Unblock").click(); page.wait_for_timeout(500)
+    rows.first.locator("button", has_text="Unblock").click(); through_pause(page)
     check("Unblock writes the list without it", writes and [q["id"] for q in writes[-1].get("quick_blocks", [])] == ["steam.exe"], str(writes[-1:]))
     check("no page errors", not errs, str(errs))
+    ctx.close()
+    # 1b. In the phone app the same list also holds this phone's own block from the 30-minute check.
+    ctx, page, writes, errs = open_page(b, "/blocking", quick=QUICK, phone=True, wait="#quick-h")
+    rows = page.locator("section:has(#quick-h) .lrow")
+    texts = rows.all_inner_texts() if rows.count() else []
+    check("phone: check block listed with account ones", rows.count() == 3 and any("YouTube" in t and "this phone" in t for t in texts), str(texts))
+    page.screenshot(path=f"{OUT}/blocked_for_now_phone.png")
+    rows.filter(has_text="YouTube").locator("button", has_text="Unblock").click(); through_pause(page)
+    check("phone: Unblock ends the phone's block", page.evaluate("window.__unblocked") == ["com.google.android.youtube"] and rows.count() == 2, str(page.evaluate("window.__unblocked")))
+    check("phone: no longer under While you scroll", page.locator("text=Blocked until tomorrow").count() == 0)
+    check("phone: no page errors", not errs, str(errs))
     ctx.close()
     # 2. Locked: Unblock can't be pressed.
     ctx, page, writes, errs = open_page(b, "/blocking", quick=QUICK, strict={"enabled": True, "method": "cooldown", "cooldownMinutes": 15, "unlockMinutes": 15}, dark=True)
