@@ -469,6 +469,7 @@ html.tree-dragging, html.tree-dragging * { cursor: grabbing !important; user-sel
 }
 
 .strict-row { width: 100%; text-align: left; border: 0; color: inherit; font: inherit; }
+.strict-row > .col > .t-tm { font: var(--md-sys-typescale-title-medium); letter-spacing: var(--md-sys-typescale-title-medium-tracking); }
 
 /* ---------- Build 29 ---------- */
 /* Strict Mode: every device as one list; on a computer the picked one shows beside it. */

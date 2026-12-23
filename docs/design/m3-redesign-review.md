@@ -87,3 +87,33 @@ the brief requires (plain M3, Roboto). Contrast and hit areas unchanged (pass).
 | G2 | P1 | 4 | Block page (extension), Quick Strict | The split button's halves are 48 and 56 tall | Both halves 56 (M3 medium), matching "Close tab" |
 | G3 | P2 | 4 | Extension popup | Status labels ("Off", "12m left") are 20 px square tags; the dashboard uses 24 px pill badges | Pill badges, label-medium |
 | G4 | P2 | 4 | Partners, Blocking (PC), Settings | List section headers are three colours and two sizes (on-surface label-large, on-surface-variant title-small, primary title-small) | One M3 list subheader: title-small in primary, everywhere |
+
+## Round 3: dark mode, editors, sign-in, keyboard, reduced motion
+
+Surfaces: sign-in, the profile editors (phone and browser), the week view, Settings → Devices and
+Hide on YouTube, all in dark at 1280 and 400 (Android embed); the 900 px navigation rail; menus
+open on PC and phone; the pause screen before changing a profile; keyboard focus through the
+Blocking page with reduced motion on.
+
+| # | Heuristic | Score | Key issue |
+|---|---|---|---|
+| 1 | Visibility of system status | 3 | |
+| 2 | Match system / real world | 3 | |
+| 3 | User control and freedom | 3 | |
+| 4 | Consistency and standards | 3 | H1, H2 → 4 |
+| 5 | Error prevention | 3 | |
+| 6 | Recognition rather than recall | 3 | |
+| 7 | Flexibility and efficiency | 3 | |
+| 8 | Aesthetic and minimalist | 3 | |
+| 9 | Error recovery | 3 | |
+| 10 | Help and documentation | 3 | |
+| **Total** | | **30/40** | Good (no P0 left; the focus ring, reduced motion and rail hold up) |
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| H1 | P1 | 4 | Sign-in (and the moment before settings load) | Signed out, the app applied the default "system" theme and wrote it back to local storage: a dark-mode user signing out got a light sign-in page and lost the saved choice for the next start | The default appearance is read from what this browser last used (`gk-theme`, `gk-accent`), the same values `index.html` paints with |
+| H2 | P2 | 4 | Blocking, Strict Mode card | The card's title was title-small (14) while the list rows under it use body-large (16), so the card read as less important than its children | Card title is title-medium (16, 500) |
+
+Checked and fine: the focus ring (3 px secondary, 2 px offset) shows on nav items, buttons and
+switches in dark; reduced motion turns off ripples, springs and the pause fill; menus are 48 px
+items on a 4 px corner; the rail is 96 px with the 56×32 indicator.
