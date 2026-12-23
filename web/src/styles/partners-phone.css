@@ -3,7 +3,7 @@
 
 :root {
   /* A gentle spring (about 1.5% overshoot, settles by ~70%) for sheets and anything interruptible. */
-  --pp-spring: linear(0, 0.07 3%, 0.25 8%, 0.52 15%, 0.76 23%, 0.91 32%, 0.985 42%, 1.012 52%, 1.015 60%, 1.006 75%, 1);
+  --pp-spring: var(--md-sys-motion-spring-default-spatial);
   --pp-press: 100ms;     /* tap feedback: 80-120 ms */
   --pp-small: 180ms;     /* small state changes: 150-200 ms */
   --pp-sheet: 320ms;     /* sheets: 250-350 ms */

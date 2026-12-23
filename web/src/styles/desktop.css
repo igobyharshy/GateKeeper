@@ -111,7 +111,7 @@
   .apd-pane .pick-row:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 
   /* ── Blocking (desktop sweep) ── */
-  :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; }
+  :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; --skel-cat-row: 41px; }
   /* Skeleton rows in the PC's row sizes (the phone's are in phone.css). */
   .skel-list { display: flex; flex-direction: column; gap: 2px; }
   .skel-list > .skeleton { height: 64px; border-radius: var(--r-xs); }
@@ -243,3 +243,10 @@
   .cat-node { position: relative; }
   .cat-node .grip { position: absolute; left: calc(-1 * var(--space-1)); top: 50%; transform: translateY(-50%); }
 }
+
+/* M3 fade-through between the sidebar's destinations: the new page fades in and settles 8 px up, quickly
+   (seen many times a day, so short and opacity-led). The sidebar never moves. */
+@media (min-width: 861px) {
+  .content.page-fade > * { animation: md-fade-through var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-emphasized-decelerate); }
+}
+@keyframes md-fade-through { 0% { opacity: 0; transform: translateY(8px); } 30% { opacity: 0; } }

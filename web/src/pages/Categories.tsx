@@ -97,9 +97,10 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
   const nested = categories.some((c) => c.parent_id && catIndex.byId.has(c.parent_id))
   const dragging = state?.id ?? null
   const inside = useMemo(() => (dragging ? descendantsOf(dragging, catIndex.children) : new Set<string>()), [dragging, catIndex])
-  if (narrow && !loaded) return (
+  // Until the categories load, the tree keeps the height it had last time, so nothing under it moves.
+  if (!loaded) return (
     <div className="cat-tree">
-      <div className="row t-bs c-muted" style={{ padding: '6px 8px' }}><span className="grow" /><span>Last 7 days</span></div>
+      <div className="row t-bs c-muted cat-tree-head" style={narrow ? { padding: '6px 8px' } : undefined}><span className="grow" /><span>Last 7 days</span></div>
       <Skeleton variant="box" height={`calc(${lastCount('categories', 10)} * var(--skel-cat-row) + var(--space-1))`} />
     </div>
   )
