@@ -49,3 +49,41 @@ Dashboard, Blocking, Settings, Strict; **0.043 on Categories** (F6).
 | F4 | P2 | 1 | Every PC page change | No transition between pages on a PC; the phone fades through | M3 fade-through between top-level pages on a PC, short and transform-free |
 | F5 | P2 | 8 | PC lists (Settings sections, Blocking rows, Strict devices) | Supporting lines use body-small (12) where M3 list items use body-medium (14) | Row supporting text → body-medium on lists that are M3 list items |
 | F6 | P2 | 1 | Categories (PC) | Layout shifts 0.043 while it loads | Skeleton heights to match the M3 field and row sizes |
+
+Shape and polish: all six fixed. The rule builder is one dense 40 px row on a PC (56 on a phone);
+rating chips select like every M3 filter chip with the coloured dot kept; time boxes are M3 outlined
+fields; a new section on a PC fades through (opacity-led, 250 ms, nothing moves within a section); PC
+list rows use body-large headlines with body-medium supporting text; Categories keeps its tree height
+while loading (layout shift 0.043 → 0.0004).
+
+## Round 2
+
+⚠️ DEGRADED: single-context (subagents not allowed by the repo's CLAUDE.md)
+
+Scope: what round 1 didn't look at: dialogs and sheets, menus, Partners on both devices, the pause
+screen, and the extension (popup and block page, light and dark, rendered from `extension/dist` with a
+stubbed browser API).
+
+| # | Heuristic | Score | Key issue |
+|---|---|---|---|
+| 1 | Visibility of system status | 3 | |
+| 2 | Match system / real world | 3 | |
+| 3 | User control and freedom | 2 | G1 → 3: the PC's confirm dialog has no surface, so Cancel and Delete float over the page |
+| 4 | Consistency and standards | 3 | G2, G3, G4 → 4 |
+| 5 | Error prevention | 3 | |
+| 6 | Recognition rather than recall | 3 | |
+| 7 | Flexibility and efficiency | 3 | |
+| 8 | Aesthetic and minimalist | 3 | |
+| 9 | Error recovery | 3 | |
+| 10 | Help and documentation | 3 | |
+| **Total** | | **29/40** | Good (new surfaces reviewed; round 1's fixes hold) |
+
+Detector: the same false positives as round 1, plus "overused font: Roboto" in the extension, which
+the brief requires (plain M3, Roboto). Contrast and hit areas unchanged (pass).
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| G1 | P0 | 3 | Every Confirm on a PC (Delete category, Delete profile, Stop sharing…) | `.confirm` was only ever styled for phones: on a PC the title and buttons sit on the scrim with no dialog behind them | M3 basic dialog for every device in base.css: 28 corner, surface-container-high, headline-small, text-button actions at the end; phones keep the bottom sheet |
+| G2 | P1 | 4 | Block page (extension), Quick Strict | The split button's halves are 48 and 56 tall | Both halves 56 (M3 medium), matching "Close tab" |
+| G3 | P2 | 4 | Extension popup | Status labels ("Off", "12m left") are 20 px square tags; the dashboard uses 24 px pill badges | Pill badges, label-medium |
+| G4 | P2 | 4 | Partners, Blocking (PC), Settings | List section headers are three colours and two sizes (on-surface label-large, on-surface-variant title-small, primary title-small) | One M3 list subheader: title-small in primary, everywhere |

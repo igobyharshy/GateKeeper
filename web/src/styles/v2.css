@@ -192,7 +192,8 @@ section.card.pad { padding: 18px 20px 20px; gap: 14px; }
 
 /* ---------- Blocking ---------- */
 .menu[hidden] { display: none; }
-.sec-label { margin: 8px 4px 0; font: var(--md-sys-typescale-label-large); color: var(--on-surface); }
+/* A list's section header (M3 list subheader): title-small in primary, the same on every page and device. */
+.sec-label { margin: 8px 4px 0; font: var(--md-sys-typescale-title-small); letter-spacing: var(--md-sys-typescale-title-small-tracking); color: var(--md-sys-color-primary); }
 .rows > .r.blk-row { min-height: 64px; padding: 10px 16px 10px 12px; gap: 14px; }
 .rows > .r.blk-row.paused .t-bl { color: var(--on-surface-variant); }
 .lead-icon.on { background: var(--primary-container); color: var(--on-primary-container); }

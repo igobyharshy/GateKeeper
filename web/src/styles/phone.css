@@ -209,7 +209,7 @@
   .sd-state { font: var(--t-label-m); padding: var(--space-1) var(--space-3); }
   .rows > .r { gap: var(--space-4); min-height: var(--row-1); padding: var(--space-2) var(--space-4); }
   .rows.flat > .r { min-height: var(--target); padding: var(--space-1) var(--space-2); }
-  .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--on-surface-variant); }
+  .sec-label { margin: var(--space-2) var(--space-1) 0; font: var(--t-title-s); color: var(--md-sys-color-primary); }
   .sort-row { min-height: var(--row-1); }
   .wl-row { min-height: var(--target); }
   .rule-line { min-height: var(--target); }
