@@ -12,7 +12,7 @@ declare const chrome: any
 
 interface Info { site: string; leftS: number | null; scrollsLeft: number | null; frac: number; set: string; quick: { signedIn: boolean; locked: boolean; until: number | null; minutes: number } }
 
-const words = (s: number) => { const m = Math.max(0, Math.floor(s / 60)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m` }
+const words = (s: number) => { const m = Math.max(0, Math.floor(s / 60)); return m >= 60 ? (m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`) : `${m}m` }
 const len = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min` }
 const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 

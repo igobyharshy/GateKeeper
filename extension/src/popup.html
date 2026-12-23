@@ -43,8 +43,8 @@
     .qs-split .qs-main { flex: 1; border-radius: var(--r-full) var(--r-xs) var(--r-xs) var(--r-full); }
     .qs-split .qs-more { width: 48px; padding: 0; border-radius: var(--r-xs) var(--r-full) var(--r-full) var(--r-xs); }
     .qs-split .qs-more[aria-expanded="true"] { border-radius: var(--r-full); }
-    .qs-split .qs-more svg { transform: rotate(180deg); transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
-    .qs-split .qs-more[aria-expanded="true"] svg { transform: none; }
+    .qs-split .qs-more svg { transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
+    .qs-split .qs-more[aria-expanded="true"] svg { transform: rotate(180deg); }
     .qs-lens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
     .qs-lens[hidden] { display: none; }
     .qs-lens button { position: relative; height: 32px; border-radius: var(--r-sm); border: 1px solid var(--outline-variant); background: none; color: var(--on-surface-variant); font: var(--md-sys-typescale-label-large); cursor: pointer; }

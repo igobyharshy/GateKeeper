@@ -1,4 +1,4 @@
-import { icon, fmt, esc } from './icons'
+import { icon, fmt, esc, opensAgain } from './icons'
 import { applyTheme, initTheme } from './theme'
 // The dashboard's M3 ripple, so a press looks the same in the popup and on the block page.
 import { installRipple } from '../../web/src/ui/ripple'
@@ -34,12 +34,7 @@ function cookiePath(lobes: number, depth: number): string {
   return `M${pts.join('L')}Z`
 }
 
-function whenText(until: number | null): string {
-  if (until == null) return 'Blocked whenever this profile is on'
-  const d = new Date(until)
-  const sameDay = d.toDateString() === new Date().toDateString()
-  return `Opens again ${sameDay ? 'at' : d.toLocaleDateString([], { weekday: 'long' }) + ' at'} ${clockAt(until)}`
-}
+const whenText = opensAgain
 
 const ADULT_WHY: Record<string, string> = {
   site: 'This is an adult site.',

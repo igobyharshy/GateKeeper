@@ -7,7 +7,7 @@
  * - pause: the 10-second pause before quitting Gatekeeper or pausing tracking. Close leaves at once;
  *   Continue works only when the seconds have run out.
  */
-import { icon as extIcon, esc, fmt } from '../../../extension/src/icons'
+import { icon as extIcon, esc, fmt, opensAgain } from '../../../extension/src/icons'
 import { installRipple } from '../../../web/src/ui/ripple'
 import { flowColour } from '../../../shared/flowColour'
 
@@ -45,7 +45,7 @@ installRipple()
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bridge?.done(false) })
 
 function whenLine(until: number | null, allowance: number, used: number): string {
-  const open = until == null ? 'Blocked whenever this profile is on' : `Opens again ${new Date(until).toDateString() === new Date().toDateString() ? 'at' : new Date(until).toLocaleDateString([], { weekday: 'long' }) + ' at'} ${clockAt(until)}`
+  const open = opensAgain(until)
   return allowance > 0 ? `${fmt(used)} used of ${fmt(allowance * 60)} today · ${open}` : open
 }
 
