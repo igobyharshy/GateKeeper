@@ -4,6 +4,9 @@ import com.igobyharshy.gatekeeper.ui.theme.ACCENTS
 import com.igobyharshy.gatekeeper.ui.theme.ThemePrefs
 import com.igobyharshy.gatekeeper.ui.components.GkCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -80,12 +83,12 @@ import java.time.LocalDate
 /** M3 single-choice segmented button: a check on the picked segment, one row across the width. */
 @Composable
 fun SegmentedChoice(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
-    androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, (id, label) ->
-            androidx.compose.material3.SegmentedButton(
+            SegmentedButton(
                 selected = id == selected,
                 onClick = { onPick(id) },
-                shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
                 label = { Text(label, style = MaterialTheme.typography.labelLarge) },
             )
         }
