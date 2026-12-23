@@ -1,234 +1,258 @@
-/* Material 3 baseline tokens. Mirrors the Penpot page "Hi-fi v1 · Material 3 New". */
+/* Gatekeeper's Material 3 system. Colour roles come from themes.css (generated: tools/themes/gen-themes.mjs).
+   Everything here follows the M3 token names (md.sys.*) so web, the extension, the Windows app and the
+   Android app share one vocabulary. The short names further down (--primary, --surface-low, --t-body-m …)
+   are aliases the stylesheets have always used; new rules should use the md-sys names. */
 :root {
-  /* cards and banners: one padding and corner everywhere (phones: --card-pad, see phone.css) */
-  --card-py: 16px; --card-px: 20px; --card-r: 12px;
-  /* Material 3 baseline (purple), matching "Hi-fi v1 · Material 3 New" in Penpot */
-  --primary: #6750a4;
-  --on-primary: #ffffff;
-  --primary-container: #eaddff;
-  --on-primary-container: #21005e;
-  --inverse-primary: #d0bcff;
-  --secondary: #625b71;
-  --secondary-container: #e8def8;
-  --on-secondary-container: #1e192b;
-  --tertiary: #7d5260;
-  --tertiary-container: #ffd8e4;
-  --on-tertiary-container: #370b1e;
-  --error: #b3261e;
-  --on-error: #ffffff;
-  --error-container: #f9dedc;
-  --on-error-container: #410e0b;
-  --on-tertiary: #ffffff;
-  /* "ran over estimate" uses tertiary in this design; "under / early" uses primary */
-  --warning: #7d5260;
-  --warning-container: #ffd8e4;
-  --on-warning-container: #370b1e;
-  --on-warning: #ffffff;
-  --success: #6750a4;
-  --success-container: #eaddff;
-  --on-success-container: #21005e;
+  color-scheme: light;
 
-  --surface: #fffbfe;
-  --surface-dim: #ded8e1;
-  --surface-lowest: #ffffff;
-  --surface-low: #f7f2fa;
-  --surface-container: #f3edf7;
-  --surface-high: #ece6f0;
-  --surface-highest: #e6e0e9;
-  --on-surface: #1c1b1f;
-  --on-surface-variant: #49454e;
-  --outline: #79747e;
-  --outline-variant: #c4c7c5;
-  --inverse-surface: #313033;
-  --inverse-on-surface: #f4eff4;
-  --scrim: rgb(28 27 31 / 0.32);
+  /* ---------- Typeface (md.ref.typeface) ---------- */
+  --md-ref-typeface-brand: 'Roboto', system-ui, 'Segoe UI', sans-serif;
+  --md-ref-typeface-plain: 'Roboto', system-ui, 'Segoe UI', sans-serif;
+  --font: var(--md-ref-typeface-plain);
 
-  /* state layers */
-  --hover: rgb(28 27 31 / 0.08);
-  --press: rgb(28 27 31 / 0.12);
-  --primary-hover: rgb(103 80 164 / 0.08);
+  /* ---------- Type scale (md.sys.typescale): the M3 baseline, the same on phone and PC ---------- */
+  --md-sys-typescale-display-large: 400 57px/64px var(--md-ref-typeface-brand);   --md-sys-typescale-display-large-tracking: -0.25px;
+  --md-sys-typescale-display-medium: 400 45px/52px var(--md-ref-typeface-brand);  --md-sys-typescale-display-medium-tracking: 0;
+  --md-sys-typescale-display-small: 400 36px/44px var(--md-ref-typeface-brand);   --md-sys-typescale-display-small-tracking: 0;
+  --md-sys-typescale-headline-large: 400 32px/40px var(--md-ref-typeface-brand);  --md-sys-typescale-headline-large-tracking: 0;
+  --md-sys-typescale-headline-medium: 400 28px/36px var(--md-ref-typeface-brand); --md-sys-typescale-headline-medium-tracking: 0;
+  --md-sys-typescale-headline-small: 400 24px/32px var(--md-ref-typeface-brand);  --md-sys-typescale-headline-small-tracking: 0;
+  --md-sys-typescale-title-large: 400 22px/28px var(--md-ref-typeface-brand);     --md-sys-typescale-title-large-tracking: 0;
+  --md-sys-typescale-title-medium: 500 16px/24px var(--md-ref-typeface-plain);    --md-sys-typescale-title-medium-tracking: 0.15px;
+  --md-sys-typescale-title-small: 500 14px/20px var(--md-ref-typeface-plain);     --md-sys-typescale-title-small-tracking: 0.1px;
+  --md-sys-typescale-body-large: 400 16px/24px var(--md-ref-typeface-plain);      --md-sys-typescale-body-large-tracking: 0.5px;
+  --md-sys-typescale-body-medium: 400 14px/20px var(--md-ref-typeface-plain);     --md-sys-typescale-body-medium-tracking: 0.25px;
+  --md-sys-typescale-body-small: 400 12px/16px var(--md-ref-typeface-plain);      --md-sys-typescale-body-small-tracking: 0.4px;
+  --md-sys-typescale-label-large: 500 14px/20px var(--md-ref-typeface-plain);     --md-sys-typescale-label-large-tracking: 0.1px;
+  --md-sys-typescale-label-medium: 500 12px/16px var(--md-ref-typeface-plain);    --md-sys-typescale-label-medium-tracking: 0.5px;
+  --md-sys-typescale-label-small: 500 11px/16px var(--md-ref-typeface-plain);     --md-sys-typescale-label-small-tracking: 0.5px;
 
-  --elev-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
-  --elev-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
-  --elev-3: 0 1px 3px rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+  /* ---------- Shape (md.sys.shape.corner) ---------- */
+  --md-sys-shape-corner-none: 0;
+  --md-sys-shape-corner-extra-small: 4px;
+  --md-sys-shape-corner-small: 8px;
+  --md-sys-shape-corner-medium: 12px;
+  --md-sys-shape-corner-large: 16px;
+  --md-sys-shape-corner-large-increased: 20px;
+  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-shape-corner-full: 9999px;
 
-  /* meaning-free accent palettes (project covers, journal tags): [bg, text, dot] */
+  /* ---------- Elevation (md.sys.elevation): shadows for levels 1–5. Tonal surfaces carry depth first;
+     shadows go only on things that float (menus, FABs, dialogs, snackbars, a dragged item). ---------- */
+  --md-sys-elevation-level0: none;
+  --md-sys-elevation-level1: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level2: 0 1px 2px 0 rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level3: 0 1px 3px 0 rgb(0 0 0 / 0.3), 0 4px 8px 3px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level4: 0 2px 3px 0 rgb(0 0 0 / 0.3), 0 6px 10px 4px rgb(0 0 0 / 0.15);
+  --md-sys-elevation-level5: 0 4px 4px 0 rgb(0 0 0 / 0.3), 0 8px 12px 6px rgb(0 0 0 / 0.15);
+
+  /* ---------- State layers (md.sys.state) ---------- */
+  --md-sys-state-hover-opacity: 0.08;
+  --md-sys-state-focus-opacity: 0.1;
+  --md-sys-state-pressed-opacity: 0.1;
+  --md-sys-state-dragged-opacity: 0.16;
+  --md-sys-state-disabled-container-opacity: 0.12;
+  --md-sys-state-disabled-content-opacity: 0.38;
+  /* Focus indicator: 3 px in secondary, 2 px outside the control (inside it when it's clipped). */
+  --md-focus-ring: 3px solid var(--md-sys-color-secondary);
+  --md-focus-offset: 2px;
+
+  /* ---------- Motion (md.sys.motion) ----------
+     Springs (M3 standard motion scheme) as CSS linear() curves: "spatial" moves things (position, size,
+     a switch handle, a sheet), "effects" changes colour and opacity without overshoot.
+     Durations and easings are the M3 transition tokens for enter/exit and page changes. */
+  --md-sys-motion-spring-fast-spatial: linear(0, 0.027, 0.092, 0.18, 0.276, 0.374, 0.467, 0.554, 0.631, 0.699, 0.757, 0.806, 0.848, 0.881, 0.909, 0.931, 0.949, 0.962, 0.973, 0.981, 0.987, 0.992, 0.995, 0.998, 1);
+  --md-sys-motion-spring-default-spatial: linear(0, 0.025, 0.088, 0.172, 0.265, 0.36, 0.452, 0.538, 0.615, 0.683, 0.742, 0.792, 0.835, 0.87, 0.899, 0.922, 0.941, 0.956, 0.968, 0.977, 0.984, 0.989, 0.993, 0.996, 1);
+  --md-sys-motion-spring-slow-spatial: linear(0, 0.025, 0.088, 0.171, 0.264, 0.359, 0.451, 0.536, 0.613, 0.681, 0.74, 0.791, 0.833, 0.869, 0.898, 0.921, 0.94, 0.956, 0.967, 0.977, 0.984, 0.989, 0.993, 0.996, 1);
+  --md-sys-motion-spring-fast-effects: linear(0, 0.051, 0.162, 0.293, 0.421, 0.537, 0.635, 0.716, 0.782, 0.833, 0.874, 0.905, 0.929, 0.947, 0.961, 0.971, 0.979, 0.984, 0.988, 0.992, 0.994, 0.996, 0.997, 0.998, 1);
+  --md-sys-motion-spring-default-effects: linear(0, 0.051, 0.162, 0.292, 0.42, 0.535, 0.633, 0.714, 0.78, 0.832, 0.873, 0.904, 0.928, 0.946, 0.96, 0.97, 0.978, 0.984, 0.988, 0.991, 0.994, 0.995, 0.997, 0.998, 1);
+  --md-sys-motion-spring-fast-spatial-duration: 250ms;
+  --md-sys-motion-spring-default-spatial-duration: 350ms;
+  --md-sys-motion-spring-slow-spatial-duration: 500ms;
+  --md-sys-motion-spring-fast-effects-duration: 150ms;
+  --md-sys-motion-spring-default-effects-duration: 200ms;
+  --md-sys-motion-easing-standard: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-standard-accelerate: cubic-bezier(0.3, 0, 1, 1);
+  --md-sys-motion-easing-standard-decelerate: cubic-bezier(0, 0, 0, 1);
+  --md-sys-motion-easing-emphasized: cubic-bezier(0.2, 0, 0, 1);
+  --md-sys-motion-easing-emphasized-accelerate: cubic-bezier(0.3, 0, 0.8, 0.15);
+  --md-sys-motion-easing-emphasized-decelerate: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --md-sys-motion-duration-short1: 50ms;  --md-sys-motion-duration-short2: 100ms;  --md-sys-motion-duration-short3: 150ms;  --md-sys-motion-duration-short4: 200ms;
+  --md-sys-motion-duration-medium1: 250ms; --md-sys-motion-duration-medium2: 300ms; --md-sys-motion-duration-medium3: 350ms; --md-sys-motion-duration-medium4: 400ms;
+  --md-sys-motion-duration-long1: 450ms;  --md-sys-motion-duration-long2: 500ms;  --md-sys-motion-duration-long3: 550ms;  --md-sys-motion-duration-long4: 600ms;
+
+  /* ---------- Spacing: the M3 4 dp grid ---------- */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
+
+  /* ---------- Component sizes (md.comp.*), one set for phone and PC ---------- */
+  --target: 48px;              /* minimum touch target */
+  --btn-h: 40px; --btn-r: var(--md-sys-shape-corner-full);
+  --field-h: 56px;             /* text field, select */
+  --field-h-dense: 40px;       /* a field inside a table row or an inline editor (M3 density -4) */
+  --chip-h: 32px;
+  --row-1: 56px; --row-2: 72px; --row-3: 88px;
+  --top-h: 64px;
+  --nav-h: 80px;
+  --fab-h: 56px;
+  --rail-w: 96px;
+  --nav-w: 280px;              /* standard navigation drawer */
+  --content-w: 1080px;
+  --sheet-w: 400px;            /* standard side sheet */
+  --gutter: 16px;
+  --card-pad: 16px;
+  --section-gap: 24px;
+  --card-py: 16px; --card-px: 16px; --card-r: var(--md-sys-shape-corner-medium);
+
+  /* ---------- Data colours: the meaning stays fixed across themes ---------- */
+  /* Ratings: one scale from brain rot (red) to great (green), readable on every theme. Never colours text. */
+  --r-rot: #c62828; --r-bad: #e8710a; --r-meh: #c49000; --r-neutral: #8d8892; --r-okay: #4f9a8c; --r-good: #2e8540; --r-great: #1b6b31;
+  --star: #e8a800;
+  --phone: #0b57d0; --pc: var(--md-sys-color-primary);
+  --w-wasted: #d9480f;
+  /* Timeline: the day's top apps, then everything else */
+  --tl-1: #1a73e8; --tl-2: #e8710a; --tl-3: #12a4af; --tl-4: #d01884; --tl-5: #7b52d6; --tl-6: #1e8e3e; --tl-7: #c49000; --tl-8: #a142f4;
+  --tl-other: #c9c4cf;
+  --tl-track: var(--md-sys-color-surface-container);
+  --on-swatch: #ffffff;
+  --on-rating: #ffffff;
+  /* Meaning-free tag palettes: [bg, text, dot] */
   --c-purple-bg: #eaddff; --c-purple-fg: #21005e; --c-purple-dot: #6750a4;
   --c-blue-bg: #d6e3ff; --c-blue-fg: #001b3e; --c-blue-dot: #0b57d0;
   --c-teal-bg: #c6ece6; --c-teal-fg: #00201c; --c-teal-dot: #006a60;
   --c-green-bg: #d6efcb; --c-green-fg: #062100; --c-green-dot: #386a20;
   --c-yellow-bg: #f9e5a8; --c-yellow-fg: #241a00; --c-yellow-dot: #7a5900;
   --c-peach-bg: #ffdcc8; --c-peach-fg: #331200; --c-peach-dot: #9a4600;
-  --c-grey-bg: #e6e0e9; --c-grey-fg: #49454e; --c-grey-dot: #79747e;
-  --kcard-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
-  color-scheme: light;
+  --c-grey-bg: var(--md-sys-color-surface-container-highest); --c-grey-fg: var(--md-sys-color-on-surface-variant); --c-grey-dot: var(--md-sys-color-outline);
+  /* The flow timer's colours: the same in light and dark, as on the phone's floating timer (FlowColors.kt). */
+  --flow-green: #00b062; --flow-amber: #ffab00; --flow-red: #d32f2f;
+  --on-flow: #ffffff; --on-flow-amber: #241a00;
 
-  --font: 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
-  --ease-emph: cubic-bezier(0.05, 0.7, 0.1, 1);
-
-  --nav-w: 272px;
-  --content-w: 1080px;
-  --sheet-w: 400px;
-
-  /* ---------- Data colours (moved here from app.css and v2.css; same values) ---------- */
-  /* Ratings: one fixed scale from brain rot (red) to great (green), readable on every theme. */
-  --r-rot: #c62828; --r-bad: #e8710a; --r-meh: #c49000; --r-neutral: #8d8892; --r-okay: #4f9a8c; --r-good: #2e8540; --r-great: #1b6b31;
-  --star: #e8a800;
-  --phone: #0b57d0; --pc: #6750a4;
-  /* Over a limit */
-  --w-wasted: #d9480f;
-  /* Timeline: the day's top apps, then everything else */
-  --tl-1: #1a73e8; --tl-2: #e8710a; --tl-3: #12a4af; --tl-4: #d01884; --tl-5: #7b52d6; --tl-6: #1e8e3e; --tl-7: #c49000; --tl-8: #a142f4;
-  --tl-other: #c9c4cf;
-  --tl-track: var(--surface-container);
-  /* Text and icons on a saturated colour fill (category swatches, the picked rating step). */
-  --on-swatch: #ffffff;
-  --on-rating: #ffffff;
-  /* Shadows that aren't elevation levels: the raised thumb of a compact segmented control, a sticky bar. */
-  --shadow-thumb: 0 1px 2px rgb(0 0 0 / 0.12);
-  --shadow-sticky: 0 2px 8px rgb(0 0 0 / 0.12);
-
-  /* ---------- Phone system (design.md §2.1). Used by phone.css; names follow the visual audit. ---------- */
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
-  --gutter: 16px;
-  --card-pad: 16px;
-  --section-gap: 24px;
-  --target: 48px;
-  --row-1: 56px; --row-2: 72px; --row-3: 88px;
-  --field-h: 48px;
-  --btn-h: 40px; --btn-r: 20px;
-  --top-h: 64px;
-  --nav-h: 80px;
-  --fab-h: 56px;
-  --r-xs: 4px; --r-sm: 8px; --r-md: 12px; --r-lg: 16px; --r-xl: 28px; --r-full: 999px;
-  --t-display: 400 36px/44px var(--font);
-  --t-title-l: 400 22px/28px var(--font);
-  --t-title-m: 500 16px/24px var(--font);
-  --t-title-s: 500 14px/20px var(--font);
-  --t-body-l: 400 16px/24px var(--font);
-  --t-body-m: 400 14px/20px var(--font);
-  --t-body-s: 400 12px/16px var(--font);
-  --t-label-l: 500 14px/20px var(--font);
-  --t-label-m: 500 12px/16px var(--font);
-  --t-label-s: 500 11px/16px var(--font);
+  /* ================= Aliases (the names the stylesheets grew up with) ================= */
+  --primary: var(--md-sys-color-primary);
+  --on-primary: var(--md-sys-color-on-primary);
+  --primary-container: var(--md-sys-color-primary-container);
+  --on-primary-container: var(--md-sys-color-on-primary-container);
+  --inverse-primary: var(--md-sys-color-inverse-primary);
+  --secondary: var(--md-sys-color-secondary);
+  --on-secondary: var(--md-sys-color-on-secondary);
+  --secondary-container: var(--md-sys-color-secondary-container);
+  --on-secondary-container: var(--md-sys-color-on-secondary-container);
+  --tertiary: var(--md-sys-color-tertiary);
+  --on-tertiary: var(--md-sys-color-on-tertiary);
+  --tertiary-container: var(--md-sys-color-tertiary-container);
+  --on-tertiary-container: var(--md-sys-color-on-tertiary-container);
+  --error: var(--md-sys-color-error);
+  --on-error: var(--md-sys-color-on-error);
+  --error-container: var(--md-sys-color-error-container);
+  --on-error-container: var(--md-sys-color-on-error-container);
+  --warning: var(--md-sys-color-warning);
+  --on-warning: var(--md-sys-color-on-warning);
+  --warning-container: var(--md-sys-color-warning-container);
+  --on-warning-container: var(--md-sys-color-on-warning-container);
+  --success: var(--md-sys-color-success);
+  --success-container: var(--md-sys-color-success-container);
+  --on-success-container: var(--md-sys-color-on-success-container);
+  --surface: var(--md-sys-color-surface);
+  --surface-dim: var(--md-sys-color-surface-dim);
+  --surface-bright: var(--md-sys-color-surface-bright);
+  --surface-container-lowest: var(--md-sys-color-surface-container-lowest);
+  --surface-container-low: var(--md-sys-color-surface-container-low);
+  --surface-container: var(--md-sys-color-surface-container);
+  --surface-container-high: var(--md-sys-color-surface-container-high);
+  --surface-container-highest: var(--md-sys-color-surface-container-highest);
+  /* Old short names. "lowest" is a raised card on a container: white in light, a lighter step in dark. */
+  --surface-lowest: var(--md-sys-color-surface-container-lowest);
+  --surface-low: var(--md-sys-color-surface-container-low);
+  --surface-high: var(--md-sys-color-surface-container-high);
+  --surface-highest: var(--md-sys-color-surface-container-highest);
+  --on-surface: var(--md-sys-color-on-surface);
+  --on-surface-variant: var(--md-sys-color-on-surface-variant);
+  --outline: var(--md-sys-color-outline);
+  --outline-variant: var(--md-sys-color-outline-variant);
+  --inverse-surface: var(--md-sys-color-inverse-surface);
+  --inverse-on-surface: var(--md-sys-color-inverse-on-surface);
+  --scrim: rgb(0 0 0 / 0.32);
+  --hover: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent);
+  --press: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent);
+  --primary-hover: color-mix(in srgb, var(--md-sys-color-primary) 8%, transparent);
+  --elev-1: var(--md-sys-elevation-level1);
+  --elev-2: var(--md-sys-elevation-level2);
+  --elev-3: var(--md-sys-elevation-level3);
+  --kcard-shadow: none;
+  --shadow-thumb: var(--md-sys-elevation-level1);
+  --shadow-sticky: var(--md-sys-elevation-level2);
+  --r-xs: var(--md-sys-shape-corner-extra-small); --r-sm: var(--md-sys-shape-corner-small); --r-md: var(--md-sys-shape-corner-medium);
+  --r-lg: var(--md-sys-shape-corner-large); --r-xl: var(--md-sys-shape-corner-extra-large); --r-full: var(--md-sys-shape-corner-full);
+  --t-display: var(--md-sys-typescale-display-small);
+  --t-title-l: var(--md-sys-typescale-title-large);
+  --t-title-m: var(--md-sys-typescale-title-medium);
+  --t-title-s: var(--md-sys-typescale-title-small);
+  --t-body-l: var(--md-sys-typescale-body-large);
+  --t-body-m: var(--md-sys-typescale-body-medium);
+  --t-body-s: var(--md-sys-typescale-body-small);
+  --t-label-l: var(--md-sys-typescale-label-large);
+  --t-label-m: var(--md-sys-typescale-label-medium);
+  --t-label-s: var(--md-sys-typescale-label-small);
   --fs-label-l: 14px;
-  --motion-short: 150ms;
-  --motion-medium: 250ms;
-  /* M3 names for two surfaces v2.css refers to. */
-  --surface-container-low: var(--surface-low);
-  --surface-container-high: var(--surface-high);
-}
-@media (prefers-reduced-motion: reduce) {
-  :root { --motion-short: 0ms; --motion-medium: 0ms; }
+  --ease: var(--md-sys-motion-easing-standard);
+  --ease-emph: var(--md-sys-motion-easing-emphasized-decelerate);
+  --motion-short: var(--md-sys-motion-duration-short3);
+  --motion-medium: var(--md-sys-motion-duration-medium1);
 }
 
-
-/* ---------- Dark theme ----------
-   Material 3 baseline dark scheme (same purple seed as the light scheme), used the way m3.material.io uses it:
-   near-black neutral surfaces in small tonal steps, raised things get LIGHTER (not shadowed),
-   colour only for selection and accents, primary as light text/actions, off-white text.
-   Role note: in light, "surface-lowest" is our raised-card colour (white on tinted containers). In dark the raised
-   card must be lighter than its container, so it maps to surface-container-high, and chips/fields one step above. */
 [data-theme='dark'] {
   color-scheme: dark;
-  --primary: #d0bcff;
-  --on-primary: #381e72;
-  --primary-container: #4f378b;
-  --on-primary-container: #eaddff;
-  --inverse-primary: #6750a4;
-  --secondary: #ccc2dc;
-  --secondary-container: #4a4458;
-  --on-secondary-container: #e8def8;
-  --tertiary: #efb8c8;
-  --on-tertiary: #492532;
-  --tertiary-container: #633b48;
-  --on-tertiary-container: #ffd8e4;
-  --error: #f2b8b5;
-  --on-error: #601410;
-  --error-container: #8c1d18;
-  --on-error-container: #f9dedc;
-  --warning: #efb8c8;
-  --on-warning: #492532;
-  --warning-container: #633b48;
-  --on-warning-container: #ffd8e4;
-  --success: #d0bcff;
-  --success-container: #4f378b;
-  --on-success-container: #eaddff;
-
-  --surface: #141218;            /* surface */
-  --surface-dim: #141218;
-  --surface-low: #1d1b20;        /* surface-container-low: rows, sidebar, sheets, cards */
-  --surface-container: #211f26;  /* surface-container: hover, menus, notices */
-  --surface-lowest: #2b2930;     /* raised card on a container -> surface-container-high */
-  --surface-high: #36343b;       /* chips, tags, fields, add bar -> surface-container-highest */
-  --surface-highest: #3b383e;    /* strongest fill -> surface-bright */
-  --on-surface: #e6e0e9;
-  --on-surface-variant: #cac4d0;
-  --outline: #938f99;
-  --outline-variant: #49454f;
-  --inverse-surface: #e6e0e9;
-  --inverse-on-surface: #322f35;
+  /* In dark, a raised card must be lighter than the container it sits on. */
+  --surface-lowest: var(--md-sys-color-surface-container-high);
+  --surface-high: var(--md-sys-color-surface-container-highest);
+  --surface-highest: var(--md-sys-color-surface-bright);
   --scrim: rgb(0 0 0 / 0.55);
-
-  --hover: rgb(230 224 233 / 0.08);
-  --press: rgb(230 224 233 / 0.12);
-  --primary-hover: rgb(208 188 255 / 0.08);
-
-  --elev-1: 0 1px 2px rgb(0 0 0 / 0.5), 0 1px 3px 1px rgb(0 0 0 / 0.3);
-  --elev-2: 0 1px 2px rgb(0 0 0 / 0.5), 0 2px 6px 2px rgb(0 0 0 / 0.3);
-  --elev-3: 0 1px 3px rgb(0 0 0 / 0.5), 0 4px 8px 3px rgb(0 0 0 / 0.3);
-  --kcard-shadow: none;
-
-  /* accent palettes at M3 dark container tones: bg tone 30, text tone 90, dot tone 80 */
   --c-purple-bg: #4f378b; --c-purple-fg: #eaddff; --c-purple-dot: #d0bcff;
   --c-blue-bg: #284777; --c-blue-fg: #d6e3ff; --c-blue-dot: #abc7ff;
   --c-teal-bg: #1d4d47; --c-teal-fg: #c6ece6; --c-teal-dot: #8bd5ca;
   --c-green-bg: #2c4f1e; --c-green-fg: #d6efcb; --c-green-dot: #9cd67d;
   --c-yellow-bg: #574500; --c-yellow-fg: #f9e5a8; --c-yellow-dot: #e6c449;
   --c-peach-bg: #6b3a1d; --c-peach-fg: #ffdcc8; --c-peach-dot: #ffb68e;
-  --c-grey-bg: #36343b; --c-grey-fg: #e6e0e9; --c-grey-dot: #938f99;
-
   --r-rot: #ff8a80; --r-bad: #ffb36b; --r-meh: #f0cf5a; --r-neutral: #9b96a0; --r-okay: #86cbbd; --r-good: #8fd49b; --r-great: #5cc27a;
   --star: #ffc940;
-  --phone: #a8c7fa; --pc: #cfbdfe;
+  --phone: #a8c7fa;
   --w-wasted: #ff9a6b;
   --tl-1: #8ab4f8; --tl-2: #fcad70; --tl-3: #6fd3d9; --tl-4: #ff8bcb; --tl-5: #c5a8ff; --tl-6: #81c995; --tl-7: #fdd663; --tl-8: #d7aefb;
   --tl-other: #57535c;
-  --tl-track: var(--surface-container);
   --on-rating: #1c1b1f;
 }
 
-/* type scale: compact desktop ramp (UX pass 2). Same role names as M3, one size step down so lists fit more. */
-.t-dl { font: 400 44px/52px var(--font); letter-spacing: -0.25px; }
-.t-dm { font: 400 36px/44px var(--font); }
-.t-ds { font: 400 30px/38px var(--font); }
-.t-hl { font: 500 22px/28px var(--font); letter-spacing: 0; }
-.t-hm { font: 500 22px/28px var(--font); }
-.t-hs { font: 400 20px/28px var(--font); }
-.t-tl { font: 500 17px/24px var(--font); }
-.t-tm { font: 500 14px/20px var(--font); letter-spacing: 0.1px; }
-.t-ts { font: 500 13px/18px var(--font); letter-spacing: 0.1px; }
-.t-bl { font: 400 14px/20px var(--font); letter-spacing: 0.1px; }
-.t-bm { font: 400 13px/18px var(--font); letter-spacing: 0.1px; }
-.t-bs { font: 400 12px/16px var(--font); letter-spacing: 0.2px; }
-.t-ll { font: 500 13px/18px var(--font); letter-spacing: 0.1px; }
-.t-lm { font: 500 12px/16px var(--font); letter-spacing: 0.3px; }
-.t-ls { font: 500 11px/14px var(--font); letter-spacing: 0.4px; }
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-short: 0ms; --motion-medium: 0ms;
+    --md-sys-motion-spring-fast-spatial-duration: 0ms; --md-sys-motion-spring-default-spatial-duration: 0ms; --md-sys-motion-spring-slow-spatial-duration: 0ms;
+  }
+}
+
+/* ---------- Type roles as classes (the M3 baseline on every device) ---------- */
+.t-dl { font: var(--md-sys-typescale-display-large); letter-spacing: var(--md-sys-typescale-display-large-tracking); }
+.t-dm { font: var(--md-sys-typescale-display-medium); }
+.t-ds { font: var(--md-sys-typescale-display-small); }
+.t-hl { font: var(--md-sys-typescale-title-large); letter-spacing: 0; }
+.t-hm { font: var(--md-sys-typescale-title-large); }
+.t-hs { font: var(--md-sys-typescale-title-large); }
+.t-tl { font: var(--md-sys-typescale-title-medium); letter-spacing: var(--md-sys-typescale-title-medium-tracking); }
+.t-tm { font: var(--md-sys-typescale-title-small); letter-spacing: var(--md-sys-typescale-title-small-tracking); }
+.t-ts { font: var(--md-sys-typescale-title-small); letter-spacing: var(--md-sys-typescale-title-small-tracking); }
+.t-bl { font: var(--md-sys-typescale-body-large); letter-spacing: var(--md-sys-typescale-body-large-tracking); }
+.t-bm { font: var(--md-sys-typescale-body-medium); letter-spacing: var(--md-sys-typescale-body-medium-tracking); }
+.t-bs { font: var(--md-sys-typescale-body-small); letter-spacing: var(--md-sys-typescale-body-small-tracking); }
+.t-ll { font: var(--md-sys-typescale-label-large); letter-spacing: var(--md-sys-typescale-label-large-tracking); }
+.t-lm { font: var(--md-sys-typescale-label-medium); letter-spacing: var(--md-sys-typescale-label-medium-tracking); }
+.t-ls { font: var(--md-sys-typescale-label-small); letter-spacing: var(--md-sys-typescale-label-small-tracking); }
+/* Weights 400 and 500 only. */
+:where(b, strong, h1, h2, h3, h4, h5, h6, th) { font-weight: 500; }
 
 .c-muted { color: var(--on-surface-variant); }
 .c-faint { color: var(--on-surface-variant); }
-/* --outline is for non-text only (design.md §2.1): faint icons keep it. */
 .icon.c-faint { color: var(--outline); }
 .c-primary { color: var(--primary); }
 .c-error { color: var(--error); }
 .c-warn { color: var(--warning); }
 .c-ok { color: var(--success); }
 .tnum { font-variant-numeric: tabular-nums; }
-
-/* The flow timer's colours (Build 47, the Your Hour look): the same in light and dark, as on the
-   phone's floating timer (app/…/timer/FlowColors.kt). Text on amber is dark; white can't be read on it. */
-:root {
-  --flow-green: #00b062; --flow-amber: #ffab00; --flow-red: #d32f2f;
-  --on-flow: #ffffff; --on-flow-amber: #241a00;
-}

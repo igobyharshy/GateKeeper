@@ -148,18 +148,18 @@ fun GkTopBar(
         Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         topActions()
         if (action != null) {
-            // Ontrack's primary action: a small filled pill, not a lone text link.
-            Button(onClick = onAction, enabled = actionEnabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 16.dp), modifier = Modifier.padding(end = 8.dp).height(36.dp)) {
+            // The page's one action: an M3 filled button (40dp), not a lone text link.
+            Button(onClick = onAction, enabled = actionEnabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 24.dp), modifier = Modifier.padding(end = 8.dp).height(40.dp)) {
                 Text(action, style = MaterialTheme.typography.labelLarge)
             }
         }
     }
 }
 
-/** Shape of row [i] of [n] in a segmented group: 20dp outside, 4dp between rows. */
+/** Shape of row [i] of [n] in a segmented group: 16dp outside (M3 large), 4dp between rows. */
 fun segmentShape(i: Int, n: Int): RoundedCornerShape {
-    val top = if (i == 0) 12.dp else 4.dp
-    val bottom = if (i == n - 1) 12.dp else 4.dp
+    val top = if (i == 0) 16.dp else 4.dp
+    val bottom = if (i == n - 1) 16.dp else 4.dp
     return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
 }
 
@@ -179,22 +179,22 @@ fun BottomActions(divider: Boolean = true, content: @Composable ColumnScope.() -
 }
 
 /**
- * Tab title, exactly like the web app's page head on a phone (`.t-hl` 22/28 Medium, subtitle
- * 12/16), so native and web tabs read as one app. Sits 4dp under the top bar, like the web's
+ * Tab title, exactly like the web app's page head on a phone (M3 Title Large, subtitle
+ * Body Small), so native and web tabs read as one app. Sits 4dp under the top bar, like the web's
  * embedded page.
  */
 @Composable
 fun TabHeader(title: String, subtitle: String?) {
     Column(Modifier.padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = TextStyle(fontFamily = MaterialTheme.typography.titleLarge.fontFamily, fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp), color = MaterialTheme.colorScheme.onSurface)
-        if (subtitle != null) Text(subtitle, style = TextStyle(fontFamily = MaterialTheme.typography.bodySmall.fontFamily, fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.1.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+        if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** Page title inside a pushed screen, e.g. "Set up Gatekeeper". */
 @Composable
 fun PageTitle(title: String, subtitle: String? = null) {
-    Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Medium))
+    Text(title, style = MaterialTheme.typography.headlineSmall)
     if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -202,8 +202,8 @@ fun PageTitle(title: String, subtitle: String? = null) {
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.primary,
         modifier = modifier.padding(top = 16.dp, start = 4.dp),
     )
 }
@@ -224,7 +224,7 @@ class ListGroupScope {
     }
 }
 
-/** Rows separated by 2dp, outer corners 12dp, inner corners 4dp (Ontrack's list style). */
+/** Rows separated by 2dp, outer corners 16dp, inner corners 4dp (M3 segmented list, as on the web). */
 @Composable
 fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
     val scope = ListGroupScope().apply(build)
@@ -232,8 +232,8 @@ fun ListGroup(modifier: Modifier = Modifier, build: ListGroupScope.() -> Unit) {
     if (n == 0) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         scope.items.forEachIndexed { i, (selected, content) ->
-            val top = if (i == 0) 12.dp else 4.dp
-            val bottom = if (i == n - 1) 12.dp else 4.dp
+            val top = if (i == 0) 16.dp else 4.dp
+            val bottom = if (i == n - 1) 16.dp else 4.dp
             val color by animateColorAsState(if (selected) Gk.colors.selected else Gk.colors.card, label = "row")
             Surface(
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
@@ -399,7 +399,7 @@ fun BigButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
-        modifier = modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp),
         contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -413,7 +413,7 @@ fun BigTonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
-        modifier = modifier.fillMaxWidth().height(48.dp),
+        modifier = modifier.fillMaxWidth().height(56.dp),
         contentPadding = PaddingValues(horizontal = 24.dp),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -423,7 +423,7 @@ fun BigTonalButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 
 @Composable
 fun BigOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    OutlinedButton(onClick = onClick, shape = CircleShape, modifier = modifier.fillMaxWidth().height(48.dp)) {
+    OutlinedButton(onClick = onClick, shape = CircleShape, modifier = modifier.fillMaxWidth().height(56.dp)) {
         Text(text, style = MaterialTheme.typography.labelLarge)
     }
 }
@@ -433,12 +433,12 @@ fun BigOutlinedButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 fun SmallButton(text: String, onClick: () -> Unit, filled: Boolean, icon: ImageVector? = null) {
     val padding = PaddingValues(horizontal = 16.dp)
     if (filled) {
-        Button(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(36.dp)) {
+        Button(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(40.dp)) {
             if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
     } else {
-        FilledTonalButton(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(36.dp)) {
+        FilledTonalButton(onClick = onClick, shape = CircleShape, contentPadding = padding, modifier = Modifier.height(40.dp)) {
             if (icon != null) { Icon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)) }
             Text(text, style = MaterialTheme.typography.labelLarge)
         }
@@ -463,7 +463,7 @@ fun StatusChip(text: String, active: Boolean, icon: ImageVector? = null) {
     val bg = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val fg = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        Modifier.height(22.dp).background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp),
+        Modifier.height(24.dp).background(bg, CircleShape).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
@@ -528,7 +528,7 @@ fun DayCircles(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
 @Composable
 fun SearchPill(query: String, onChange: (String) -> Unit, placeholder: String = "Search apps") {
     Row(
-        Modifier.fillMaxWidth().height(48.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(24.dp)).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(56.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {

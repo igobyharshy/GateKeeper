@@ -6,34 +6,35 @@
   <title>Gatekeeper</title>
   <link rel="stylesheet" href="styles.css" />
   <style>
-    body { width: 360px; min-height: 200px; padding: 12px 12px 14px; }
-    header { display: flex; align-items: center; gap: 10px; padding: 2px 4px 12px; }
-    header .name { font: 500 16px/22px var(--font); }
-    form { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
-    .actions { display: flex; gap: 8px; margin-top: 14px; }
+    body { width: 360px; min-height: 200px; padding: 12px 12px 16px; }
+    header { display: flex; align-items: center; gap: 12px; padding: 4px 4px 12px; }
+    header .name { font: var(--md-sys-typescale-title-medium); letter-spacing: var(--md-sys-typescale-title-medium-tracking); }
+    form { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
+    .actions { display: flex; gap: 8px; margin-top: 16px; }
     .actions .btn { flex: 1; }
-    footer { display: flex; align-items: center; gap: 4px; margin: 10px 2px 0; }
+    footer { display: flex; align-items: center; gap: 4px; margin: 12px 0 0; }
     footer > span.small svg.i { width: 16px; height: 16px; vertical-align: -3px; }
     .section.first { margin-top: 2px; }
     .pb-list { display: flex; flex-direction: column; gap: 2px; }
-    .pb { background: var(--surface-low); border-radius: 4px; }
-    .pb:first-child { border-top-left-radius: 12px; border-top-right-radius: 12px; }
-    .pb:last-child { border-bottom-left-radius: 12px; border-bottom-right-radius: 12px; }
+    .pb { background: var(--surface-low); border-radius: var(--r-xs); }
+    .pb:first-child { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+    .pb:last-child { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
     .pb.open { background: var(--surface-container); }
-    .pb-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 8px 6px 12px; border: 0; background: none; color: var(--on-surface); text-align: left; cursor: pointer; border-radius: inherit; font: inherit; }
-    .pb-head .chev { color: var(--on-surface-variant); transition: transform .15s; }
+    .pb-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 56px; padding: 8px 8px 8px 16px; border: 0; background: none; color: var(--on-surface); text-align: left; cursor: pointer; border-radius: inherit; font: var(--md-sys-typescale-body-large); letter-spacing: var(--md-sys-typescale-body-large-tracking); }
+    .pb-head .chev { color: var(--on-surface-variant); transition: transform var(--md-sys-motion-spring-fast-spatial-duration) var(--md-sys-motion-spring-fast-spatial); }
     .pb.open .pb-head .chev { transform: rotate(180deg); }
     .pb-body { display: flex; flex-direction: column; gap: 4px; padding: 0 6px 8px; }
     .pb-page { display: flex; align-items: center; gap: 6px; padding: 0 6px 4px; }
     .pb-page svg { width: 16px; height: 16px; fill: currentColor; flex: none; }
     .pb-foot { display: flex; align-items: center; gap: 4px; padding: 2px 0 0 6px; }
     .qa-rows { display: flex; flex-direction: column; gap: 2px; }
-    .qa-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 4px 6px 8px; border-radius: 8px; }
-    .qa-row:hover { background: var(--surface-high); }
-    .qa-row { background: var(--surface-low); }
-    .qa-ic { width: 32px; height: 32px; border-radius: 8px; background: var(--surface-high); display: grid; place-items: center; color: var(--on-surface-variant); flex: none; }
+    .qa-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 8px 8px 12px; border-radius: var(--r-xs); background: var(--surface-low); }
+    .qa-row:first-child { border-top-left-radius: var(--r-lg); border-top-right-radius: var(--r-lg); }
+    .qa-row:last-child { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
+    .qa-ic { width: 40px; height: 40px; border-radius: var(--r-full); background: var(--secondary-container); display: grid; place-items: center; color: var(--on-secondary-container); flex: none; }
     .qa-text { display: flex; flex-direction: column; min-width: 0; }
-    .sm-btn { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; }
+    /* M3 extra-small button (32) inside a row. */
+    .sm-btn { height: 32px; padding: 0 12px; }
     .btn.text.sm-btn { padding: 0 8px; }
     .qa-note { display: flex; align-items: center; gap: 6px; padding: 2px 4px 0; }
     .qa-note svg { width: 16px; height: 16px; }
@@ -46,17 +47,14 @@
       .pb-head { min-height: 56px; padding: 8px 12px 8px 16px; }
       .pb-body { padding: 0 8px 12px; }
       .qa-row { min-height: 64px; padding: 8px 8px 8px 12px; gap: 12px; }
-      .qa-row:hover { background: var(--surface-low); }
-      .qa-ic { width: 40px; height: 40px; border-radius: 10px; }
-      .sm-btn { height: 40px; padding: 0 16px; border-radius: 20px; font-size: 14px; }
+      .sm-btn { height: 40px; padding: 0 16px; }
       .btn.text.sm-btn { padding: 0 12px; }
       .sm-btn::before { content: ''; position: absolute; inset: -2px 0; }
       .actions { gap: 12px; margin-top: 20px; }
-      .actions .btn { height: 48px; border-radius: 24px; font-size: 14px; }
+      .actions .btn { height: 56px; font: var(--md-sys-typescale-title-medium); }
       footer { gap: 8px; margin: 16px 4px 0; }
-      footer .ibtn { width: 44px; height: 44px; border-radius: 22px; }
-      footer .btn { height: 44px; border-radius: 22px; }
-      #grant { height: 44px; border-radius: 22px; }
+      footer .ibtn { width: 48px; height: 48px; }
+      footer .btn, #grant { height: 48px; }
     }
   </style>
 </head>

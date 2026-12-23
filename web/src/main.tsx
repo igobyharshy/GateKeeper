@@ -16,12 +16,15 @@ import './styles/dashboard-phone.css'
 import './styles/desktop.css'
 import App from './App'
 import { inPhoneApp } from './phone'
+import { installRipple } from './ui/ripple'
 
 // In the phone app the page is the app: it doesn't zoom (Build 31). A browser keeps zoom.
 if (inPhoneApp()) {
   document.querySelector('meta[name="viewport"]')?.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover')
   document.documentElement.classList.add('in-app')
 }
+
+installRipple()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

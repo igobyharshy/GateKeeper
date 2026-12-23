@@ -244,7 +244,8 @@ function createWindow(show: boolean) {
     title: 'Gatekeeper',
     icon: asset('icon.ico'),
     autoHideMenuBar: true,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#131314' : '#F0F4F9',
+    // The M3 baseline surface, so the window never flashes another colour before the dashboard paints.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
     backgroundMaterial: 'mica',
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),

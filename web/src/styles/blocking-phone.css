@@ -59,7 +59,7 @@
   .sel-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 56px; height: 56px; padding: 0 var(--space-1);
     border: 0; border-radius: var(--r-md); background: none; color: var(--on-secondary-container); font: var(--t-label-m); letter-spacing: 0.5px; cursor: pointer; }
   .sel-act:active:not(:disabled) { background: color-mix(in srgb, var(--on-secondary-container) 12%, transparent); }
-  .sel-act:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .sel-act:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
   .sel-act:disabled { opacity: 0.38; cursor: default; }
   /* In a sheet it fills the header slot: the title row's own place and height, edge to edge. */
   .dialog-slot { display: flex; flex: 1; align-self: stretch; min-width: 0; margin: 0 calc(-1 * var(--gutter)); }
@@ -73,7 +73,7 @@
   .sc3 { position: relative; display: flex; flex-direction: column; gap: var(--space-3); width: 100%; padding: var(--space-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .sc3::before { content: ''; position: absolute; inset: 0; background: var(--on-surface); opacity: 0; transition: opacity var(--motion-short) var(--ease); }
   .sc3:active::before { opacity: 0.08; }
-  .sc3:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; border-radius: var(--r-md); }
+  .sc3:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; border-radius: var(--r-md); }
   .sc3-head { display: flex; align-items: center; gap: var(--space-3); }
   .sc3-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r-full); background: var(--primary-container); color: var(--on-primary-container); }
   .sc3-title { flex: 1; min-width: 0; font: var(--t-title-m); letter-spacing: 0.15px; }
@@ -110,7 +110,7 @@
     border: 0; border-radius: inherit; background: none; color: var(--on-surface); font: inherit; text-align: left; cursor: pointer; }
   .sx-opt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--motion-short) var(--ease); }
   .sx-opt:active:not(:disabled)::before { opacity: 0.12; }
-  .sx-opt:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+  .sx-opt:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
   .sx-opt:disabled { cursor: default; }
   .sx-opt:disabled > * { opacity: 0.5; }
   .sx-opt-wrap.sel .lrow-lead.box { background: var(--primary-container); color: var(--on-primary-container); }
@@ -230,7 +230,7 @@
 .spk { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-2)); }
 .spk-row { display: flex; align-items: center; gap: var(--space-3); min-height: var(--target); padding: 0 var(--space-2); border: 0; border-radius: var(--r-md); background: none; color: var(--on-surface); font: var(--t-body-l); letter-spacing: 0.5px; text-align: left; cursor: pointer; }
 .spk-row:hover:not(:disabled) { background: color-mix(in srgb, var(--on-surface) 8%, transparent); }
-.spk-row:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.spk-row:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 .spk-row:disabled { cursor: default; }
 .spk-face { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); font: var(--t-label-l); }
 .spk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

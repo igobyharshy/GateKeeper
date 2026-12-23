@@ -73,8 +73,8 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-row.has-days > .pp-row-main { position: relative; padding: var(--space-2) var(--space-4); }
 .pp-days { flex: none; align-self: stretch; width: calc(var(--space-8) * 2); display: inline-flex; align-items: center; justify-content: center; padding: 0;
   border: 0; border-left: 1px solid var(--outline-variant); background: none; color: var(--primary); font: var(--t-label-l); letter-spacing: 0.1px; }
-.pp-days:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.pp-row:has(> .pp-row-main:focus-visible) { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pp-days:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
+.pp-row:has(> .pp-row-main:focus-visible) { outline: var(--md-focus-ring); outline-offset: -2px; }
 .pp-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .pp-row-title { font: var(--t-body-l); letter-spacing: 0.5px; }
 .pp-row-sub { font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
@@ -146,7 +146,7 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-level .radio::after { content: ''; width: var(--space-2); height: var(--space-2); border-radius: var(--r-full); background: var(--primary); transform: scale(0); transition: transform var(--pp-small) var(--pp-spring); }
 .pp-level[aria-checked='true'] .radio { border-color: var(--primary); }
 .pp-level[aria-checked='true'] .radio::after { transform: scale(1.25); }
-.pp-level:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.pp-level:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 .pp-level::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: 0; transition: opacity var(--pp-press) var(--ease); }
 .pp-level:active::before { opacity: 0.12; }
 .pp-level > .icon { flex: none; }
@@ -167,7 +167,7 @@ button.pp-row-main:active::before { opacity: 0.12; }
 .pp-link { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-height: calc(var(--row-3) * 2); padding: var(--space-5) var(--space-4); border-radius: var(--r-md); background: var(--surface-container); }
 .pp-link.skeleton { background: linear-gradient(90deg, var(--surface-container), var(--surface-high), var(--surface-container)); background-size: 200% 100%; }
 /* A documented display size: the code is read out loud, so it is bigger than any type token. */
-.pp-code { font: 400 32px/40px var(--font); letter-spacing: 6px; font-variant-numeric: tabular-nums; color: var(--on-surface); }
+.pp-code { font: var(--md-sys-typescale-headline-large); letter-spacing: 6px; font-variant-numeric: tabular-nums; color: var(--on-surface); }
 .pp-link .t-bm { color: var(--on-surface-variant); text-align: center; overflow-wrap: anywhere; }
 .pp-send { display: flex; gap: var(--space-2); }
 .pp-send > .btn { flex: 1; }
