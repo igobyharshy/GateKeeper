@@ -13,7 +13,10 @@ declare const chrome: any
 if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data?.type === 'gatekeeper:block-sets-changed') chrome.runtime.sendMessage({ t: 'sync' }).catch(() => {})
+    // The dashboard asks whether this browser has Gatekeeper (its health card): say so.
+    if (e.source === window && e.data?.type === 'gatekeeper:extension-ping') window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
   })
+  window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
 }
 
 // Firefox for Android: say when this page leaves the screen (another app, screen off, another tab)

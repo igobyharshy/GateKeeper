@@ -19,6 +19,7 @@ import { PersonPage } from './pages/partners/PersonPage'
 import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
 import { usePhoneInfo } from './phone'
 import { useTellPhonePause } from './blocking/prefs'
+import { PcHealth } from './activity/PcHealth'
 
 /** /dev/kit: the phone kit in all its states (dev server only; not in production builds). */
 const KitGallery = import.meta.env.DEV ? lazy(() => import('./dev/KitGallery')) : null
@@ -59,6 +60,7 @@ function Sidebar() {
         ))}
       </nav>
       <div className="grow" />
+      <PcHealth />
       <StrictChip />
       <nav className="nav">
         <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined}><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />Settings</NavLink>

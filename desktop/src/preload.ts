@@ -5,6 +5,8 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   setSession: (json: string) => ipcRenderer.send('gk:setSession', String(json)),
   info: (): string => ipcRenderer.sendSync('gk:info'),
   retry: () => ipcRenderer.send('gk:retry'),
+  /** Pause or resume tracking (the dashboard's health card resumes it; pausing goes through the tray's pause). */
+  setPaused: (on: boolean) => ipcRenderer.send('gk:setPaused', !!on),
 })
 
 // The dashboard announces profile changes to the extension this way; the Windows app listens too.

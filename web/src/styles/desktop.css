@@ -20,6 +20,13 @@
       font: var(--md-sys-typescale-label-medium); text-align: center; background: none; }
     .side .strict-chip .col { padding: 0 !important; align-items: center; }
     .side .strict-chip .t-bs { display: none; }
+    /* The health card folds into one rail item: its icon with a dot, the action under it. */
+    .side-health { padding: 0; margin: 0 0 4px; background: none; animation: none; }
+    .side-health > :not(.sh-rail) { display: none; }
+    .sh-rail { display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 8px 0; border: 0; background: none; color: var(--md-sys-color-on-surface-variant);
+      font: var(--md-sys-typescale-label-medium); cursor: pointer; border-radius: var(--md-sys-shape-corner-large); }
+    .sh-rail-ico { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding: 4px 16px; box-sizing: content-box; }
+    .sh-rail-ico .nav-dot { top: 2px; right: 12px; }
     @media (hover: hover) {
       .side .nav-item:hover .nav-ico, .side .nav-item:hover > .icon { background: var(--hover); }
       .side .nav-item.on:hover .nav-ico, .side .nav-item.on:hover > .icon { background: color-mix(in srgb, var(--md-sys-color-on-secondary-container) 8%, var(--md-sys-color-secondary-container)); }

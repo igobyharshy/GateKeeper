@@ -521,6 +521,13 @@ ipcMain.on('gk:info', (e) => {
 
 ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 
+// The dashboard's health card resumes tracking at once; pausing from the page waits for the pause, as in the tray.
+ipcMain.on('gk:setPaused', (_e, on: boolean) => {
+  const set = (v: boolean) => { if (v) stopTracking(); config.paused = v; saveConfig(); updateTray() }
+  if (!on) set(false)
+  else afterPause('Pause tracking', 'A short pause before tracking stops. Blocking keeps working.', () => set(true))
+})
+
 // The dashboard changed a profile or the background apps: pick it up now, not at the next sync.
 ipcMain.on('gk:refresh', () => {
   const s = session
