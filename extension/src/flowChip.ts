@@ -3,12 +3,14 @@
  * bottom-right corner on a site with a daily allowance, showing what's left, green → amber → red. It sits
  * in a closed shadow root so pages can't restyle it. Click: Lock for 15 min (Quick Strict) or Hide on
  * this site. It only shows where a limit applies, never on the dashboard, and steps aside in full screen.
+ * Where Scrolls a day applies it shows what's left of it too ("12m left · 8 scrolls"). Five minutes
+ * before the time is up it says so once, in words, for a few seconds (and to screen readers).
  */
 import { flowColour } from '../../shared/flowColour'
 
 declare const chrome: any
 
-interface Info { site: string; leftS: number; frac: number; set: string; quick: { signedIn: boolean; locked: boolean; until: number | null; minutes: number } }
+interface Info { site: string; leftS: number | null; scrollsLeft: number | null; frac: number; set: string; quick: { signedIn: boolean; locked: boolean; until: number | null; minutes: number } }
 
 const words = (s: number) => { const m = Math.max(0, Math.floor(s / 60)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m` }
 const len = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min` }
@@ -19,6 +21,7 @@ const CSS = `
 .pill { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 0; border-radius: 18px; cursor: pointer; font: inherit; font-variant-numeric: tabular-nums;
   box-shadow: 0 1px 2px rgb(0 0 0 / .3), 0 2px 6px 2px rgb(0 0 0 / .15); transition: background-color .6s linear, color .6s linear; }
 .pill:focus-visible { outline: 3px solid #625b71; outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .menu { position: absolute; right: 0; bottom: 44px; min-width: 220px; padding: 8px 0; border-radius: 4px; background: #f3edf7; color: #1d1b20;
   box-shadow: 0 2px 6px 2px rgb(0 0 0 / .15), 0 1px 2px rgb(0 0 0 / .3); }
 .menu[hidden] { display: none; }
@@ -37,14 +40,17 @@ export function initFlowChip() {
   let pill: HTMLButtonElement
   let menu: HTMLDivElement
   let info: Info | null = null
+  let live: HTMLDivElement
+  let noticeUntil = 0
 
   const build = () => {
     host = document.createElement('gatekeeper-flow')
     root = host.attachShadow({ mode: 'closed' })
-    root.innerHTML = `<style>${CSS}</style><div class="menu" role="menu" hidden></div><button type="button" class="pill" aria-haspopup="menu" aria-expanded="false"></button>`
+    root.innerHTML = `<style>${CSS}</style><div class="menu" role="menu" hidden></div><button type="button" class="pill" aria-haspopup="menu" aria-expanded="false"></button><div class="sr" role="status" aria-live="polite"></div>`
     pill = root.querySelector('.pill')!
     menu = root.querySelector('.menu')!
-    pill.onclick = () => open(menu.hidden)
+    live = root.querySelector('.sr')!
+    pill.onclick = () => open(menu.hidden === true)
     root.addEventListener('keydown', (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') open(false) })
     document.addEventListener('pointerdown', (e) => { if (!menu.hidden && e.target !== host) open(false) }, true)
     document.documentElement.appendChild(host)
@@ -79,8 +85,22 @@ export function initFlowChip() {
     const c = flowColour(v.frac)
     pill.style.background = c.bg
     pill.style.color = c.fg
-    pill.textContent = `${words(v.leftS)} left`
-    pill.setAttribute('aria-label', `${v.set}: ${words(v.leftS)} left on ${v.site}. Options`)
+    const sc = v.scrollsLeft == null ? '' : `${v.scrollsLeft} ${v.scrollsLeft === 1 ? 'scroll' : 'scrolls'}`
+    const text = v.leftS == null ? `${sc} left` : sc ? `${words(v.leftS)} left · ${sc}` : `${words(v.leftS)} left`
+    // Five minutes left: say it once a day per profile, in words, for ten seconds.
+    if (v.leftS != null && v.leftS > 0 && v.leftS <= 300) {
+      const key = `gk.notice.${v.set}.${new Date().toDateString()}`
+      try {
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1')
+          noticeUntil = Date.now() + 10_000
+          live.textContent = `${Math.ceil(v.leftS / 60)} minutes left on ${v.set}. ${v.site} closes when the time is up.`
+          setTimeout(() => { if (info) paint(info) }, 10_200)
+        }
+      } catch { /* storage blocked by the page */ }
+    }
+    pill.textContent = Date.now() < noticeUntil ? `${Math.ceil((v.leftS ?? 0) / 60)} min left on ${v.set}` : text
+    pill.setAttribute('aria-label', `${v.set}: ${text} on ${v.site}. Options`)
   }
 
   const tick = async () => {

@@ -189,6 +189,23 @@ async function main() {
   }
 
   const rule = q.get('r') ?? ''
+  // A count limit (?k=opens|scrolls|allowOnly&w=until): the limit is the reason, not the allowance.
+  const kind = q.get('k')
+  if (kind) {
+    const w = Number(q.get('w')) || null
+    render({
+      title: `${host} blocked · Gatekeeper`,
+      headline: 'Gatekeeper kept this closed',
+      where: esc(host),
+      rows: [row(info?.found ? info.name : 'A profile', 'Profile'), ...(rule ? [row(rule, 'What matched')] : []), row(whenText(w), 'When')],
+      quick: info?.quick,
+    })
+    if (w) {
+      const wait = w - Date.now() + 2000
+      if (wait > 0 && wait < 2 ** 31) setTimeout(() => location.replace(url), wait)
+    }
+    return
+  }
   const allowance = info?.found && info.allowanceMinutes > 0
   const when = allowance ? `${fmt(info.usedS)} used of ${fmt(info.allowanceMinutes * 60)} today · ${whenText(info?.until ?? null)}` : whenText(info?.until ?? null)
   render({

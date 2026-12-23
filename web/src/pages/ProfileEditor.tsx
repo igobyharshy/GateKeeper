@@ -800,9 +800,9 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
           </div>
         )}
       </div>
-      {hasPhone && (
-        <div className="col gap-12">
-          <span className="t-ts">On phones<PhoneTag /></span>
+      {/* Limits apply on phones, in browsers and (opens) in Windows apps; each device counts its own. */}
+      <div className="col gap-12">
+          <span className="t-ts">Limits</span>
           <div className="row gap-12">
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked} onChange={(opens) => setPhone({ ...phone, opens })} />
@@ -812,7 +812,7 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
           <div className="row gap-12">
             <span className="col grow">
               <span className="t-bl">Scrolls a day</span>
-              <span className="t-bs c-muted">Each post, Reel or full swipe in these apps counts once</span>
+              <span className="t-bs c-muted">Each post, Reel or Short counts once, on phones and in browsers</span>
             </span>
             <Stepper value={phone.scrolls ?? 0} step={5} max={9999} typable fmt={(v) => (v ? `${v}` : 'No limit')}
               lowerLocked={locked && (phone.scrolls ?? 0) - 5 < 1} raiseLocked={locked && (phone.scrolls ?? 0) > 0}
@@ -827,11 +827,14 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             </div>
           )}
           <div className="row gap-12">
-            <span className="t-bl grow">Only allow this profile's apps</span>
-            <Switch on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} label="Only allow this profile's apps" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
+            <span className="col grow">
+              <span className="t-bl">Only allow this profile's apps and sites</span>
+              <span className="t-bs c-muted">On phones and in browsers, while this profile is on</span>
+            </span>
+            <Switch on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} label="Only allow this profile's apps and sites" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
           </div>
-          <div className="col gap-8">
-            <span className="t-bl">Only on Wi-Fi</span>
+          {hasPhone && <div className="col gap-8">
+            <span className="t-bl">Only on Wi-Fi<PhoneTag /></span>
             {(phone.wifi ?? []).length > 0 && (
               <div className="row gap-8 wrap">
                 {(phone.wifi ?? []).map((w) => (
@@ -843,9 +846,8 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
               <TextField value={wifi} onChange={setWifi} placeholder="Network name (any network when empty)" />
               <Btn type="submit" kind="tonal" icon="add" disabled={!wifi.trim()}>Add</Btn>
             </form>
-          </div>
-        </div>
-      )}
+          </div>}
+      </div>
     </div>
   )
 }

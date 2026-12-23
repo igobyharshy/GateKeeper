@@ -101,6 +101,27 @@ import { Blocker, appSets, protectedApp, type AppWindow } from '../src/blocker'
   assert.equal(none.cur.size, 0)
 }
 
+// ---- Opens a day on Windows: the third open of a 2-a-day profile is refused ---------------------------
+{
+  const cfg = { days: [true, true, true, true, true, true, true], from: 0, to: 0, allowanceMinutes: 120, resetMinute: 0, activeOnly: true, allow: [],
+    block: [{ field: 'app', op: 'equals', value: 'steam.exe' }], phone: { opens: 2 } }
+  const sets = [{ id: 'o', name: 'Games', enabled: true, position: 0, config: cfg }] as any
+  const steam: AppWindow = { handle: 3, pid: 9, app: 'steam.exe', appName: 'Steam', title: 'Steam', visible: true }
+  const b = new Blocker()
+  const t0 = new Date(2026, 11, 6, 20, 0).getTime()
+  const at = (m: number) => new Date(t0 + m * 60_000)
+  b.opened(sets, steam, at(0))
+  b.opened(sets, steam, at(0.5)) // still the same open
+  b.opened(sets, null, at(1))
+  b.opened(sets, steam, at(5)) // second open
+  assert.equal(b.check(sets, [steam], at(5)).close.length, 0)
+  b.opened(sets, steam, at(30)) // third: refused
+  const act = b.check(sets, [steam], at(30))
+  assert.deepEqual(act.close.map((w) => w.app), ['steam.exe'])
+  assert.equal(act.blocked[0].rule, '2 opens a day, all used')
+  console.log('opens tests passed')
+}
+
 // ---- Build 24: app blocking ---------------------------------------------------------------------
 {
   const M = 60 * S

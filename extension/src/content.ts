@@ -7,6 +7,7 @@ import { WEB_APP_URL } from '../../shared/sbrest'
 import { initYouTube, videoMeta } from './youtube'
 import { initReddit, redditPage } from './reddit'
 import { initFlowChip } from './flowChip'
+import { startFeedCount } from './feedCount'
 
 declare const chrome: any
 
@@ -212,6 +213,7 @@ async function send() {
   lastSent = key
   try {
     const r = await chrome.runtime.sendMessage({ t: 'page', info: sent })
+    if (r?.countFeed) startFeedCount()
     if (r && r.needYtCategory && !needYtCategory) {
       needYtCategory = true
       lastSent = ''

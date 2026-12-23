@@ -16,6 +16,7 @@ import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
+import { allowOnlyBlocked, countWords, pruneCounts, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsCounted, scrollsLeft, stillIn, type CountHit } from '../../shared/limits'
 
 declare const chrome: any
 
@@ -93,6 +94,12 @@ interface State {
   distractions?: Distractions
   /** Quick Strict on the block page: the last length picked, in minutes. */
   quickMinutes?: number
+  /** Opens a day and Scrolls a day, per profile and period ("id#opens@start"), see shared/limits. */
+  counts?: Record<string, number>
+  /** When each profile with an opens limit was last in front (ms), so a quick look away isn't a new open. */
+  lastIn?: Record<string, number>
+  /** Posts, Reels and Shorts already counted today (each counts once a day). */
+  seen?: { day: string; ids: string[] }
   /** Sites the flow timer is never shown on ("Hide on this site"). */
   flowHidden?: string[]
   /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
@@ -221,6 +228,16 @@ async function retrack(st: State, now = Date.now()) {
   // No input for a while: still counts if the tab in front is playing (a video you're watching).
   if (st.idle && !tab.audible) return
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
+  // Opens a day: coming to one of a profile's sites after more than a minute away is an open.
+  if (st.sets?.length) {
+    const hit = registerOpen(st.sets, subjectFor(tab.url, tab.title, st.pages?.[tab.id]), (st.counts ??= {}), (st.lastIn ??= {}), new Date(now))
+    await save({ counts: st.counts, lastIn: st.lastIn })
+    if (hit) {
+      st.seg = null
+      await blockForCount(st, tab.id, tab.url, hit)
+      return
+    }
+  }
   if (st.frontWeb !== tab.id) {
     st.frontWeb = tab.id
     await save({ frontWeb: tab.id })
@@ -306,12 +323,39 @@ async function enforceTab(st: State, tabId: number, url: string, title?: string)
   const subject = subjectFor(url, title, st.pages?.[tabId])
   const verdicts = evaluate(st.sets, subject, st.usage ?? {}, new Date())
   const hit = verdicts.find((v) => v.blocked)
-  if (!hit) return
+  if (!hit) {
+    // Scrolls a day used up, or a profile that only allows its own sites (never Gatekeeper itself).
+    const now = new Date()
+    const count = scrollsBlocked(st.sets, subject, st.counts ?? {}, now) ?? (url.startsWith(sb.WEB_APP_URL) ? null : allowOnlyBlocked(st.sets, subject, now))
+    if (count) await blockForCount(st, tabId, url, count)
+    return
+  }
   // Which rule caught it, for the block page's "why".
   const rule = normalizeBlockConfig(hit.set.config).block.find((r) => ruleMatches(r, subject))
   const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}${rule ? `&r=${encodeURIComponent(describeRule(rule))}` : ''}`
   await chrome.tabs.update(tabId, { url: target }).catch(() => {})
   void reportBlock(st, url, hit.set.name, rule ? describeRule(rule) : null)
+}
+
+/** The block page for a count limit: the profile, which limit, and when it opens again. */
+async function blockForCount(st: State, tabId: number, url: string, hit: CountHit) {
+  const why = countWords(hit)
+  const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}&r=${encodeURIComponent(why)}&k=${hit.kind}&w=${hit.until ?? ''}`
+  await chrome.tabs.update(tabId, { url: target }).catch(() => {})
+  void reportBlock(st, url, hit.set.name, why)
+}
+
+/** One post, Reel or Short reached the screen: counted once a day, then the tab is checked again. */
+async function countScroll(st: State, tabId: number, url: string, item: string) {
+  const day = localDay()
+  const seen = st.seen?.day === day ? st.seen : { day, ids: [] }
+  if (seen.ids.includes(item)) return
+  const page = st.pages?.[tabId]
+  if (!registerScroll(st.sets ?? [], subjectFor(url, page?.title, page), (st.counts ??= {}), new Date())) return
+  seen.ids = [...seen.ids, item].slice(-5000)
+  st.seen = seen
+  await save({ counts: st.counts, seen })
+  await enforceTab(st, tabId, url, page?.title)
 }
 
 /** Each block page shown goes to your account: Blocked on the dashboard, your partners' notices (Build 37). */
@@ -447,13 +491,15 @@ async function tick() {
       credit(st, st.seg, st.seg.start, now, true)
       st.seg.start = now
       st.seg.beat = now
+      stillIn(st.sets ?? [], subjectFor(st.seg.url, st.seg.title, st.pages?.[st.seg.tabId]), (st.lastIn ??= {}), new Date(now))
     }
   } else if (!st.locked) {
     await retrack(st, now)
   }
   if (now - prev < 3 * 60_000) await creditPassive(st, prev, now)
   st.usage = pruneUsage(st.usage ?? {}, now)
-  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage, lastTick: now })
+  st.counts = pruneCounts(st.counts ?? {}, now)
+  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage, counts: st.counts, lastIn: st.lastIn, lastTick: now })
   await enforceAll(st)
 }
 
@@ -608,8 +654,11 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           await retrack(st)
           await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         }
+        const item = scrollItemOf(msg.info.url)
+        if (item) await countScroll(st, tabId, msg.info.url, item)
         await enforceTab(st, tabId, msg.info.url, msg.info.title)
-        return { needYtCategory: needsYtCategory(st.sets) }
+        const page = st.pages?.[tabId]
+        return { needYtCategory: needsYtCategory(st.sets), countFeed: scrollsCounted(st.sets ?? [], subjectFor(msg.info.url, page?.title, page), new Date()) }
       }
       case 'vis': {
         // Phone: the page went off screen or came back (Firefox to the background, screen off, tab switch).
@@ -635,12 +684,23 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         try { site = new URL(url).hostname.replace(/^www\./, '') } catch { return null }
         if ((st.flowHidden ?? []).includes(site) || url.startsWith(sb.WEB_APP_URL)) return null
         const page = st.pages?.[tabId]
-        const v = evaluate(st.sets ?? [], subjectFor(url, page?.title, page), st.usage ?? {}, new Date()).filter((x) => x.allowS > 0 && !x.blocked)
-        if (!v.length) return null
-        const x = v.reduce((a, b) => (b.allowS - b.usedS < a.allowS - a.usedS ? b : a))
+        const subj = subjectFor(url, page?.title, page)
+        const v = evaluate(st.sets ?? [], subj, st.usage ?? {}, new Date()).filter((x) => x.allowS > 0 && !x.blocked)
+        // Scrolls a day: what's left, next to the time (or alone where only scrolls are limited).
+        const sc = scrollsLeft(st.sets ?? [], subj, st.counts ?? {}, new Date())
+        if (!v.length && !sc) return null
+        const x = v.length ? v.reduce((a, b) => (b.allowS - b.usedS < a.allowS - a.usedS ? b : a)) : null
+        const frac = Math.max(x ? x.usedS / x.allowS : 0, sc ? 1 - sc.left / sc.limit : 0)
         const until = (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null
-        return { site, leftS: Math.max(0, x.allowS - x.usedS), frac: Math.min(1, x.usedS / x.allowS), set: x.set.name,
+        return { site, leftS: x ? Math.max(0, x.allowS - x.usedS) : null, scrollsLeft: sc?.left ?? null, frac: Math.min(1, frac), set: (x?.set ?? sc!.set).name,
           quick: { signedIn: !!st.session, locked: strictLocked(st.strict), until, minutes: st.quickMinutes ?? 15 } }
+      }
+      case 'scrolled': {
+        // A post in a feed reached the screen (content.ts counts feeds only where a scroll limit applies).
+        const tabId = sender.tab?.id
+        if (tabId == null || sender.tab.incognito) return null
+        await countScroll(await load(), tabId, String(msg.url), String(msg.item))
+        return null
       }
       case 'flowHide': {
         const st = await load()

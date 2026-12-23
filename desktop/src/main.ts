@@ -134,6 +134,7 @@ function poll() {
   const inUse: InUse[] = [...background.cur.values()]
   if (sample && idleMs < AFK_MS) inUse.push(sample)
   if (dt > 0 && blocker.count(rules.sets, inUse, dt, new Date(now))) allowanceDirty = true
+  if (blocker.opened(rules.sets, sample && idleMs < AFK_MS ? sample : null, new Date(now))) allowanceDirty = true
   const act = blocker.check(rules.sets, wins, new Date(now))
   for (const w of act.close) closeWindow(w)
   for (const p of act.end) endProcess(p.pid)
