@@ -1,3 +1,27 @@
+## Gatekeeper Build 51 (phone app, web, browser extension Build 27, Windows app Build 27: install all three)
+
+**A desktop app on the computer**
+- The Dashboard fits a whole day in one window, with the list and its details side by side. Graphs have axes and averages, and show their values when you point at them.
+- Blocking, Categories, Partners and Settings use side-by-side panes with controls sized for a mouse. Right-click opens a menu, and **Ctrl+K** finds any page, app, site or profile.
+- The Windows app has its own title bar. Its block window, pause and timer are small desktop windows, and **Esc** goes back.
+- The extension's popup is about half as tall. The block page is a compact dialog that says which profile and rule blocked the page.
+
+**Phone features, now on the computer**
+- **Lock for** a set time (Quick Strict) from the sidebar, the Windows tray, the extension's popup or a block screen.
+- **Flow timer** in browsers and the Windows app, and the 30-minute check in the Windows app (off until you turn it on in **Settings → This computer**).
+- **Opens a day**, **Scrolls a day** and **Only allow this profile's sites** work in browsers. Opens a day works for Windows apps too. Each device counts its own.
+- The Windows app waits 10 seconds before Quit and Pause tracking. Quit is off while Strict Mode is locked.
+- The sidebar says when this browser has no Gatekeeper extension, or when tracking is paused.
+
+**Block one app or site, on every device**
+- **For 1 hour** or **Until tomorrow** in an app's Block menu, the popup and the timer. **Blocked for now** lists them, with **Unblock** (not while Strict Mode is locked).
+
+**One look everywhere**
+- The same Material 3 colours, buttons and switches on the phone, the web, the extension and the Windows app.
+
+**Fixed**
+- A scroll limit could be cleared, and Opens a day could be raised, while Strict Mode was locked.
+
 ## Gatekeeper Build 50 (phone app + web; install the new phone app)
 
 **Scrolls a day, in profiles**
