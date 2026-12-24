@@ -46,76 +46,11 @@
   .page-head.v2 .title > .t-bm { white-space: nowrap; }
   .page-head.v2 .title > .t-bm > :first-child { overflow: hidden; text-overflow: ellipsis; }
 
-  /* ---------- Timeline: "Zoom to now" ↔ "Show the whole day", beside − and + (F-004) ---------- */
-  .tl2-zoom .zbtns > .zfit { display: inline-grid; }
-
   /* ---------- Device dropdown: busiest first, a share bar under each name ---------- */
   .menu-item.dev-item { min-height: 44px; }
   .dev-item-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .dev-item .pick-bar { display: block; height: 2px; border-radius: var(--r-full); background: var(--surface-container-high); overflow: hidden; }
   .dev-item .pick-bar > b { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
-
-  /* ---------- Where your time went: the pane stays beside the list while there's room ---------- */
-  .card:has(> .where) { container-type: inline-size; }
-  @media (max-width: 1000px) {
-    @container (min-width: 600px) {
-      .where { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-      .where-detail { border-top: 0; border-left: 1px solid var(--surface-container); }
-    }
-  }
-
-  /* The list's head: the title stays on one line; Apps · Categories and the tools wrap under it when narrow. */
-  .where-list > .card-head { flex-wrap: wrap; row-gap: var(--space-2); }
-  .where-list > .card-head > .t-tm { flex: 1 0 auto; white-space: nowrap; }
-
-  /* ---------- The app pane (the phone's app detail, F-009, at desktop density) ---------- */
-  .apd-pane { gap: var(--space-4); }
-  .pane-usual { color: var(--on-surface); }
-  .apd-pane .apd-pill { min-height: 32px; }
-  .apd-pane .apd-pill .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
-  .apd-pane .cat-dot.none { background: none; box-shadow: inset 0 0 0 1.5px var(--outline); }
-  .apd-pane .apd-pill.unsorted { color: var(--on-surface); }
-  .apd-pane .apd-tiles { flex-wrap: nowrap; }
-  .apd-pane .apd-tile { flex: 1 1 0; padding: var(--space-2) var(--space-3); border-radius: var(--r-md); }
-  .apd-pane .apd-tile dd { font: var(--t-title-m); }
-  .apd-pane .apd-sec.card { padding: var(--space-3) var(--space-4); border-radius: var(--r-md); }
-  .apd-pane .apd-sec.apd-limit-card { padding-top: var(--space-1); padding-bottom: var(--space-1); }
-  .apd-pane .apd-limit-row { min-height: 48px; font: var(--t-body-m); }
-  /* Dark: the pane itself is surface-container, so what sits on it goes one step up (dark raises with lighter surfaces). */
-  [data-theme='dark'] .apd-pane .apd-tile, [data-theme='dark'] .apd-pane .apd-sec.card { background: var(--surface-high); }
-  .pane-chart .apd-chart { min-height: 152px; }
-  .apd-pane .apd-bars { height: 120px; }
-  .apd-pane .apd-bars.seven { margin: 0; }
-  .apd-pane .apd-bars.thirty { gap: 2px; }
-  .apd-pane .apd-bars.thirty .apd-bar-track > i { width: 100%; max-width: 12px; }
-  .apd-pane .apd-bar { cursor: pointer; }
-  .apd-pane .apd-bar-label { min-height: 16px; }
-  .apd-pane .apd-bars:has(.on) .apd-bar:not(.on) .apd-bar-track > i { background: var(--primary-container); }
-  .apd-pane .apd-bars .apd-bar.on .apd-bar-track > i { background: var(--primary); }
-  .apd-pane .apd-bar:focus-visible { outline: var(--md-focus-ring); outline-offset: 2px; }
-  .apd-pane .apd-pop { pointer-events: none; min-height: 48px; padding: var(--space-1) var(--space-3); }
-  .apd-pane .apd-pattern-line { font: var(--t-body-m); }
-  .apd-pane .apd-hours { height: 96px; }
-  .pane-skel { height: 316px; border-radius: var(--r-md); }
-
-  /* The category step, in the pane: a header with Back, then the phone's lists at pointer density. */
-  .pane-step { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; }
-  .pane-step h3 { margin: 0; outline: none; }
-  .apd-pane .apd-h { font: var(--t-title-s); }
-  .apd-pane .t-ts:has(+ .worth-steps) { display: none; }
-  .apd-pane .pick-list { display: flex; flex-direction: column; gap: 1px; }
-  .apd-pane .pick-row { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: 0 var(--space-3); border: 0; border-radius: var(--r-sm);
-    background: none; color: var(--on-surface); text-align: left; font: var(--t-body-m); }
-  .apd-pane .pick-row > .icon { flex: none; width: 20px; height: 20px; color: var(--on-surface-variant); }
-  .apd-pane .pick-row.sel { background: var(--secondary-container); color: var(--on-secondary-container); }
-  .apd-pane .pick-row.sel > .icon { color: inherit; }
-  .apd-pane .pick-text { flex: 1; min-width: 0; }
-  .apd-pane .pick-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .apd-pane .pick-time { flex: none; color: var(--on-surface-variant); }
-  .apd-pane .pick-row.sel .pick-time { color: inherit; }
-  .apd-pane .pick-check { flex: none; display: grid; place-items: center; width: 20px; }
-  .apd-pane .pick-check .icon { width: 18px; height: 18px; }
-  .apd-pane .pick-row:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 
   /* ── Blocking (desktop sweep) ── */
   :root { --skel-strict-row: 72px; --skel-hide-option: 56px; --skel-hide-group: 64px; --skel-profile-page: 636px; --skel-cat-row: 41px; }

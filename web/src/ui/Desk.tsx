@@ -59,9 +59,10 @@ export function DeskLayer() {
       if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) && walk(e)) { e.preventDefault(); return }
       if (busyWith(e.target) || overlayOpen()) return
       if (e.key === '?') { e.preventDefault(); setOpen('keys'); return }
-      if (!/^[a-z/]$/.test(k)) return
-      const b = [...document.querySelectorAll<HTMLButtonElement>(`[data-key="${k}"]`)].find((x) => !x.disabled && shown(x))
-      if (b) { e.preventDefault(); b.click() } else if (k === '/') { e.preventDefault(); setOpen('jump') }
+      if (!/^[a-z/0+=\-−]$/.test(k)) return
+      const key = k === '=' ? '+' : k === '−' ? '-' : k
+      const b = [...document.querySelectorAll<HTMLButtonElement | HTMLInputElement>(`[data-key="${key}"]`)].find((x) => !x.disabled && shown(x))
+      if (b) { e.preventDefault(); if (b.tagName === 'INPUT') { b.focus(); (b as HTMLInputElement).select() } else b.click() } else if (k === '/') { e.preventDefault(); setOpen('jump') }
     }
     // Right-click on a row that has a ⋮: the same menu, at the pointer.
     const ctx = (e: MouseEvent) => {

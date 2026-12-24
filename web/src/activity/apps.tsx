@@ -1,16 +1,17 @@
 // Apps on your computers (as the Windows app recorded them), and the two things you can do with
 // one from the dashboard: count it in the background, and block it with a profile.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { addKey, todayKey, useDays } from '../data'
-import { DEFAULT_BLOCK_CONFIG, type BackgroundApp, type BackgroundWhen, type BlockSetConfig } from '../../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, type BackgroundApp, type BackgroundWhen, type BlockSet, type BlockSetConfig } from '../../../shared/model'
 import { sameRule, type Rule } from '../../../shared/rules'
 import { browserOfWindow, fmtDuration, machineOf } from '../../../shared/stats'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { Dialog, Field, cx } from '../ui/kit'
+import { MoreMenu } from '../ui/Menu'
 import { useQuickBlocks } from '../blocking/QuickBlocks'
 import { quickKind } from '../../../shared/quickBlocks'
 
@@ -145,24 +146,18 @@ export function BackgroundChoice({ app, name }: { app: string; name: string }) {
   )
 }
 
-/** "Block…": add an app or a site to a profile, or start a new profile with it. */
-export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
+/** The profiles that already block exactly this. */
+const blockedBy = (sets: BlockSet[], rule: Rule) => sets.filter((b) => b.config.block.some((r) => sameRule(r, rule)))
+
+/** A menu's items: add an app or a site to a profile, start a new profile with it, or block it for now. */
+export function BlockItems({ rule, label }: { rule: Rule; label: string }) {
   const { blockSets, blockSetsChanged, toast } = useStore()
   const nav = useNavigate()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
-  const inSet = new Set(blockSets.filter((b) => b.config.block.some((r) => sameRule(r, rule))).map((b) => b.id))
+  const inSet = new Set(blockedBy(blockSets, rule).map((b) => b.id))
   const quick = useQuickBlocks()
   // Only a whole app or site can be blocked for now (not a title or a page).
   const canQuick = (rule.field === 'app' || rule.field === 'domain') && rule.op === 'equals'
   const add = async (id: string) => {
-    setOpen(false)
     if (id === 'new') {
       const config: BlockSetConfig = { ...DEFAULT_BLOCK_CONFIG, block: [rule], allow: [] }
       const res = await supabase.from('block_sets').insert({ name: label, config, position: blockSets.length }).select('id').single()
@@ -181,27 +176,33 @@ export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
     toast(`${label} → ${b.name}`)
   }
   return (
-    <div className="pop-wrap" ref={ref}>
-      <button type="button" className={cx('cat-pill state', inSet.size > 0 && 'blocked')} onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name="block" size={16} />{inSet.size ? `In ${blockSets.filter((b) => inSet.has(b.id)).map((b) => b.name).join(', ')}` : 'Block'}
+    <>
+      <span className="menu-label">Add to a profile</span>
+      {blockSets.map((b) => (
+        <button key={b.id} type="button" role="menuitem" className="menu-item" disabled={inSet.has(b.id)} onClick={() => void add(b.id)}>
+          <Icon name={inSet.has(b.id) ? 'check' : 'block'} /><span className="grow ellipsis">{b.name}</span>
+        </button>
+      ))}
+      <button type="button" role="menuitem" className="menu-item" onClick={() => void add('new')}><Icon name="add" />New profile</button>
+      {canQuick && <>
+        <div className="menu-sep" role="separator" />
+        <span className="menu-label">Block for now, on every device</span>
+        <button type="button" role="menuitem" className="menu-item" onClick={() => void quick.block(quickKind(rule.value), rule.value, label, false)}><Icon name="timer" />For 1 hour</button>
+        <button type="button" role="menuitem" className="menu-item" onClick={() => void quick.block(quickKind(rule.value), rule.value, label, true)}><Icon name="today" />Until tomorrow</button>
+      </>}
+    </>
+  )
+}
+
+/** "Block ▾" in an app's or site's header (computers). It says so when a profile already has it. */
+export function BlockMenu({ rule, label }: { rule: Rule; label: string }) {
+  const { blockSets } = useStore()
+  const by = blockedBy(blockSets, rule).map((b) => b.name)
+  return (
+    <MoreMenu label={`Block ${label}`} trigger={({ onClick, expanded }) => (
+      <button type="button" className="select-btn state block-btn" onClick={onClick} aria-haspopup="menu" aria-expanded={expanded} data-tip={by.length ? `In ${by.join(', ')}` : undefined}>
+        <Icon name="block" /><span className="ellipsis">{by.length ? `In ${by.join(', ')}` : 'Block'}</span><Icon name="chevDown" />
       </button>
-      {open && (
-        <div className="menu" role="menu" style={{ left: 0, right: 'auto' }}>
-          <span className="menu-label">Add to a profile</span>
-          {blockSets.map((b) => (
-            <button key={b.id} type="button" className="menu-item" disabled={inSet.has(b.id)} onClick={() => add(b.id)}>
-              <Icon name={inSet.has(b.id) ? 'check' : 'block'} /><span className="grow ellipsis">{b.name}</span>
-            </button>
-          ))}
-          <button type="button" className="menu-item" onClick={() => add('new')}><Icon name="add" />New profile</button>
-          {canQuick && <>
-            <div className="menu-sep" role="separator" />
-            <span className="menu-label">Block for now, on every device</span>
-            <button type="button" className="menu-item" onClick={() => { setOpen(false); void quick.block(quickKind(rule.value), rule.value, label, false) }}><Icon name="timer" />For 1 hour</button>
-            <button type="button" className="menu-item" onClick={() => { setOpen(false); void quick.block(quickKind(rule.value), rule.value, label, true) }}><Icon name="today" />Until tomorrow</button>
-          </>}
-        </div>
-      )}
-    </div>
+    )}><BlockItems rule={rule} label={label} /></MoreMenu>
   )
 }

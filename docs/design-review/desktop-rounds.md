@@ -95,3 +95,40 @@ Go back button isn't on Esc. **Partner** fine (unchanged in this round).
 5. **Boundaries:** phones and the Android WebView don't change (everything sits behind
    `min-width: 861px`, density behind `pointer: fine`); no Save buttons; controls never move; no new
    pop-ups for core flows.
+
+(F7 is a little too harsh: the dashboard already had ← → and T. Nothing else had a key.)
+
+### Shaped and built in round 1
+
+The window: sidebar and toolbar on the frame, the page's work on one white sheet, list and detail as two
+panes that scroll on their own (Blocking, Partners, Categories, Settings), a 48 px toolbar that never moves.
+Desktop sizes (32 px controls, 13 px text, 6 px corners, hairlines instead of tinted blobs). Ctrl+K, Alt+1–4,
+D W M C, `?`, arrow keys in lists, right-click menus, tooltips that name their key. In the Windows app: no
+separate title bar, Windows' own three buttons over the toolbar, the window opens where it was left.
+
+---
+
+## Round 2 critique: the dashboard and its graphs
+
+Looked at: Today, a past day, Week, Month, Custom, a partner's day, at 900, 1440 and 2560 px, light and dark.
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| D1 | P1 | 8 | Whole page | Still a stack of tinted cards you scroll; at 1440 × 900 a day shows 7 apps, a week shows none | One window: a summary strip, one chart, the list and its pane filling the rest; only the list and the pane scroll |
+| D2 | P1 | 8 | Summary | 160 px tall for one number | 92 px strip: number, change and total; rating split with its legend; stars |
+| D3 | P1 | 6 | 7- and 30-day bars | No axis, no values, no average (F11) | One column chart everywhere: round hour lines, dashed average with its name and number at the end, a card per column, ← → between columns |
+| D4 | P1 | 6 | Week, Month | A month could only be read as a calendar; how long each day was had no chart | "Days": a stacked column a day by rating or by app; the calendar and the other weeks or months are one click beside it |
+| D5 | P1 | 7 | List | 49 px rows, 12 apps then "more", search hidden behind an icon | 30 px rows, every app, search always there (`/`), right-click menu, latest first as a column |
+| D6 | P1 | 4 | App pane | The phone's sheet in a pane: pills, tiles, cards in a card, category as a second screen | Header with real menus (category, Block), facts in one line, chart beside what's inside it when there's room |
+| D7 | P2 | 7 | Timeline | Zoom only by touch-style knobs or a hidden wheel; blocks say nothing until hovered | Drag across it to look closer, + − 0, a hairline with the time, icons and names in blocks that have room |
+| D8 | P2 | 1 | Blocked | A card at the very bottom of a scrolling page, gone when empty | The list's third tab, with each time it happened |
+| D9 | P1 | 4 | Colour | The dark theme's app colours fail colour-blind separation (ΔE 2.5) and two purples read as one | New dark set, checked: adjacent ΔE 11 or more, 3:1 on the sheet; light set nudged the same way |
+| D10 | P2 | 4 | Weeks, Months | 56 px rows with huge gaps, no column heads | A table with heads, right-aligned numbers, bars on one scale |
+
+Score before: 27/40 (the frame helped consistency and efficiency; the page inside it didn't).
+
+### Shaped and built in round 2
+
+All ten. What's drawn is remembered per span; the pane keeps its chart (7 days, 30 days, by hour) while you
+go through the list; pointing at an app dims everything else in every chart. New: `activity/Columns.tsx`,
+`activity/DeskPanes.tsx`, `styles/pc-dash.css`.

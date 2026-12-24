@@ -12,8 +12,9 @@ import type { Device } from '../../../shared/model'
 import { bandOf, fmtDuration, lineOf, makeCategorizer, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
 import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
 import { deviceIcon, shortDevice } from '../report/parts'
+import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
-import { cx } from '../ui/kit'
+import { cx, useNarrow } from '../ui/kit'
 import { rateColor } from './worth'
 import { useLens, type Scope } from '../lens'
 
@@ -46,6 +47,8 @@ interface Block {
   title: string
   cat: string
   color: string
+  /** Its icon, on computers, where the block is wide enough to hold one. */
+  mark?: { app: string; domain: string | null; web: boolean }
 }
 
 const HOUR = 3600_000
@@ -92,7 +95,9 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   /** The stretched view, or null for "fit what happened". */
   const [win, setWin] = useState<[number, number] | null>(null)
   const axisRef = useRef<HTMLDivElement>(null)
+  const viewRef = useRef<HTMLDivElement>(null)
   const rank = useMemo(() => new Map(items.map((it, i) => [it.key, i])), [items])
+  const desk = !useNarrow()
   const dayEnd = dayStartMs + 24 * HOUR
 
   const { lanes, from, to, lastAt } = useMemo(() => {
@@ -109,7 +114,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       // Apps counted in the background get a lane of their own under their computer.
       const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
-      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color })
+      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color, mark: scope.apps ? { app: e.app, domain: e.domain ?? null, web: !!e.domain } : undefined })
       byLane.set(lane, list)
       lo = Math.min(lo, p.s)
       hi = Math.max(hi, p.e)
@@ -190,8 +195,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     setView(at - frac * w, at - frac * w + w)
   }
   // Wheel: Ctrl/⌘ zooms around the pointer, a sideways wheel (or Shift) moves along.
-  const latest = useRef({ vFrom, vSpan, zoomAt, setView, clamp })
-  latest.current = { vFrom, vSpan, zoomAt, setView, clamp }
+  const latest = useRef({ vFrom, vSpan, zoomAt, setView, clamp, glide })
+  latest.current = { vFrom, vSpan, zoomAt, setView, clamp, glide }
   useEffect(() => {
     const el = axisRef.current?.closest('.tl2') as HTMLElement | null
     if (!el) return
@@ -211,6 +216,49 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     el.addEventListener('wheel', h, { passive: false })
     return () => el.removeEventListener('wheel', h)
   }, [lanes.length])
+
+  // Mouse: drag across the lanes to look closer at just that stretch (a click still picks a block, and
+  // double-click shows the whole day again). A hairline follows the pointer and says the time.
+  const band = useRef<HTMLElement>(null)
+  const dragging = useRef(false)
+  const hair = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const box = viewRef.current
+    if (!box || !desk) return
+    let from = -1, on = false
+    const at = (e: PointerEvent) => { const r = axisRef.current!.getBoundingClientRect(); return { r, x: Math.max(0, Math.min(r.width, e.clientX - r.left)) } }
+    const time = (x: number, w: number) => latest.current.vFrom + (x / w) * latest.current.vSpan
+    const down = (e: PointerEvent) => { if (e.pointerType !== 'mouse' || e.button) return; const { r, x } = at(e); if (e.clientX >= r.left) { from = x; on = false } }
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return
+      const { r, x } = at(e)
+      const off = e.clientX < r.left || (from < 0 && !box.contains(e.target as Node))
+      if (hair.current) { hair.current.hidden = off; hair.current.style.left = `${x}px`; hair.current.dataset.t = clock(time(x, r.width)) }
+      if (from < 0) return
+      if (!on && Math.abs(x - from) > 6) { on = dragging.current = true; setTip(null) }
+      if (on && band.current) { band.current.hidden = false; band.current.style.left = `${Math.min(x, from)}px`; band.current.style.width = `${Math.abs(x - from)}px`; e.preventDefault() }
+    }
+    const up = (e: PointerEvent) => {
+      if (on) {
+        const { r, x } = at(e)
+        const [a, b] = [time(Math.min(x, from), r.width), time(Math.max(x, from), r.width)]
+        if (b - a > MIN) { const m = (a + b) / 2, w = Math.max(b - a, MIN_VIEW); latest.current.glide(latest.current.clamp(m - w / 2, m + w / 2)) }
+        // The click that ends a drag picks nothing.
+        swiped.current = true
+        window.setTimeout(() => { swiped.current = false })
+      }
+      from = -1; on = dragging.current = false
+      if (band.current) band.current.hidden = true
+    }
+    const leave = () => { if (from < 0 && hair.current) hair.current.hidden = true }
+    const whole = () => latest.current.glide(null)
+    box.addEventListener('pointerdown', down)
+    box.addEventListener('pointerleave', leave)
+    box.addEventListener('dblclick', whole)
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    return () => { box.removeEventListener('pointerdown', down); box.removeEventListener('pointerleave', leave); box.removeEventListener('dblclick', whole); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+  }, [lanes.length, desk])
 
   // Touch: swipe sideways on the lanes to move along the day, pinch to zoom. An up-and-down swipe
   // still scrolls the page; a tap still picks a block. A gesture starts on the lanes; once it has, a
@@ -293,9 +341,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
     if (swiped.current) { swiped.current = false; return }
     if (!b.key.startsWith('w:')) pick.current(selected === b.key ? null : b.key)
   }, [selected])
-  const onTip = useCallback((b: Block, x: number, y: number) => setTip({ b, x, y }), [])
+  const onTip = useCallback((b: Block, x: number, y: number) => { if (!dragging.current) setTip({ b, x, y }) }, [])
 
-  const viewRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { if (viewRef.current) place(viewRef.current, (vFrom - dayStartMs) / MIN, (100 * MIN) / vSpan) })
 
   if (!lanes.length) return <div className="tl2-empty t-bm c-muted">Nothing yet.</div>
@@ -304,6 +351,7 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   for (let t = Math.ceil((vFrom - dayStartMs) / step) * step + dayStartMs; t <= vTo; t += step) if (pct(t) > 1 && pct(t) < 99) ticks.push(t)
   const label = (t: number) => (step < HOUR ? HM : H).format(t)
   const focus = locate?.key ?? hover ?? selected
+  const nowPct = pct(Date.now())
   const grid = ticks.map((t) => [t, pct(t)] as [number, number])
 
   return (
@@ -312,14 +360,17 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
         <span />
         <div className="ticks" ref={axisRef}>
           {ticks.map((t) => <span key={t} style={{ left: `${pct(t)}%` }}>{label(t)}</span>)}
+          {desk && isToday && nowPct > 0 && nowPct < 100 && <b className="now-lab" style={{ left: `min(${nowPct}%, 100% - 28px)` }}>{clock(Date.now())}</b>}
+          {desk && <i className="hair" ref={hair} hidden />}
+          {desk && <i className="band" ref={band} hidden />}
         </div>
       </div>
       <Grid.Provider value={grid}>
         <div className="tl2-view" ref={viewRef}>
-          <Lanes lanes={lanes} devices={devices} day={dayStartMs} focus={focus} selected={selected} locate={locate} isToday={isToday} onBlock={onBlock} onTip={onTip} />
+          <Lanes lanes={lanes} devices={devices} day={dayStartMs} focus={focus} selected={selected} locate={locate} isToday={isToday} marks={desk} onBlock={onBlock} onTip={onTip} />
         </div>
       </Grid.Provider>
-      <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => setWin(null)}
+      <ZoomBar day={[dayStartMs, dayEnd]} view={[vFrom, vTo]} fit={win === null} used={used} marks={locate?.spans ?? []} onView={setView} onZoom={(f) => zoomAt(f, 0.5)} onFit={() => (desk ? glide(null) : setWin(null))} desk={desk}
         next={atNow ? 'fit' : 'now'} nowLabel={isToday ? 'Zoom to now' : 'Zoom to the last activity'} onStep={zoomStep} />
       {tip && createPortal(
         <div className="tl2-tip" style={{ left: Math.min(tip.x + 14, window.innerWidth - 336), top: tip.y + 16 }}>
@@ -364,9 +415,9 @@ function GridLines() {
   return <>{useContext(Grid).map(([t, x]) => <i key={t} className="grid" style={{ left: `${x}%` }} />)}</>
 }
 
-const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate, isToday, onBlock, onTip }: {
+const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate, isToday, marks, onBlock, onTip }: {
   lanes: [string, Block[]][]; devices: Map<string, Device>; day: number; focus: string | null; selected: string | null
-  locate: Locate | null; isToday: boolean; onBlock: (b: Block) => void; onTip: (b: Block, x: number, y: number) => void
+  locate: Locate | null; isToday: boolean; marks: boolean; onBlock: (b: Block) => void; onTip: (b: Block, x: number, y: number) => void
 }) {
   const now = Date.now()
   return (
@@ -386,7 +437,9 @@ const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate
                   {...span(b.start, b.end, day)} style={{ background: b.color }}
                   onPointerMove={(e) => { if (e.pointerType !== 'touch') onTip(b, e.clientX, e.clientY) }}
                   onClick={() => onBlock(b)}
-                  aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`} />
+                  aria-label={`${b.label}, ${clock(b.start)} to ${clock(b.end)}`}>
+                  {marks && b.mark && <span className="blk-mark" aria-hidden><AppMark label={b.label} domain={b.mark.domain} app={b.mark.app} web={b.mark.web} size={20} /><span className="blk-name">{b.label}</span></span>}
+                </button>
               ))}
               {locate && blocks.filter((b) => b.key === locate.key).flatMap((b, bi) => locate.spans.map(([a, z], si) => {
                 const lo = Math.max(a, b.start), hi = Math.min(z, b.end)
@@ -406,12 +459,14 @@ const Lanes = memo(function Lanes({ lanes, devices, day, focus, selected, locate
  * end to show more or less, drag the middle to move along, double-click to fit the day's activity again.
  * What happened is drawn faintly inside it, and the moments you're hovering in "Where your time went".
  */
-function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit, next, nowLabel, onStep }: {
+function ZoomBar({ day, view, fit, used, marks, desk, onView, onZoom, onFit, next, nowLabel, onStep }: {
   day: [number, number]
   view: [number, number]
   fit: boolean
   used: Block[]
   marks: [number, number][]
+  /** Computers: + − 0 on the keyboard do what the buttons do. */
+  desk?: boolean
   onView: (a: number, b: number) => void
   onZoom: (factor: number) => void
   onFit: () => void
@@ -453,10 +508,13 @@ function ZoomBar({ day, view, fit, used, marks, onView, onZoom, onFit, next, now
   return (
     <div className="tl2-zoom">
       <div className="zbtns">
-        {/* Phones: now ↔ the whole day (the zoom buttons are for computers). Always live: there's always a next step. */}
-        <button type="button" className="ibtn state sm zfit" aria-label={next === 'now' ? nowLabel : 'Show the whole day'} onClick={onStep}><Icon name={next === 'now' ? 'schedule' : 'fit'} /></button>
-        <button type="button" className="ibtn state sm" aria-label="Zoom out" data-tip="Zoom out" onClick={() => onZoom(2)} disabled={view[1] - view[0] >= total}><Icon name="remove" /></button>
-        <button type="button" className="ibtn state sm" aria-label="Zoom in" data-tip="Zoom in" onClick={() => onZoom(0.5)} disabled={view[1] - view[0] <= MIN_VIEW}><Icon name="add" /></button>
+        {/* Phones: now ↔ the whole day (the zoom buttons are for computers). Always live: there's always a next step.
+            Computers have the room for one button each. */}
+        {desk ? <button type="button" className="ibtn state sm" aria-label={nowLabel} data-tip={nowLabel} onClick={onStep} disabled={next === 'fit'}><Icon name="schedule" /></button>
+          : <button type="button" className="ibtn state sm zfit" aria-label={next === 'now' ? nowLabel : 'Show the whole day'} onClick={onStep}><Icon name={next === 'now' ? 'schedule' : 'fit'} /></button>}
+        {desk && <button type="button" className="ibtn state sm" aria-label="Whole day" data-tip="Whole day (0)" data-key="0" onClick={onFit} disabled={fit}><Icon name="fit" /></button>}
+        <button type="button" className="ibtn state sm" aria-label="Zoom out" data-tip="Zoom out (−)" data-key="-" onClick={() => onZoom(2)} disabled={view[1] - view[0] >= total}><Icon name="remove" /></button>
+        <button type="button" className="ibtn state sm" aria-label="Zoom in" data-tip="Zoom in (+)" data-key="+" onClick={() => onZoom(0.5)} disabled={view[1] - view[0] <= MIN_VIEW}><Icon name="add" /></button>
       </div>
       <div className="zbar" ref={track} onPointerDown={jump} data-fit={fit || undefined}>
         <Used used={used} day={day[0]} total={total} />

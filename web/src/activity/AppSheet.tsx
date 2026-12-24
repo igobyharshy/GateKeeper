@@ -199,9 +199,7 @@ function AppTimeline({ a }: { a: AppData }) {
 }
 
 /** One bar a day; a tapped bar shows that day in a small card over the chart (Open goes to it). Thirty: drag to pick. */
-export function Bars({ a, n, pointer }: { a: AppData; n: 7 | 30
-  /** Computers: hovering a bar shows its day, clicking it opens that day (no picking step, no Open button). */
-  pointer?: boolean }) {
+export function Bars({ a, n }: { a: AppData; n: 7 | 30 }) {
   const per = useContext(DashPeriod)!
   const xs = a.history.slice(-n)
   const max = Math.max(60, ...xs.map((x) => x.s))
@@ -230,26 +228,23 @@ export function Bars({ a, n, pointer }: { a: AppData; n: 7 | 30
   return (
     <div ref={wrap} className="apd-bars-box">
       <div ref={bars} className={cx('apd-bars', n === 7 ? 'seven' : 'thirty')} role="group" aria-label={`The last ${n} days`}
-        onMouseLeave={pointer ? () => setSel(null) : undefined}
-        {...(n === 30 && !pointer ? { onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { pickAt(e); e.currentTarget.setPointerCapture?.(e.pointerId) }, onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => e.buttons && pickAt(e) } : {})}>
+        {...(n === 30 ? { onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { pickAt(e); e.currentTarget.setPointerCapture?.(e.pointerId) }, onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => e.buttons && pickAt(e) } : {})}>
         {xs.map((x, i) => (
           <button key={x.key} type="button" className={cx('apd-bar state', i === sel && 'on', x.key === per.start && per.span === 'day' && 'cur')}
-            {...(pointer ? { onMouseEnter: () => setSel(i), onFocus: () => setSel(i), onBlur: () => setSel(null), onClick: () => per.goDay(x.key) }
-              : { 'aria-expanded': i === sel, onClick: () => setSel(n === 7 && i === sel ? null : i) })}
+            aria-expanded={i === sel} onClick={() => setSel(n === 7 && i === sel ? null : i)}
             aria-label={`${dateOf(x.key)}: ${x.tracked ? fmtDuration(x.s) : 'nothing tracked'}`}>
             <span className="apd-bar-track"><i className={cx(!x.tracked && 'none')} style={{ height: `${x.tracked ? Math.max(2, (x.s / max) * 100) : 0}%` }} /></span>
             {n === 7 && <span className="apd-bar-label">{parseIso(x.key).toLocaleDateString([], { weekday: 'narrow' })}</span>}
-            {n === 30 && pointer && <span className="apd-bar-label" aria-hidden>{(xs.length - 1 - i) % 7 === 0 ? parseIso(x.key).getDate() : ''}</span>}
           </button>
         ))}
       </div>
       {cur && (
-        <div className="apd-pop" style={{ left, width: pointer ? POP_W - 64 : POP_W }} role={pointer ? undefined : 'group'} aria-hidden={pointer || undefined} aria-label={pointer ? undefined : dateOf(cur.key)}>
+        <div className="apd-pop" style={{ left, width: POP_W }} role="group" aria-label={dateOf(cur.key)}>
           <span className="col grow">
             <span className="apd-pop-date">{dateOf(cur.key)}</span>
             <span className="apd-pop-time t-num">{cur.tracked ? fmtDuration(cur.s) : 'Nothing tracked'}{cur.sessions ? ` · ${cur.sessions} ${cur.sessions === 1 ? 'session' : 'sessions'}` : ''}</span>
           </span>
-          {!pointer && <Btn kind="text" onClick={() => per.goDay(cur.key)}>Open</Btn>}
+          <Btn kind="text" onClick={() => per.goDay(cur.key)}>Open</Btn>
         </div>
       )}
     </div>
