@@ -120,7 +120,8 @@
     .side .strict-chip { margin: 0 0 2px; }
     .side .strict-chip > .icon { width: 20px !important; height: 20px !important; }
     .side-health { box-shadow: none; }
-    .sh-rail { width: 40px; min-height: 36px; padding: 0; justify-content: center; }
+    .side-health { padding: 0; background: none; }
+    .sh-rail { width: 40px; min-height: 36px; padding: 0; justify-content: center; font-size: 0; }
     .sh-rail > :not(.sh-rail-ico) { display: none; }
     .sh-rail-ico { padding: 0; }
   }
@@ -142,7 +143,7 @@
   .pane-head { flex: none; display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 12px 0 24px; border-bottom: 1px solid var(--pc-line); }
   .pane-title { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; }
   .pane-title h2 { margin: 0; font: var(--t-title-m); white-space: nowrap; }
-  .pane-title .title-input { flex: 0 1 auto; width: auto; field-sizing: content; min-width: 80px; max-width: 100%; font: var(--t-title-m); }
+  .pane-title .title-input { flex: 0 1 auto; width: auto; height: 32px; field-sizing: content; min-width: 80px; max-width: 100%; font: var(--t-title-m); }
   .pane-sub { min-width: 0; font: var(--t-body-m); color: var(--on-surface-variant); }
   .pane-actions { display: flex; align-items: center; gap: 8px; flex: none; }
   .pane-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding: 16px; }
@@ -160,12 +161,13 @@
   @media (hover: hover) { .btn:hover:not(:disabled) { box-shadow: none !important; } }
   .split-btn { gap: 1px; }
   .split-btn > .btn:first-child { border-radius: var(--pc-r) 0 0 var(--pc-r); padding-right: 12px; }
-  .split-btn > .btn.split-menu, .split-btn .btn.split-menu, .split-btn .btn.split-menu[aria-expanded='true'] { width: 30px; padding: 0; border-radius: 0 var(--pc-r) var(--pc-r) 0; }
+  .split-btn > .btn.split-menu, .split-btn .btn.split-menu, .split-btn .btn.split-menu[aria-expanded='true'] { width: 32px; padding: 0; border-radius: 0 var(--pc-r) var(--pc-r) 0; }
   .split-btn .btn.split-menu .icon { width: 18px; height: 18px; }
   .ibtn, .ibtn.sm { width: 32px; height: 32px; border-radius: var(--pc-r); }
   .ibtn .icon, .ibtn.sm .icon { width: 18px; height: 18px; }
   .ibtn::before, .ibtn.sm::before { inset: 0; }
   .ibtn.sm { width: 28px; height: 28px; }
+  .ibtn.sm::before { inset: -2px; }
   .chip { gap: 6px; padding: 0 10px; border-radius: var(--pc-r); }
   .chip::before { inset: -2px 0; }
   .chip .icon { width: 16px; height: 16px; }
@@ -175,7 +177,7 @@
   .st-badge { height: 20px; padding: 0 6px; }
 
   .switch { width: 36px; height: 20px; border-width: 1px; background: none; }
-  .switch::before { inset: -6px -4px; }
+  .switch::before { inset: -8px -4px; }
   .switch .thumb, .switch:active:not(:disabled) .thumb { left: 4px; width: 10px; height: 10px; margin-top: -5px; }
   .switch.on .thumb { left: 18px; width: 14px; height: 14px; margin-top: -7px; }
   .switch.on:active:not(:disabled) .thumb { left: 16px; width: 16px; height: 14px; margin-top: -7px; }
@@ -185,13 +187,14 @@
   .seg, .mini-seg { height: var(--btn-h); padding: 2px; gap: 2px; border: 1px solid var(--outline-variant); border-radius: var(--pc-r); }
   .mini-seg { height: 28px; }
   .seg > button, .mini-seg > button { min-width: 0; padding: 0 12px !important; border: 0 !important; border-radius: 4px !important; color: var(--on-surface-variant); }
-  .seg > button::before { inset: -3px 0; }
+  .seg > button::before { inset: -4px 0; }
   .seg > button.on, .mini-seg > button.on { color: var(--on-secondary-container); }
   .seg > button > .icon { display: none; }
   .seg > button:not(:has(+ button)):not(button + button) > .icon { display: block; }
   .seg > button:focus-visible, .mini-seg > button:focus-visible { outline-offset: 0; }
 
   .field { padding: 0 10px; gap: 8px; border-color: var(--outline-variant); border-radius: var(--pc-r); }
+  .field input { align-self: stretch; }
   .field input, .field textarea { padding: 6px 0; font: var(--t-body-m); }
   .field .icon { width: 16px; height: 16px; }
   .field.sm { padding: 0 10px; }
@@ -323,10 +326,12 @@
   .strict-row.on { background: var(--secondary-container); color: var(--on-secondary-container); }
   .strict-row.on .sr-dev, .strict-row.on .sr-state { color: inherit !important; }
   .rows > .r.blk-row, .rows > .r.adult-row { min-height: 40px; padding: 4px 8px; gap: 10px; }
-  .rows > .r.blk-row .end { gap: 2px; }
+  .rows > .r.blk-row .end { gap: 4px; }
   .rows > .r.blk-row .end .switch, .hide-tile .switch { margin: 0; }
   /* ⋮ waits for the pointer or the keyboard; its place is kept, so nothing moves. Right-click opens the same menu. */
-  .rows > .r.blk-row .end .pop-wrap > .ibtn { width: 24px; height: 28px; opacity: 0; }
+  .rows > .r.blk-row .end .pop-wrap > .ibtn { width: 28px; height: 28px; opacity: 0; }
+  .rows > .r.blk-row .end .pop-wrap > .ibtn::before { inset: -2px; }
+  .rows > .r.blk-row .end .switch::before { inset: -8px -1px; }
   .rows > .r.blk-row:is(:hover, :focus-within, .on) .end .pop-wrap > .ibtn, .rows > .r.blk-row .end .pop-wrap > .ibtn[aria-expanded='true'] { opacity: 1; }
   @media (hover: none) { .rows > .r.blk-row .end .pop-wrap > .ibtn { opacity: 1; } }
   .blk-archived { margin-top: 1px; }

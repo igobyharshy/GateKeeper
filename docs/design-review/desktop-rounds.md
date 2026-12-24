@@ -132,3 +132,33 @@ Score before: 27/40 (the frame helped consistency and efficiency; the page insid
 All ten. What's drawn is remembered per span; the pane keeps its chart (7 days, 30 days, by hour) while you
 go through the list; pointing at an app dims everything else in every chart. New: `activity/Columns.tsx`,
 `activity/DeskPanes.tsx`, `styles/pc-dash.css`.
+
+---
+
+## Round 3 critique: Blocking, profiles, Strict Mode, unlocking
+
+Looked at: the Blocking list, every part of a profile, a new profile, the pause, Strict Mode in each state and with
+each unlock method, a phone's Strict Mode, the unlock dialogs, all four Hide distractions sites. Light and dark.
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| B1 | P0 | 8 | Strict Mode | Five blocks of text and controls glued together: round 1 took the cards away and left no spacing | A form: label column, control column, hairlines between rows |
+| B2 | P1 | 4 | Strict Mode | Devices are two 60 px tinted cards inside a tinted card, a phone's list | Tabs on the pane's head, 36 px, each with its state |
+| B3 | P1 | 7 | Unlock method | 850 px wide list rows with a check at the far right; the choice's own setting appears two screens away from it | Radio rows, 32 px; the setting sits on the row it belongs to and never moves the others |
+| B4 | P1 | 6 | Schedules (profile and Strict) | 40 px round day buttons with one letter ("T", "T"), hours only as two numbers | Mon to Sun as one control; a 24-hour bar that shows the hours and can be dragged |
+| B5 | P1 | 4 | Schedule and limits | Switches and steppers 400 px away from their labels | Same form; the switch sits beside its words |
+| B6 | P1 | 7 | Numbers | Only − and +, 5 at a time | Type a number, arrow keys step it, − and + still there |
+| B7 | P1 | 8 | Hide on YouTube | 26 switches at 45 px a row, the switch 170 px from its words, scrolls | Tick boxes in front of the words, 28 px a row, every choice on one screen |
+| B8 | P2 | 8 | Blocking list | Adult rows wrap to three lines | One short line each |
+| B9 | P2 | 6 | Rules | Bare text; "Tap to edit" on a computer; Delete and right-click do nothing | Site icons, right-click menu, Delete, Ctrl+A without picking first, "Click to edit" |
+| B10 | P2 | 4 | Keywords on phones | A tinted phone card in the middle of a desktop form | Rows on the sheet |
+| B11 | P2 | 8 | Unlock | A 220 px dial in a dialog | A line of text, a big clock and a thin bar |
+| B12 | P2 | 4 | Headings | Page title, then level three headings | One level at a time |
+
+Score before: 25/40.
+
+### Shaped and built in round 3
+
+All twelve. New: `blocking/DeskForm.tsx` (form rows, days, the 24-hour bar, radio and tick rows), `blocking/StrictDesk.tsx`,
+`styles/pc-block.css`, `tools/screens/desktop_block_forms.py` (34 checks). Also fixed on the way: with Strict Mode locked, a
+scroll limit could be cleared by typing 0; narrow windows (900 px) cut off the days and the extension notice.

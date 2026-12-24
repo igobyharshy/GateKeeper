@@ -25,6 +25,7 @@ import { Btn, Confirm, Dialog, Field as TextField, IBtn, Pane as DetailPane, Ske
 import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
 import { usePauseSetting } from '../blocking/prefs'
+import { DayPick, FormRow, HoursPick, SwitchLine, spanWords } from '../blocking/DeskForm'
 import { ProfileHeader } from '../blocking/ProfileHeader'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { MoveView } from '../blocking/MoveView'
@@ -318,7 +319,8 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const body = (p: Pane): ReactNode => p === 'devices'
     ? <ProfileDevices devices={devices} cfg={cfg} locked={locked} onChange={(ids) => save({ ...cfg, devices: ids.length ? ids : undefined })} />
     : p === 'when'
-    ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
+    ? (phoneUi ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
+      : <WhenDesk cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />)
     : p === 'allow'
       ? <RuleList rules={cfg.allow} disabled={locked} touch={phoneUi} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS}
           emptyText={phoneUi ? 'Nothing yet. What you add here is never blocked, even when a rule matches it.' : 'Nothing is excepted.'} />
@@ -653,7 +655,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
           <Switch on={!!phone.allSites} disabled={locked && !!phone.allSites} label="Every website on phones" onChange={(allSites) => save({ ...cfg, phone: { ...phone, allSites } })} />
         </div>
       )}
-      <RuleList rules={rules} plain hideAdd disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
+      <RuleList rules={rules} plain hideAdd noun={def.noun} disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
       {def.id === 'keywords' && hasPhone && <KeywordWhere cfg={cfg} locked={locked} save={save} />}
       {newDialog}
     </div>
@@ -853,6 +855,62 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
   )
 }
 
+/** The same on a computer: a form, each control beside its words, and the hours drawn as a bar you can drag. */
+function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSetConfig; locked: boolean; hasPhone: boolean; onChange: (c: BlockSetConfig) => void; setPhone: (p: PhoneExtras) => void }) {
+  const phone = cfg.phone ?? {}
+  const allowance = cfg.allowanceMinutes
+  const [wifi, setWifi] = useState('')
+  const addWifi = () => { const t = wifi.trim(); if (t && !(phone.wifi ?? []).includes(t)) setPhone({ ...phone, wifi: [...(phone.wifi ?? []), t] }); setWifi('') }
+  const limit = (key: 'opens' | 'scrolls' | 'reels' | 'posts', step: number, max: number) => {
+    const value = phone[key] ?? 0
+    return <Stepper value={value} step={step} max={max} zeroLoose fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => setPhone({ ...phone, [key]: v })} />
+  }
+  const counted = (phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0
+  return (
+    <div className="fm">
+      <FormRow label="Days"><DayPick days={cfg.days} keepOn={locked} onChange={(days) => onChange({ ...cfg, days })} /></FormRow>
+      <FormRow label="Hours" hint={spanWords(cfg.from, cfg.to)}><HoursPick from={cfg.from} to={cfg.to} locked={locked} onChange={(from, to) => onChange({ ...cfg, from, to })} /></FormRow>
+      <FormRow label="Daily allowance" hint="Time you can still spend before it blocks">
+        <div className="fm-line">
+          <Stepper value={allowance} step={5} max={1440} fmt={(v) => (v ? `${v}` : 'None')} raiseLocked={locked} onChange={(allowanceMinutes) => onChange({ ...cfg, allowanceMinutes })} />
+          <span className="c-muted">min a day</span>
+          <span className="fm-picks" role="group" aria-label="Common allowances">
+            {[0, 15, 30, 60, 120].map((m) => (
+              <button key={m} type="button" className={cx('state', allowance === m && 'on')} aria-pressed={allowance === m} disabled={locked && m > allowance} onClick={() => onChange({ ...cfg, allowanceMinutes: m })}>{m === 0 ? 'None' : m < 60 ? `${m} min` : `${m / 60} h`}</button>
+            ))}
+          </span>
+        </div>
+        {/* Kept while there's no allowance, so the rows under it stay where they are. */}
+        <div className={cx('fm-line', !allowance && 'fm-off')}>
+          <span>Starts again at</span><TimeField label="Starts again at" disabled={locked || !allowance} value={cfg.resetMinute} onChange={(resetMinute) => onChange({ ...cfg, resetMinute })} />
+          <SwitchLine on={cfg.activeOnly} disabled={locked || !allowance} label="Count only active time" tip="Only while the tab is in front and you're using the computer" onChange={(activeOnly) => onChange({ ...cfg, activeOnly })} />
+        </div>
+      </FormRow>
+      <FormRow label="Opens"><div className="fm-line">{limit('opens', 1, 200)}<span className="c-muted">a day</span></div></FormRow>
+      <FormRow label="Scrolls">
+        <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">a day. Each post, Reel or Short counts once.</span></div>
+        {(phone.reels ?? 0) > 0 && <div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">Reels a day</span></div>}
+        {(phone.posts ?? 0) > 0 && <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">posts a day</span></div>}
+        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show how many are left" line="On the timer, like “12 left”" onChange={(counter) => setPhone({ ...phone, counter })} />
+      </FormRow>
+      <FormRow label="Everything else">
+        <SwitchLine on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} why={LOCK_WHY} label="Only allow this profile’s apps and sites" line="On phones and in browsers" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
+      </FormRow>
+      {hasPhone && (
+        <FormRow label="Wi-Fi" hint="On phones">
+          <form className="fm-line" onSubmit={(e) => { e.preventDefault(); addWifi() }}>
+            <TextField value={wifi} onChange={setWifi} placeholder={phone.wifi?.length ? 'Another network' : 'Any network'} style={{ width: 220 }} />
+            <Btn type="submit" kind="tonal" icon="add" disabled={!wifi.trim()}>Add</Btn>
+            {(phone.wifi ?? []).map((w) => (
+              <span key={w} className="opt-chip on">{w}{!locked && <button type="button" className="chip-x" aria-label={`Remove ${w}`} onClick={() => setPhone({ ...phone, wifi: (phone.wifi ?? []).filter((x) => x !== w) })}><Icon name="close" size={16} /></button>}</span>
+            ))}
+          </form>
+        </FormRow>
+      )}
+    </div>
+  )
+}
+
 /**
  * A Reels or posts limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
  * added or lowered, never raised or taken away.
@@ -867,20 +925,34 @@ function CountRow({ label, value, step, max, locked, onChange }: { label: string
   )
 }
 
-/** − value +; with Strict Mode on, only the stricter way. [typable]: tap the value to type any number. */
-function Stepper({ value, step, max, fmt, onChange, lowerLocked, raiseLocked, typable }: {
-  value: number; step: number; max: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean; typable?: boolean
+/** − value +; with Strict Mode on, only the stricter way. [typable]: tap the value to type any number (a
+ *  computer always can, and ↑ ↓ step it). [zeroLoose]: 0 means no limit, so a locked limit can't be cleared to it. */
+function Stepper({ value, step, max, fmt, onChange, lowerLocked, raiseLocked, typable, zeroLoose }: {
+  value: number; step: number; max: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean; typable?: boolean; zeroLoose?: boolean
 }) {
+  const desk = !useNarrow()
   const [text, setText] = useState<string | null>(null)
-  const commit = () => { if (text !== null) { if (text) onChange(Math.min(max, Math.max(0, Number(text)))); setText(null) } }
+  const put = (v: number) => {
+    const n = Math.min(raiseLocked ? value : max, Math.max(0, v))
+    if (n !== value && !(zeroLoose && raiseLocked && n === 0)) onChange(n)
+  }
+  const commit = () => { if (text !== null) { if (text || desk) put(Number(text)); setText(null) } }
   return (
     <div className="stepper">
       <IBtn icon="remove" label="Less" kind="tonal" disabled={value <= 0 || lowerLocked} onClick={() => onChange(Math.max(0, value - step))} />
-      {typable ? (
+      {typable || desk ? (
         <input className="v stepper-in t-num" inputMode="numeric" aria-label="Number a day" placeholder={fmt(0)}
           value={text ?? (value ? String(value) : '')} onFocus={(e) => e.currentTarget.select()}
           onChange={(e) => setText(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (desk && e.key === 'Escape') setText(null)
+            if (desk && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+              e.preventDefault(); setText(null)
+              const up = e.key === 'ArrowUp'
+              if (!(up ? raiseLocked : lowerLocked)) put((text ? Number(text) : value) + (up ? step : -step))
+            }
+          }} />
       ) : <span className="v">{fmt(value)}</span>}
       <IBtn icon="add" label="More" kind="tonal" disabled={value >= max || raiseLocked} onClick={() => onChange(Math.min(max, value + step))} />
     </div>

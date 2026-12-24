@@ -13,6 +13,7 @@ import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, si
 import { Icon, type IconName } from '../ui/Icon'
 import { Dialog, Pane, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
+import { TickRow } from '../blocking/DeskForm'
 
 
 /** Reads and saves settings.distractions; tells the extension in this browser to pick it up now. */
@@ -78,9 +79,9 @@ export function AdultCard({ pauseFor }: { pauseFor: (title: string, line: string
     <section className="col gap-8" aria-labelledby="adult-h">
       <h2 className="sec-label" id="adult-h">Adult content</h2>
       <div className="rows">
-        {row('on', 'shield', 'Block adult sites', 'Porn and other adult sites, in every browser', on)}
-        {on && row('safeSearch', 'search', 'Safe search', 'On Google, Bing, DuckDuckGo and more', a.safeSearch !== false)}
-        {on && row('redditNsfw', 'visibilityOff', 'Hide NSFW on Reddit', "Not in feeds or search, and won't open", a.redditNsfw !== false)}
+        {row('on', 'shield', 'Block adult sites', 'Porn and other adult sites', on)}
+        {on && row('safeSearch', 'search', 'Safe search', 'Google, Bing, DuckDuckGo', a.safeSearch !== false)}
+        {on && row('redditNsfw', 'visibilityOff', 'Hide NSFW on Reddit', 'Not in feeds or search', a.redditNsfw !== false)}
       </div>
     </section>
   )
@@ -244,6 +245,12 @@ export function HideSiteEditor() {
     const lockedOn = locked && value
     // Explanations live in a tooltip; only a state worth knowing gets a line.
     const line = covered ? `Hidden with ${the(parent!)}` : waiting ? `Needs \u201c${needs!.label}\u201d` : ''
+    const set = (v: boolean) => save(site.id, v && !on ? { [o.key]: v, on: true } : { [o.key]: v })
+    // A computer: a tick box in front of the words, so a whole site fits on one screen.
+    if (!phoneUi) return (
+      <TickRow key={o.key} on={value} label={o.label} sub={!!(o.parent || o.needs)} tip={line || o.sub || undefined} disabled={lockedOn || (waiting && !value)} why={lockedOn ? LOCK_WHY : undefined} dim={covered || waiting} onChange={set}
+        end={<>{phone && ON_PHONE[site.id]?.includes(o.key) && <Icon name="phone" size={14} className="c-faint" />}{lockedOn && <Icon name="lock" size={14} className="c-faint" />}</>} />
+    )
     return (
       <div key={o.key} className={cx('r', (o.parent || o.needs) && 'sub', (covered || waiting) && 'covered')}>
         {(o.parent || o.needs) && <Icon name="subdir" size={18} className="c-faint" />}
@@ -254,7 +261,7 @@ export function HideSiteEditor() {
         <span className="end">
           {lockedOn && <Icon name="lock" size={18} className="c-faint" />}
           <Switch on={value} label={o.label} disabled={lockedOn || (waiting && !value)} why={lockedOn ? LOCK_WHY : undefined}
-            onChange={(v) => save(site.id, v && !on ? { [o.key]: v, on: true } : { [o.key]: v })} />
+            onChange={set} />
         </span>
       </div>
     )
@@ -288,8 +295,8 @@ export function HideSiteEditor() {
       <div ref={groups} className={cx('hide-groups', !on && 'off')}>
         {site.groups.map((g) => (
           <div key={g.title} className="card hide-group">
-            <h2 className="t-ts">{g.title}</h2>
-            <div className="rows flat">{g.options.map(row)}</div>
+            {phoneUi ? <h2 className="t-ts">{g.title}</h2> : <h3>{g.title}</h3>}
+            <div className={phoneUi ? 'rows flat' : 'ticks'}>{g.options.map(row)}</div>
           </div>
         ))}
       </div>

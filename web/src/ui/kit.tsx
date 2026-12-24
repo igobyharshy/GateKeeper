@@ -70,6 +70,16 @@ export function radioKeys(e: React.KeyboardEvent<HTMLElement>) {
 }
 
 /** M3 segmented button; [full] stretches the segments equally across the width. */
+/** ← and → between the tabs of a tab list, Home and End to its ends. */
+export function tabKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')]
+  const i = all.indexOf(e.target as HTMLElement)
+  const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : -1
+  if (i < 0 || !all[to]) return
+  e.preventDefault()
+  all[to].focus(); all[to].click()
+}
+
 export function Seg<T extends string>({ items, value, onChange, full, label }: { items: { value: T; label?: string; icon?: IconName; tip?: string; k?: string }[]; value: T; onChange: (v: T) => void; full?: boolean; label?: string }) {
   return (
     <div className={cx('seg', full && 'full')} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
@@ -228,8 +238,10 @@ export function PageBody({ children, split, className }: { children: ReactNode; 
  * Computers: the detail half of a split page. Its header (what this is, and what you can do with it)
  * stays while the content under it scrolls. [title] may be a field (a profile's name is edited in place).
  */
-export function Pane({ title, sub, lead, actions, children, className }: {
-  title?: ReactNode; sub?: ReactNode; lead?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+export function Pane({ title, sub, lead, actions, tabs, children, className }: {
+  title?: ReactNode; sub?: ReactNode; lead?: ReactNode; actions?: ReactNode
+  /** A row of tabs under the head; it stays while the pane scrolls. */
+  tabs?: ReactNode; children: ReactNode; className?: string
 }) {
   return (
     <section className={cx('split-detail', className)}>
@@ -240,6 +252,7 @@ export function Pane({ title, sub, lead, actions, children, className }: {
           {actions && <div className="pane-actions">{actions}</div>}
         </header>
       )}
+      {tabs}
       <div className="pane-body"><div className="pane-in">{children}</div></div>
     </section>
   )

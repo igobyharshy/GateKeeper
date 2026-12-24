@@ -9,6 +9,7 @@ import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
 import { SplitButton } from '../ui/Menu'
 import { phoneInfo } from '../phone'
+import { FormRow } from './DeskForm'
 import { supabase } from '../supabase'
 import { useStore } from '../store'
 
@@ -124,12 +125,14 @@ export function QuickStrictRow() {
   const q = useQuickLock(true)
   if (!q.offered) return null
   return (
-    <div className="qs-row">
-      <SplitButton kind="outlined" icon="lock" label={`Lock for ${fmtLen(q.minutes)}`} menuLabel="Lock for another length" disabled={q.busy} onClick={() => void q.lock()}>
-        <QuickLengths q={q} label="Lock for" />
-      </SplitButton>
-      <span className="t-bs c-muted">Locks every computer and browser right away, whatever the unlock method. Nothing ends it early.</span>
-    </div>
+    <FormRow label="Lock right now" className="qs-row">
+      <div className="fm-line">
+        <SplitButton kind="outlined" icon="lock" label={`Lock for ${fmtLen(q.minutes)}`} menuLabel="Lock for another length" disabled={q.busy} onClick={() => void q.lock()}>
+          <QuickLengths q={q} label="Lock for" />
+        </SplitButton>
+        <span className="t-bs c-muted">Nothing ends it early, whatever the unlock method.</span>
+      </div>
+    </FormRow>
   )
 }
 
