@@ -4,8 +4,10 @@
  * - block: an app Gatekeeper just closed. Says why (the profile, the rule that matched, when it opens
  *   again), lets you go back, and offers Quick Strict. Like the phone's block screen and the
  *   extension's block page, it never offers to change the profile.
- * - pause: the 10-second pause before quitting Gatekeeper or pausing tracking. Close leaves at once;
+ * - pause: the 10-second pause before quitting Gatekeeper or pausing tracking. Cancel leaves at once;
  *   Continue works only when the seconds have run out.
+ *
+ * Each is a dialog: Enter does the focused button, Esc goes back, and the window is as tall as its contents.
  */
 import { icon as extIcon, esc, fmt, opensAgain } from '../../../extension/src/icons'
 import { installRipple } from '../../../web/src/ui/ripple'
@@ -13,6 +15,10 @@ import { flowColour } from '../../../shared/flowColour'
 
 interface Bridge {
   quickLock(minutes: number): Promise<{ until?: number; error?: string }>
+  /** Windows' own menu of lengths under the button; the minutes picked, or null. */
+  lengths(x: number, y: number, now: number): Promise<number | null>
+  /** How tall the window's contents are. */
+  fit(height: number): void
   done(ok: boolean, minutes?: number): void
   onTimer(cb: (v: { text: string; frac: number; appName: string }) => void): void
   move(dx: number, dy: number): void
@@ -23,13 +29,11 @@ const bridge = (window as unknown as { GatekeeperWindow?: Bridge }).GatekeeperWi
 
 const EXTRA: Record<string, string> = {
   hourglass: 'M6 2v6h.01L6 8.01 10 12l-4 4 .01.01H6V22h12v-5.99h-.01L18 16l-4-4 4-3.99-.01-.01H18V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5-4-4V4h8v3.5l-4 4z',
-  close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
 }
 const icon = (n: string) => (EXTRA[n] ? `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${EXTRA[n]}"/></svg>` : extIcon(n, 'icon'))
 
 const q = new URLSearchParams(location.search)
 const app = document.getElementById('app')!
-const LENGTHS = [5, 15, 60, 120, 240, 480]
 const lengthWords = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min` }
 const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 
@@ -44,37 +48,40 @@ const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'num
 installRipple()
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bridge?.done(false) })
 
-function whenLine(until: number | null, allowance: number, used: number): string {
-  const open = opensAgain(until)
-  return allowance > 0 ? `${fmt(used)} used of ${fmt(allowance * 60)} today · ${open}` : open
+/** The window follows what's in it: once drawn, after fonts load, and whenever a line is added. */
+function fit() {
+  const tell = () => bridge?.fit(Math.ceil(app.getBoundingClientRect().height))
+  new ResizeObserver(tell).observe(app)
+  void document.fonts.ready.then(tell)
 }
 
 function block() {
   const name = q.get('appName') || 'This app'
   const rule = q.get('rule') ?? ''
   const until = q.get('until') ? Number(q.get('until')) : null
-  const rows: [string, string][] = [[q.get('set') || 'A profile', 'Profile'], ...(rule ? [[rule, 'What matched'] as [string, string]] : []), [whenLine(until, Number(q.get('allowance') || 0), Number(q.get('used') || 0)), 'When']]
+  const allowance = Number(q.get('allowance') || 0)
+  const rows: [string, string][] = [['Profile', q.get('set') || 'A profile']]
+  if (rule) rows.push(['What matched', rule])
+  if (allowance > 0) rows.push(['Today', `${fmt(Number(q.get('used') || 0))} used of ${fmt(allowance * 60)}`])
+  rows.push(['When', opensAgain(until)])
   const quickUntil = Number(q.get('quickUntil') || 0)
-  const quickOffered = q.get('quick') === '1'
-  let minutes = Number(q.get('minutes') || 15)
-  const note = (u: number) => `<div class="note" role="status">${icon('lock')}Strict Mode is locked until ${clockAt(u)}</div>`
+  const minutes = Number(q.get('minutes') || 15)
+  const note = (u: number) => `<div class="locked-note push" role="status">${icon('lock')}Strict Mode is locked until ${clockAt(u)}</div>`
   app.innerHTML = `
-    <div class="badge">${icon('shield')}</div>
-    <h1>Gatekeeper closed ${esc(name)}</h1>
-    <ul class="why">${rows.map(([v, l]) => `<li><span class="v">${esc(v)}</span><span class="l">${esc(l)}</span></li>`).join('')}</ul>
-    <div class="acts">
-      ${quickUntil > Date.now() ? note(quickUntil) : quickOffered ? `<div id="qs">
-        <div class="split-btn">
-          <button type="button" class="btn filled has-icon state" id="qs-lock">${icon('lock')}<span id="qs-label">Lock for ${lengthWords(minutes)}</span></button>
-          <button type="button" class="btn filled state split-menu" id="qs-more" aria-label="Lock for another length" aria-expanded="false" aria-controls="qs-lens">${icon('chev')}</button>
-        </div>
-        <div class="lens" id="qs-lens" role="group" aria-label="Lock for" hidden style="margin-top:8px">
-          ${LENGTHS.map((m) => `<button type="button" class="state${m === minutes ? ' sel' : ''}" data-m="${m}">${lengthWords(m)}</button>`).join('')}
-        </div></div>` : ''}
-      ${q.get('unblock') === '1' ? '<button type="button" class="btn text state" id="unblock">Unblock it</button>' : ''}
-      <button type="button" class="btn ${quickOffered ? 'tonal' : 'filled'} has-icon state" id="back">${icon('back')}Go back</button>
+    <div class="body">
+      <div class="mark">${icon('shield')}</div>
+      <h1>Gatekeeper closed ${esc(name)}</h1>
+      <dl class="why">${rows.map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+      <p class="err" id="err" role="alert"></p>
     </div>
-    <p class="err" id="err" role="alert"></p>`
+    <div class="acts">
+      ${quickUntil > Date.now() ? note(quickUntil) : q.get('quick') === '1' ? `<div class="split push" id="qs">
+        <button type="button" class="btn outlined has-icon state" id="qs-lock">${icon('lock')}Lock for ${lengthWords(minutes)}</button>
+        <button type="button" class="btn outlined state" id="qs-more" aria-label="Lock for another length" aria-haspopup="menu">${icon('chev')}</button>
+      </div>` : ''}
+      ${q.get('unblock') === '1' ? '<button type="button" class="btn text state" id="unblock">Unblock it</button>' : ''}
+      <button type="button" class="btn filled has-icon state" id="back">${icon('back')}Go back<kbd>Esc</kbd></button>
+    </div>`
   document.title = `${name} is blocked · Gatekeeper`
   const un = document.getElementById('unblock')
   if (un) un.onclick = () => bridge?.done(true, -2)
@@ -84,28 +91,25 @@ function block() {
   const box = document.getElementById('qs')
   if (!box) return
   const err = document.getElementById('err')!
-  const lens = document.getElementById('qs-lens')!
   const more = document.getElementById('qs-more')!
   const lock = async (m: number) => {
-    minutes = m
     err.textContent = ''
-    box.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = true))
+    box.querySelectorAll('button').forEach((b) => (b.disabled = true))
     const r = (await bridge?.quickLock(m)) ?? { error: 'Open Gatekeeper and try again.' }
     if (r.error || !r.until) {
-      box.querySelectorAll('button').forEach((b) => ((b as HTMLButtonElement).disabled = false))
+      box.querySelectorAll('button').forEach((b) => (b.disabled = false))
       err.textContent = r.error ?? 'That didn’t work. Try again.'
       return
     }
     box.outerHTML = note(r.until)
+    back.focus()
   }
   document.getElementById('qs-lock')!.onclick = () => void lock(minutes)
-  more.onclick = () => {
-    const open = lens.hidden
-    lens.hidden = !open
-    more.setAttribute('aria-expanded', String(open))
-    if (open) lens.querySelector<HTMLButtonElement>('.sel, button')?.focus()
+  more.onclick = async () => {
+    const at = box.getBoundingClientRect()
+    const m = await bridge?.lengths(Math.round(at.left), Math.round(at.bottom + 4), minutes)
+    if (m) void lock(m)
   }
-  lens.querySelectorAll<HTMLButtonElement>('button').forEach((b) => (b.onclick = () => void lock(Number(b.dataset.m))))
 }
 
 function pause() {
@@ -114,12 +118,14 @@ function pause() {
   const line = q.get('line') || 'Take a breath.'
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   app.innerHTML = `
-    <button type="button" class="ibtn state x" id="x" aria-label="Close without changing anything">${icon('close')}</button>
-    <div class="badge">${icon('hourglass')}</div>
-    <h1>${esc(title)}</h1>
-    <p class="sub">${esc(line)}</p>
+    <div class="body">
+      <div class="mark">${icon('hourglass')}</div>
+      <h1>${esc(title)}</h1>
+      <p class="sub">${esc(line)}</p>
+    </div>
     <div class="acts">
       <button type="button" class="btn tonal state go" id="go" disabled>${reduced ? '' : `<i class="fill" style="animation-duration:${seconds}s" aria-hidden="true"></i>`}<span id="go-label">Continue in ${seconds}</span></button>
+      <button type="button" class="btn outlined state" id="x">Cancel<kbd>Esc</kbd></button>
     </div>
     <span class="sr-only" aria-live="polite" id="live"></span>`
   document.title = `${title} · Gatekeeper`
@@ -146,15 +152,17 @@ function check() {
   const name = q.get('appName') || 'this app'
   const minutes = Number(q.get('minutes') || 30)
   app.innerHTML = `
-    <div class="badge sm">${icon('timer')}</div>
-    <h1>${minutes} min in ${esc(name)}</h1>
-    <p class="sub">Keep going?</p>
-    <div class="acts row2">
+    <div class="body">
+      <div class="mark">${icon('timer')}</div>
+      <h1>${minutes} min in ${esc(name)}</h1>
+      <p class="sub">Keep going?</p>
+    </div>
+    <div class="acts grid">
       <button type="button" class="btn tonal state" data-m="5">5 more min</button>
       <button type="button" class="btn tonal state" data-m="15">15 more min</button>
-    </div>
-    <button type="button" class="btn filled state wide" id="close">Close ${esc(name)}</button>
-    ${q.get('quick') === '1' ? '<button type="button" class="btn text state wide" id="tomorrow">Block it until tomorrow</button>' : ''}`
+      <button type="button" class="btn outlined state" id="close" aria-label="Close ${esc(name)}">Close it</button>
+      ${q.get('quick') === '1' ? '<button type="button" class="btn outlined state" id="tomorrow">Block until tomorrow</button>' : ''}
+    </div>`
   document.title = 'Keep going? · Gatekeeper'
   app.querySelectorAll<HTMLButtonElement>('[data-m]').forEach((b) => (b.onclick = () => bridge?.done(true, Number(b.dataset.m))))
   document.getElementById('close')!.onclick = () => bridge?.done(true)
@@ -191,6 +199,7 @@ function timer() {
 }
 
 const page = document.body.dataset.page
+if (page !== 'timer') fit()
 if (page === 'block') block()
 else if (page === 'check') check()
 else if (page === 'timer') timer()

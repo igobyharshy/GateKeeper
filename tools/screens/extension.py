@@ -80,7 +80,7 @@ def run(p, name, phone=False, block=False, **kw):
     yt.goto(f"https://{host}/watch?v=x_iGXvD04KM&t=42s")
     yt.wait_for_timeout(1200)
     tab_id = sw.evaluate(f"async () => (await chrome.tabs.query({{url: 'https://{host}/*'}}))[0].id")
-    width = 412 if phone else 360
+    width = 412 if phone else 400
     pop = ctx.new_page()
     pop.set_viewport_size({"width": width, "height": 900})
     pop.goto(f"chrome-extension://{ext_id}/popup.html?tab={tab_id}")

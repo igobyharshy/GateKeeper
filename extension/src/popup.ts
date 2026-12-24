@@ -11,6 +11,8 @@ installRipple()
 const app = document.getElementById('app')!
 const send = (msg: object): Promise<any> => chrome.runtime.sendMessage(msg)
 initTheme()
+/** A computer's popup: dense rows, the dashboard and Sync at the top. Firefox on Android keeps the phone's. */
+const DESK = matchMedia('(pointer: fine)').matches
 
 async function hasHostAccess(): Promise<boolean> {
   try {
@@ -20,7 +22,13 @@ async function hasHostAccess(): Promise<boolean> {
   }
 }
 
-function header(sub = '') {
+function header(st?: any) {
+  if (DESK) {
+    return `<header>${LOGO}<span class="name grow">Gatekeeper</span>${st ? `
+      <button type="button" class="ibtn state" id="sync" title="Sync now" aria-label="Sync now">${icon('sync')}</button>
+      <a class="btn outlined xs state" href="${st.web}/" target="_blank">Dashboard${icon('open')}</a>` : ''}</header>`
+  }
+  const sub = st?.email ?? ''
   return `<header>${LOGO}<div class="grow"><div class="name">Gatekeeper</div>${sub ? `<div class="small muted ellipsis">${esc(sub)}</div>` : ''}</div></header>`
 }
 
@@ -30,9 +38,9 @@ function signedOut(web: string, error = '') {
       <h2 class="t-hs">Sign in</h2>
       <p class="t-bm muted">Use your Gatekeeper account to sync your time and block sets with your phone and PC.</p>
       <form id="f">
-        <div class="field"><label>Email</label><input type="email" name="email" autocomplete="email" required /></div>
-        <div class="field"><label>Password</label><input type="password" name="password" autocomplete="current-password" required /></div>
-        <div class="error small">${esc(error)}</div>
+        <div class="field"><label for="em">Email</label><input type="email" id="em" name="email" autocomplete="email" required /></div>
+        <div class="field"><label for="pw">Password</label><input type="password" id="pw" name="password" autocomplete="current-password" required /></div>
+        <div class="error small" role="alert">${esc(error)}</div>
         <button class="btn filled big block state" id="go">Sign in</button>
       </form>
       <a class="btn text block state" href="${web}/" target="_blank">Create an account</a>
@@ -50,6 +58,7 @@ function signedOut(web: string, error = '') {
   }
 }
 
+/** What a profile is doing now. */
 function statusTag(s: any): string {
   if (s.elsewhere) return '<span class="tag off">Other devices</span>'
   if (!s.enabled) return '<span class="tag off">Off</span>'
@@ -261,23 +270,23 @@ async function blocking(st: any, box: HTMLElement) {
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
 const lengthWords = (m: number) => { const h = Math.floor(m / 60), r = m % 60; return h === 0 ? `${r} min` : r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min` }
 const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-const quickNote = (until: number) => `<div class="qs-note" role="status">${icon('lock')}<span>Strict Mode is locked until ${clockAt(until)}</span></div>`
+const quickNote = (until: number) => `<div class="qs-note locked-note" role="status">${icon('lock')}<span>${DESK ? 'Locked' : 'Strict Mode is locked'} until ${clockAt(until)}</span></div>`
 
 function quickHtml(st: any): string {
-  if (st.quickUntil) return `<div class="section">Strict Mode</div><div id="qs-box">${quickNote(st.quickUntil)}</div>`
+  if (st.quickUntil) return `<div class="line-row"><div class="section">Strict Mode</div><div id="qs-box">${quickNote(st.quickUntil)}</div></div>`
   if (st.strictLocked) return '' // Already locked: the footer says so.
   const m = st.quickMinutes ?? 15
-  return `<div class="section">Strict Mode</div>
+  return `<div class="line-row"><div class="section">Strict Mode</div>
     <div id="qs-box">
-      <div class="qs-split">
+      <div class="qs-split split">
         <button type="button" class="btn tonal state qs-main" id="qs-lock">${icon('lock')}Lock for ${lengthWords(m)}</button>
         <button type="button" class="btn tonal state qs-more" id="qs-more" aria-label="Lock for another length" aria-expanded="false" aria-controls="qs-lens">${icon('chev')}</button>
       </div>
-      <div class="qs-lens" id="qs-lens" role="group" aria-label="Lock for" hidden>
+      <div class="qs-lens lens" id="qs-lens" role="group" aria-label="Lock for" hidden>
         ${QUICK_LENGTHS.map((x) => `<button type="button" class="state${x === m ? ' sel' : ''}" data-m="${x}">${lengthWords(x)}</button>`).join('')}
       </div>
       <p class="small muted qs-line" id="qs-line">Locks every computer and browser right away. Nothing ends it early.</p>
-    </div>`
+    </div></div>`
 }
 
 function wireQuick(st: any) {
@@ -316,9 +325,9 @@ async function quickSite(web: string) {
   let site = ''
   try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
   if (!site || (web && String(tab?.url).startsWith(web))) return
-  box.innerHTML = `<div class="section">Block ${esc(site)} for now</div>
+  box.innerHTML = `<div class="line-row"><div class="section">Block ${esc(site)} for now</div>
     <div class="qb-row"><button type="button" class="btn tonal state" data-q="60">For 1 hour</button><button type="button" class="btn tonal state" data-q="tomorrow">Until tomorrow</button></div>
-    <p class="small muted qb-note" role="status">On every device. Nothing else in your profiles changes.</p>`
+    <p class="small muted qb-note" role="status">On every device. Nothing else in your profiles changes.</p></div>`
   box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) => (b.onclick = async () => {
     const tomorrow = b.dataset.q === 'tomorrow'
     box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((x) => (x.disabled = true))
@@ -354,24 +363,31 @@ async function render(refresh = false) {
   if (!st.signedIn) return signedOut(st.web)
   const access = await hasHostAccess()
 
-  app.innerHTML = `${header(st.email)}
-    ${access ? '' : `<div class="card pad" style="margin-bottom:10px;background:var(--warning-container);color:var(--on-warning-container)">
+  const synced = st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'
+  const version = esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)
+  const signOut = st.strictLocked ? `<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : '<button type="button" class="btn text state" id="out">Sign out</button>'
+  app.innerHTML = `${header(st)}
+    ${access ? '' : `<div class="card pad grant">
         <b>Allow Gatekeeper on all sites</b><span>Needed to track time and block sites.</span>
-        <button class="btn filled state" id="grant" style="align-self:flex-start">Allow</button></div>`}
-    <div class="section first">Block from this page · tap a profile</div>
+        <button type="button" class="btn filled state" id="grant">Allow</button></div>`}
+    ${DESK
+    ? `<div class="section first"><span class="grow">Block from this page</span><a class="link" href="${st.web}/blocking" target="_blank">All blocking</a></div>`
+    : '<div class="section first">Block from this page · tap a profile</div>'}
     <div id="blocking"></div>
     <div id="quick-site"></div>
     ${quickHtml(st)}
     <div id="flow-hidden"></div>
-    <div class="actions">
+    ${DESK
+    ? `<footer class="small muted"><span class="grow ellipsis" title="${esc(st.email)} · ${version}">${esc(st.email)}</span><span>${synced}</span>${signOut}</footer>`
+    : `<div class="actions">
       <a class="btn filled state" href="${st.web}/" target="_blank">${icon('open')}Dashboard</a>
       <a class="btn tonal state" href="${st.web}/blocking" target="_blank">All blocking</a>
     </div>
     <footer class="small muted">
-      <span class="grow">${st.syncError && st.pending ? `Offline · ${st.pending} waiting to sync` : st.syncedAt ? `Synced ${new Date(st.syncedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'Not synced yet'} · ${esc(/^\d/.test(st.version) ? 'v' + st.version : st.version)}</span>
+      <span class="grow">${synced} · ${version}</span>
       <button class="ibtn state" id="sync" title="Sync now">${icon('sync')}</button>
-      ${st.strictLocked ? `<span class="small muted" title="Unlock Strict Mode on the dashboard to sign out">${icon('lock')}Strict Mode</span>` : '<button class="btn text state" id="out">Sign out</button>'}
-    </footer>`
+      ${signOut}
+    </footer>`}`
 
   blocking(st, document.getElementById('blocking')!)
   wireQuick(st)

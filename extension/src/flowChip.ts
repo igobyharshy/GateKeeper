@@ -29,6 +29,13 @@ const CSS = `
 .menu button { display: block; width: 100%; min-height: 48px; padding: 0 12px; border: 0; background: none; color: inherit; text-align: left; font: 400 16px/24px Roboto, system-ui, 'Segoe UI', sans-serif; letter-spacing: .5px; cursor: pointer; }
 .menu button:hover, .menu button:focus-visible { background: rgb(29 27 32 / .08); outline: none; }
 .menu button:disabled { opacity: .38; cursor: default; }
+@media (pointer: fine) {
+  :host { font-size: 13px; line-height: 18px; letter-spacing: 0; }
+  .pill { height: 28px; padding: 0 12px; }
+  .menu { bottom: 34px; min-width: 200px; padding: 4px; border-radius: 8px; }
+  .label { padding: 6px 8px 4px; font-size: 12px; line-height: 16px; }
+  .menu button { min-height: 30px; padding: 0 8px; border-radius: 4px; font-size: 13px; line-height: 18px; letter-spacing: 0; }
+}
 @media (prefers-color-scheme: dark) { .menu { background: #211f26; color: #e6e0e9; } .label { color: #cac4d0; } .menu button:hover, .menu button:focus-visible { background: rgb(230 224 233 / .08); } }
 @media (prefers-reduced-motion: reduce) { .pill { transition: none; } }
 `

@@ -1,65 +1,10 @@
+@import './pc-tokens.css' (min-width: 861px);
 /* The computer's app. Loaded last, and everything in here is inside min-width: 861px, so a phone (and the
    Android app, ≤ 860 px) never sees any of it. The Material 3 roles, colours and icons are the same as
    everywhere; what changes is what a desktop needs: a window frame, panes that scroll on their own, a
    fixed toolbar, pointer-sized controls, 13 px text, hairlines instead of tinted blocks, and hover.
    DESIGN.md › Computers has the numbers. Phones: phone.css and *-phone.css. */
 @media (min-width: 861px) {
-  :root {
-    /* ---------- Type: the same roles, set for a screen an arm's length away ---------- */
-    --md-sys-typescale-display-medium: 400 32px/40px var(--md-ref-typeface-brand);
-    --md-sys-typescale-display-small: 400 28px/36px var(--md-ref-typeface-brand);
-    --md-sys-typescale-headline-medium: 400 24px/32px var(--md-ref-typeface-brand);
-    --md-sys-typescale-headline-small: 500 16px/24px var(--md-ref-typeface-brand);
-    --md-sys-typescale-title-large: 500 16px/24px var(--md-ref-typeface-brand);
-    --md-sys-typescale-title-medium: 500 14px/20px var(--md-ref-typeface-plain);   --md-sys-typescale-title-medium-tracking: 0;
-    --md-sys-typescale-title-small: 500 13px/18px var(--md-ref-typeface-plain);    --md-sys-typescale-title-small-tracking: 0;
-    --md-sys-typescale-body-large: 400 14px/20px var(--md-ref-typeface-plain);     --md-sys-typescale-body-large-tracking: 0;
-    --md-sys-typescale-body-medium: 400 13px/18px var(--md-ref-typeface-plain);    --md-sys-typescale-body-medium-tracking: 0;
-    --md-sys-typescale-body-small: 400 12px/16px var(--md-ref-typeface-plain);     --md-sys-typescale-body-small-tracking: 0;
-    --md-sys-typescale-label-large: 500 13px/18px var(--md-ref-typeface-plain);    --md-sys-typescale-label-large-tracking: 0;
-    --md-sys-typescale-label-medium: 500 12px/16px var(--md-ref-typeface-plain);   --md-sys-typescale-label-medium-tracking: 0;
-    --md-sys-typescale-label-small: 500 12px/16px var(--md-ref-typeface-plain);    --md-sys-typescale-label-small-tracking: 0;
-    --fs-label-l: 13px;
-
-    /* ---------- Sizes: a pointer is precise, so controls are 32 and rows 32–40 ---------- */
-    --btn-h: 32px; --btn-r: 6px;
-    --field-h: 36px; --field-h-dense: 32px;
-    --chip-h: 28px;
-    --row-1: 40px; --row-2: 48px; --row-3: 64px;
-    --target: 32px;
-    --top-h: 48px;
-    --nav-w: 216px; --rail-w: 56px;
-    --gutter: 20px;
-    --card-r: 8px; --card-pad: 16px; --card-py: 12px; --card-px: 16px; --section-gap: 20px;
-    --pc-r: 6px;                 /* buttons, fields, rows */
-    --pc-list-w: 320px;
-    --skel-strict-row: 56px; --skel-hide-option: 40px; --skel-hide-group: 40px; --skel-cat-row: 32px; --skel-profile-page: 480px;
-    --md-focus-ring: 2px solid var(--md-sys-color-primary);
-    --md-focus-offset: 1px;
-    --ring-in: -2px;
-
-    /* ---------- Surfaces: a window (frame) with one sheet of work in it ---------- */
-    --pc-frame: var(--md-sys-color-surface-container-low);
-    --pc-sheet: var(--md-sys-color-surface-container-lowest);
-    --pc-sunk: var(--md-sys-color-surface-container-low);   /* a well in the sheet: a code, a preview */
-    --pc-float: var(--md-sys-color-surface-container-lowest);
-    --pc-line: color-mix(in srgb, var(--md-sys-color-outline-variant) 62%, transparent);
-    --pc-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 5%, transparent);
-    --pc-shadow: 0 0 0 1px var(--pc-line), 0 8px 24px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08);
-    --tl-track: var(--md-sys-color-surface-container-low);
-    --label-bg: var(--pc-sheet);
-  }
-  [data-theme='dark'] {
-    --pc-frame: var(--md-sys-color-surface);
-    --pc-sheet: var(--md-sys-color-surface-container-low);
-    --pc-sunk: var(--md-sys-color-surface-container);
-    --pc-float: var(--md-sys-color-surface-container-high);
-    --pc-line: color-mix(in srgb, var(--md-sys-color-outline-variant) 70%, transparent);
-    --pc-hover: color-mix(in srgb, var(--md-sys-color-on-surface) 7%, transparent);
-    --pc-shadow: 0 0 0 1px var(--pc-line), 0 12px 32px rgb(0 0 0 / 0.5);
-    --tl-track: var(--md-sys-color-surface-container);
-  }
-
   /* A press on a computer answers with colour, at once; the spreading ripple is a finger's feedback. */
   .md-ripple { display: none; }
   .state::after { transition-duration: 60ms; }

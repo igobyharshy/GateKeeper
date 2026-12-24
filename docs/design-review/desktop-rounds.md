@@ -194,3 +194,25 @@ All twelve. New: `settings/SettingsDesk.tsx`, `styles/pc-pages.css`, `tools/scre
 found and fixed on the way: "This computer" opened an empty, crashed page when the Windows app's window was dragged
 narrow; "Not synced for 9 days" had to be read to be noticed (now in the error colour here too); typing "theme" in
 Ctrl+K found nothing; with Strict Mode on, Categories said "You can add, not remove" while nothing could be changed.
+
+---
+
+## Round 5 critique: the extension, the block page, the Windows app's own windows
+
+Looked at: the popup (nothing open, a profile open, Strict Mode locked, signed out, sites not allowed), the block page for
+a profile, a limit, a quick block and adult content, the flow timer on a page and its menu; on Windows the block window,
+the pause, the check, the timer. Light and dark.
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| X1 | P1 | 8 | Popup | A phone screen 360 px wide: 56 px rows, 40 px icon circles, four things on it before it scrolls | 30 px rows, one line each, 16 px icons; everything in one look |
+| X2 | P1 | 4 | Popup | "tap a profile"; two 48 px buttons and a second row for things you rarely need | "Block from this page" and a list; Dashboard and Sync in the header, account in a thin footer |
+| X3 | P2 | 6 | Popup | "Block youtube.com for now" and Strict Mode are each a heading, a button row and a line | One line each: what it does on the left, its buttons on the right |
+| X4 | P1 | 8 | Block page | The phone's block screen in the middle of a monitor: 96 px badge, 56 px pills, label under the value | A left-aligned panel: heading, Profile / Matched / When as a small table, 36 px buttons |
+| X5 | P1 | 7 | Block page | No key does anything | Esc goes back (or closes the tab), and the button says so |
+| X6 | P2 | 4 | Block page | "Close tab" has a back arrow | A cross |
+| X7 | P1 | 4 | Windows: block | 440 × 640 phone screen in a window, stacked full-width pills | A dialog as Windows draws them: icon and text, the reasons as a table, buttons in a strip at the bottom; as tall as what's in it |
+| X8 | P1 | 4 | Windows: pause, check | Same: 400 × 420 with a round X in a corner that already has one | The same dialog, 170 to 200 px tall, Cancel and Continue |
+| X9 | P2 | 8 | Flow timer | 36 px pill and a menu with 48 px rows over a page or game | 28 px pill, 32 px menu rows |
+
+Score before: 24/40.

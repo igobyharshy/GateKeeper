@@ -313,6 +313,18 @@ let small: BrowserWindow | null = null
 let smallDone: ((ok: boolean, minutes?: number) => void) | null = null
 let lastBlock = { app: '', at: 0 }
 
+/** How wide each small window is, and a first guess at its height until its page says how tall it is. */
+const SMALL = { block: [480, 230], pause: [400, 170], check: [340, 190] } as const
+let smallCorner = false
+
+/** The middle of the monitor in use, or its bottom-right corner above the timer. */
+function placeSmall(w: number, h: number, corner: boolean) {
+  const area = screen.getDisplayNearestPoint(small && !small.isDestroyed() ? small.getBounds() : screen.getCursorScreenPoint()).workArea
+  return corner
+    ? { x: area.x + area.width - w - 24, y: area.y + area.height - h - CHIP.h - 40 }
+    : { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2) }
+}
+
 function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean, minutes?: number) => void, opts: { corner?: boolean } = {}) {
   const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' }
   for (const [k, v] of Object.entries(params)) if (v != null) query[k] = String(v)
@@ -321,18 +333,19 @@ function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, str
   // A different kind of window (the check after a block) starts afresh, sized and placed for it.
   if (small && !small.isDestroyed() && small.webContents.getURL().indexOf(`/${page}.html`) < 0) { small.removeAllListeners('closed'); small.destroy(); small = null }
   if (!small || small.isDestroyed()) {
-    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea
-    const [w, h] = page === 'block' ? [440, 640] : page === 'check' ? [360, 392] : [400, 420]
-    const at = opts.corner ? { x: area.x + area.width - w - 24, y: area.y + area.height - h - CHIP.h - 40 } : { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2) }
+    const [w, h] = SMALL[page]
+    smallCorner = !!opts.corner
     small = new BrowserWindow({
-      width: w, height: h, ...at, focusable: true,
+      width: w, height: h, ...placeSmall(w, h, smallCorner), useContentSize: true, focusable: true,
       resizable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: false,
       show: false, title: 'Gatekeeper', icon: asset('icon.ico'), autoHideMenuBar: true,
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
+      backgroundColor: smallDark() ? '#1d1b20' : '#ffffff',
       webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
     })
     small.on('closed', () => { small = null; const d = smallDone; smallDone = null; d?.(false) })
-    small.once('ready-to-show', () => { if (opts.corner) small?.showInactive(); else { small?.show(); small?.focus() } })
+    // Shown once its page has said how tall it is (gk:win-fit), so it never opens at one size and jumps to another.
+    const mine = small
+    small.once('ready-to-show', () => setTimeout(() => { if (small === mine) revealSmall() }, 250))
     small.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     small.webContents.on('will-navigate', (e) => e.preventDefault())
   } else {
@@ -341,6 +354,32 @@ function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, str
   }
   small.loadFile(asset(`${page}.html`), { query })
 }
+
+const smallDark = () => (appearance?.theme === 'dark' ? true : appearance?.theme === 'light' ? false : nativeTheme.shouldUseDarkColors)
+
+function revealSmall() {
+  if (!small || small.isDestroyed() || small.isVisible()) return
+  if (smallCorner) small.showInactive()
+  else { small.show(); small.focus() }
+}
+
+ipcMain.on('gk:win-fit', (e, height: number) => {
+  if (!small || small.isDestroyed() || e.sender !== small.webContents || !(height > 0)) return
+  const [w, old] = small.getContentSize()
+  const h = Math.min(640, Math.round(height))
+  if (h !== old) {
+    small.setContentSize(w, h)
+    // Placed when it opens; later it grows where it is, so the buttons you're looking at don't move away.
+    if (!small.isVisible()) { const [fw, fh] = small.getSize(); const at = placeSmall(fw, fh, smallCorner); small.setPosition(at.x, at.y) }
+  }
+  revealSmall()
+})
+/** Quick Strict's lengths as Windows' own menu, under the block window's button. */
+ipcMain.handle('gk:win-lengths', (_e, x: number, y: number, now: number) => new Promise<number | null>((resolve) => {
+  if (!small || small.isDestroyed()) { resolve(null); return }
+  Menu.buildFromTemplate(QUICK_LENGTHS.map((m) => ({ label: `Lock for ${fmtLen(m)}`, type: 'radio' as const, checked: m === now, click: () => resolve(m) })))
+    .popup({ window: small, x: Math.round(x), y: Math.round(y), callback: () => setTimeout(() => resolve(null), 200) })
+}))
 
 function showBlock(b: Blocked) {
   const now = Date.now()
@@ -386,7 +425,7 @@ const flow = new Flow({ ...FLOW_DEFAULTS, ...config.flow })
 let chip: BrowserWindow | null = null
 let chipView: FlowView | null = null
 let asking: FlowAsk | null = null
-const CHIP = { w: 132, h: 44 }
+const CHIP = { w: 132, h: 36 }
 const ownWindow = (s: InUse) => s.app === 'gatekeeper.exe' || s.app === 'electron.exe'
 
 function flowStep(fg: InUse | null, idle: boolean, full: boolean, now: number) {

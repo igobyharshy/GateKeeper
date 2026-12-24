@@ -35,7 +35,7 @@ def check(n, ok):
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
     for name, st, dark in [("popup_quick", status(), False), ("popup_quick_dark", status(appearance={"theme": "dark", "accent": "purple"}), True)]:
-        pg = b.new_page(viewport={"width": 384, "height": 600}, device_scale_factor=2, color_scheme="dark" if dark else "light")
+        pg = b.new_page(viewport={"width": 400, "height": 600}, device_scale_factor=2, color_scheme="dark" if dark else "light")
         pg.add_init_script(STUB % json.dumps(st))
         pg.goto(POP); pg.wait_for_timeout(600)
         check(f"{name}: split button", pg.locator("#qs-lock").count() == 1)
@@ -43,12 +43,12 @@ with sync_playwright() as p:
         check(f"{name}: six lengths open in place", pg.locator("#qs-lens button:visible").count() == 6)
         pg.screenshot(path=f"{OUT}/{name}.png", full_page=True)
         pg.click("#qs-lens button[data-m='60']"); pg.wait_for_timeout(300)
-        check(f"{name}: locking shows until when", "locked until" in pg.locator("#qs-box").inner_text())
+        check(f"{name}: locking shows until when", "locked until" in pg.locator("#qs-box").inner_text().lower())
         check(f"{name}: locked for the picked length", pg.evaluate("window.__locked") == 60)
         pg.screenshot(path=f"{OUT}/{name}_locked.png", full_page=True)
         pg.close()
     # The flow timer hidden on this site: the popup says so and brings it back.
-    pg = b.new_page(viewport={"width": 384, "height": 600}, device_scale_factor=2)
+    pg = b.new_page(viewport={"width": 400, "height": 600}, device_scale_factor=2)
     pg.add_init_script(STUB % json.dumps(status(flowHidden=["youtube.com"])))
     pg.goto(POP); pg.wait_for_timeout(800)
     check("hidden timer: the popup says so", "flow timer is hidden on youtube.com" in pg.locator("#flow-hidden").inner_text())

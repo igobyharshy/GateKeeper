@@ -12,6 +12,8 @@
     form { display: flex; flex-direction: column; gap: 16px; margin-top: 8px; }
     .actions { display: flex; gap: 8px; margin-top: 16px; }
     .actions .btn { flex: 1; }
+    .grant { margin-bottom: 10px; background: var(--warning-container); color: var(--on-warning-container); }
+    .grant .btn { align-self: flex-start; }
     footer { display: flex; align-items: center; gap: 4px; margin: 12px 0 0; }
     footer > span.small svg.i { width: 16px; height: 16px; vertical-align: -3px; }
     .section.first { margin-top: 2px; }
@@ -76,6 +78,83 @@
       footer .ibtn { width: 48px; height: 48px; }
       footer .btn, #grant { height: 48px; }
       .qs-lens button { height: 44px; }
+    }
+    /* A computer: a panel under the toolbar button. One line per thing, 30 px rows, 13 px text, hairlines. */
+    @media (pointer: fine) {
+      body { width: 400px; min-height: 0; padding: 0; background: var(--pc-sheet); }
+      header { gap: 8px; height: 44px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--pc-line); }
+      header .name { font: var(--t-title-s); }
+      .mark { width: 22px; height: 22px; border-radius: 5px; }
+      .mark svg { width: 14px; height: 14px; }
+      header .btn { height: 28px; padding: 0 8px 0 10px; }
+      header .btn svg.i { width: 14px; height: 14px; }
+      header .ibtn { width: 28px; height: 28px; }
+      header .ibtn svg.i { width: 16px; height: 16px; }
+      .section, .section.first { display: flex; align-items: center; min-height: 32px; margin: 0; padding: 0 12px; color: var(--on-surface); font: var(--t-title-s); }
+      .section.first { padding-top: 6px; color: var(--on-surface-variant); font: var(--t-body-s); }
+      .link { padding: 4px 0; color: var(--primary); font: var(--t-label-m); text-decoration: none; }
+      .link:hover { text-decoration: underline; }
+      /* The profiles: a list whose open row shows what this page offers. */
+      .pb-list { gap: 0; padding: 0 6px 8px; }
+      .pb, .pb:first-child, .pb:last-child, .pb.open { background: none; border-radius: var(--pc-r); }
+      .pb.open { background: var(--pc-sunk); }
+      .pb-head { min-height: 30px; gap: 6px; padding: 0 8px 0 6px; font: var(--t-body-m); }
+      .pb-head:hover { background: var(--pc-hover); }
+      .pb.open .pb-head { font: var(--t-title-s); }
+      .pb.open .pb-head .t-bm { font: inherit; }
+      .pb-head .chev { order: -1; width: 16px; height: 16px; transform: rotate(-90deg); transition: none; }
+      .pb.open .pb-head .chev { transform: none; }
+      .pb-head > .i:not(.chev) { display: none; }
+      .pb-head[data-open="__new__"] { color: var(--on-surface-variant); }
+      .pb-head .tag, .pb-head .tag.ok, .pb-head .tag.off { height: auto; padding: 0; background: none; color: var(--on-surface-variant); font: var(--t-body-s); }
+      .pb-head .tag.err, .pb-head .tag.warn { gap: 6px; height: auto; padding: 0; background: none; color: var(--on-surface); font: var(--t-body-s); }
+      .pb-head .tag.err::before, .pb-head .tag.warn::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--error); }
+      .pb-head .tag.warn::before { background: var(--warning); }
+      .pb-body { gap: 0; padding: 0 0 4px; }
+      .pb-page { padding: 4px 8px 8px 28px; }
+      .qa-rows { gap: 0; }
+      .qa-row, .qa-row:first-child, .qa-row:last-child { gap: 8px; min-height: 32px; padding: 0 6px 0 28px; border-radius: 0; background: none; }
+      .qa-ic { width: 16px; height: 16px; border-radius: 0; background: none; color: var(--on-surface-variant); }
+      .qa-ic svg.i { width: 16px; height: 16px; }
+      .qa-text { flex-direction: row; align-items: baseline; gap: 6px; }
+      .qa-text > .t-bm { flex: 0 1 auto; }
+      .qa-text > .small { flex: 1 1 0; min-width: 0; }
+      .sm-btn, .btn.text.sm-btn { height: 24px; padding: 0 8px; font: var(--t-label-m); }
+      .qa-row .sm-btn { min-width: 52px; }
+      .qa-row .btn.tonal { border: 1px solid var(--outline-variant); background: var(--pc-sheet); color: var(--on-surface); }
+      .qa-row .tag { height: 20px; padding: 0; background: none; color: var(--on-surface); font: var(--t-label-m); }
+      .qa-row .tag.err svg { fill: var(--error); }
+      .qa-row .tag.ok svg { fill: var(--primary); }
+      .qa-note { align-items: flex-start; padding: 4px 8px 4px 28px; }
+      .qa-note svg.i { width: 14px; height: 14px; margin-top: 1px; }
+      .pb-foot { padding: 2px 6px 0 28px; }
+      .pb-foot .btn svg.i { width: 14px; height: 14px; }
+      /* A line: what it does on the left, its buttons on the right. */
+      .line-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 10px 12px; border-top: 1px solid var(--pc-line); }
+      .line-row .section { grid-area: 1 / 1; min-height: 0; padding: 0; overflow-wrap: anywhere; }
+      .line-row #qs-box { display: contents; }
+      .line-row .qs-line, .line-row .qb-note { grid-area: 2 / 1; margin: 2px 0 0; }
+      .qb-row, .qs-split { grid-area: 1 / 2 / span 2; display: flex; gap: 6px; }
+      .qs-split { gap: 1px; }
+      .line-row .btn { height: 28px; padding: 0 10px; }
+      .qs-split .qs-main { padding: 0 10px 0 8px; border-radius: var(--pc-r) 0 0 var(--pc-r); }
+      .qs-split .qs-more, .qs-split .qs-more[aria-expanded="true"] { width: 24px; padding: 0; border-radius: 0 var(--pc-r) var(--pc-r) 0; }
+      .btn.tonal:hover, .btn.tonal:focus-visible { box-shadow: none; }
+      .qs-lens { grid-area: 3 / 1 / auto / span 2; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 10px; }
+      .qs-lens button { height: 26px; border-radius: var(--pc-r); font: var(--t-label-m); }
+      .qs-note { grid-area: 1 / 2; min-height: 0; padding: 0; border-radius: 0; background: none; color: var(--on-surface); font: var(--t-body-m); }
+      .flow-off { margin: 0; padding: 6px 6px 6px 12px; border-top: 1px solid var(--pc-line); }
+      .grant { gap: 6px; margin: 8px; padding: 12px; border-radius: 8px; font: var(--t-body-m); }
+      footer { gap: 10px; height: 34px; margin: 0; padding: 0 4px 0 12px; border-top: 1px solid var(--pc-line); }
+      footer > span { white-space: nowrap; }
+      footer > span:last-child { padding-right: 8px; }
+      footer .btn { height: 26px; padding: 0 8px; font: var(--t-label-m); }
+      /* Signed out. */
+      .card.pad:not(.grant) { gap: 8px; padding: 16px; border-radius: 0; background: none; }
+      .field { --label-bg: var(--pc-sheet); }
+      form { gap: 14px; margin-top: 8px; }
+      form .error:empty { display: none; }
+      form .btn { height: 32px; }
     }
   </style>
 </head>
