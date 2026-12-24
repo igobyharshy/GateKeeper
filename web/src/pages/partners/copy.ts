@@ -8,6 +8,8 @@ export interface LevelCopy {
   levels: Record<Level, [string, string]>
   custom: [string, string]
   pickParts: string
+  pickBelow: string
+  needsApps: string
   parts: Record<keyof Scope, string>
 }
 
@@ -19,6 +21,8 @@ const levelCopy: LevelCopy = {
   },
   custom: ['Some parts', ''],
   pickParts: 'Pick each part',
+  pickBelow: 'Tick them below',
+  needsApps: 'Comes with app and site names',
   parts: {
     apps: 'App and site names',
     titles: 'Video and page titles',
@@ -91,6 +95,7 @@ export const A = {
     copiedShort: 'Copied',
     /** Read out only: the button itself says Copied. */
     copied: 'Link copied',
+    link: 'Link',
     code: 'Code',
     expires: 'Works once, for 14 days',
     shareMessage: 'I’d like you to see my screen time in Gatekeeper. Open this link to accept:',
@@ -152,6 +157,7 @@ export const A = {
     moreBlocks: (n: number) => `${n} more`,
     whatTheySee: 'What they see of yours',
     since: (date: string) => `Partners since ${date}`,
+    stop: 'Stop',
     stopSharing: 'Stop sharing my days',
     stopSharingLine: 'They won’t see your days or allow your unlocks',
     stopSeeing: 'Stop seeing their days',

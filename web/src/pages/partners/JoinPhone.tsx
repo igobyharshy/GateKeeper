@@ -1,9 +1,10 @@
 // /join/:code on a phone: what the link is, and accept or not now. Accepting is the consent.
 import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LEVELS, fullScope, shareApi } from '../../share'
 import { useStore } from '../../store'
-import { Btn, IBtn, PageBody, TopBar, useBack, useNarrow } from '../../ui/kit'
+import { Icon } from '../../ui/Icon'
+import { Btn, PageBody, TopBar, useBack, useNarrow } from '../../ui/kit'
 import { haptic } from '../../ui/haptic'
 import { Avatar, CopyNote, Hello, JoinSkeleton, LevelPicker, SendButtons, useLinkActions } from './controls'
 import { A } from './copy'
@@ -63,8 +64,7 @@ export function JoinPhone() {
   const page = (body: ReactNode) => (narrow ? body : (
     <>
       <div className="page-head v2">
-        <IBtn icon="back" label={`Back to ${A.page}`} onClick={back} />
-        <div className="title"><h1 className="t-hl">{A.incoming.bar}</h1></div>
+        <div className="title crumbs"><Link to="/partners">{A.page}</Link><Icon name="chevRight" /><h1 className="t-hl">{A.incoming.bar}</h1></div>
       </div>
       <PageBody><div className="ppd-join">{body}</div></PageBody>
     </>

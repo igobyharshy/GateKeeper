@@ -25,12 +25,12 @@ export default function Login() {
   return (
     <div className="signin">
       <form onSubmit={submit} className="signin-card">
-        <div className="row gap-12"><span className="brand-logo big" style={{ width: 40, height: 40, borderRadius: 12 }}><Icon name="shield" /></span><span className="t-hs">Gatekeeper</span></div>
+        <div className="row gap-12"><span className="brand-logo big" style={{ width: 40, height: 40, borderRadius: 12 }}><Icon name="shield" /></span><h1 className="t-hs">Gatekeeper</h1></div>
         <span className="t-bl c-muted">Your time on every device, in one place.</span>
         <Seg value={mode} onChange={setMode} items={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }]} />
-        <Field label="Email" type="email" value={email} onChange={setEmail} autoFocus />
-        <Field label="Password" type="password" value={password} onChange={setPassword} />
-        {msg && <span className={`t-bm ${msg.bad ? 'c-error' : 'c-primary'}`}>{msg.text}</span>}
+        <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="username" autoFocus />
+        <Field label="Password" type="password" value={password} onChange={setPassword} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} />
+        {msg && <span className={`t-bm ${msg.bad ? 'c-error' : 'c-primary'}`} role={msg.bad ? 'alert' : 'status'}>{msg.text}</span>}
         <Btn big disabled={busy || !email || password.length < 6} type="submit" style={{ width: '100%' }}>{busy ? 'Please wait…' : mode === 'in' ? 'Sign in' : 'Create account'}</Btn>
       </form>
     </div>

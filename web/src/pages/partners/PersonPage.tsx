@@ -1,4 +1,4 @@
-// One person on a phone: what they asked, their days, what they were blocked on, and what they see of yours.
+// One person, on a phone (a page) and on a computer (the pane beside the list): what they asked, their days, what they were blocked on, and what they see of yours.
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { PartnersDesktop } from '../Partners'
@@ -6,7 +6,8 @@ import { groupBlocks, markBlocksSeen } from '../../asks'
 import { shareApi } from '../../share'
 import { useStore } from '../../store'
 import { Icon } from '../../ui/Icon'
-import { Btn, TopBar, cx, useBack, useNarrow } from '../../ui/kit'
+import { FormRow } from '../../blocking/DeskForm'
+import { Btn, Pane, TopBar, cx, useBack, useNarrow } from '../../ui/kit'
 import { Avatar, LevelPicker, LoadError, PersonSkeleton } from './controls'
 import { A } from './copy'
 import { useAnswerAsk, useAnswerSettling, useFold, usePartnerData, useScopeSaver, useStopLater } from './data'
@@ -48,16 +49,11 @@ function PersonView() {
   )
 }
 
-/** [pane]: shown beside the list on a computer, with no bar of its own, and the asks are answered on the list's row. */
-export function PersonContent({ person: p, asks, blocks, back, reload, leaving, pane }: {
-  person: Person; asks: PersonAsk[]; blocks: PersonBlock[]; back: () => void; reload: () => Promise<void>; leaving: { current: boolean }; pane?: boolean
-}) {
-  const nav = useNavigate()
+interface PersonProps { person: Person; blocks: PersonBlock[]; back: () => void; reload: () => Promise<void>; leaving: { current: boolean } }
+
+/** What a person's page shows and does, on both: since when, what they were blocked on, and stopping either side. */
+function usePerson({ person: p, blocks, back, leaving }: Omit<PersonProps, 'reload'>) {
   const stopLater = useStopLater()
-  const answer = useAnswerAsk()
-  const [folding, fold] = useFold()
-  const settling = useAnswerSettling()
-  const [allBlocks, setAllBlocks] = useState(false)
   const since = [p.seesMe?.since, p.iSee?.since].filter((s): s is string => !!s).sort()[0]
 
   // Opening the page is looking at their blocks (also when new ones arrive while it is open).
@@ -65,24 +61,71 @@ export function PersonContent({ person: p, asks, blocks, back, reload, leaving, 
   const newest = blocks[0]?.at
   useEffect(() => { if (seenId) markBlocksSeen(seenId) }, [seenId, newest])
 
-  const lines = groupBlocks(blocks)
-  const shownLines = allBlocks ? lines : lines.slice(0, BLOCKS_SHOWN)
   const stop = (which: 'seesMe' | 'iSee') => {
     const direction = p[which]!
     leaving.current = true
     stopLater(direction.id, which === 'seesMe' ? A.person.stoppedSharing(p.name) : A.person.stoppedSeeing(p.name), which === 'seesMe' ? A.errors.stopSharing : A.errors.stopSeeing)
     back()
   }
+  return { since: A.person.since(sinceDate(since)), lines: groupBlocks(blocks), stop }
+}
+
+/** A person in the pane beside the list on a computer. What they ask is answered on the list's row. */
+export function PersonPane(props: PersonProps) {
+  const { person: p, reload } = props
+  const nav = useNavigate()
+  const { since, lines, stop } = usePerson(props)
+  const [all, setAll] = useState(false)
+  const shown = all ? lines : lines.slice(0, BLOCKS_SHOWN)
+  return (
+    <Pane className="ppd-pane" lead={<Avatar name={p.name} />} title={p.name} sub={since}
+      actions={p.iSee && <Btn kind="tonal" icon="today" onClick={() => nav(`/partners/${p.iSee!.id}`)}>{A.person.theirDays}</Btn>}>
+      <div className="fm">
+        {lines.length > 0 && (
+          <FormRow label={A.person.blocked}>
+            <div className="line-rows">
+              {shown.map((b) => (
+                <div key={b.id} className="line-row">
+                  <Icon name="block" className="c-muted" />
+                  <span className="ellipsis">{A.blockLabel(b.app_name ?? b.what, b.kind === 'limit', b.n)}</span>
+                  <span className="grow c-muted ellipsis">{b.device}</span>
+                  <span className="c-muted">{when(b.at)}</span>
+                </div>
+              ))}
+              {!all && lines.length > BLOCKS_SHOWN && <Btn kind="text" className="xs" onClick={() => setAll(true)}>{A.person.moreBlocks(lines.length - BLOCKS_SHOWN)}</Btn>}
+            </div>
+          </FormRow>
+        )}
+        {p.seesMe && <FormRow label={A.person.whatTheySee}><WhatTheySee share={p.seesMe} reload={reload} /></FormRow>}
+        <FormRow label={A.person.stop}>
+          {p.seesMe && <div className="fm-line"><Btn kind="outlined" className="danger" onClick={() => stop('seesMe')}>{A.person.stopSharing}</Btn><span className="c-muted">{A.person.stopSharingLine}</span></div>}
+          {p.iSee && <div className="fm-line"><Btn kind="outlined" className="danger" onClick={() => stop('iSee')}>{A.person.stopSeeing}</Btn><span className="c-muted">{A.person.stopSeeingLine}</span></div>}
+        </FormRow>
+      </div>
+    </Pane>
+  )
+}
+
+/** A person's page on a phone. */
+function PersonContent({ asks, ...props }: PersonProps & { asks: PersonAsk[] }) {
+  const { person: p, back, reload } = props
+  const nav = useNavigate()
+  const { since, lines, stop } = usePerson(props)
+  const answer = useAnswerAsk()
+  const [folding, fold] = useFold()
+  const settling = useAnswerSettling()
+  const [allBlocks, setAllBlocks] = useState(false)
+  const shownLines = allBlocks ? lines : lines.slice(0, BLOCKS_SHOWN)
 
   return (
-    <div className={pane ? 'ppd-person col' : 'pp-page col'}>
-      {!pane && <TopBar title={p.name} back={back} />}
+    <div className="pp-page col">
+      <TopBar title={p.name} back={back} />
       <div className="pp-person-head">
         <Avatar name={p.name} big />
-        <span className="pp-row-text">{pane ? <h2 className="pp-person-name pp-clamp2">{p.name}</h2> : <span className="pp-person-name pp-clamp2">{p.name}</span>}<span className="pp-row-sub">{A.person.since(sinceDate(since))}</span></span>
+        <span className="pp-row-text"><span className="pp-person-name pp-clamp2">{p.name}</span><span className="pp-row-sub">{since}</span></span>
       </div>
 
-      {!pane && asks.map((a) => (
+      {asks.map((a) => (
         <section key={a.id} className={cx('pp-card need pp-enter', folding.has(a.id) && 'pp-leave')}>
           <div className="pp-card-head"><Icon name={a.action === 'off' ? 'lockOpen' : 'timer'} />
             <span className="pp-row-text">

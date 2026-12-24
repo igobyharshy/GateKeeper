@@ -50,7 +50,7 @@ def open_page(b, path, rpcs, width=1280, init=""):
     return ctx, page, calls, errs
 
 def pane_title(page):
-    loc = page.locator(".ppd-pane h2").first
+    loc = page.locator(".ppd-pane .pane-title h2").first
     return loc.inner_text().strip() if loc.count() else ""
 def snack(page): return page.locator(".snackbar").inner_text() if page.locator(".snackbar").count() else ""
 def row(page, name): return page.locator(".ppd-list [role=listitem]", has_text=name).first
@@ -85,8 +85,13 @@ with sync_playwright() as p:
     page.locator(".ppd-pane [role=radio]", has_text="All my days").click(); page.wait_for_timeout(600)
     sc = [c for c in calls if c[0] == "share_set_scope"]
     check("level saved as you click", len(sc) == 1 and '"apps":true' in sc[0][1] and '"p_id":"s3"' in sc[0][1], str(sc))
-    page.locator(".ppd-pane .pp-disclose").click(); page.wait_for_timeout(200)
-    check("Pick each part opens the six switches", page.locator(".ppd-pane .pp-part").count() == 6)
+    boxes = page.locator(".ppd-pane [role=checkbox]")
+    check("the six parts are in sight, ticked to match", boxes.count() == 6 and page.locator(".ppd-pane [role=checkbox][aria-checked=true]").count() == 6)
+    boxes.filter(has_text="App and site names").click(); page.wait_for_timeout(600)
+    on = page.locator(".ppd-pane [role=checkbox][aria-checked=true]").all_inner_texts()
+    check("no app names is what Categories means: titles and addresses go too", on == ["Category names", "Timeline", "Device names"] and page.locator(".ppd-pane [role=radio][aria-checked=true]").inner_text().startswith("Categories"), str(on))
+    boxes.filter(has_text="Timeline").click(); page.wait_for_timeout(600)
+    check("one part less is Some parts", page.locator(".ppd-pane [role=radio][aria-checked=true]").inner_text().startswith("Some parts"))
 
     # 3. Answer an ask: one answer per double click, phone words in the toast.
     allow = row(page, "Sam").locator("button", has_text="Allow")
@@ -129,9 +134,7 @@ with sync_playwright() as p:
     page.locator(".pp-menu .menu-item", has_text="Share my days").click(); page.wait_for_timeout(800)
     check("Share my days: in the pane, not a dialog", pane_title(page) == "Share my days" and page.locator("[role=dialog]").count() == 0, pane_title(page))
     check("the link is made at once", n_calls(calls, "share_invite") == 1 and "K7Q2PX9M" in page.locator(".ppd-pane .pp-code").inner_text())
-    page.locator(".ppd-pane .pp-disclose").click(); page.wait_for_timeout(300)
     page.screenshot(path=f"{OUT}/share-way.png", full_page=True)
-    page.locator(".ppd-pane .pp-disclose").click(); page.wait_for_timeout(200)
     check("what they see: Categories by default", page.locator(".ppd-pane [role=radio][aria-checked=true]").inner_text().startswith("Categories"))
     cb, lb = page.locator(".ppd-way-actions").bounding_box(), page.locator(".ppd-pane .pp-link").bounding_box()
     check("Copy sits right under the code", 0 <= cb["y"] - (lb["y"] + lb["height"]) <= 24, f"{cb} {lb}")
@@ -148,7 +151,7 @@ with sync_playwright() as p:
     page.locator(".pp-menu .menu-item", has_text="Ask to see their days").click(); page.wait_for_timeout(800)
     check("Ask: title and its line", pane_title(page) == "Ask to see their days" and "They choose what you see" in page.locator(".ppd-pane").inner_text())
     page.screenshot(path=f"{OUT}/ask-way.png")
-    page.locator(".ppd-way-head button[aria-label=Close]").click(); page.wait_for_timeout(600)
+    page.locator(".ppd-way .pane-head button[aria-label=Close]").click(); page.wait_for_timeout(600)
     check("closing an unsent link ends it", n_calls(calls, "share_end") == 1)
     ctx.close()
 
@@ -215,7 +218,7 @@ with sync_playwright() as p:
     t = page.locator(".main").inner_text()
     check("join: phone words and Categories by default", "Robin would like to see your days" in t and page.locator("[role=radio][aria-checked=true]").inner_text().startswith("Categories"))
     box = page.locator(".ppd-join").bounding_box()
-    check("join: centred, 560 wide", box["width"] <= 560)
+    check("join: centred, 640 wide at most", box["width"] <= 640)
     page.locator("button", has_text="Share my days").click(); page.wait_for_timeout(900)
     acc = [c for c in calls if c[0] == "share_accept"]
     check("join: accept sends the level", len(acc) == 1 and '"categories":true' in acc[0][1] and '"apps":false' in acc[0][1], str(acc))

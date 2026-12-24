@@ -90,10 +90,11 @@ with sync_playwright() as p:
     ctx.close()
     # 3. An app's Block menu offers Block for now.
     ctx, page, writes, errs = open_page(b, "/", quick=[], wait=".hero")
-    pill = page.locator(".where-detail .pop-wrap .cat-pill").first
+    wrap = page.locator(".where-detail .pop-wrap", has=page.locator("button", has_text=re.compile("^Block"))).last
+    pill = wrap.locator("button").first
     if pill.count():
         pill.click(); page.wait_for_timeout(300)
-        menu = page.locator(".where-detail .pop-wrap .menu").first
+        menu = wrap.locator(".menu")
         check("Block menu: For 1 hour and Until tomorrow", "For 1 hour" in menu.inner_text() and "Until tomorrow" in menu.inner_text(), menu.inner_text())
         page.screenshot(path=f"{OUT}/block_menu.png")
         menu.locator(".menu-item", has_text="For 1 hour").click(); page.wait_for_timeout(500)

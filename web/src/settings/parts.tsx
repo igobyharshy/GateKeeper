@@ -33,9 +33,11 @@ export function Note({ icon = 'info', children }: { icon?: IconName; children: R
  * A text field that saves itself: [onCommit] runs 600 ms after typing stops, when the field loses
  * focus and when it goes away (Back), and only when the text changed. Shows [value] until edited.
  */
-export function AutoField({ label, value, onCommit, placeholder, help, autoFocus, disabled, maxLength = 80, allowEmpty = true }: {
+export function AutoField({ label, value, onCommit, placeholder, help, autoFocus, disabled, maxLength = 80, allowEmpty = true, bare }: {
   label: string; value: string; onCommit: (v: string) => void; placeholder?: string; help?: ReactNode; autoFocus?: boolean; disabled?: boolean
   maxLength?: number; allowEmpty?: boolean
+  /** The box alone: a form row (blocking/DeskForm.tsx) already says what it is. */
+  bare?: boolean
 }) {
   const [text, setText] = useState(value)
   const saved = useRef(value)
@@ -59,10 +61,10 @@ export function AutoField({ label, value, onCommit, placeholder, help, autoFocus
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => flush(), []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="col gap-4">
+    <div className={cx('col gap-4', bare && 'field-bare')}>
       <div className={cx('field', disabled && 'disabled')}>
-        <label>{label}</label>
-        <input value={text} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} maxLength={maxLength}
+        {!bare && <label>{label}</label>}
+        <input aria-label={bare ? label : undefined} value={text} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} maxLength={maxLength}
           onChange={(e) => { editing.current = true; setText(e.target.value) }}
           onBlur={() => { flush(); editing.current = false }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />

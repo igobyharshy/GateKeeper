@@ -1,6 +1,6 @@
 // Categories: sort time any way you like and rate how you feel about each one (0–10).
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { CATEGORY_COLORS, useCategoryDraft, useDeleteCategory } from '../settings/categories/useCategoryDraft'
 import { SaveError } from '../settings/parts'
 import { useStore } from '../store'
@@ -17,12 +17,14 @@ import { moveOptions, useClosed, useMoveCategory } from '../settings/categories/
 import { WhereWouldThisGo, useWhereTest } from '../settings/categories/WhereWouldThisGo'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Confirm, Field, IBtn, PageBody, Select, Skeleton, cx, lastCount, lastHeight, rememberCount, rememberHeight, useEsc, useNarrow } from '../ui/kit'
+import { FormRow } from '../blocking/DeskForm'
+import { AppMark } from '../ui/AppMark'
+import { MoreMenu } from '../ui/Menu'
+import { Btn, Confirm, PageBody, Pane, Select, Skeleton, cx, lastCount, lastHeight, radioKeys, rememberCount, rememberHeight, useEsc, useNarrow } from '../ui/kit'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { CategoriesPhone } from './CategoriesPhone'
 
-const COLORS = CATEGORY_COLORS
 const NEW = 'new'
 
 export default function Categories() {
@@ -45,8 +47,7 @@ export default function Categories() {
   return (
     <>
       <div className="page-head v2">
-        <IBtn icon="back" label="Back to Settings" onClick={() => nav('/settings')} />
-        <div className="title"><h1 className="t-hl">Categories</h1></div>
+        <div className="title crumbs"><Link to="/settings">Settings</Link><Icon name="chevRight" /><h1 className="t-hl">Categories</h1></div>
         <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)} data-tip="New category (N)" data-key="n">New category</Btn></div>
       </div>
       <PageBody split className="cats">
@@ -54,12 +55,9 @@ export default function Categories() {
           <Tree selected={selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
           <WhereWouldThisGo test={whereTest} frame="card" />
         </div>
-        <section className="split-detail"><div className="pane-body"><div className="pane-in">
-          <StrictBanner />
-          {selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
-            <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
-          )}
-        </div></div></section>
+        {selected === UNCATEGORIZED ? <NotSortedPane items={week.stats.items} /> : (
+          <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
+        )}
       </PageBody>
     </>
   )
@@ -95,7 +93,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
         const isClosed = closed.has(c.id)
         const band = bandOf(ratingOf(c.id, catIndex))
         return (
-          <div key={c.id} data-row-id={c.id} role="button" tabIndex={0} aria-current={selected === c.id ? 'true' : undefined}
+          <div key={c.id} data-row-id={c.id} data-ctx role="button" tabIndex={0} aria-current={selected === c.id ? 'true' : undefined}
             className={cx('cat-node state', selected === c.id && 'sel', (dragging === c.id || inside.has(c.id)) && 'dragging', state?.drop?.kind === 'into' && state.drop.row === c.id && 'drop-into')}
             style={{ paddingLeft: `calc(var(--space-3) + ${depth * INDENT}px)` }}
             onPointerDown={rowDown(c.id)} onClick={() => onPick(c.id)} onKeyDown={(e) => e.key === 'Enter' && onPick(c.id)}>
@@ -110,6 +108,7 @@ function Tree({ selected, week, onPick }: { selected: string; week: Map<string, 
             <span className="t-bm">{c.name}</span>
             <span className="t-bs band-word" style={{ '--band': band.color } as CSSProperties}>{band.name}</span>
             <span className="t-bs c-muted t-num" style={{ minWidth: 48, textAlign: 'right' }}>{week.get(c.id) ? fmtDuration(week.get(c.id)!) : ''}</span>
+            {!locked && <span className="cat-ctx" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}><CategoryMenu c={c} /></span>}
           </div>
         )
       })}
@@ -140,8 +139,11 @@ const INDENT = 18
 function Editor({ id, items, usagePending }: { id: string; items: Item[]; usagePending: boolean }) {
   const { categories, loaded } = useStore()
   if (id !== NEW && !categories.some((c) => c.id === id)) {
-    if (!loaded) return <Skeleton variant="box" height={lastHeight('category-editor') ? `${lastHeight('category-editor')}px` : 'var(--skel-editor)'} />
-    return <div className="card pad"><span className="t-bm c-muted">This category isn’t there any more.</span></div>
+    return (
+      <Pane title={loaded ? 'Not here any more' : ' '}>
+        {loaded ? <span className="c-muted">This category was deleted.</span> : <Skeleton variant="box" height={lastHeight('category-editor') ? `${lastHeight('category-editor')}px` : 'var(--skel-editor)'} />}
+      </Pane>
+    )
   }
   return <EditorForm id={id} items={items} usagePending={usagePending} />
 }
@@ -154,14 +156,8 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   const existing = categories.find((c) => c.id === id)
   // Saved as it changes (the phone's writer): no Save button. A new one exists once it has a name.
   const { draft, change, save, fail, cancelPending } = useCategoryDraft(id)
-  const removeCategory = useDeleteCategory(fail)
   const c = { name: draft?.name ?? '', parent_id: draft?.parentId ?? null, color: draft?.color, rating: draft?.rating ?? null, rules: (draft?.rules ?? []) as Rule[], position: existing?.position }
   const parentRating = c.parent_id ? ratingOf(c.parent_id, catIndex) : 5
-  const descendants = new Set<string>()
-  if (existing) {
-    const walk = (p: string) => (catIndex.children.get(p) ?? []).forEach((k) => { descendants.add(k.id); walk(k.id) })
-    walk(existing.id)
-  }
 
   // Preview with the rules being edited: what would land here.
   const preview = useMemo(() => {
@@ -183,11 +179,10 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
   }, [c, items, categories, catIndex, existing])
 
   const [open, setOpen] = useState<string | null>(null)
-  const card = useRef<HTMLDivElement>(null)
+  const form = useRef<HTMLDivElement>(null)
   const previewBox = useRef<HTMLDivElement>(null)
   useEffect(() => { if (!usagePending && previewBox.current) rememberHeight('category-preview', previewBox.current.offsetHeight) }, [usagePending, preview])
-  useEffect(() => { if (existing && !usagePending && card.current) rememberHeight('category-editor', card.current.offsetHeight) }, [existing, usagePending, preview])
-  const [asking, setAsking] = useState(false)
+  useEffect(() => { if (existing && !usagePending && form.current) rememberHeight('category-editor', form.current.offsetHeight) }, [existing, usagePending, preview])
   if (!existing && !isNew) return null // the gate (Editor) shows the skeleton or the message
 
   // Picked rules go to another category at once (no Save): they leave here and join it there.
@@ -209,76 +204,122 @@ function EditorForm({ id, items, usagePending }: { id: string; items: Item[]; us
       await reload()
     } } })
   }
-  const remove = async () => {
-    if (!existing) return
-    cancelPending()
-    if (await removeCategory(existing.id, existing.name, descendants)) nav('/categories')
-  }
 
+  const total = preview.reduce((n, p) => n + p.seconds, 0)
+  return (
+    <Pane className="cat-ed" lead={<span className="sw" style={{ background: c.color ?? bandOf(c.rating ?? parentRating).color }} />}
+      title={(
+        <>
+          <h2 className="pp-sr">{c.name || 'New category'}</h2>
+          <input className="title-input" value={c.name} aria-label="Name" placeholder="Name the category" autoFocus={isNew} disabled={locked}
+            onChange={(e) => change({ name: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        </>
+      )}
+      actions={existing && !locked && <CategoryMenu c={existing} beforeDelete={cancelPending} onDeleted={() => nav('/categories')} />}>
+      <StrictBanner lockedLine="Categories can’t change until you unlock it." />
+      <SaveError {...save} />
+      <div className="fm" ref={form}>
+        {/* Locked by Strict Mode: the banner above says why; nothing here can change. */}
+        <FormRow label="Rating">
+          <div className="fm-line" inert={locked}>
+            <WorthPicker value={c.rating ?? parentRating} inherited={c.rating == null} onChange={(rating) => change({ rating })} />
+            {c.parent_id && (c.rating != null ? <Btn kind="text" onClick={() => change({ rating: null })}>Same as {catIndex.byId.get(c.parent_id)?.name}</Btn>
+              : <span className="c-muted">Same as {catIndex.byId.get(c.parent_id)?.name}</span>)}
+          </div>
+        </FormRow>
+        <FormRow label="Colour">
+          <div className="swatches" role="radiogroup" aria-label="Colour" onKeyDown={radioKeys} inert={locked}>
+            {CATEGORY_COLORS.map((col, i) => (
+              <button key={col} type="button" role="radio" aria-checked={c.color === col} aria-label={`Colour ${i + 1}`} tabIndex={c.color === col || (!i && !CATEGORY_COLORS.includes(c.color ?? '')) ? 0 : -1}
+                className={cx(c.color === col && 'on')} style={{ '--c': col } as CSSProperties} onClick={() => change({ color: col })} />
+            ))}
+          </div>
+        </FormRow>
+        <FormRow label="Inside"><InsideSelect id={existing?.id ?? NEW} parent={c.parent_id} disabled={locked} onNew={(parentId) => change({ parentId })} /></FormRow>
+        <FormRow label="Rules" className="wide">
+          <div className="grow" inert={locked}>
+            <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => change({ rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit', 'adult']}
+              emptyText="Apps and sites that match a rule are counted here."
+              bulk={existing && !locked ? (picked, done) => <CatMoveMenu exclude={existing.id} onPick={(to) => void moveRules(picked, to, done)} /> : undefined} />
+          </div>
+        </FormRow>
+        <FormRow label="Last 7 days" hint={total > 0 ? fmtDuration(total) : undefined}>
+          <div className="grow" ref={previewBox}>
+            {usagePending ? <Skeleton variant="box" height={`${lastHeight('category-preview') ?? 200}px`} /> : preview.length === 0 ? <span className="c-muted">Nothing matches yet</span> : (
+              <div className="line-rows">
+                {preview.slice(0, 12).map((p) => {
+                  const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app, isPhoneBrowser(p.it.app)) : null) : null
+                  const isOpen = open === p.key
+                  return (
+                    <Fragment key={p.key}>
+                      <div className={cx('line-row', site && 'state click')} role={site ? 'button' : undefined} tabIndex={site ? 0 : undefined} aria-expanded={site ? isOpen : undefined}
+                        data-tip={site ? (site === 'youtube' ? 'Channels and videos' : site === 'reddit' ? 'Communities and posts' : 'Accounts and posts') : undefined}
+                        onClick={() => site && setOpen(isOpen ? null : p.key)} onKeyDown={(e) => { if (site && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(isOpen ? null : p.key) } }}>
+                        {p.it ? <AppMark label={p.label} domain={p.it.domain} app={p.it.app} web={p.it.source === 'web'} size={20} /> : <Icon name={p.icon} className="c-muted" />}
+                        <span className="grow ellipsis">{p.label}{site && <Icon name={isOpen ? 'chevUp' : 'chevDown'} className="c-muted" />}</span>
+                        <span className="t-num">{fmtDuration(p.seconds)}</span>
+                      </div>
+                      {site && isOpen && <div className="bd-wrap"><SiteBreakdown site={site} pages={p.it!.pages!} /></div>}
+                    </Fragment>
+                  )
+                })}
+                {preview.length > 12 && <span className="c-muted line-more">and {preview.length - 12} more</span>}
+              </div>
+            )}
+          </div>
+        </FormRow>
+      </div>
+    </Pane>
+  )
+}
+
+/** The category this one sits in: the keyboard's way to do what dragging onto another row does. Never itself, nor deeper than three levels. */
+function InsideSelect({ id, parent, disabled, onNew }: { id: string; parent: string | null; disabled?: boolean; onNew: (parent: string | null) => void }) {
+  const { categories } = useStore()
+  const move = useMoveCategory()
+  const cats = id === NEW ? [...categories, { id: NEW, parent_id: parent, name: '', position: 999, rating: null, rules: [] } as unknown as Category] : categories
+  const places = moveOptions(cats, id).filter((o) => o.target.kind === 'into')
+  const parentOf = (o: (typeof places)[number]) => (o.target.kind === 'into' ? o.target.parent ?? '' : '')
+  return (
+    <Select ariaLabel="Inside" disabled={disabled} value={parent && places.some((o) => parentOf(o) === parent) ? parent : ''}
+      options={places.map((o) => ({ value: parentOf(o), label: parentOf(o) ? `${'\u2003'.repeat(Math.max(0, o.depth - 1))}${o.label}` : 'Nothing, it’s at the top level' }))}
+      onChange={(v) => (id === NEW ? onNew(v || null) : void move(id, { kind: 'into', parent: v || null }))} />
+  )
+}
+
+/** ⋮ on the editor's head, and a right-click on the category's row in the list: up, down, delete. */
+function CategoryMenu({ c, beforeDelete, onDeleted }: { c: Category; beforeDelete?: () => void; onDeleted?: () => void }) {
+  const { categories, catIndex, toast } = useStore()
+  const move = useMoveCategory()
+  const removeCategory = useDeleteCategory((msg) => { if (msg) toast(msg) })
+  const [asking, setAsking] = useState(false)
+  const inside = descendantsOf(c.id, catIndex.children)
+  const steps = moveOptions(categories, c.id).filter((o) => o.target.kind !== 'into')
+  const remove = async () => {
+    beforeDelete?.()
+    if (await removeCategory(c.id, c.name, inside)) onDeleted?.()
+  }
   return (
     <>
-    <div className="card pad cat-ed" style={{ gap: 18 }} ref={card}>
-      <div className="card-head">
-        <span className="t-tl grow">{isNew ? 'New category' : existing!.name}</span>
-        {!isNew && !locked && <PlaceMenu id={existing!.id} name={existing!.name} />}
-        {!isNew && !locked && <IBtn icon="trash" label="Delete" onClick={() => setAsking(true)} />}
-      </div>
-      <SaveError {...save} />
-      {/* Locked by Strict Mode: the banner above says why; nothing here can change. */}
-      <div className="cat-name" inert={locked}>
-        <Field label="Name" value={c.name ?? ''} onChange={(name) => change({ name })} autoFocus={isNew} />
-      </div>
-      <div className="col gap-8" inert={locked}>
-        <span className="t-ts">Colour</span>
-        <div className="swatches">
-          {COLORS.map((col) => <button key={col} type="button" className={cx(c.color === col && 'on')} style={{ background: col }} onClick={() => change({ color: col })} aria-label={col}>{c.color === col && <Icon name="check" />}</button>)}
-        </div>
-      </div>
-      <div className="col gap-8" inert={locked}>
-        <WorthPicker value={c.rating ?? parentRating} inherited={c.rating == null} onChange={(rating) => change({ rating })} />
-        {c.rating != null && c.parent_id && <Btn kind="text" style={{ alignSelf: 'flex-start' }} onClick={() => change({ rating: null })}>Same as its parent</Btn>}
-      </div>
-      <div className="col gap-8" inert={locked}>
-        <span className="t-ts">Rules</span>
-        <RuleList rules={c.rules ?? []} onChange={(rules: Rule[]) => change({ rules })} fields={['any', 'app', 'title', 'domain', 'url', 'ytChannel', 'ytCategory', 'reddit', 'adult']}
-          emptyText="No rules yet."
-          bulk={existing && !locked ? (picked, done) => <CatMoveMenu exclude={existing.id} onPick={(to) => void moveRules(picked, to, done)} /> : undefined} />
-      </div>
-      <div className="col gap-8" ref={previewBox}>
-        <span className="t-ts">Last 7 days</span>
-        {usagePending ? <Skeleton variant="box" height={`${(lastHeight('category-preview') ?? 226) - 28}px`} /> : preview.length === 0 ? <span className="t-bm c-muted">Nothing matches yet.</span> : (
-          <div className="rows flat">
-            {preview.slice(0, 8).map((p) => {
-              const site = p.it?.pages?.length ? socialSite(p.it.domain) ?? (p.it.source === 'app' ? appSiteOf(p.it.app, isPhoneBrowser(p.it.app)) : null) : null
-              const isOpen = open === p.key
-              return (
-                <Fragment key={p.key}>
-                  <div className={cx('r', site && 'click')} role={site ? 'button' : undefined} tabIndex={site ? 0 : undefined} aria-expanded={site ? isOpen : undefined}
-                    onClick={() => site && setOpen(isOpen ? null : p.key)} onKeyDown={(e) => site && e.key === 'Enter' && setOpen(isOpen ? null : p.key)}>
-                    <Icon name={p.icon} size={18} className="c-muted" />
-                    <span className="text"><span className="t-bm ellipsis">{p.label}</span>{site && <span className="t-bs c-muted">{site === 'youtube' ? 'Channels and videos' : site === 'reddit' ? 'Communities and posts' : 'Accounts and posts'}</span>}</span>
-                    <span className="t-bs c-muted">{fmtDuration(p.seconds)}</span>
-                    {site && <Icon name={isOpen ? 'chevUp' : 'chevDown'} size={18} className="c-faint" />}
-                  </div>
-                  {site && isOpen && <div className="bd-wrap"><SiteBreakdown site={site} pages={p.it!.pages!} /></div>}
-                </Fragment>
-              )
-            })}
-            {preview.length > 8 && <span className="t-bs c-muted" style={{ padding: '4px 8px' }}>and {preview.length - 8} more</span>}
-          </div>
-        )}
-      </div>
-    </div>
-    {asking && existing && (
-      <Confirm danger title={`Delete ${existing.name}?`} confirm="Delete" body={descendants.size ? 'Everything inside it goes too.' : 'Its rules go with it.'}
-        onConfirm={() => void remove()} onClose={() => setAsking(false)} />
-    )}
+      <MoreMenu label={`More for ${c.name}`}>
+        {steps.map((o) => (
+          <button key={o.target.kind} type="button" role="menuitem" className="menu-item" onClick={() => void move(c.id, o.target)}>
+            <Icon name={o.target.kind === 'up' ? 'arrowUp' : 'arrowDown'} />{o.label}
+          </button>
+        ))}
+        {steps.length > 0 && <div className="menu-sep" role="separator" />}
+        <button type="button" role="menuitem" className="menu-item" onClick={() => setAsking(true)}><Icon name="trash" />Delete</button>
+      </MoreMenu>
+      {asking && (
+        <Confirm danger title={`Delete ${c.name}?`} confirm="Delete" body={inside.size ? 'Everything inside it goes too.' : 'Its rules go with it.'}
+          onConfirm={() => { setAsking(false); void remove() }} onClose={() => setAsking(false)} />
+      )}
     </>
   )
 }
 
-/** Time nobody categorized: rate it, or drop items (and the YouTube channels inside) into a category with one tap. */
-function UncategorizedPane({ items }: { items: Item[] }) {
+/** Time no category catches: rate it, or put an item (or a YouTube channel inside it) in a category. */
+function NotSortedPane({ items }: { items: Item[] }) {
   const { settings, saveSettings, categories, catIndex, reload, toast } = useStore()
   const { locked } = useLock()
   const nav = useNavigate()
@@ -294,97 +335,48 @@ function UncategorizedPane({ items }: { items: Item[] }) {
     const res = await supabase.from('categories').update({ rules: [...cat.rules, rule] }).eq('id', cat.id)
     if (res.error) { toast(res.error.message); return }
     await reload()
-    toast(`${label} → ${cat.name}`)
+    toast(`${label} is now in ${cat.name}`, { action: { label: 'Undo', run: async () => { await supabase.from('categories').update({ rules: cat.rules }).eq('id', cat.id); await reload() } } })
   }
-  const opts = [
-    { value: '', label: 'Add to…' },
-    ...categories.map((c) => ({ value: c.id, label: pathOf(c.id, catIndex).map((p) => p.name).join(' › ') })),
-    ...(locked ? [] : [{ value: NEW, label: 'New category…' }]),
-  ]
+  const path = (id: string) => pathOf(id, catIndex).map((p) => p.name).join(' › ')
+  const opts = [...categories.map((c) => ({ value: c.id, label: path(c.id) })), ...(locked ? [] : [{ value: NEW, label: 'New category…' }])]
   // A site shows when it's uncategorized, or when some channel inside it is.
   const rows = items
     .map((it) => ({ it, channels: [...it.channels.values()].filter((ch) => ch.categoryId === UNCATEGORIZED).sort((a, b) => b.seconds - a.seconds) }))
     .filter((x) => x.it.categoryId === UNCATEGORIZED || x.channels.length > 0)
+  const put = (label: string, rule: Rule) => <Select value="" placeholder="Put in…" ariaLabel={`Put ${label} in`} disabled={locked} onChange={(v) => v && void assign(label, rule, v)} options={opts} />
   return (
-    <div className="card pad" style={{ gap: 18 }}>
-      <div className="card-head"><span className="t-tl grow">Not sorted</span></div>
-      <WorthPicker value={settings?.uncategorized_rating ?? 5} onChange={(v) => saveSettings({ uncategorized_rating: v })} />
-      <div className="col gap-8">
-        <span className="t-ts">Last 7 days</span>
-        {rows.length === 0 ? <span className="t-bm c-muted">Everything is sorted.</span> : (
-          <div className="rows flat">
-            {rows.slice(0, 40).map(({ it, channels }) => (
-              <Fragment key={it.key}>
-                <div className="r">
-                  <Icon name={it.source === 'web' ? 'web' : it.source === 'app' ? 'phone' : 'pc'} size={18} className="c-muted" />
-                  <span className="text"><span className="t-bm ellipsis">{it.label}</span><span className="t-bs c-muted ellipsis">{it.source === 'web' ? it.domain : it.app}</span></span>
-                  <span className="t-bs c-muted t-num">{fmtDuration(it.seconds)}</span>
-                  {it.categoryId === UNCATEGORIZED ? <Select value="" disabled={locked} onChange={(v) => v && assign(it.label, ruleFor(it), v)} options={opts} /> : <span className="t-bs c-muted">{pathOf(it.categoryId, catIndex).map((p) => p.name).join(' › ')}</span>}
-                </div>
-                {channels.slice(0, 25).map((ch) => (
-                  <div key={ch.key} className="r sub">
-                    <Icon name="video" size={18} className="c-muted" />
-                    <span className="text"><span className="t-bm ellipsis">{ch.name}</span><span className="t-bs c-muted ellipsis">YouTube channel{ch.handle && ch.handle !== ch.name ? ` · ${ch.handle}` : ''}</span></span>
-                    <span className="t-bs c-muted t-num">{fmtDuration(ch.seconds)}</span>
-                    <Select value="" disabled={locked} onChange={(v) => v && assign(ch.name, channelRule(ch), v)} options={opts} />
+    <Pane title="Not sorted" sub="Apps and sites no rule matches">
+      <StrictBanner lockedLine="Categories can’t change until you unlock it." />
+      <div className="fm">
+        <FormRow label="Rating"><WorthPicker value={settings?.uncategorized_rating ?? 5} onChange={(v) => saveSettings({ uncategorized_rating: v })} /></FormRow>
+        <FormRow label="Last 7 days">
+          {rows.length === 0 ? <span className="c-muted">Everything is sorted</span> : (
+            <div className="line-rows">
+              {rows.slice(0, 60).map(({ it, channels }) => (
+                <Fragment key={it.key}>
+                  <div className="line-row">
+                    <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={20} />
+                    <span className="grow ellipsis" data-tip={it.source === 'web' ? it.domain : it.app}>{it.label}</span>
+                    <span className="t-num">{fmtDuration(it.seconds)}</span>
+                    {it.categoryId === UNCATEGORIZED ? put(it.label, ruleFor(it)) : <span className="c-muted line-in ellipsis">{path(it.categoryId)}</span>}
                   </div>
-                ))}
-                {channels.length > 25 && <div className="r sub"><span className="t-bs c-muted">and {channels.length - 25} more channels</span></div>}
-              </Fragment>
-            ))}
-          </div>
-        )}
+                  {channels.slice(0, 25).map((ch) => (
+                    <div key={ch.key} className="line-row sub">
+                      <Icon name="video" className="c-muted" />
+                      <span className="grow ellipsis" data-tip={`YouTube channel${ch.handle && ch.handle !== ch.name ? ` · ${ch.handle}` : ''}`}>{ch.name}</span>
+                      <span className="t-num">{fmtDuration(ch.seconds)}</span>
+                      {put(ch.name, channelRule(ch))}
+                    </div>
+                  ))}
+                  {channels.length > 25 && <span className="c-muted line-more">and {channels.length - 25} more channels</span>}
+                </Fragment>
+              ))}
+              {rows.length > 60 && <span className="c-muted line-more">and {rows.length - 60} more</span>}
+            </div>
+          )}
+        </FormRow>
       </div>
-    </div>
-  )
-}
-
-/**
- * "Move to…" for a category: up or down a place, the top level, or inside another (never inside
- * itself, nor deeper than three levels). The keyboard's way to do what dragging does.
- */
-function PlaceMenu({ id, name }: { id: string; name: string }) {
-  const { categories, catIndex } = useStore()
-  const move = useMoveCategory()
-  const [open, setOpen] = useState(false)
-  const box = useRef<HTMLDivElement>(null)
-  const first = useRef<HTMLButtonElement>(null)
-  useEsc(() => setOpen(false), open)
-  useEffect(() => {
-    if (!open) return
-    first.current?.focus()
-    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('pointerdown', out, true)
-    return () => document.removeEventListener('pointerdown', out, true)
-  }, [open])
-  const opts = moveOptions(categories, id)
-  const steps = opts.filter((o) => o.target.kind !== 'into')
-  const places = opts.filter((o) => o.target.kind === 'into')
-  const item = (o: (typeof opts)[number], i: number) => {
-    const into = o.target.kind === 'into' ? o.target.parent : undefined
-    return (
-    <button key={o.target.kind === 'into' ? `in:${into}` : o.target.kind} ref={i === 0 ? first : undefined} type="button" role="menuitemradio" aria-checked={o.current}
-      className="menu-item" style={o.depth > 1 ? { paddingLeft: `calc(var(--space-3) + ${(o.depth - 1) * 16}px)` } : undefined}
-      onClick={() => { setOpen(false); if (!o.current) void move(id, o.target) }}>
-      {o.target.kind === 'up' ? <Icon name="arrowUp" size={18} /> : o.target.kind === 'down' ? <Icon name="arrowDown" size={18} />
-        : !into ? <Icon name="category" size={18} /> : <span className="sw" style={{ background: o.color ?? bandOf(ratingOf(into, catIndex)).color }} />}
-      <span className="grow ellipsis">{o.label}</span>
-      {o.current && <Icon name="check" size={18} className="c-primary" />}
-    </button>
-    )
-  }
-  return (
-    <div className="pop-wrap" ref={box}>
-      <IBtn icon="move" label={`Move ${name} to…`} onClick={() => setOpen(!open)} aria-expanded={open} aria-haspopup="menu" />
-      {open && (
-        <div className="menu cat-move-menu end" role="menu" aria-label={`Move ${name} to`}>
-          {steps.map(item)}
-          {steps.length > 0 && <div className="menu-sep" role="separator" />}
-          <span className="menu-label t-ll c-muted">Inside</span>
-          {places.map((o, i) => item(o, i + steps.length))}
-        </div>
-      )}
-    </div>
+    </Pane>
   )
 }
 

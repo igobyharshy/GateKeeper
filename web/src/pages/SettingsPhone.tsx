@@ -8,7 +8,7 @@ import { supabase } from '../supabase'
 import { useIsDark } from '../theme'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
-import { hasComputerSettings } from '../settings/ThisComputer'
+import { ThisComputerPage, hasComputerSettings } from '../settings/ThisComputer'
 import { clock12, useLock } from '../strict'
 import type { Device, NotifyMode, Settings } from '../../../shared/model'
 import { rememberCount, useBack } from '../ui/kit'
@@ -255,6 +255,7 @@ function BlockingPhone() {
 export const PHONE_PAGES: Record<string, () => React.ReactElement> = {
   '': HomePhone,
   phone: ThisPhonePhone,
+  computer: ThisComputerPage,
   timer: FloatingTimerPhone,
   counts: CountingPhone,
   general: DayPhone,

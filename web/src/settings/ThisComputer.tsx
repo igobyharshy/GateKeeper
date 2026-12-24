@@ -2,9 +2,11 @@
 // read and written through the app's bridge (GatekeeperDesktop.getFlow / setFlow), never synced, like the
 // phone's (FloatingTimer.tsx). Saves at once. While Strict Mode is locked, changes can only be stricter:
 // the timer and the check can be turned on, not off, and the check can come sooner, not later.
+// A window narrower than the computer layout shows it as a page of cards, like the other phone pages.
 import { useState } from 'react'
+import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { Icon } from '../ui/Icon'
-import { Btn, Seg, Switch, cx } from '../ui/kit'
+import { Btn, PageBody, Seg, Switch, TopBar, cx, useBack } from '../ui/kit'
 import { useLock } from '../strict'
 
 export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[] }
@@ -28,10 +30,69 @@ function useFlowPrefs(): [FlowPrefs, (p: Partial<FlowPrefs>) => void] {
 
 const appLabel = (exe: string) => exe.replace(/\.exe$/i, '').replace(/^uwp:/, '')
 
-export function ThisComputer() {
+const LOCKED = 'Strict Mode is locked, so this can only get stricter'
+
+/** The apps the timer was hidden in, each with a way back. */
+function Hidden({ list, onChange }: { list: string[]; onChange: (hidden: string[]) => void }) {
+  return (
+    <div className="row gap-8 wrap">
+      {list.map((a) => (
+        <span key={a} className="opt-chip on">{appLabel(a)}
+          <button type="button" className="chip-x" aria-label={`Show the timer in ${appLabel(a)} again`} onClick={() => onChange(list.filter((x) => x !== a))}><Icon name="close" size={16} /></button>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+/** On the Settings page: the same choices as form rows. */
+export function ThisComputerDesk() {
   const [v, set] = useFlowPrefs()
   const { locked } = useLock()
-  const why = 'Strict Mode is locked, so this can only get stricter'
+  return (
+    <div className="fm">
+      <FormRow label="Flow timer" hint="What’s left of an app’s daily limit, over the app you’re in">
+        <div className="fm-line">
+          <SwitchLine on={v.timer} label="Show the timer" disabled={locked && v.timer} why={LOCKED} onChange={(timer) => set({ timer })} />
+          {v.timer && <Btn kind="outlined" className="xs" onClick={() => bridge()?.previewTimer?.()} data-tip="Drag it anywhere. Click it to hide it or lock Strict Mode.">Show it now</Btn>}
+        </div>
+        {v.timer && (
+          <div className="fm-line fm-under">
+            <span>In</span>
+            <Seg label="In which apps" items={[{ value: 'limited', label: 'Apps with a limit' }, { value: 'all', label: 'Every app' }]} value={v.apps} onChange={(apps) => set({ apps })} />
+            {v.apps === 'all' && <span className="c-muted">Without a limit it shows the time since you opened the app</span>}
+          </div>
+        )}
+        {v.hidden.length > 0 && <div className="fm-line fm-under"><span>Never in</span><Hidden list={v.hidden} onChange={(hidden) => set({ hidden })} /></div>}
+      </FormRow>
+      <FormRow label="Check" hint="Keep going, 5 or 15 more minutes, or close it. Calls and meetings are left alone.">
+        <SwitchLine on={v.check} label="Ask if you want to keep going" disabled={locked && v.check} why={LOCKED} onChange={(check) => set({ check })} />
+        {v.check && (
+          <div className="fm-line fm-under">
+            <span>After</span>
+            <div className="fm-picks" role="radiogroup" aria-label="Ask after">
+              {CHECK_MINUTES.map((m) => {
+                const later = locked && m > v.checkMinutes
+                return <button key={m} type="button" role="radio" aria-checked={v.checkMinutes === m} disabled={later} data-tip={later ? LOCKED : undefined} className={cx('state', v.checkMinutes === m && 'on')} onClick={() => set({ checkMinutes: m })}>{m} min</button>
+              })}
+            </div>
+            <span>in one app</span>
+          </div>
+        )}
+      </FormRow>
+    </div>
+  )
+}
+
+/** In a narrow window of the Windows app. */
+export function ThisComputerPage() {
+  const back = useBack('/settings')
+  return <><TopBar title="This computer" back={back} /><PageBody className="set-page"><ThisComputer /></PageBody></>
+}
+
+function ThisComputer() {
+  const [v, set] = useFlowPrefs()
+  const { locked } = useLock()
   return (
     <>
       <div className="set-card">
@@ -40,7 +101,7 @@ export function ThisComputer() {
           <label className={cx('r scope-r', locked && v.timer && 'off')}>
             <Icon name="timer" className="c-muted" />
             <span className="text"><span className="t-bl">Show the timer</span>
-              <span className="t-bs c-muted">{locked && v.timer ? why : 'A small timer over the app you’re in: what’s left of its daily limit, green to red'}</span></span>
+              <span className="t-bs c-muted">{locked && v.timer ? LOCKED : 'A small timer over the app you’re in: what’s left of its daily limit, green to red'}</span></span>
             <Switch on={v.timer} label="Show the timer" disabled={locked && v.timer} onChange={(timer) => set({ timer })} />
           </label>
           {v.timer && (
@@ -61,13 +122,7 @@ export function ThisComputer() {
         {v.hidden.length > 0 && (
           <div className="col gap-4 flow-hidden">
             <span className="t-ls c-muted">Never shown in</span>
-            <div className="row gap-8 wrap">
-              {v.hidden.map((a) => (
-                <span key={a} className="opt-chip on">{appLabel(a)}
-                  <button type="button" className="chip-x" aria-label={`Show the timer in ${appLabel(a)} again`} onClick={() => set({ hidden: v.hidden.filter((x) => x !== a) })}><Icon name="close" size={16} /></button>
-                </span>
-              ))}
-            </div>
+            <Hidden list={v.hidden} onChange={(hidden) => set({ hidden })} />
           </div>
         )}
       </div>
@@ -78,7 +133,7 @@ export function ThisComputer() {
           <label className={cx('r scope-r', locked && v.check && 'off')}>
             <Icon name="hourglass" className="c-muted" />
             <span className="text"><span className="t-bl">Ask if you want to keep going</span>
-              <span className="t-bs c-muted">{locked && v.check ? why : `After ${v.checkMinutes} min in one app: 5 or 15 more minutes, or close it. Calls and meetings are left alone.`}</span></span>
+              <span className="t-bs c-muted">{locked && v.check ? LOCKED : `After ${v.checkMinutes} min in one app: 5 or 15 more minutes, or close it. Calls and meetings are left alone.`}</span></span>
             <Switch on={v.check} label="Ask if you want to keep going" disabled={locked && v.check} onChange={(check) => set({ check })} />
           </label>
           {v.check && (
@@ -89,7 +144,7 @@ export function ThisComputer() {
                 {CHECK_MINUTES.map((m) => {
                   const on = v.checkMinutes === m
                   const later = locked && m > v.checkMinutes
-                  return <button key={m} type="button" role="radio" aria-checked={on} disabled={later} title={later ? why : undefined}
+                  return <button key={m} type="button" role="radio" aria-checked={on} disabled={later} title={later ? LOCKED : undefined}
                     className={cx('opt-chip state', on && 'on')} onClick={() => set({ checkMinutes: m })}>{on && <Icon name="check" size={18} />}{m} min</button>
                 })}
               </div>

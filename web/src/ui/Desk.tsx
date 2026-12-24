@@ -112,6 +112,13 @@ function dayFrom(q: string, today: string): string | null {
   return k <= today && k > '2015' ? k : null
 }
 
+/** What's in each settings section, so typing the setting itself finds it. */
+const IN_SECTION: Record<string, string> = {
+  computer: 'flow timer check keep going', general: 'day starts at midnight', tracking: 'calls music background private incognito tabs reels shorts pc app',
+  blocking: '10-second pause before changes', devices: 'add download install android windows chrome firefox extension rename remove', notifications: 'partner asks blocked',
+  appearance: 'theme dark light system colour color accent', account: 'name email sign out log out', categories: 'rating rules not sorted',
+}
+
 /** Ctrl+K: a page, a profile, a setting, an app or site you used this week, or a day. Enter opens it. */
 function Jump({ onClose, onKeys }: { onClose: () => void; onKeys: () => void }) {
   const nav = useNavigate()
@@ -136,7 +143,7 @@ function Jump({ onClose, onKeys }: { onClose: () => void; onKeys: () => void }) 
       { id: 'p5', group: 'Pages', label: 'Keyboard shortcuts', icon: 'keyboard', run: onKeys, words: 'keys help' },
       ...blockSets.map((b): Hit => ({ id: `b${b.id}`, group: 'Profiles', label: b.name, sub: isArchived(b) ? 'Archived' : b.enabled ? 'On' : 'Off', icon: 'block', run: go(`/blocking/browser/${b.id}`) })),
       { id: 'bnew', group: 'Profiles', label: 'New profile', icon: 'add', run: go('/blocking/browser/new'), words: 'create add block' },
-      ...groups.flatMap((g) => g.rows).map((r): Hit => ({ id: `s${r.id}`, group: 'Settings', label: r.label, icon: r.icon, run: go(r.id === 'categories' ? '/categories' : `/settings/${r.id}`), words: typeof r.sub === 'string' ? r.sub : '' })),
+      ...groups.flatMap((g) => g.rows).map((r): Hit => ({ id: `s${r.id}`, group: 'Settings', label: r.label, icon: r.icon, run: go(r.id === 'categories' ? '/categories' : `/settings/${r.id}`), words: `${IN_SECTION[r.id] ?? ''} ${typeof r.sub === 'string' ? r.sub : ''}` })),
       ...week.stats.items.map((it): Hit => ({ id: `i${it.key}`, group: 'Apps and sites, last 7 days', label: it.label, sub: fmtDuration(it.seconds), words: it.domain ?? it.app ?? '',
         mark: <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={20} />, run: go('/week', { app: it.key }) })),
     ]

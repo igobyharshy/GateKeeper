@@ -162,3 +162,35 @@ Score before: 25/40.
 All twelve. New: `blocking/DeskForm.tsx` (form rows, days, the 24-hour bar, radio and tick rows), `blocking/StrictDesk.tsx`,
 `styles/pc-block.css`, `tools/screens/desktop_block_forms.py` (34 checks). Also fixed on the way: with Strict Mode locked, a
 scroll limit could be cleared by typing 0; narrow windows (900 px) cut off the days and the extension notice.
+
+---
+
+## Round 4 critique: Settings, Categories, Partners, signing in, menus and dialogs
+
+Looked at: all nine Settings sections (This computer with the Windows bridge stubbed), a category, a new one, Not
+sorted, Where would this go, a partner, a partner who asks, the three ways to add one, a waiting link, a link someone
+else opens, an empty list, a failed load, sign in and create account. Light and dark.
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| S1 | P1 | 8 | Settings | Nine pages, four of them hold one control ("Your day", "Blocking", "Notifications", "Account"): a phone's drill-down with the list left open | One page that scrolls, every setting on it; the list on the left jumps to a section and shows where you are |
+| S2 | P1 | 4 | Settings rows | Switches and segmented buttons 850 px from their words, an icon in front of every line, headings in three styles | The same form as Blocking: label column, control column, switch beside its words |
+| S3 | P1 | 8 | Devices | Five 56 px rows, then four download cards that don't line up | 32 px rows with name, kind and last sync in columns; downloads as four rows with a Download button |
+| S4 | P2 | 8 | Appearance | Three 160 px theme buttons, twelve colours wrapped over two rows with a caption each | One segmented control; twelve dots in one row, the name in the tooltip |
+| S5 | P1 | 4 | Categories | No heading on the pane, the name in a phone's floating-label field, move and delete as loose icons | Name edited in the pane's head, ⋮ and right-click for the rest, form rows below |
+| S6 | P1 | 3 | Categories | An Android back arrow in front of the title | "Settings › Categories" |
+| S7 | P2 | 6 | Categories | What a category sits inside is hidden behind an unlabelled icon | A row of its own, "Inside", with a list |
+| S8 | P1 | 4 | Partners | The list's edge stops half way down the window; the pane has no head; "Their days" is a 600 px wide list row | The same list and pane as everywhere; name, since when and "Their days" in the head |
+| S9 | P1 | 6 | What they see | The six parts sit behind "Pick each part", so you can't see what a level contains | Levels as radio rows, the six parts always in sight as tick boxes |
+| S10 | P2 | 8 | Links | A 112 px box with a centred code, a phone's share card | The code, its address and Copy on one line |
+| S11 | P2 | 4 | Signing in | A tinted 28 px corner card in the middle of an empty tinted page | A compact panel on the sheet, 32 px fields, Enter signs in |
+| S12 | P2 | 7 | Settings | No keyboard way through | ↑ ↓ in the section list, Ctrl+K finds each setting |
+
+Score before: 26/40.
+
+### Shaped and built in round 4
+
+All twelve. New: `settings/SettingsDesk.tsx`, `styles/pc-pages.css`, `tools/screens/desktop_categories.py` (20 checks). Bugs
+found and fixed on the way: "This computer" opened an empty, crashed page when the Windows app's window was dragged
+narrow; "Not synced for 9 days" had to be read to be noticed (now in the error colour here too); typing "theme" in
+Ctrl+K found nothing; with Strict Mode on, Categories said "You can add, not remove" while nothing could be changed.

@@ -16,13 +16,13 @@ DESK = """window.__flow = { timer: true, apps: 'limited', check: false, checkMin
 window.GatekeeperDesktop = { setSession() {}, info() { return JSON.stringify({ tracking: true }) }, setPaused() {},
   getFlow() { return JSON.stringify(window.__flow) }, setFlow(j) { Object.assign(window.__flow, JSON.parse(j)); return JSON.stringify(window.__flow) }, previewTimer() { window.__preview++ } };"""
 
-def open_page(b, strict=None, dark=False):
+def open_page(b, strict=None, dark=False, width=1280, wait="#set-computer .fm"):
     state = {k: copy.deepcopy(FX[k]) for k in ("devices", "categories", "block_sets", "phone_profiles")}
     s = dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})
     if strict: s["strict"] = strict
     state["settings"] = [s]
     state["usage_events"] = FX["events"]
-    ctx = b.new_context(viewport={"width": 1280, "height": 900}, timezone_id="Asia/Calcutta")
+    ctx = b.new_context(viewport={"width": width, "height": 900}, timezone_id="Asia/Calcutta")
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
     ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "false", json.dumps("x"), "false", "false", "false"))
     ctx.add_init_script(DESK)
@@ -30,7 +30,7 @@ def open_page(b, strict=None, dark=False):
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(BASE + "/settings/computer")
-    page.wait_for_selector(".set-card", timeout=10000)
+    page.wait_for_selector(wait, timeout=10000)
     page.wait_for_timeout(600)
     return ctx, page, errs
 
@@ -38,10 +38,10 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
     ctx, page, errs = open_page(b)
     check("This computer is in the list", page.locator(".pnav-row", has_text="This computer").count() == 1)
-    page.locator("label", has_text="Ask if you want to keep going").locator(".switch").click()
+    page.get_by_role("switch", name="Ask if you want to keep going").click()
     page.wait_for_timeout(200)
     check("check turns on and saves", page.evaluate("window.__flow.check") is True)
-    page.locator(".opt-chip", has_text="15 min").click()
+    page.locator("[aria-label='Ask after'] button", has_text="15 min").click()
     check("check length saves", page.evaluate("window.__flow.checkMinutes") == 15)
     page.locator(".seg button", has_text="Every app").click()
     check("Every app saves", page.evaluate("window.__flow.apps") == "all")
@@ -53,8 +53,13 @@ with sync_playwright() as p:
     check("no page errors", not errs, str(errs))
     ctx.close()
     ctx, page, errs = open_page(b, strict={"enabled": True, "method": "cooldown", "cooldownMinutes": 15, "unlockMinutes": 15}, dark=True)
-    check("locked: the timer can't be turned off", page.locator("label", has_text="Show the timer").locator("[role=switch], .switch").first.is_disabled() or page.locator("label", has_text="Show the timer").locator("input").first.is_disabled())
+    check("locked: the timer can't be turned off", page.get_by_role("switch", name="Show the timer").is_disabled())
     page.screenshot(path=f"{OUT}/this_computer_locked_dark.png", full_page=True)
+    ctx.close()
+    # A window dragged narrow shows the phone layout: the page is there too, not an empty one.
+    ctx, page, errs = open_page(b, width=700, wait=".set-card")
+    check("narrow window: the page opens", "Flow timer" in page.locator(".main").inner_text() and not errs, str(errs))
+    page.screenshot(path=f"{OUT}/this_computer_700.png")
     ctx.close()
     b.close()
 sys.exit(1 if fails else 0)

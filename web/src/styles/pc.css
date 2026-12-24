@@ -386,70 +386,7 @@
   .qs-ib { width: 28px; height: 28px; border-radius: var(--pc-r); }
   .qs-row { gap: 12px; padding: 0; border: 0; }
 
-  /* ================= Partners ================= */
-  .pp-sec, .pp-sub-head { margin: 16px 8px 4px; font: var(--t-label-m); letter-spacing: 0; color: var(--on-surface-variant); }
-  .pane-in .pp-sub-head { margin: 8px 0 0; }
-  .pp-list, .pp-levels, .pp-parts { gap: 1px; }
-  .ppd-list .pp-row, .pp-row, .pp-list > :first-child, .pp-list > :last-child { border-radius: var(--pc-r); background: none; }
-  .pp-row { min-height: 40px; gap: 10px; padding: 0 8px; }
-  .pp-row.has-days > .pp-row-main { padding: 4px 8px; }
-  .pp-row-main { gap: 10px; }
-  .pp-row > .pp-row-main { padding: 4px 0; }
-  .pp-row-title, .pp-level .t-bl, .pp-part > .t-bl { font: var(--t-body-m); letter-spacing: 0; }
-  .pp-row-sub { font: var(--t-body-s); letter-spacing: 0; }
-  .pp-row-lead { width: 28px; }
-  .pp-row-lead .icon { width: 18px; height: 18px; }
-  .pp-av { width: 28px; height: 28px; font: var(--t-label-l); }
-  .pp-av .icon { width: 16px; height: 16px; }
-  .pp-av.big { width: 40px; height: 40px; font: var(--t-title-l); }
-  .ppd .pp-days { width: 56px; border-left: 0; color: inherit; font: var(--t-label-l); }
-  .ppd .pp-days::before { inset: 4px; border-radius: 4px; }
-  .pp-need { padding: 0 8px 8px; border-radius: var(--pc-r) !important; }
-  .ppd-list .pp-need { background: var(--secondary-container); }
-  .pp-need-top { margin: 0 -8px; }
-  .pp-need-head { min-height: 40px; padding: 4px 8px; gap: 10px; }
-  .ppd-pane { position: static; padding: 20px 24px 40px; gap: 12px; }
-  .ppd-pane .pp-level, .ppd-pane .pp-part, .ppd-pane .pp-row, .ppd-pane .pp-card { background: none; }
-  .ppd-pane .pp-card { padding: 0; }
-  .ppd-pane .pp-card.need { padding: 12px; background: var(--secondary-container); }
-  .pp-level { min-height: 40px; padding: 6px 8px; gap: 10px; border-radius: var(--pc-r) !important; }
-  .pp-level .radio { width: 16px; height: 16px; border-width: 1.5px; }
-  .pp-level .radio::after { width: 6px; height: 6px; }
-  .pp-level .t-bs, .pp-part .t-bs { font: var(--t-body-s); }
-  .pp-part { min-height: 36px; padding: 2px 8px; border-radius: var(--pc-r) !important; }
-  .pp-part.sub { padding-left: 34px; }
-  .pp-disclose { min-height: 32px; margin-top: 0; }
-  .pp-disclosure { min-height: 0; }
-  .pp-person-head { gap: 12px; padding: 0; }
-  .pp-person-name { font: var(--t-title-l); }
-  .ppd-pane .pp-stops { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--pc-line); }
-  .pp-link { min-height: 112px; padding: 16px; border-radius: var(--card-r); }
-  .ppd-pane .pp-link { background: var(--pc-sunk); }
-  .pp-code { font: 500 28px/36px var(--font); letter-spacing: 4px; }
-  .pp-hello-icon { width: 40px; height: 40px; }
-  .pp-hello-icon .icon { width: 20px; height: 20px; }
-  .pp-send { justify-content: flex-start; }
-  .pp-send > .btn { flex: none; }
-  .pp-root, .pp-page, .dialog.pp-sheet, .ppd, .ppd-join, .ppd-join .pp-root, .ppd-join .pp-page, body:has(.ppd) .snackbar, body:has(.pp-page) .snackbar, body:has(.pp-sheet) .snackbar { --btn-h: 32px; }
-  .pp-menu { width: 300px; padding: 4px; border-radius: var(--card-r); transform-origin: top right; animation: fade 80ms linear; }
-  .pp-menu .menu-item { min-height: 44px; padding: 4px 10px; gap: 10px; font: var(--t-body-m); }
-  .pp-menu .menu-item .icon { width: 18px; height: 18px; }
-  .spk { margin: 0; }
-  .spk-row, .spk-row.two { min-height: 36px; gap: 10px; border-radius: var(--pc-r); font: var(--t-body-m); letter-spacing: 0; }
-  .spk-face { width: 24px; height: 24px; }
-  .spk-box { width: 18px; height: 18px; }
-
-  /* ================= Categories ================= */
-  .cat-tree { padding: 0; gap: 1px; }
-  .cat-tree-head { padding: 8px 8px 4px; }
-  .cat-node { min-height: 32px; border-radius: var(--pc-r); }
-  .cat-node.sel .c-muted, .cat-node.sel .band-word { color: inherit; }
-  .cat-node .sw, .cat-move-menu .sw { width: 10px; height: 10px; border-radius: 3px; }
-  .split-list > .card, .split-list .card-test { margin-top: 12px; padding: 16px 8px 0; border-top: 1px solid var(--pc-line); border-radius: 0; background: none; }
-  .swatches { gap: 6px; }
-  .swatches button { width: 24px; height: 24px; }
-  .swatches button.on { box-shadow: 0 0 0 2px var(--pc-sheet), 0 0 0 4px var(--on-surface); }
-  .swatches button .icon { width: 14px; height: 14px; }
+  /* ================= Rule lines and YouTube channels ================= */
   .rule-lines { border-color: var(--pc-line); border-radius: var(--card-r); background: none; }
   .rule-line { border-bottom-color: var(--pc-line); grid-template-columns: 132px minmax(0, 1fr) 28px; }
   .rule-check { width: 24px; height: 24px; left: 8px; border-radius: var(--pc-r); }
@@ -457,20 +394,10 @@
   .rule-search { border-radius: var(--pc-r); border: 1px solid var(--outline-variant); background: none; padding: 0 4px 0 10px; }
   .rule-search .icon { width: 16px; height: 16px; }
   .rule-bulk { border-radius: var(--card-r); min-height: 40px; box-shadow: none; }
-
-  /* ================= Settings ================= */
-  .set-desk .pnav-row { min-height: 40px; }
-  .set-body { gap: 28px; }
-  .set-body h3 { margin-bottom: 4px; font: var(--t-title-s); }
-  .set-dev-row { min-height: 40px; }
-  .set-dev-edit { padding-left: 44px; }
-  .theme-seg-big { gap: 8px; max-width: 480px; }
-  .theme-seg-big button { flex-direction: row; justify-content: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: var(--pc-r); }
-  .theme-seg-big button .icon { width: 16px; height: 16px; }
-  .accent-grid.big { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
-  .accent-grid.big .accent-sw .sw { width: 32px; height: 32px; border-radius: 50%; }
-  .accent-grid.big .accent-sw .sw .icon { width: 16px; height: 16px; }
-  .accent-sw { gap: 6px; }
+  .spk { margin: 0; }
+  .spk-row, .spk-row.two { min-height: 36px; gap: 10px; border-radius: var(--pc-r); font: var(--t-body-m); letter-spacing: 0; }
+  .spk-face { width: 24px; height: 24px; }
+  .spk-box { width: 18px; height: 18px; }
 }
 
 /* ================= The Windows app: no title bar of its own =================

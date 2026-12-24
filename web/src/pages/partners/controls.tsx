@@ -1,11 +1,12 @@
-// Parts of the phone Partners pages that more than one screen uses.
+// Parts of the Partners pages that more than one screen uses.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Scope } from '../../lens'
 import { LEVELS, inviteLink, type Level } from '../../share'
+import { RadioRow, RadioRows, TickRow } from '../../blocking/DeskForm'
 import { Icon, type IconName } from '../../ui/Icon'
 import { haptic } from '../../ui/haptic'
-import { Btn, Switch, cx, useBackCloses, useEsc } from '../../ui/kit'
+import { Btn, Switch, cx, useBackCloses, useEsc, useNarrow } from '../../ui/kit'
 import { A, type LevelCopy } from './copy'
 import { initial, levelKey } from './model'
 import { canShare, copyLink, sendLink, type SendResult } from './send'
@@ -24,8 +25,36 @@ function partsLine(v: Scope, copy: LevelCopy): string {
   return on.slice(0, 3).join(', ') + (on.length > 3 ? ` +${on.length - 3}` : '')
 }
 
-/** Three radio rows that say what's in them; "Pick each part" opens the switches in place. Saves as you tap (the caller saves). */
-export function LevelPicker({ value, onChange, label }: { value: Scope; onChange: (s: Scope) => void; label: string }) {
+interface LevelProps { value: Scope; onChange: (s: Scope) => void; label: string }
+/** One part turned on or off. Titles and addresses belong to apps, so they go with it. */
+const withPart = (value: Scope, k: keyof Scope, on: boolean): Scope => ({ ...value, [k]: on, ...(k === 'apps' && !on ? { titles: false, addresses: false } : {}) })
+
+/** What someone sees: a level, or each part. Saves as you pick (the caller saves). */
+export const LevelPicker = (p: LevelProps) => (useNarrow() ? <LevelPhone {...p} /> : <LevelDesk {...p} />)
+
+/** On a computer the six parts are always in sight, so a level shows what's in it, and ticking one is "Some parts". */
+function LevelDesk({ value, onChange, label }: LevelProps) {
+  const copy = A.levels
+  const level = levelKey(value)
+  const parts = useRef<HTMLDivElement>(null)
+  return (
+    <div className="level-desk">
+      <RadioRows label={label}>
+        {(Object.keys(copy.levels) as Level[]).map((l) => <RadioRow key={l} on={level === l} title={copy.levels[l][0]} line={copy.levels[l][1]} onPick={() => onChange(LEVELS[l])} />)}
+        <RadioRow on={level === 'custom'} title={copy.custom[0]} line={copy.pickBelow} onPick={() => parts.current?.querySelector<HTMLElement>('[role=checkbox]')?.focus()} />
+      </RadioRows>
+      <div className="ticks level-parts" role="group" aria-label={copy.pickParts} ref={parts}>
+        {PART_ORDER.map((k) => {
+          const off = NEEDS_APPS.includes(k) && !value.apps
+          return <TickRow key={k} on={value[k] && !off} label={copy.parts[k]} disabled={off} why={off ? copy.needsApps : undefined} onChange={(on) => onChange(withPart(value, k, on))} />
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Three radio rows that say what's in them; "Pick each part" opens the switches in place. */
+function LevelPhone({ value, onChange, label }: LevelProps) {
   const copy = A.levels
   const level = levelKey(value)
   const [parts, setParts] = useState(level === 'custom')
@@ -43,9 +72,7 @@ export function LevelPicker({ value, onChange, label }: { value: Scope; onChange
   }
   const setPart = (k: keyof Scope, on: boolean) => {
     haptic('tick')
-    const next = { ...value, [k]: on }
-    if (k === 'apps' && !on) { next.titles = false; next.addresses = false }
-    onChange(next)
+    onChange(withPart(value, k, on))
   }
   return (
     <div className="col gap-8">

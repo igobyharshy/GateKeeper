@@ -93,16 +93,16 @@ export function Seg<T extends string>({ items, value, onChange, full, label }: {
   )
 }
 
-export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono, ...aria }: {
+export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono, autoComplete, ...aria }: {
   label?: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; sm?: boolean; error?: boolean
   autoFocus?: boolean; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; onBlur?: () => void; style?: CSSProperties
-  disabled?: boolean; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; mono?: boolean
+  disabled?: boolean; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; mono?: boolean; autoComplete?: string
   'aria-label'?: string; 'aria-describedby'?: string
 }) {
   return (
     <div className={cx('field', sm && 'sm', error && 'err')} style={{ ...(disabled ? { opacity: 0.6 } : {}), ...style }}>
       {label && <label>{label}</label>}
-      <input type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} inputMode={inputMode}
+      <input type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} inputMode={inputMode} autoComplete={autoComplete}
         className={mono ? 'mono' : undefined} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} {...aria} />
     </div>
   )
