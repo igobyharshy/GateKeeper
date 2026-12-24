@@ -151,6 +151,8 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(BASE + path + ("?embed=android" if embed else ""))
     page.wait_for_timeout(wait)
+    try: page.wait_for_function("!document.querySelector('.skeleton')", timeout=12000)  # a month is sixty days of requests here
+    except Exception: print("STILL LOADING", name, width)
     # Capture the whole scrolled page: grow the viewport by whatever scrolls furthest (a phone's .main; on a
     # computer the sheet, or either half of a list and detail page). height=… keeps the window as it is.
     full = page.evaluate("() => Math.max(0, ...[...document.querySelectorAll('.main, .pg-body, .split-list, .pane-body, .where-list, .where-detail')].map((m) => m.scrollHeight - m.clientHeight))")

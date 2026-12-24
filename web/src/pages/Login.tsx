@@ -25,7 +25,7 @@ export default function Login() {
   return (
     <div className="signin">
       <form onSubmit={submit} className="signin-card">
-        <div className="row gap-12"><span className="brand-logo big" style={{ width: 40, height: 40, borderRadius: 12 }}><Icon name="shield" /></span><h1 className="t-hs">Gatekeeper</h1></div>
+        <div className="row gap-12"><span className="brand-logo big" style={{ width: 40, height: 40, borderRadius: 12 }}><Icon name="shield" /></span><h1 className="t-hs" style={{ margin: 0 }}>Gatekeeper</h1></div>
         <span className="t-bl c-muted">Your time on every device, in one place.</span>
         <Seg value={mode} onChange={setMode} items={[{ value: 'in', label: 'Sign in' }, { value: 'up', label: 'Create account' }]} />
         <Field label="Email" type="email" value={email} onChange={setEmail} autoComplete="username" autoFocus />

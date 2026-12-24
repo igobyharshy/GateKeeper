@@ -304,29 +304,37 @@
   .ppane > * { max-width: 760px; }
   .ppane-h { margin: 0 0 12px; font: var(--t-title-s); }
   .prof-gone { padding: 8px 0; }
+  .split-detail.prof .other-lock { margin: 0; padding: 10px 24px 10px 18px; border-bottom: 1px solid var(--pc-line); }   /* in line with the icons below */
 
-  /* The pause, in the pane it holds back: a small dialog's worth of words and three buttons. */
-  .pause { justify-content: center; align-items: center; background: var(--scrim); }
-  .pause-body, .pause-actions { width: 320px; max-width: 100%; margin: 0; flex: none; }
-  .pause:not(.inline) > .pause-box { position: relative; display: flex; flex-direction: column; padding: 32px; border-radius: 12px; background: var(--pc-float); box-shadow: var(--pc-shadow); animation: dlg-in 140ms var(--ease-emph); }
-  .pause-top { position: absolute !important; top: 12px; right: 12px; height: auto; margin: 0; }
-  .pause.inline { position: static; z-index: auto; flex: 1; padding: 0 24px 48px; background: none; animation: none; }
+  /* The pause: the Windows app's dialog (window.css), over the page or as a card in the pane it holds back.
+     Lock for a while on the left, Continue and Never mind on the right. */
+  .pause { justify-content: center; align-items: center; padding: 24px; background: var(--scrim); }
+  .pause-box { display: flex; flex-direction: column; width: 480px; max-width: 100%; border-radius: var(--card-r); background: var(--pc-float); box-shadow: var(--pc-shadow); animation: dlg-in 140ms var(--ease-emph); }
+  .pause.inline { position: static; z-index: auto; flex: 1; justify-content: flex-start; align-items: flex-start; background: none; animation: none; }
+  .pause.inline > .pause-box { border: 1px solid var(--pc-line); background: var(--pc-sheet); box-shadow: none; animation: none; }
   .split-detail.prof-wait .pane-body, .split-detail.prof-wait .pane-in { display: flex; flex-direction: column; flex: 1; max-width: none; padding: 0; }
-  .pause-body { gap: 6px; }
-  .pause-icon { width: 40px; height: 40px; margin-bottom: 6px; }
-  .pause-icon > .icon { width: 20px; height: 20px; }
-  .pause-title { font: var(--t-title-l); }
-  .pause-line { font: var(--t-body-m); letter-spacing: 0; max-width: 40ch; }
-  .pause-actions { gap: 8px; margin-top: 20px; }
-  .pause-actions > .pause-go { order: -1; }
-  .pause-go, .qs-split, .qs-note, .pause-actions > .btn { height: 36px; min-height: 36px; border-radius: var(--pc-r); font: var(--t-label-l); }
-  .qs-slot { min-height: 36px; margin: 0; }
-  .qs-split { border: 1px solid var(--outline-variant); background: none; }
-  .qs-main { padding: 0 36px; font: var(--t-label-l); color: var(--on-surface); }
-  .qs-main .icon, .qs-chev .icon { width: 16px; height: 16px; }
-  .qs-chev { width: 36px; color: var(--on-surface); border-left-color: var(--outline-variant); }
+  .pause-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; width: auto; max-width: none; margin: 0; padding: 20px 20px 20px 16px; text-align: left; }
+  .pause-body > * { grid-column: 2; }
+  .pause-icon { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 8px; background: var(--primary-container); color: var(--on-primary-container); }
+  .pause-icon > .icon { width: 18px; height: 18px; }
+  .pause-title { padding: 4px 0; font: var(--t-title-l); }
+  .pause-line { font: var(--t-body-m); letter-spacing: 0; max-width: none; }
+  .pause-actions { flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; width: auto; max-width: none; margin: 0; padding: 12px 16px; border-top: 1px solid var(--pc-line); border-radius: 0 0 var(--card-r) var(--card-r); background: var(--pc-sunk); }
+  .pause-actions > .btn.outlined { background: var(--pc-sheet); }
+  .pause-go { flex: none; width: 124px; height: 32px; border-radius: var(--pc-r); font: var(--t-label-l); }
   .pause-actions:has(.qs-slot) .pause-go.ready { background: var(--primary); color: var(--on-primary); }
-  .qs-panel { padding: 12px; border-radius: var(--card-r); background: var(--pc-float); box-shadow: var(--pc-shadow); }
+  .qs-slot { min-height: 32px; margin: 0; }
+  .pause-actions > .qs-slot { margin-right: auto; }
+  .qs-split, .qs-note { height: 32px; min-height: 32px; border-radius: var(--pc-r); font: var(--t-label-l); }
+  .qs-split { border: 1px solid var(--outline-variant); background: var(--pc-sheet); }
+  .qs-main { gap: 6px; width: auto; padding: 0 40px 0 10px; font: var(--t-label-l); color: var(--on-surface); }
+  .qs-main .icon, .qs-chev .icon { width: 16px; height: 16px; }
+  .qs-chev { width: 28px; color: var(--on-surface); border-left-color: var(--outline-variant); }
+  .qs-chev .icon { transform: rotate(180deg); }   /* opens downwards here */
+  .qs-note { padding: 0; background: none; color: var(--on-surface); }
+  .qs-note b { font: var(--t-body-m); }
+  .qs-panel { top: calc(100% + 4px); bottom: auto; right: auto; width: 320px; padding: 12px; border-radius: var(--card-r); background: var(--pc-float); box-shadow: var(--pc-shadow); }
+  .qs-h { font: var(--t-label-m); }
   .qs-chip { height: 28px; border-color: var(--outline-variant); border-radius: var(--pc-r); }
   .qs-ib { width: 28px; height: 28px; border-radius: var(--pc-r); }
   .qs-row { gap: 12px; padding: 0; border: 0; }

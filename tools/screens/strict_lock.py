@@ -19,11 +19,12 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + ((" — " + detail) if detail and not ok else ""))
 
 
-def open_page(b, path, *, phone_locked=False, in_app=True, computers_locked=False, adult=True, width=412, dark=False, devices=None, wait=1500):
+def open_page(b, path, *, phone_locked=False, in_app=True, computers_locked=False, adult=True, width=412, dark=False, devices=None, wait=1500, pause=True):
     state = {k: FX[k] for k in ("devices", "categories", "block_sets", "phone_profiles")}
     if devices is not None: state["devices"] = devices
     st = dict(FX["settings"], strict={"enabled": computers_locked, "method": "cooldown", "cooldownMinutes": 15, "unlockMinutes": 15})
     st["appearance"] = {"theme": "dark" if dark else "light", "accent": "purple"}
+    if not pause: st["protection"] = {"method": "none", "pause": False}   # open the editor without the 10-second pause
     if adult: st["distractions"] = dict(st["distractions"], adult={"on": True, "safeSearch": True, "redditNsfw": True})
     state["settings"] = [st]
     state["usage_events"] = FX["events"]
@@ -132,7 +133,7 @@ def run(b):
     # 4. Another phone is locked, this device is not: allowed, and one calm line says so --------------
     other = copy.deepcopy(FX["devices"])
     other[4]["meta"]["strict"] = {"on": True, "locked": True, "method": "cooldown"}
-    pg = open_page(b, f"/blocking/browser/{P1}", in_app=False, width=1280, devices=other)
+    pg = open_page(b, f"/blocking/browser/{P1}", in_app=False, width=1280, devices=other, pause=False)
     shot(pg, "editor_other_locked_1280")
     check("other phone locked: the PC can still edit (name is editable)", pg.locator('[aria-label="Profile name"]').count() > 0 and pg.locator('[aria-label="Profile name"]').first.get_attribute("readonly") is None and not pg.locator('[aria-label="Profile name"]').first.is_disabled())
     note = pg.locator("text=keeps blocking until you unlock it there")

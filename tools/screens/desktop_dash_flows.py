@@ -139,6 +139,8 @@ with sync_playwright() as p:
     draws.nth(2).click(); page.wait_for_timeout(300)
     check("Weeks: a table with a head", page.locator(".plist-row.head").count() == 1 and page.locator(".plist-row:not(.head)").count() == 7)
     page.reload(); page.wait_for_selector(".hero-num"); page.wait_for_timeout(500)
+    try: page.wait_for_selector(".plist-row.head", timeout=8000)
+    except Exception: pass
     check("the way you picked is still picked", page.locator(".plist-row.head").count() == 1)
     page.goto(BASE + "/month"); page.wait_for_selector(".cols.big .bin"); page.wait_for_timeout(300)
     check("a month: a column a day", page.locator(".cols.big .bin").count() == 30)

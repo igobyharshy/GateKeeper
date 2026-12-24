@@ -95,7 +95,7 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
         <div className="title"><h1 className="t-hl">{A.page}</h1></div>
         {/* The phone's Add partner button, as a PC button with the same menu. While the list is empty the ways are the list. */}
         <div className="actions">
-          {loaded && !empty && <span ref={addWrap} className="row"><Btn icon="add" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(addBtn()?.getBoundingClientRect() ?? null)}>{A.add.fab}</Btn></span>}
+          {loaded && !empty && <span ref={addWrap} className="row"><Btn icon="add" kind="tonal" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(addBtn()?.getBoundingClientRect() ?? null)}>{A.add.fab}</Btn></span>}
         </div>
       </div>
       <PageBody split className="ppd">

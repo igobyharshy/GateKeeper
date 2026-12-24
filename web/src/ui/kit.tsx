@@ -710,7 +710,7 @@ export function Empty({ icon, title, body, action }: { icon: IconName; title: st
   )
 }
 
-/** Global tooltip: anything with data-tip gets an M3 plain tooltip on mouse hover (never on touch). */
+/** Global tooltip: anything with data-tip gets an M3 plain tooltip on mouse hover (never on touch) or keyboard focus. */
 export function TooltipLayer() {
   const [tip, setTip] = useState<{ text: string; r: DOMRect; side: boolean } | null>(null)
   useEffect(() => {
@@ -728,7 +728,8 @@ export function TooltipLayer() {
     const at = (x: EventTarget | null) => (x as HTMLElement | null)?.closest?.('[data-tip], [data-tip-rail]') as HTMLElement | null
     const over = (e: PointerEvent) => show(e.pointerType === 'touch' ? null : at(e.target), 350)
     // The keyboard gets the same words: a control reached with Tab says its name and its key.
-    const focus = (e: FocusEvent) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) show(at(e.target), 600) }
+    // By keyboard too, on a computer. A phone moves focus itself, with nobody pointing.
+    const focus = (e: FocusEvent) => { if (!matchMedia(PHONE_QUERY).matches && (e.target as HTMLElement).matches?.(':focus-visible')) show(at(e.target), 600) }
     const out = () => { window.clearTimeout(t); setTip(null) }
     document.addEventListener('pointerover', over)
     document.addEventListener('focusin', focus)

@@ -208,11 +208,52 @@ the pause, the check, the timer. Light and dark.
 | X1 | P1 | 8 | Popup | A phone screen 360 px wide: 56 px rows, 40 px icon circles, four things on it before it scrolls | 30 px rows, one line each, 16 px icons; everything in one look |
 | X2 | P1 | 4 | Popup | "tap a profile"; two 48 px buttons and a second row for things you rarely need | "Block from this page" and a list; Dashboard and Sync in the header, account in a thin footer |
 | X3 | P2 | 6 | Popup | "Block youtube.com for now" and Strict Mode are each a heading, a button row and a line | One line each: what it does on the left, its buttons on the right |
-| X4 | P1 | 8 | Block page | The phone's block screen in the middle of a monitor: 96 px badge, 56 px pills, label under the value | A left-aligned panel: heading, Profile / Matched / When as a small table, 36 px buttons |
+| X4 | P1 | 8 | Block page | The phone's block screen in the middle of a monitor: 96 px badge, 56 px pills, label under the value | A left-aligned panel: heading, Profile / Matched / When as a small table, 32 px buttons |
 | X5 | P1 | 7 | Block page | No key does anything | Esc goes back (or closes the tab), and the button says so |
 | X6 | P2 | 4 | Block page | "Close tab" has a back arrow | A cross |
-| X7 | P1 | 4 | Windows: block | 440 × 640 phone screen in a window, stacked full-width pills | A dialog as Windows draws them: icon and text, the reasons as a table, buttons in a strip at the bottom; as tall as what's in it |
+| X7 | P1 | 4 | Windows: block | 440 × 640 phone screen in a window, stacked full-width pills | A dialog as Windows draws them: icon and text, the reasons as a table, buttons in a strip along the bottom; as tall as what's in it |
 | X8 | P1 | 4 | Windows: pause, check | Same: 400 × 420 with a round X in a corner that already has one | The same dialog, 170 to 200 px tall, Cancel and Continue |
-| X9 | P2 | 8 | Flow timer | 36 px pill and a menu with 48 px rows over a page or game | 28 px pill, 32 px menu rows |
+| X9 | P2 | 8 | Flow timer | 36 px pill and a menu with 48 px rows over a page or game | 28 px pill, 30 px menu rows |
 
 Score before: 24/40.
+
+### Shaped and built in round 5
+
+All nine. New: `styles/pc-tokens.css` (the computer's sizes, now shared by the dashboard, the extension and the Windows
+windows) and `styles/pc-small.css` (their buttons, menus and the reasons table). The extension applies both only with a
+mouse, so Firefox on Android keeps the phone's popup and block page. The Windows block window's lengths are Windows' own
+menu; each window tells the app how tall it is before it shows, so it never opens at one size and jumps to another (checked in
+Electron on Linux: 480 × 269, 400 × 163, 340 × 185).
+
+## Last full review
+
+Every screen again, light and dark, at 900, 1100, 1440, 1920 and 2560 px, with the detector on the sources (no finding in
+new code; the five it lists were there before and are the phone's).
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| F1 | P1 | 4 | Dashboard | "All devices" came in only when the times had loaded, so Day / Week / Month / Custom jumped 110 px sideways on every new period | The button is there from the start |
+| F2 | P1 | 8 | The 10-second pause | Still the phone's: centred words over three stacked full-width buttons | The same dialog as the Windows app's: words top left, Lock for 15 min on the left, Continue and Never mind on the right |
+| F3 | P2 | 4 | Partners | Add partner was the only filled button in a title bar | Tonal, like New profile and New category |
+| F4 | P2 | 8 | Categories | The arrow that folds a category answered clicks on 20 px only | The row's whole height |
+| F5 | P2 | 8 | Popup | A long site name took four lines | "Block this site for now", the name on the line below |
+| F6 | P2 | 4 | Profile editor | "Your phone is locked…" stuck to the pane's left edge | In line with the icons under it, over a hairline |
+| F7 | P2 | 4 | Phones | Two things had leaked in: a tooltip on the pause's ✕ and extra space over the sign-in title | Both back as they were; all 62 phone page shots now equal the old ones pixel for pixel. One thing is new on phones too: F1's device button no longer pops in |
+
+| Heuristic | Before round 1 | Now |
+|---|---|---|
+| 1 Visibility of status | 3 | 4 |
+| 2 Match with the real world | 3 | 4 |
+| 3 Control and freedom | 3 | 4 |
+| 4 Consistency and standards | 2 | 4 |
+| 5 Error prevention | 3 | 3 |
+| 6 Recognition over recall | 2 | 4 |
+| 7 Flexibility and efficiency | 1 | 4 |
+| 8 Aesthetic and minimalist | 2 | 3 |
+| 9 Recovering from errors | 3 | 3 |
+| 10 Help | 2 | 3 |
+| **Total** | **24/40** | **36/40** |
+
+What's left, and why: the Windows app's title bar, its snapping and its windows' look on Windows itself, and the popup in a
+real browser toolbar, can only be judged on the owner's PC. Strict Mode still appears both at the bottom of the sidebar (its
+state, on every page) and at the top of Blocking (its settings). It was there before; the one in the sidebar is kept because it shows the lock on every page.

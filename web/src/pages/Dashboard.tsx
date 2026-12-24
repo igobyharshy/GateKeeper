@@ -231,7 +231,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
           onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
       </div>
-      <DeviceMenu value={device} onChange={setDevice} stats={whole?.stats} compact={phone} />
+      {/* While a period loads the button is already there: Day, Week and Month don't move when its times arrive. */}
+      <DeviceMenu value={device} onChange={setDevice} stats={loading || !days.length ? undefined : whole?.stats} compact={phone} />
       <PeriodNav span={span} start={start} last={last} n={n} today={today} isNow={isNow}
         onGo={(k) => go(span, k)} onRange={goRange} keys={phone ? undefined : keys_.current} />
     </div>

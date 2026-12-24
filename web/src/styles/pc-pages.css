@@ -81,6 +81,8 @@
   .cat-tree { padding: 0; gap: 1px; }
   .cat-tree-head { padding: 8px 8px 4px; }
   .cat-node { min-height: 30px; border-radius: var(--pc-r); }
+  .cat-node .tw { position: relative; }
+  .cat-node .tw::before { content: ''; position: absolute; inset: -6px -4px; }
   .cat-node.sel .c-muted, .cat-node.sel .band-word { color: inherit; }
   .cat-node .sw, .cat-move-menu .sw, .pane-head > .sw { flex: none; width: 10px; height: 10px; border-radius: 3px; }
   .pane-head > .sw { width: 14px; height: 14px; border-radius: 4px; }

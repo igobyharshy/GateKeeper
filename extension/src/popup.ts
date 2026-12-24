@@ -36,7 +36,7 @@ function signedOut(web: string, error = '') {
   app.innerHTML = `${header()}
     <div class="card pad">
       <h2 class="t-hs">Sign in</h2>
-      <p class="t-bm muted">Use your Gatekeeper account to sync your time and block sets with your phone and PC.</p>
+      <p class="t-bm muted">Use your Gatekeeper account to sync your time and blocking with your phone and PC.</p>
       <form id="f">
         <div class="field"><label for="em">Email</label><input type="email" id="em" name="email" autocomplete="email" required /></div>
         <div class="field"><label for="pw">Password</label><input type="password" id="pw" name="password" autocomplete="current-password" required /></div>
@@ -325,9 +325,9 @@ async function quickSite(web: string) {
   let site = ''
   try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
   if (!site || (web && String(tab?.url).startsWith(web))) return
-  box.innerHTML = `<div class="line-row"><div class="section">Block ${esc(site)} for now</div>
+  box.innerHTML = `<div class="line-row"><div class="section">Block ${DESK ? 'this site' : esc(site)} for now</div>
     <div class="qb-row"><button type="button" class="btn tonal state" data-q="60">For 1 hour</button><button type="button" class="btn tonal state" data-q="tomorrow">Until tomorrow</button></div>
-    <p class="small muted qb-note" role="status">On every device. Nothing else in your profiles changes.</p></div>`
+    <p class="small muted qb-note" role="status">${DESK ? `${esc(site)}, on every device.` : 'On every device. Nothing else in your profiles changes.'}</p></div>`
   box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) => (b.onclick = async () => {
     const tomorrow = b.dataset.q === 'tomorrow'
     box.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((x) => (x.disabled = true))
