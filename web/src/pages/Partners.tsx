@@ -7,7 +7,7 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import { PartnerLens } from '../lens'
 import { DashboardPage } from './Dashboard'
 import { Icon } from '../ui/Icon'
-import { Btn, Empty, IBtn, TopBar, cx, useBack, useEsc, useNarrow } from '../ui/kit'
+import { Btn, Empty, IBtn, PageBody, TopBar, cx, useBack, useEsc, useNarrow } from '../ui/kit'
 import { PartnersPhone, PersonRow, WAYS, type Way } from './partners/PartnersPhone'
 import { PersonContent } from './partners/PersonPage'
 import { JoinPhone } from './partners/JoinPhone'
@@ -100,8 +100,8 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
           {loaded && !empty && <span ref={addWrap} className="row"><Btn icon="add" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(addBtn()?.getBoundingClientRect() ?? null)}>{A.add.fab}</Btn></span>}
         </div>
       </div>
-      <div className="ppd">
-        <div className="ppd-list">
+      <PageBody split className="ppd">
+        <div className="split-list ppd-list">
           {!loaded && (data.error && !retrying ? <LoadError onRetry={() => void retry()} /> : <SkeletonRows />)}
           {empty && wayRows}
           {loaded && people.length > 0 && (
@@ -132,8 +132,8 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
             </>
           )}
         </div>
-        <div className="ppd-pane card">{pane}</div>
-      </div>
+        <section className="split-detail"><div className="pane-body"><div className="pane-in ppd-pane">{pane}</div></div></section>
+      </PageBody>
       {menu && (
         <PopMenu at={menu} label={A.add.sheet} onClose={() => setMenu(null)} returnFocusTo={addBtn}>
           {WAYS.map((w) => (
@@ -162,8 +162,8 @@ export function PartnerRoutes() {
   const bar = phone && <TopBar title="" docTitle="Partner" back={toPartners} />
   return (
     <PartnerLens id={id} fallback={(err) => err ? (
-      <>{bar}<div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div></>
-    ) : <>{bar}<div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>}>
+      <>{bar}<PageBody><div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div></PageBody></>
+    ) : <>{bar}{!phone && <div className="page-head v2" />}<PageBody className="dash"><div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></PageBody></>}>
       <Routes>
         <Route index element={<DashboardPage span="day" />} />
         <Route path="day/:key" element={<DashboardPage span="day" />} />

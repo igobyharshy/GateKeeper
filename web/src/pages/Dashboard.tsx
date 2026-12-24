@@ -10,7 +10,7 @@ import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, 
 import { fmtDuration, levelFor, makeCategorizer, ratingOf } from '../../../shared/stats'
 import { evRow } from '../../../shared/overlap'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Chip, Dialog, Empty, IBtn, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Chip, Dialog, Empty, IBtn, PageBody, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { Trend, deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { Timeline, appColor, blockOf, type ColorBy, type Locate } from '../activity/Timeline'
 import { Where } from '../activity/Where'
@@ -207,7 +207,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
       <div className="pop-wrap">
         {phone ? <SpanMenu span={span} onPick={pickSpan} range={{ start: span === 'custom' ? start : addKey(today, -13), last: span === 'custom' ? last : today, today }}
           onRange={(a, b) => { if (a === b) go('day', a); else goRange(a, b) }} /> : (
-          <Seg<Span> value={span} onChange={pickSpan} items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }, { value: 'custom', label: 'Custom' }]} />
+          <Seg<Span> value={span} onChange={pickSpan} label="Period"
+            items={[{ value: 'day', label: 'Day', tip: 'Day (D)', k: 'd' }, { value: 'week', label: 'Week', tip: '7 days (W)', k: 'w' }, { value: 'month', label: 'Month', tip: 'Month (M)', k: 'm' }, { value: 'custom', label: 'Custom', tip: 'Any dates (C)', k: 'c' }]} />
         )}
         {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
           onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
@@ -231,17 +232,15 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
     </>
   ) : (
     <>
-      {lens.readOnly && (
-        <div className="partner-bar">
-          {/* Back to this person in the Partners pane, not just the list. */}
-          <button type="button" className="back state" onClick={() => navigate(partnerId ? `/partners/p/${partnerId}` : '/partners')}><Icon name="back" size={18} />Partners</button>
-          <Icon name="chevRight" size={16} className="c-faint" />
-          <span className="pav sm">{(lens.name?.trim()[0] ?? '?').toUpperCase()}</span>
-          <span className="t-ts">{lens.name ?? 'Someone'}</span>
-          {levelOf(lens.scope) !== 'all' && <span className="t-bs c-muted partner-sees">Shares: {scopeLabel(lens.scope).toLowerCase()}</span>}
-        </div>
-      )}
       <div className="page-head v2">
+        {/* A partner's days: whose they are, and the way back to them in the Partners list. */}
+        {lens.readOnly && (
+          <div className="partner-bar">
+            <IBtn icon="back" label="Partners" className="back" onClick={() => navigate(partnerId ? `/partners/p/${partnerId}` : '/partners')} />
+            <span className="pav sm">{(lens.name?.trim()[0] ?? '?').toUpperCase()}</span>
+            <span className="t-ts" data-tip={levelOf(lens.scope) !== 'all' ? `Shares: ${scopeLabel(lens.scope).toLowerCase()}` : undefined}>{lens.name ?? 'Someone'}</span>
+          </div>
+        )}
         <div className="title">
           <h1 className="t-hl">{title}</h1>
           <span className="t-bm c-muted row gap-8">
@@ -257,6 +256,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   return (
     <DashPeriod.Provider value={period}>
       {head}
+      <PageBody className="dash">
       {phone && !lens.readOnly && <PermissionCard nudge={phoneInfo?.nudge} />}
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
@@ -285,7 +285,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
                 : <div className="card-head"><span className="t-tm">Days</span>{ratingChip}</div>
             ) : <div className="card-head">
               <span className="t-tm">{span === 'day' ? 'Timeline' : strips ? 'Day by day' : 'Calendar'}</span>
-              {phone ? ratingChip : rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
+              {phone ? ratingChip : rated && scope.apps && (span === 'day' || strips) && <Seg<ColorBy> value={colorBy} onChange={setColorBy} label="Colour by" items={[{ value: 'apps', label: 'Apps' }, { value: 'worth', label: RATING }]} />}
             </div>}
             {open === 'days' ? (
               <DayRows first={start} last={last} today={today} device={device} byWorth={byRating} onDay={(k) => go('day', k)} />
@@ -309,6 +309,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
           <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />
         </>
       )}
+      </PageBody>
     </DashPeriod.Provider>
   )
 }

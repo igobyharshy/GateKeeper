@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   getFlow: (): string => ipcRenderer.sendSync('gk:getFlow'),
   setFlow: (json: string): string => ipcRenderer.sendSync('gk:setFlow', String(json)),
   previewTimer: () => ipcRenderer.send('gk:previewTimer'),
+  /** The page is the title bar: what colour Windows' three buttons are on it ("#rrggbb"). */
+  setTitleBar: (symbol: string) => ipcRenderer.send('gk:titleBar', String(symbol)),
 })
 
 // The dashboard announces profile changes to the extension this way; the Windows app listens too.

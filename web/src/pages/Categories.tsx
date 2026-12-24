@@ -17,7 +17,7 @@ import { moveOptions, useClosed, useMoveCategory } from '../settings/categories/
 import { WhereWouldThisGo, useWhereTest } from '../settings/categories/WhereWouldThisGo'
 import { Icon } from '../ui/Icon'
 import { WorthPicker } from '../activity/Where'
-import { Btn, Confirm, Field, IBtn, Select, Skeleton, TopBar, cx, lastCount, lastHeight, rememberCount, rememberHeight, useBack, useEsc, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Field, IBtn, PageBody, Select, Skeleton, cx, lastCount, lastHeight, rememberCount, rememberHeight, useEsc, useNarrow } from '../ui/kit'
 import { SiteBreakdown } from '../report/breakdown'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { CategoriesPhone } from './CategoriesPhone'
@@ -39,46 +39,28 @@ export default function Categories() {
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
   const { locked } = useLock()
   const whereTest = useWhereTest()
-  // A phone: the list, and a category on its own page (not an editor far down the list).
   const phone = useNarrow()
-  const toSettings = useBack('/settings')
   // A phone: its own screens (web/src/settings/categories/ via CategoriesPhone.tsx).
   if (phone) return <CategoriesPhone id={id} usage={{ items: week.stats.items, byCategory: week.stats.byCategory, pending: usagePending }} />
-  if (phone && id) {
-    const name = id === NEW ? 'New category' : id === UNCATEGORIZED ? 'Not sorted' : categories.find((c) => c.id === id)?.name ?? 'Category'
-    return (
-      <>
-        <TopBar title={name} back={() => nav('/categories', { replace: true })} />
-        <StrictBanner />
-        {id === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : <Editor key={id} id={id} items={week.stats.items} usagePending={usagePending} />}
-      </>
-    )
-  }
-
   return (
     <>
-      {phone ? (
-        <TopBar title="Categories" back={toSettings}
-          actions={<IBtn icon="add" label="New category" disabled={locked} onClick={() => nav(`/categories/${NEW}`)} />} />
-      ) : (
-        <div className="page-head v2">
-          <IBtn icon="back" label="Back" onClick={() => (history.length > 1 ? nav(-1) : nav('/settings'))} />
-          <div className="title"><h1 className="t-hl">Categories</h1></div>
-          <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)}>New category</Btn></div>
-        </div>
-      )}
-      <StrictBanner />
-      <div className="cat-layout">
-        <div className="col gap-16">
-          <div className="card">
-            <Tree selected={phone ? '' : selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
-          </div>
+      <div className="page-head v2">
+        <IBtn icon="back" label="Back to Settings" onClick={() => nav('/settings')} />
+        <div className="title"><h1 className="t-hl">Categories</h1></div>
+        <div className="actions"><Btn kind="tonal" icon="add" disabled={locked} onClick={() => nav(`/categories/${NEW}`)} data-tip="New category (N)" data-key="n">New category</Btn></div>
+      </div>
+      <PageBody split className="cats">
+        <div className="split-list">
+          <Tree selected={selected} week={week.stats.byCategory} onPick={(c) => nav(`/categories/${c}`)} />
           <WhereWouldThisGo test={whereTest} frame="card" />
         </div>
-        {phone ? null : selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
-          <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
-        )}
-      </div>
+        <section className="split-detail"><div className="pane-body"><div className="pane-in">
+          <StrictBanner />
+          {selected === UNCATEGORIZED ? <UncategorizedPane items={week.stats.items} /> : (
+            <Editor key={editorKey ?? selected} id={selected} items={week.stats.items} usagePending={usagePending} />
+          )}
+        </div></div></section>
+      </PageBody>
     </>
   )
 }

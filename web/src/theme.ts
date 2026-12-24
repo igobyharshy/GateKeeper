@@ -24,6 +24,12 @@ export function useApplyAppearance(a: Appearance) {
       requestAnimationFrame(() =>
         document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(el).getPropertyValue('--surface').trim()),
       )
+      // The Windows app: its minimise, maximise and close buttons sit on this page, so they take its text colour.
+      try {
+        window.GatekeeperDesktop?.setTitleBar?.(getComputedStyle(el).getPropertyValue('--md-sys-color-on-surface').trim())
+      } catch {
+        /* older app */
+      }
       // The Android app colours its own bars to match.
       try {
         ;(window as any).GatekeeperAndroid?.setTheme?.(JSON.stringify({ theme: a.theme, accent: a.accent, dark: el.dataset.theme === 'dark' }))

@@ -6,9 +6,8 @@ import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictSetti
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useBack, useNarrow } from './ui/kit'
+import { Btn, Chip, Dialog, Field, Pane, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
-import { openPath } from './nav'
 import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
 import { AFTER_UNLOCK, KEEPS_TITLE, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, STATUS_TITLES, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO } from './blocking/strictWords'
@@ -536,17 +535,14 @@ export function StrictPage() {
     }))
   })
   const phoneList = <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }} rows={listRows} />
-  const list = (
-    <div className="strict-devs" role="list">
+  // A computer: one tab per device above its Strict Mode, each with its state, so the pane says who it's about.
+  const tabs = (
+    <div className="strict-devs" role="tablist" aria-label="Device">
       {rows.map((r) => (
-        <button key={r.id} type="button" role="listitem" className={cx('sd-row state', !narrow && pick?.id === r.id && 'on', r.locked && 'locked')} onClick={() => choose(r)} aria-current={!narrow && pick?.id === r.id ? 'true' : undefined}>
-          <span className="sd-ic"><Icon name={r.icon} size={22} /></span>
-          <span className="text">
-            <span className="t-bl ellipsis">{r.name}</span>
-            <span className="t-bs c-muted ellipsis">{r.sub}</span>
-          </span>
+        <button key={r.id} type="button" role="tab" className={cx('sd-row state', pick?.id === r.id && 'on', r.locked && 'locked')} onClick={() => choose(r)} aria-selected={pick?.id === r.id} data-tip={r.sub}>
+          <Icon name={r.icon} size={18} />
+          <span className="t-bl ellipsis">{r.name}</span>
           <span className={cx('sd-state', r.on && 'on', r.locked && 'locked')}>{r.locked && <Icon name="lock" size={14} />}{r.state}</span>
-          {(narrow || r.here) && <Icon name="chevRight" className="c-faint" />}
         </button>
       ))}
     </div>
@@ -570,25 +566,16 @@ export function StrictPage() {
       {phonePane(pick)}
     </>
   )
-  return (
+  if (narrow) return (
     <>
-      {narrow ? <TopBar title="Strict Mode" back={toBlocking} /> : (
-        <div className="page-head v2 editor-head">
-          <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
-          <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
-        </div>
-      )}
-      {narrow ? (
-        rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList
-      ) : rows.length < 2 ? (
-        <div className="col gap-16" style={{ maxWidth: 820 }}>{rows.length === 1 && !rows[0].here ? pane(rows[0]) : list}</div>
-      ) : (
-        <div className="strict-split">
-          {list}
-          <div className="col gap-16 grow" style={{ minWidth: 0 }}>{pick && pane(pick)}</div>
-        </div>
-      )}
+      <TopBar title="Strict Mode" back={toBlocking} />
+      {rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList}
     </>
+  )
+  return (
+    <Pane title="Strict Mode" className="strict" sub="Keeps your blocks in place when it counts">
+      {!loaded ? <Skeleton variant="box" height="var(--skel-profile-page)" /> : <>{rows.length > 1 && tabs}{pick && pane(pick)}</>}
+    </Pane>
   )
 }
 
@@ -621,10 +608,12 @@ export function StrictChip() {
   const { st, locked } = useStrict()
   const q = useQuickLock(true)
   const nav = useNavigate()
-  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : st.enabled ? strictLine(st).replace(/^On · l/, 'L') : 'Off'
+  // One word beside the name; the whole line is in the tooltip and on the Strict Mode page.
+  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : st.enabled ? 'On' : 'Off'
+  const tip = `Strict Mode: ${q.until ? `locked until ${clock12FromMs(q.until)}` : locked ? 'locked' : st.enabled ? strictLine(st).replace(/^On · l/, 'on, l') : 'off'}`
   const chip = (p: { onClick: () => void; expanded?: boolean }) => (
     <button type="button" className={cx('strict-chip state', (locked || !!q.until) && 'locked')} onClick={p.onClick}
-      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={`Strict Mode: ${sub}`}>
+      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={`Strict Mode: ${sub}`} data-tip={p.expanded ? undefined : tip}>
       <Icon name={locked || q.until ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>

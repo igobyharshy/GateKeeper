@@ -5,10 +5,11 @@ import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { SnackbarHost, TooltipLayer, cx, useNarrow } from './ui/kit'
+import { DeskLayer, JumpButton } from './ui/Desk'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
 import { CreateProfile, ProfileEditor } from './pages/ProfileEditor'
-import Blocking from './pages/Profiles'
+import Blocking, { BlockingLayout } from './pages/Profiles'
 import { HideSiteEditor } from './pages/Distractions'
 import { StrictChip, StrictPage } from './strict'
 import Categories from './pages/Categories'
@@ -52,10 +53,11 @@ function Sidebar() {
           <span className="brand-logo big"><Icon name="shield" /></span><span className="t-ts">Gatekeeper</span>
         </button>
       </div>
+      <JumpButton />
       <nav className="nav">
         {NAV.map((n) => (
-          <NavLink key={n.to} to={n.to} className={cx('nav-item state', n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined}>
-            <span className="nav-ico"><Icon name={n.match.test(pathname) ? n.on : n.icon} />{asking && n.to === '/partners' && <i className="nav-dot" />}</span>{n.label}
+          <NavLink key={n.to} to={n.to} className={cx('nav-item state', n.match.test(pathname) && 'on')} aria-current={n.match.test(pathname) ? 'page' : undefined} data-tip-rail={n.label}>
+            <span className="nav-ico"><Icon name={n.match.test(pathname) ? n.on : n.icon} />{asking && n.to === '/partners' && <i className="nav-dot" />}</span><span className="nav-lab">{n.label}</span>
           </NavLink>
         ))}
       </nav>
@@ -63,7 +65,7 @@ function Sidebar() {
       <PcHealth />
       <StrictChip />
       <nav className="nav">
-        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined}><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />Settings</NavLink>
+        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined} data-tip-rail="Settings"><span className="nav-ico"><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} /></span><span className="nav-lab">Settings</span></NavLink>
       </nav>
     </aside>
   )
@@ -111,7 +113,7 @@ function usePageMotion(content: React.RefObject<HTMLDivElement | null>, phone: b
     if (!el || from === pathname) return
     // Computers: M3 fade-through between the sidebar's destinations only; inside a section nothing moves.
     if (!phone && tabOf(pathname) === tabOf(from)) return
-    document.querySelector('.main')?.scrollTo({ top: 0 })
+    document.querySelector(phone ? '.main' : '.pg-body')?.scrollTo({ top: 0 })
     const [a, b] = [depth(from), depth(pathname)]
     const anim = !phone ? 'page-fade' : b > a ? 'page-push' : b < a ? 'page-pop' : b > 0 ? 'page-push' : tabOf(pathname) !== tabOf(from) ? 'page-fade' : null
     if (!anim) return
@@ -171,10 +173,13 @@ function Shell() {
       <TooltipLayer />
     </div>
   )
-  if (!ready) return <div className="loading">Loading…</div>
-  if (!session) return <Login />
+  // The Windows app draws no title bar of its own; pages without a toolbar get a strip to drag the window by.
+  const strip = document.documentElement.classList.contains('win') && <div className="win-strip" aria-hidden />
+  if (!ready) return <>{strip}<div className="loading">Loading…</div></>
+  if (!session) return <>{strip}<Login /></>
   return (
     <div className={cx('app', embed && 'embed')}>
+      {phone && strip}
       <Sidebar />
       {android && <NativeBridge />}
       <main className="main">
@@ -194,12 +199,15 @@ function Shell() {
             {/* Before Build 22 a day had its own report page next to the dashboard. */}
             <Route path="/reports" element={<ReportsRedirect />} />
             <Route path="/reports/:span/:key" element={<ReportsRedirect />} />
-            <Route path="/blocking" element={<Blocking />} />
+            {/* A computer keeps the list beside whatever is open (list and detail); a phone shows one at a time. */}
+            <Route element={<BlockingLayout />}>
+              <Route path="/blocking" element={<Blocking />} />
+              <Route path="/blocking/browser/new" element={<CreateProfile />} />
+              <Route path="/blocking/browser/:id" element={<EachProfile />} />
+              <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
+              <Route path="/blocking/strict" element={<StrictPage />} />
+            </Route>
             <Route path="/blocking/phone/*" element={<Navigate to="/blocking" replace />} />
-            <Route path="/blocking/browser/new" element={<CreateProfile />} />
-            <Route path="/blocking/browser/:id" element={<ProfileEditor />} />
-            <Route path="/blocking/hide/:site" element={<HideSiteEditor />} />
-            <Route path="/blocking/strict" element={<StrictPage />} />
             <Route path="/blocking/:id" element={<LegacyBlockSet />} />
             {/* Build 8 called it Profiles: old links and the Build 8 apps still use these. */}
             <Route path="/profiles" element={<Navigate to="/blocking" replace />} />
@@ -222,6 +230,7 @@ function Shell() {
         </div>
       </main>
       {phone && TOP_LEVEL.test(pathname) && <NavBar />}
+      {!phone && <DeskLayer />}
       <SnackbarHost snack={snack} onDismiss={dismissToast} />
       <TooltipLayer />
     </div>
@@ -236,6 +245,12 @@ export default function App() {
       </BrowserRouter>
     </StoreProvider>
   )
+}
+
+/** Computers: one editor per profile, so picking another in the list starts fresh (its own pause, its own name field). */
+function EachProfile() {
+  const { id } = useParams()
+  return <ProfileEditor key={useNarrow() ? 'phone' : id} />
 }
 
 function LegacyBlockSet() {

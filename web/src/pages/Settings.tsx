@@ -11,7 +11,7 @@ import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../sha
 import { AppPicker, useBackgroundApps } from '../activity/apps'
 import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
-import { Btn, Confirm, IBtn, Seg, Select, Skeleton, Switch, cx, rememberCount, useNarrow } from '../ui/kit'
+import { Btn, Confirm, IBtn, PageBody, Seg, Select, Skeleton, Switch, cx, rememberCount, useNarrow } from '../ui/kit'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { DOWNLOADS as PHONE_DOWNLOADS, PHONE_PAGES, syncedLine, useSettingsGroups, useSettingsSaver } from './SettingsPhone'
 import { AutoField, Note, SaveError } from '../settings/parts'
@@ -69,8 +69,8 @@ function SettingsDesktop({ section, content }: { section: string; content: React
   return (
     <div className="set-page" style={{ display: "contents" }}>
       <div className="page-head v2"><div className="title"><h1 className="t-hl">Settings</h1></div></div>
-      <div className="set-layout set-desk">
-        <nav className="pnav card set-pnav" aria-label="Settings sections">
+      <PageBody split className="set-desk">
+        <nav className="split-list pnav set-pnav" aria-label="Settings sections">
           {groups.map((g, i) => (
             <Fragment key={g.title ?? i}>
               {g.title && <span className="pnav-label">{g.title}</span>}
@@ -83,8 +83,8 @@ function SettingsDesktop({ section, content }: { section: string; content: React
             </Fragment>
           ))}
         </nav>
-        <div className="col gap-16 set-body">{content}</div>
-      </div>
+        <section className="split-detail"><div className="pane-body"><div className="pane-in set-body">{content}</div></div></section>
+      </PageBody>
     </div>
   )
 }

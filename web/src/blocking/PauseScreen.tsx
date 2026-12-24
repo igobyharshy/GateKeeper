@@ -15,8 +15,10 @@ import { QuickStrictSlot } from './QuickStrict'
 const PHONE = '(max-width: 860px)'
 const reduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotion = reduced(), quick = true, onCancel, onContinue }: {
-  title: string; line: string; seconds?: number; reducedMotion?: boolean; quick?: boolean; onCancel: () => void; onContinue: () => void
+export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotion = reduced(), quick = true, inline = false, onCancel, onContinue }: {
+  title: string; line: string; seconds?: number; reducedMotion?: boolean; quick?: boolean
+  /** Computers: part of the pane it holds back, not a page over everything. The list beside it still works. */
+  inline?: boolean; onCancel: () => void; onContinue: () => void
 }) {
   const [left, setLeft] = useState(seconds)
   const started = useRef(Date.now())
@@ -39,11 +41,12 @@ export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotio
   const ready = left === 0
   // On a phone the pause has its own Back entry: leave through it, so Back and the button agree.
   const cancel = () => (window.matchMedia(PHONE).matches && history.state?.gkSheet ? history.back() : onCancel())
-  return createPortal(
-    <div className="pause" role="dialog" aria-modal aria-labelledby={titleId} aria-describedby={lineId}>
-      <div className="pause-top" ref={top}>
+  const box = (
+    <div ref={top} className={cx('pause', inline && 'inline')} role={inline ? 'group' : 'dialog'} aria-modal={inline ? undefined : true} aria-labelledby={titleId} aria-describedby={lineId}>
+      <div className="pause-box">
+      {!inline && <div className="pause-top">
         <IBtn className="pause-x" icon="close" label="Close without changing anything" onClick={cancel} />
-      </div>
+      </div>}
       <div className="pause-body">
         <span className="pause-icon"><Icon name="hourglass" /></span>
         <h2 id={titleId} className="pause-title">{title}</h2>
@@ -58,8 +61,10 @@ export function PauseScreen({ title, line, seconds = PAUSE_SECONDS, reducedMotio
           {!ready && !reducedMotion && <i className="pause-fill" style={{ animationDuration: `${seconds}s` }} aria-hidden />}
           <span className="pause-go-label t-num" aria-hidden>{ready ? 'Continue' : `Continue in ${left}`}</span>
         </button>
+        {inline && <button type="button" className="btn text state pause-x" onClick={cancel}>Never mind</button>}
       </div>
-    </div>,
-    document.body,
+      </div>
+    </div>
   )
+  return inline ? box : createPortal(box, document.body)
 }

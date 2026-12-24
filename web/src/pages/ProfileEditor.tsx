@@ -21,7 +21,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { ValueInput } from '../settings/categories/ValueInput'
-import { Btn, Confirm, Dialog, Field as TextField, IBtn, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Dialog, Field as TextField, IBtn, Pane as DetailPane, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
 import { usePauseSetting } from '../blocking/prefs'
@@ -268,6 +268,20 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     } } })
   }
 
+  // A computer: the pause waits in the pane itself, beside the list, so picking something else leaves it.
+  if (!phoneUi && gate === 'pause' && existing) return (
+    <DetailPane className="prof-wait">
+      <PauseScreen inline title={existing.name} line="A short pause before you change this. Take a breath."
+        onCancel={() => openPath(nav, '/blocking')} onContinue={() => setGate('open')} />
+    </DetailPane>
+  )
+  if (!phoneUi && (gate !== 'open' || ((!existing || !cfg) && !(draft && cfg)))) return (
+    <DetailPane title={existing?.name ?? '\u00A0'}>
+      {loaded && gate === 'open' && !deleted
+        ? <div className="col gap-12 prof-gone"><span className="t-bl">This profile was deleted.</span></div>
+        : <Skeleton variant="box" height="var(--skel-profile-page)" />}
+    </DetailPane>
+  )
   if (gate !== 'open' || ((!existing || !cfg) && !(draft && cfg))) return (
     <>
       <PhoneBar title={phoneUi ? '' : existing?.name ?? ''} />
@@ -312,7 +326,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   const paneTitle = (p: Pane) => (p === 'devices' ? 'Devices' : p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
   const nameInput = (existing || draft) && (
-    <input ref={titleRef} className="title-input t-hl" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked && !!existing}
+    <input ref={titleRef} className="title-input" value={title} aria-label="Profile name" placeholder="Profile name" disabled={locked && !!existing}
       onChange={(e) => setTitle(e.target.value)} onBlur={() => rename()}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setTitle(existing?.name ?? draftName); e.currentTarget.blur() } }} />
   )
@@ -328,29 +342,12 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   // bar once it scrolls away. A draft has nothing to switch off or delete yet.
   // One line on what the profile does, the same on both: when it blocks, or why it doesn't.
   const headLine = !existing || (!cfg.block.length && !cfg.phone?.sections?.length && !cfg.phone?.allSites) ? 'Add something to block' : archived ? 'Archived' : existing.enabled ? whenLine(cfg) : 'Off'
-  const head = phoneUi ? (
+  const head = phoneUi && (
     <>
       <TopBar back={toBlocking} title={<span className={cx('tb-name', scrolled && 'on')}>{shownName}</span>} docTitle={shownName}
         actions={!existing ? undefined : archived ? <>{!locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn>}{moreMenu}</> : <>{onSwitch}{moreMenu}</>} />
       <ProfileHeader name={shownName} editable={!locked} select={draft && !existing} onRename={(n) => rename(n)} onHidden={setScrolled}
         summary={headLine} />
-      <StrictBanner />
-      <OtherLockNote />
-    </>
-  ) : (
-    <>
-      <div className="page-head v2 editor-head prof-head">
-        <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
-        <div className="title prof-title">
-          {nameInput}
-          <span className="t-bm c-muted ellipsis">{headLine}</span>
-        </div>
-        <div className="actions">
-          {existing && locked && existing.enabled && <Icon name="lock" size={18} className="c-faint" />}
-          {existing && (archived ? !locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn> : onSwitch)}
-          {moreMenu}
-        </div>
-      </div>
       <StrictBanner />
       <OtherLockNote />
     </>
@@ -367,32 +364,36 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
   if (!phoneUi) {
     const cur: Pane = (pane && pane !== 'add' ? pane : null) ?? (GROUPS.find((g) => count(g.id) > 0)?.id ?? 'sites')
     const navRow = (p: Pane, icon: IconName, t: string, sub: string, n?: number, phoneTag?: boolean) => (
-      <button key={p} type="button" className={cx('pnav-row state', cur === p && 'on')} onClick={() => setPane(p)} aria-current={cur === p}>
+      <button key={p} type="button" className={cx('pnav-row state', cur === p && 'on')} onClick={() => setPane(p)} aria-current={cur === p} data-tip={sub || undefined}>
         <Icon name={icon} />
-        <span className="text"><span className="t-bl">{t}{phoneTag && <PhoneTag />}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
+        <span className="text"><span className="t-bl ellipsis">{t}{phoneTag && <PhoneTag />}</span></span>
         {n != null && n > 0 && <span className="n t-num">{n}</span>}
       </button>
     )
     return (
-      <>
-        {head}
+      <DetailPane className="prof" title={nameInput || undefined} sub={headLine}
+        actions={<>
+          {existing && locked && existing.enabled && <Icon name="lock" size={16} className="c-faint" />}
+          {existing && (archived ? !locked && <Btn kind="text" onClick={() => void archive(false)}>Restore</Btn> : onSwitch)}
+          {moreMenu}
+        </>}>
+        <StrictBanner />
+        <OtherLockNote />
         <div className="prof-split">
-          <nav className="pnav card">
-            <span className="pnav-label">Blocks</span>
+          <nav className="pnav" aria-label="Parts of this profile">
             {visibleGroups.map((g) => navRow(g.id, g.icon, g.title, count(g.id) ? groupLine(g) : '', count(g.id), g.phoneOnly))}
-            <span className="pnav-label">When</span>
+            <hr className="divider" />
             {navRow('when', 'schedule', 'Schedule and limits', whenLine(cfg))}
-            <span className="pnav-label">Exceptions</span>
             {navRow('allow', 'checkCircle', 'Never block', cfg.allow.length ? preview(cfg.allow) : '', cfg.allow.length)}
-            {manyDevices && <><span className="pnav-label">Where</span>{navRow('devices', 'devices', 'Devices', devicesLine(devices, cfg))}</>}
+            {manyDevices && navRow('devices', 'devices', 'Devices', devicesLine(devices, cfg))}
           </nav>
-          <section className="card pad ppane">
-            <div className="card-head"><span className="t-tl">{paneTitle(cur)}</span></div>
+          <section className="ppane" aria-label={paneTitle(cur)}>
+            <h3 className="ppane-h">{paneTitle(cur)}</h3>
             {body(cur)}
           </section>
         </div>
         {deleteConfirm}
-      </>
+      </DetailPane>
     )
   }
 
@@ -538,7 +539,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
     else await blockSetsChanged()
     done()
     toast(`${copy || locked ? 'Copied' : 'Moved'} ${picked.length} to ${targetName}`)
-    if (newId) nav(`/blocking/browser/${newId}`)
+    if (newId) nav(`/blocking/browser/${newId}`, { state: { made: true } })
   }
   const bulk = (picked: Rule[], done: () => void) => <MoveMenu others={others} canMove={!locked} onPick={(t, copy) => (t === 'new' ? setNewFrom({ rules: picked, done, copy }) : sendTo(picked, t, copy, done))} />
   const onMove = touch ? (picked: Rule[], done: () => void) => setMoving({ rules: picked, done }) : undefined

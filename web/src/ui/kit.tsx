@@ -54,12 +54,27 @@ export function Switch({ on, onChange, label, disabled, why }: { on: boolean; on
   )
 }
 
+/** Arrow keys, Home and End inside a radio group: they move and pick, like every radio group on a computer. */
+export function radioKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+  if (!step && e.key !== 'Home' && e.key !== 'End') return
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]:not(:disabled)')]
+  const at = all.indexOf(document.activeElement as HTMLElement)
+  if (at < 0) return
+  e.preventDefault()
+  e.stopPropagation()
+  const next = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[(at + step + all.length) % all.length]
+  next.focus()
+  next.click()
+}
+
 /** M3 segmented button; [full] stretches the segments equally across the width. */
-export function Seg<T extends string>({ items, value, onChange, full }: { items: { value: T; label?: string; icon?: IconName }[]; value: T; onChange: (v: T) => void; full?: boolean }) {
+export function Seg<T extends string>({ items, value, onChange, full, label }: { items: { value: T; label?: string; icon?: IconName; tip?: string; k?: string }[]; value: T; onChange: (v: T) => void; full?: boolean; label?: string }) {
   return (
-    <div className={cx('seg', full && 'full')} role="radiogroup">
+    <div className={cx('seg', full && 'full')} role="radiogroup" aria-label={label} onKeyDown={radioKeys}>
       {items.map((it) => (
-        <button key={it.value} type="button" role="radio" aria-checked={value === it.value} className={cx('state', value === it.value && 'on')} onClick={() => onChange(it.value)}>
+        <button key={it.value} type="button" role="radio" aria-checked={value === it.value} tabIndex={value === it.value ? 0 : -1} className={cx('state', value === it.value && 'on')} onClick={() => onChange(it.value)} data-tip={it.tip} data-key={it.k}>
           {value === it.value ? <Icon name="check" /> : it.icon && <Icon name={it.icon} />}
           {it.label}
         </button>
@@ -198,6 +213,37 @@ export function useNarrow(query = PHONE_QUERY): boolean {
 
 /** The page's scrolling area (the shell's <main>). */
 const scroller = () => document.querySelector<HTMLElement>('.main')
+
+/**
+ * Computers: everything under a page's toolbar, on the window's content sheet. The toolbar never
+ * scrolls; this does. [split] makes it two panes side by side (SplitList, SplitDetail) that scroll on
+ * their own. Phones: only the children, because there the page itself scrolls.
+ */
+export function PageBody({ children, split, className }: { children: ReactNode; split?: boolean; className?: string }) {
+  if (useNarrow()) return <>{children}</>
+  return <div className={cx('pg-body', split && 'split', className)}>{children}</div>
+}
+
+/**
+ * Computers: the detail half of a split page. Its header (what this is, and what you can do with it)
+ * stays while the content under it scrolls. [title] may be a field (a profile's name is edited in place).
+ */
+export function Pane({ title, sub, lead, actions, children, className }: {
+  title?: ReactNode; sub?: ReactNode; lead?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+}) {
+  return (
+    <section className={cx('split-detail', className)}>
+      {title != null && (
+        <header className="pane-head">
+          {lead}
+          <div className="pane-title">{typeof title === 'string' ? <h2>{title}</h2> : title}{sub && <span className="pane-sub ellipsis">{sub}</span>}</div>
+          {actions && <div className="pane-actions">{actions}</div>}
+        </header>
+      )}
+      <div className="pane-body"><div className="pane-in">{children}</div></div>
+    </section>
+  )
+}
 
 /** True once the page has scrolled more than [past] px (the top bar changes colour). */
 function useScrolled(past = 4): boolean {
@@ -653,33 +699,49 @@ export function Empty({ icon, title, body, action }: { icon: IconName; title: st
 
 /** Global tooltip: anything with data-tip gets an M3 plain tooltip on mouse hover (never on touch). */
 export function TooltipLayer() {
-  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null)
+  const [tip, setTip] = useState<{ text: string; r: DOMRect; side: boolean } | null>(null)
   useEffect(() => {
     let t: number | undefined
-    const over = (e: PointerEvent) => {
+    // Once one tooltip has shown, the next is immediate: you're reading along a toolbar, not waiting at each button.
+    let warm = 0
+    const show = (el: HTMLElement | null, wait: number) => {
       window.clearTimeout(t)
-      const el = e.pointerType === 'touch' ? null : (e.target as HTMLElement).closest?.('[data-tip]') as HTMLElement | null
-      if (!el) { setTip(null); return }
-      t = window.setTimeout(() => {
-        const r = el.getBoundingClientRect()
-        setTip({ text: el.dataset.tip!, x: r.left + r.width / 2, y: r.bottom + 6 })
-      }, 350)
+      // A sidebar item says its name only while the sidebar is folded to icons.
+      const side = el?.dataset.tipRail !== undefined
+      const text = el?.dataset.tip ?? (side && el!.offsetWidth < 72 ? el!.dataset.tipRail : undefined)
+      if (!el || !text) { setTip((was) => { if (was) warm = Date.now(); return null }); return }
+      t = window.setTimeout(() => setTip({ text, r: el.getBoundingClientRect(), side }), Date.now() - warm < 400 ? 60 : wait)
     }
+    const at = (x: EventTarget | null) => (x as HTMLElement | null)?.closest?.('[data-tip], [data-tip-rail]') as HTMLElement | null
+    const over = (e: PointerEvent) => show(e.pointerType === 'touch' ? null : at(e.target), 350)
+    // The keyboard gets the same words: a control reached with Tab says its name and its key.
+    const focus = (e: FocusEvent) => { if ((e.target as HTMLElement).matches?.(':focus-visible')) show(at(e.target), 600) }
     const out = () => { window.clearTimeout(t); setTip(null) }
     document.addEventListener('pointerover', over)
+    document.addEventListener('focusin', focus)
     document.addEventListener('pointerdown', out)
+    document.addEventListener('keydown', out)
     window.addEventListener('scroll', out, true)
-    return () => { document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', out); window.removeEventListener('scroll', out, true) }
+    return () => {
+      window.clearTimeout(t)
+      document.removeEventListener('pointerover', over); document.removeEventListener('focusin', focus)
+      document.removeEventListener('pointerdown', out); document.removeEventListener('keydown', out); window.removeEventListener('scroll', out, true)
+    }
   }, [])
   const ref = useRef<HTMLDivElement>(null)
-  const [left, setLeft] = useState(0)
+  const [pos, setPos] = useState({ left: 0, top: 0 })
   useLayoutEffect(() => {
     if (!tip || !ref.current) return
-    const w = ref.current.offsetWidth
-    setLeft(Math.max(8, Math.min(tip.x - w / 2, window.innerWidth - w - 8)))
+    const { offsetWidth: w, offsetHeight: h } = ref.current
+    const { r } = tip
+    if (tip.side) { setPos({ left: r.right + 6, top: r.top + (r.height - h) / 2 }); return }
+    const below = r.bottom + 6
+    setPos({ left: Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8)), top: below + h > window.innerHeight - 4 ? r.top - h - 6 : below })
   }, [tip])
   if (!tip) return null
-  return createPortal(<div ref={ref} className="tooltip" style={{ left, top: Math.min(tip.y, window.innerHeight - 32) }}>{tip.text}</div>, document.body)
+  // "New profile (N)": the key in its own cap.
+  const m = /^(.*) \(([^)]{1,8})\)$/.exec(tip.text)
+  return createPortal(<div ref={ref} className="tooltip" role="tooltip" style={pos}>{m ? <>{m[1]}<kbd>{m[2]}</kbd></> : tip.text}</div>, document.body)
 }
 
 /** 0–5 stars. */

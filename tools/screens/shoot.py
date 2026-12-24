@@ -151,8 +151,9 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(BASE + path + ("?embed=android" if embed else ""))
     page.wait_for_timeout(wait)
-    # Capture the whole scrolled page: grow the viewport to the main area's content height.
-    full = page.evaluate("() => { const m = document.querySelector('.main'); return m ? m.scrollHeight - m.clientHeight : 0 }")
+    # Capture the whole scrolled page: grow the viewport by whatever scrolls furthest (a phone's .main; on a
+    # computer the sheet, or either half of a list and detail page). height=… keeps the window as it is.
+    full = page.evaluate("() => Math.max(0, ...[...document.querySelectorAll('.main, .pg-body, .split-list, .pane-body, .where-list, .where-detail')].map((m) => m.scrollHeight - m.clientHeight))")
     if full and full > 0 and not height:
         page.set_viewport_size({"width": width, "height": min(h + full, 6000)})
         page.wait_for_timeout(500)

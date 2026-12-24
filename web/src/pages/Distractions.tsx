@@ -2,8 +2,8 @@
 // extension (Unhook and IGPlus, inside Gatekeeper). Saved in settings.distractions; changes save at once.
 // Block adult content lives here too (settings.distractions.adult), with the same Strict Mode rules.
 // Strict Mode: while locked, a switch can be turned on but not off (the database enforces it too).
-import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams, Navigate } from 'react-router-dom'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useNavigate, useParams, Navigate, useLocation } from 'react-router-dom'
 import { useStore } from '../store'
 import { supabase } from '../supabase'
 import { OtherLockNote, StrictBanner, useLock } from '../strict'
@@ -11,7 +11,7 @@ import { LOCK_WHY } from '../strictLock'
 import { phoneSyncNow } from '../phone'
 import { HIDE_SITES, ON_PHONE, PHONE_LABEL, browserOnly, optionsOf, siteById, siteOn, type Distractions, type HideOption, type HideSite, type SiteId } from '../../../shared/declutter'
 import { Icon, type IconName } from '../ui/Icon'
-import { Dialog, IBtn, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
+import { Dialog, Pane, Skeleton, Switch, TopBar, cx, lastHeight, rememberHeight, useBack, useNarrow } from '../ui/kit'
 import { AppMark } from '../ui/AppMark'
 
 
@@ -96,6 +96,7 @@ export function DistractionCards() {
   const { d, save, locked } = useDistractions()
   const nav = useNavigate()
   const phoneUi = useNarrow()
+  const { pathname } = useLocation()
   return (
     <section className="col gap-8">
       <h2 className="sec-label">Hide distractions</h2>
@@ -104,9 +105,9 @@ export function DistractionCards() {
           const on = siteOn(d, s.id)
           const n = hiddenCount(d, s)
           return (
-            <div key={s.id} className={cx('hide-tile click state', (!on || !n) && 'paused')} role="link" tabIndex={0}
+            <div key={s.id} className={cx('hide-tile click state', (!on || !n) && 'paused', pathname === `/blocking/hide/${s.id}` && 'on')} role="link" tabIndex={0} aria-current={pathname === `/blocking/hide/${s.id}` ? 'true' : undefined}
               onClick={() => nav(`/blocking/hide/${s.id}`)} onKeyDown={(e) => e.key === 'Enter' && nav(`/blocking/hide/${s.id}`)}>
-              <AppMark label={siteName(s)} domain={SITE_DOMAIN[s.id]} size={36} />
+              <AppMark label={siteName(s)} domain={SITE_DOMAIN[s.id]} size={phoneUi ? 36 : 24} />
               <span className="col grow" style={{ minWidth: 0 }}>
                 <span className="t-bl">{siteName(s)}</span>
                 <span className="t-bs c-muted ellipsis">{!n ? 'Choose what to hide' : on ? `${n} hidden` : 'Off'}</span>
@@ -221,7 +222,6 @@ export function HideSiteEditor() {
   const { d, save, locked } = useDistractions()
   const { devices, loaded } = useStore()
   const phone = devices.some((x) => x.kind === 'android')
-  const nav = useNavigate()
   const phoneUi = useNarrow()
   const toBlocking = useBack('/blocking')
   const groups = useRef<HTMLDivElement>(null)
@@ -270,36 +270,18 @@ export function HideSiteEditor() {
   )
 
   // A computer: the same, under its own header (the switch waits too).
-  const desktopHead = (
-    <div className="page-head v2 editor-head">
-      <IBtn icon="back" label="Back" onClick={() => nav('/blocking')} />
-      <AppMark label={siteName(site)} domain={SITE_DOMAIN[site.id]} size={36} />
-      <div className="title">
-        <h1 className="t-hl">Hide on {siteName(site)}</h1>
-        <span className="t-bm c-muted">{loaded ? status : '\u00A0'}</span>
-      </div>
-      <div className="actions">
-        {loaded && locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}
-        {loaded && master}
-      </div>
-    </div>
+  const inPane = (body: ReactNode) => (
+    <Pane title={`Hide on ${siteName(site)}`} sub={loaded ? status : '\u00A0'} lead={<AppMark label={siteName(site)} domain={SITE_DOMAIN[site.id]} size={28} />}
+      actions={loaded && <>{locked && on && n > 0 && <Icon name="lock" size={16} className="c-faint" />}{master}</>}>
+      {body}
+    </Pane>
   )
-  if (!loaded) return (
-    <>
-      {desktopHead}
-      <Skeleton variant="box" height={lastHeight(`hide-${site.id}`) ? `${lastHeight(`hide-${site.id}`)}px` : `calc(${optionsOf(site).length} * var(--skel-hide-option) + ${site.groups.length} * var(--skel-hide-group))`} />
-    </>
+  if (!loaded) return inPane(
+    <Skeleton variant="box" height={lastHeight(`hide-${site.id}`) ? `${lastHeight(`hide-${site.id}`)}px` : `calc(${optionsOf(site).length} * var(--skel-hide-option) + ${site.groups.length} * var(--skel-hide-group))`} />,
   )
 
-  return (
+  const switches = (
     <>
-      {phoneUi ? (
-        <>
-          <TopBar back={toBlocking} title={`Hide on ${site.name}`}
-            actions={<>{locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}{master}</>} />
-          <span className="t-bm c-muted">{status}</span>
-        </>
-      ) : desktopHead}
       <StrictBanner />
       <OtherLockNote />
 
@@ -311,6 +293,15 @@ export function HideSiteEditor() {
           </div>
         ))}
       </div>
+    </>
+  )
+  if (!phoneUi) return inPane(switches)
+  return (
+    <>
+      <TopBar back={toBlocking} title={`Hide on ${site.name}`}
+        actions={<>{locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}{master}</>} />
+      <span className="t-bm c-muted">{status}</span>
+      {switches}
     </>
   )
 }

@@ -59,6 +59,8 @@ interface Config {
   paused: boolean
   /** Quick Strict's last length (minutes). */
   quickMinutes?: number
+  /** Where the window was, so it opens there again. */
+  window?: { x: number; y: number; width: number; height: number; max: boolean }
   /** The flow timer and the check (this PC only, like the phone's). */
   flow?: Partial<FlowPrefs>
   /** Where the timer chip was dragged to (screen coordinates). */
@@ -527,10 +529,38 @@ let quitting = false
 
 const asset = (n: string) => join(__dirname, '..', 'assets', n)
 
+/** The dashboard's toolbar is the title bar (web: styles/pc.css, html.win): Windows draws only its three buttons, over it. */
+const BAR_H = 48
+const titleBar = (symbolColor = nativeTheme.shouldUseDarkColors ? '#e6e0e9' : '#1d1b20') => ({ color: '#00000000', symbolColor, height: BAR_H })
+ipcMain.on('gk:titleBar', (e, symbolColor: unknown) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof symbolColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return
+  try { win.setTitleBarOverlay(titleBar(symbolColor)) } catch { /* no overlay on this system */ }
+})
+
+/** Where the window was last time, if a screen still shows enough of it to grab. */
+function lastBounds() {
+  const w = config.window
+  if (!w || ![w.x, w.y, w.width, w.height].every(Number.isFinite)) return null
+  const area = screen.getDisplayMatching(w).workArea
+  const seenX = Math.min(w.x + w.width, area.x + area.width) - Math.max(w.x, area.x)
+  return seenX > 200 && w.y >= area.y - 8 && w.y < area.y + area.height - BAR_H ? { x: w.x, y: w.y, width: Math.min(w.width, area.width), height: Math.min(w.height, area.height) } : null
+}
+let boundsTimer: ReturnType<typeof setTimeout> | undefined
+function rememberBounds() {
+  clearTimeout(boundsTimer)
+  boundsTimer = setTimeout(() => {
+    if (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible()) return
+    config.window = { ...win.getNormalBounds(), max: win.isMaximized() }
+    saveConfig()
+  }, 500)
+}
+
 function createWindow(show: boolean) {
+  const at = lastBounds()
   win = new BrowserWindow({
     width: 1280,
     height: 860,
+    ...at,
     minWidth: 400,
     minHeight: 560,
     show: false,
@@ -539,7 +569,8 @@ function createWindow(show: boolean) {
     autoHideMenuBar: true,
     // The M3 baseline surface, so the window never flashes another colour before the dashboard paints.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
-    backgroundMaterial: 'mica',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBar(),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -547,7 +578,25 @@ function createWindow(show: boolean) {
       backgroundThrottling: false,
     },
   })
-  win.once('ready-to-show', () => show && win?.show())
+  win.once('ready-to-show', () => { if (!show) return; if (config.window?.max) win?.maximize(); win?.show() })
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', rememberBounds)
+  const web = win.webContents
+  // Right-click in a box or on selected words: what every Windows app offers there. (The page's own rows answer with their menu.)
+  web.on('context-menu', (_e, p) => {
+    const can = p.editFlags
+    const items: Electron.MenuItemConstructorOptions[] = p.isEditable
+      ? [{ role: 'undo', enabled: can.canUndo }, { type: 'separator' }, { role: 'cut', enabled: can.canCut }, { role: 'copy', enabled: can.canCopy }, { role: 'paste', enabled: can.canPaste }, { type: 'separator' }, { role: 'selectAll', enabled: can.canSelectAll }]
+      : p.selectionText.trim() ? [{ role: 'copy' }] : []
+    if (items.length && win) Menu.buildFromTemplate(items).popup({ window: win })
+  })
+  // Ctrl + and − make everything bigger or smaller, Ctrl 0 goes back (there is no menu bar to do it for us).
+  web.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || !i.control || i.alt || i.meta) return
+    const step = i.key === '=' || i.key === '+' ? 0.5 : i.key === '-' ? -0.5 : i.key === '0' ? 0 : null
+    if (step === null) return
+    e.preventDefault()
+    web.setZoomLevel(step === 0 ? 0 : Math.max(-2, Math.min(4, web.getZoomLevel() + step)))
+  })
   win.on('close', (e) => {
     if (quitting) return
     e.preventDefault()

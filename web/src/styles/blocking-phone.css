@@ -8,6 +8,8 @@
 /* ✕ in the top bar's place, at its end (under the status bar); the body stays centred on the screen. */
 .pause-top { display: flex; justify-content: flex-end; align-items: center; height: var(--top-h, 64px); margin-right: calc(var(--space-1) - var(--gutter)); }
 .pause-top + .pause-body { margin-bottom: var(--top-h, 64px); }
+/* A computer draws the box as a dialog (pc.css). */
+.pause-box { display: contents; }
 .pause-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; max-width: 420px; width: 100%; margin: 0 auto; }
 .pause-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
 .pause-icon > .icon { width: 28px; height: 28px; }

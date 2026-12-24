@@ -1,0 +1,97 @@
+# Desktop review: five rounds of critique → shape → polish
+
+Scope: the Windows app and the dashboard at desktop widths (861 px and up, mouse and keyboard), the browser
+extension popup, the browser block page and the Windows block, check and timer windows. Phones are out of
+scope and must not change. Skills used: `impeccable` (critique, audit, shape, polish, layout, typeset,
+visualize, craft floor, detector) and Leonxlnx `taste-skill` 2.6 (its *Dashboard* and *Interaction* rules:
+start inside the task, pair answers with evidence, keep controls by results, restore focus and position,
+keep native keys, no badges, eyebrows or card trios).
+
+Method note: `⚠️ DEGRADED: single-context`. Impeccable wants its two assessments in isolated sub-agents; the
+project's CLAUDE.md forbids sub-agents unless the owner asks, so Assessment A (design review) ran first in
+this context and the detector (Assessment B: `impeccable detect` on the sources plus `detect --cdp` on the
+live pages, fixture account) ran after it. Questions skipped: the owner fixed the scope (five rounds, all
+flows) and is away.
+
+---
+
+## Round 1 critique: the whole desktop, before any change
+
+Screens looked at (1440 × 900, light, synthetic account): Today, Day, Week, Month, Blocking, Profile editor
+(behind the 10-second pause), Hide on YouTube, Strict Mode, Partners, Categories, every Settings section,
+Login; extension popup (4 states) and block page (closed and lengths open, light and dark); Windows block,
+check, pause and timer windows.
+
+### Design specificity verdict
+
+The product is specific (ratings, the timeline, partners), but the *desktop shell* is not: it is the
+phone's Material 3 at phone density with more width. 56 px pill nav items, 40 px pill buttons with
+checkmarks in every segmented control, 52 × 32 switches, tinted 16 px-radius blobs for every group, a
+title that scrolls away with its controls, no keyboard model, no hover detail on any chart, and a title
+bar that is the stock Windows frame above a lavender page. Nothing in it says "PC app".
+
+### Heuristics (Nielsen, 0–4)
+
+| # | Heuristic | Score | Key issue → next point |
+|---|---|---|---|
+| 1 | Visibility of system status | 3 | Sync and Strict state live only in the sidebar foot; the page header scrolls away (F4) |
+| 2 | Match with the real world | 3 | "tap a profile" in a desktop popup (F21); phone verbs on PC |
+| 3 | User control and freedom | 3 | No Back/Forward keys in the app window, no Esc out of sub-pages (F7) |
+| 4 | Consistency and standards | 2 | Windows conventions absent: title bar, context menus, shortcuts, hover tooltips (F1, F6, F7, F8) |
+| 5 | Error prevention | 3 | Fine: pause gate, cooldowns |
+| 6 | Recognition rather than recall | 2 | Charts give no values on hover; the 7-day bars have no axis (F11, F12) |
+| 7 | Flexibility and efficiency | 1 | No shortcuts at all, no search/jump, every edit is a page change (F7, F9, F15) |
+| 8 | Aesthetic and minimalist design | 2 | Phone padding and pill sizes waste a third of the window (F2, F3, F5) |
+| 9 | Error recovery | 3 | Snackbars with Undo exist |
+| 10 | Help and documentation | 2 | No shortcut reference; tooltips are rare (F7) |
+| **Total** | | **24/40** | **Acceptable, not desktop** |
+
+### Findings
+
+| ID | P | H | Where | What | Fix |
+|---|---|---|---|---|---|
+| F1 | P1 | 4 | Windows app frame | Stock title bar over a tinted app; the sidebar doesn't reach the top; wasted 32 px | Hidden title bar with the system caption buttons as an overlay coloured from the theme; the sidebar and header run to the top; a drag strip |
+| F2 | P1 | 8 | Sidebar | 280 px drawer with 56 px pill items, 32 px logo, a 56 px Strict card: phone drawer | 240 px sidebar, 36 px items, 8 px radius, 18 px icons, compact Strict and health rows |
+| F3 | P1 | 8 | Every control | 40 px pill buttons, 40 px segmented buttons with checkmarks, 52 × 32 switches, 40 px icon buttons | Desktop density (M3 density −2/−3 on fine pointers): 32 px buttons and segmented (no check), 36 × 20 switches, 32 px icon buttons, 36 px fields |
+| F4 | P1 | 1 | Page header | Title and period controls scroll away; 64 px tall | A sticky 56 px toolbar per page with a hairline when scrolled |
+| F5 | P2 | 8 | Cards | Every group is a tinted, 16-radius blob; nested blobs (detector: nested-cards on Categories) | Panes on the page surface with a 1 px outline-variant border, radius 12 outer / 8 inner, no nested tints |
+| F6 | P2 | 4 | Lists | No hover state on many rows, kebab menus only, no right-click | Hover layer on every row; context menu = the row's kebab menu |
+| F7 | P1 | 7 | Whole app | No keyboard model: no Ctrl+K, no page shortcuts, no ← → for periods, no `?` | Shortcuts: Ctrl+K jump/search, Ctrl+1–4 pages, Alt+← / → history, [ ] periods, D/W/M, `/` search, `?` reference |
+| F8 | P2 | 4 | Tooltips | Icon buttons have tooltips without their shortcut | Tooltips name the action and its key |
+| F9 | P1 | 7 | Blocking | Profile list → full-page editor → back: phone navigation | List + detail panes: the list stays, the editor edits inline on the right |
+| F10 | P2 | 8 | Dashboard hero | 56 px number and a giant rating bar dominate; legend chips scattered | Tighter hero row: number, change, stars; bar and legend in one row |
+| F11 | P1 | 6 | App pane, 7/30-day bars | No y-axis, no gridlines, no values, no average | Hour gridlines with labels, the average as a dashed line, value on hover and focus, today marked |
+| F12 | P2 | 6 | Timeline, Day-by-day | Segments give no name/time on hover | Hover card: app, from–to, minutes |
+| F13 | P2 | 8 | Week "Weeks" list | Rows 56 px tall, stars and bars float with huge gaps | A dense table: week, rating, average, bar, total, aligned columns |
+| F14 | P2 | 4 | Scrollbars, selection, focus | Browser defaults | Themed thin scrollbars, selection colour, 2 px focus ring on desktop |
+| F15 | P2 | 7 | Settings | List + detail exists but rows are 64 px two-line phone rows | 40 px single-line rows with the value right-aligned |
+| F16 | P2 | 8 | Strict page | Phone layout; tiny 11 px text (detector) | Desktop form layout: label column + control column |
+| F17 | P3 | 4 | Headings | h1 → h3 skips (detector: Strict, Settings) | Correct heading levels |
+| F18 | P1 | 4 | Browser block page | A phone column centred in a 1100 px tab; three tinted pills; 56 px buttons | Desktop block page: left-aligned panel, a definition list (Profile / Matched / When), 36 px buttons, Esc and Alt+← go back |
+| F19 | P1 | 4 | Windows block window | Phone screen in a 440 px window: 48 px type, 80 px buttons, huge icon tile | Compact dialog: 20 px title, definition list, 36 px buttons, Enter/Esc |
+| F20 | P2 | 4 | Extension popup | 56 px rows, pill buttons, "tap a profile", rounded blob groups | Menu-density rows (40 px), compact footer with icon buttons, "click" wording, hover states |
+| F21 | P3 | 2 | Extension popup | "tap" on a mouse device | "Block from this page" + a plain hint |
+| F22 | P2 | 7 | Profile editor | Behind a full-screen pause page with an ✕ in the corner | The pause sits in the editor pane, not over the whole window |
+
+Detector (Assessment B): sources: 6 findings, all false or accepted (Roboto is the brief; two M3 spring
+check animations; a 3 px tab indicator on the phone's tabs). Live pages (`--cdp`, 1440 px): side-tab on the
+segmented controls' dividers (false positive), `tiny-text` 11 px on Strict (true, F16), skipped headings on
+Strict and Settings (true, F17), nested cards on Categories (true, F5).
+
+Persona red flags: **Alex (power user)** cannot do anything without the mouse; every profile edit is a page
+change and back. **Sam (in a weak moment)** on a block page sees a phone screen with a giant shield, and the
+Go back button isn't on Esc. **Partner** fine (unchanged in this round).
+
+### Shape: the desktop brief (applies to every later round)
+
+1. **Job:** one person at a PC, mouse and keyboard, often with the app beside other windows. Operate mode.
+2. **Direction:** Material 3 kept (Roboto, the colour roles, the accents, tonal surfaces), at **desktop
+   density** like Google's own desktop apps: the M3 density scale −2/−3 for fine pointers, 8–12 px radii,
+   hairline-bordered panes instead of tinted blobs, a sticky toolbar per page, list + detail panes.
+3. **Interaction:** every action reachable by keyboard; hover reveals detail and secondary actions; right
+   click = the row's menu; tooltips carry shortcuts; Esc closes or goes up; nothing opens far from the click.
+4. **Charts:** axes and gridlines where values are read, a hover/focus readout on every mark, today marked,
+   averages drawn, tabular numerals.
+5. **Boundaries:** phones and the Android WebView don't change (everything sits behind
+   `min-width: 861px`, density behind `pointer: fine`); no Save buttons; controls never move; no new
+   pop-ups for core flows.
