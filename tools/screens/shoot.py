@@ -65,6 +65,13 @@ def handle(state):
                 a, b = ts(body["p_from"]), ts(body["p_to"])
                 rows = [r for r in state.get("usage_rows", FX["usage_rows"]) if a <= ts(r["first_at"]) < b]
             elif name == "strict_locked": rows = False
+            elif name == "strict_quick":
+                # Quick Strict: locked until now + p_minutes on top of the stored Strict Mode (never shorter).
+                body = json.loads(req.post_data or "{}")
+                cur = dict((state.get("settings") or [{}])[0].get("strict") or {})
+                cur["quickUntil"] = max(cur.get("quickUntil") or 0, NOW_MS + int(body.get("p_minutes", 15)) * 60000)
+                if state.get("settings"): state["settings"][0]["strict"] = cur
+                rows = cur
             elif name in RPC_DEFAULTS: rows = RPC_DEFAULTS[name]
             else: rows = None
         elif req.method == "POST":
@@ -144,8 +151,11 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     page.on("pageerror", lambda e: errs.append(str(e)))
     page.goto(BASE + path + ("?embed=android" if embed else ""))
     page.wait_for_timeout(wait)
-    # Capture the whole scrolled page: grow the viewport to the main area's content height.
-    full = page.evaluate("() => { const m = document.querySelector('.main'); return m ? m.scrollHeight - m.clientHeight : 0 }")
+    try: page.wait_for_function("!document.querySelector('.skeleton')", timeout=12000)  # a month is sixty days of requests here
+    except Exception: print("STILL LOADING", name, width)
+    # Capture the whole scrolled page: grow the viewport by whatever scrolls furthest (a phone's .main; on a
+    # computer the sheet, or either half of a list and detail page). height=… keeps the window as it is.
+    full = page.evaluate("() => Math.max(0, ...[...document.querySelectorAll('.main, .pg-body, .split-list, .pane-body, .where-list, .where-detail')].map((m) => m.scrollHeight - m.clientHeight))")
     if full and full > 0 and not height:
         page.set_viewport_size({"width": width, "height": min(h + full, 6000)})
         page.wait_for_timeout(500)

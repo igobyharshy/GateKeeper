@@ -1,22 +1,25 @@
 // Strict Mode for computers and browsers: the banner on protected pages, the unlock flow, and its settings.
 // The database enforces it (strict_* functions and guards), so this UI only explains and asks.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictSettings } from '../../shared/model'
+import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
-import { Btn, Chip, Dialog, Field, IBtn, Skeleton, Switch, TopBar, cx, lastCount, rememberCount, useBack, useNarrow } from './ui/kit'
+import { Btn, Dialog, Field, Pane, Select, Skeleton, TopBar, cx, lastCount, rememberCount, tabKeys, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
-import { openPath } from './nav'
 import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
-import { AFTER_UNLOCK, KEEPS_TITLE, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, STATUS_TITLES, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO } from './blocking/strictWords'
+import { AFTER_UNLOCK, METHODS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO } from './blocking/strictWords'
 import { PhoneStrictActions, PhoneStrictPane } from './blocking/PhoneStrictControls'
 import { StrictComputers, dayList } from './blocking/StrictComputers'
-import { PartnerPick, askedLine, useStrictPartners } from './blocking/PartnerPick'
+import { FormRow, RadioRow, RadioRows } from './blocking/DeskForm'
+import { StrictHours, StrictKeeps, StrictStatus } from './blocking/StrictDesk'
+import { PartnerPick, useStrictPartners } from './blocking/PartnerPick'
 import { StrictPhonePage } from './blocking/StrictPhonePage'
 import { StrictDeviceList, type StrictListRow } from './blocking/StrictDeviceList'
+import { QuickLengths, QuickStrictRow, useQuickLock } from './blocking/QuickStrict'
+import { MoreMenu } from './ui/Menu'
 import { choosable } from './blocking/ProfileDevices'
 import { deviceIcon, shortDevice } from './report/parts'
 import { useShares } from './share'
@@ -27,9 +30,6 @@ export function clock12(minutes: number): string {
   return new Date(2000, 0, 1, h, m).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 }
 
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const mins = (v: string) => { const [h, m] = v.split(':').map(Number); return (h || 0) * 60 + (m || 0) }
-const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
 
 /** Current Strict Mode, re-checked every 15 s so "Unlocked · 3 min left" stays true. */
 export function useStrict() {
@@ -154,6 +154,19 @@ function ChooseStep({ onDone, onClose }: { onDone: (s: StrictSettings) => void; 
       setBusy(false)
     }
   }
+  const narrow = useNarrow()
+  // A computer: three choices as rows, the first one ready for Enter.
+  if (!narrow) return (
+    <Dialog title="How long do you want it unlocked?" onClose={onClose} width={400} actions={<Btn kind="text" onClick={onClose}>Keep it locked</Btn>}>
+      <div className="choose-rows">
+        {UNLOCK_CHOICES.map((m, i) => (
+          <button key={m} type="button" className="state" autoFocus={i === 0} disabled={busy} onClick={() => void choose('unlock', m)}><Icon name="lockOpen" /><span className="t-bl">{m} minutes</span><span className="c-muted">Then it locks again by itself</span></button>
+        ))}
+        <button type="button" className="state" disabled={busy} onClick={() => void choose('off')}><Icon name="shield" /><span className="t-bl">Turn it off</span><span className="c-muted">Until you turn it on again</span></button>
+      </div>
+      {err && <span className="t-bs c-error">{err}</span>}
+    </Dialog>
+  )
   return (
     <Dialog title="How long do you want it unlocked?" onClose={onClose} actions={<Btn kind="text" onClick={onClose}>Keep it locked</Btn>}>
       <span className="t-bm c-muted">Then it locks again by itself.</span>
@@ -205,6 +218,20 @@ function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minu
   const s = Math.ceil(left / 1000)
   const R = 92
   const C = 2 * Math.PI * R
+  const narrow = useNarrow()
+  // A computer: the clock and a bar, in a dialog the size of what it says.
+  if (!narrow) return (
+    <Dialog title={title} onClose={onClose} width={400} actions={<Btn kind="outlined" onClick={onClose}>Cancel</Btn>}>
+      <div className="wait-now">
+        <span className="wait-clock t-num" role="timer">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>
+        <span className="c-muted">left of {minutes} min</span>
+        <span className="wait-bar" aria-hidden><i style={{ transform: `scaleX(${pct})` }} /></span>
+      </div>
+      <span className="t-bm">Then you choose how long to unlock, or turn it off.</span>
+      <span className="t-bm c-muted">Stay on this page. Leaving it cancels.</span>
+      {err && <span className="t-bs c-error">{err}</span>}
+    </Dialog>
+  )
   return (
     <Dialog title={title} onClose={onClose} actions={<Btn kind="outlined" onClick={onClose}>Cancel</Btn>}>
       <div className="col gap-16" style={{ alignItems: 'center' }}>
@@ -323,9 +350,9 @@ export function useStrictDraft() {
   return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow }
 }
 
-/** The computers' Strict Mode on a computer (the pane beside the device list). The phone's decisions and words
- *  (StrictComputers.tsx) in the PC's cards: the state in the shared words, the one action beside it, what stays
- *  while it's locked, and, locked, the choices folded into how you unlock. */
+/** The computers' Strict Mode on a computer: the state and its one action, then a form. The phone's decisions and
+ *  words (StrictComputers.tsx), each choice with its own setting on the same row. Locked, the choices fold into
+ *  how you unlock and when. */
 export function StrictSection() {
   const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow } = useStrictDraft()
   const [unlock, setUnlock] = useState(false)
@@ -334,104 +361,64 @@ export function StrictSection() {
   const quick = quickOn(st)
   const needsPin = draft.method === 'pin' && !st.hasPin && pin.length < 4
   const needsTime = draft.method === 'timer' && !(draft.lockedUntil && draft.lockedUntil > Date.now())
+  const turnOff = () => void save({ ...draftRef.current, enabled: false })
+  /** The picked method's own setting, at the end of its row. */
+  const setting: Record<StrictMethod, ReactNode> = {
+    cooldown: <Select ariaLabel="Wait before it unlocks" value={String(draft.cooldownMinutes ?? 15)} onChange={(v) => set({ cooldownMinutes: Number(v) })}
+      options={WAIT_CHOICES.map((n) => ({ value: String(n), label: `${n} min` }))} />,
+    timer: <label className="fm-line"><span className="c-muted">Until</span><input className="time-input" type="datetime-local" value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''}
+      onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} /></label>,
+    pin: (
+      <form className="fm-line" onSubmit={(e) => { e.preventDefault(); if (pin.length >= 4) void save() }}>
+        <input className="time-input pin-in" type="password" inputMode="numeric" autoComplete="off" aria-label={st.hasPin ? 'New PIN' : 'PIN, 4 to 8 digits'} placeholder={st.hasPin ? 'New PIN' : '4 to 8 digits'}
+          value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 8))} />
+        <Btn kind="tonal" type="submit" disabled={pin.length < 4}>{st.hasPin ? 'Change' : 'Set PIN'}</Btn>
+      </form>
+    ),
+    typing: <Select ariaLabel="Words to type" value={String(draft.typingWords ?? 30)} onChange={(v) => set({ typingWords: Number(v) })}
+      options={TYPING_CHOICES.map((n) => ({ value: String(n), label: `${n} words` }))} />,
+    partner: null,
+  }
+  const after = draft.method === 'partner' ? PARTNER_LINE : draft.method === 'timer' ? 'It can\u2019t end early.' : AFTER_UNLOCK
   return (
-    <>
-      <div className={cx('set-card strict-hero', st.enabled && 'on', words.state === 'locked' && 'locked')}>
-        <div className="row gap-16">
-          <span className="hero-icon"><Icon name={words.icon} size={28} /></span>
-          <div className="col grow" aria-live="polite">
-            <span className="t-tl">{STATUS_TITLES[words.state]}</span>
-            <span className="t-bm">{statusLine(words, st)}</span>
-            <span className="t-bs c-muted">Covers every computer and browser on your account. Each phone has its own.</span>
-          </div>
-          <div className="col gap-4 strict-act">
-            {words.state === 'off' && <Btn icon="lock" disabled={needsPin || needsTime} onClick={() => setConfirmOn(true)}>Turn on</Btn>}
-            {words.state === 'locked' && st.enabled && st.method !== 'timer' && !quick && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
-            {words.state === 'unlocked' && <div className="row gap-8"><Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn><Btn icon="lock" onClick={() => void lockNow()}>Lock now</Btn></div>}
-            {words.state === 'on' && <Btn kind="tonal" onClick={() => save({ ...draftRef.current, enabled: false })}>Turn off</Btn>}
-            {words.state === 'off' && (needsPin || needsTime) && <span className="t-bs c-muted">{needsPin ? 'Choose a PIN first.' : 'Pick when the timer ends first.'}</span>}
-          </div>
-        </div>
-        <div className="col gap-4">
-          <span className="t-ls c-muted">{KEEPS_TITLE}</span>
-          <ul className="strict-list">{PC_KEEPS.map((l) => <li key={l} className="t-bm"><Icon name="close" size={18} />{l}</li>)}</ul>
-        </div>
-      </div>
-
-      {!editable && (
-        <div className="set-card">
-          <h3 className="t-tm">Unlock method</h3>
-          <div className="row gap-12 strict-fixed">
-            <Icon name={METHOD_ICONS[st.method ?? 'cooldown']} className="c-muted" />
-            <span className="col"><span className="t-bl">{unlockLine(st)}</span><span className="t-bs c-muted">You can change this after you unlock.</span></span>
-          </div>
-        </div>
-      )}
-
-      {editable && <div className="set-card">
-        <h3 className="t-tm">Unlock method</h3>
-        <div className="rows flat">
-          {METHODS.map((m) => (
-            <button key={m.m} type="button" disabled={!editable || (m.m === 'partner' && !partners && draft.method !== 'partner')} className={cx('r click', draft.method === m.m && 'sel')} onClick={() => set({ method: m.m })}>
-              <Icon name={m.icon} className="c-muted" />
-              <span className="text"><span className="t-bl">{m.title}</span><span className="t-bs c-muted">{m.m === 'partner' && !partners ? 'Add a partner first' : m.line}</span></span>
-              {draft.method === m.m && <Icon name="checkCircle" className="c-primary" />}
-            </button>
-          ))}
-        </div>
-        {draft.method === 'cooldown' && (
-          <div className="col gap-8"><span className="t-ls c-muted">How long</span>
-            <div className="row gap-8 wrap">{WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => editable && set({ cooldownMinutes: n })}>{n} min</Chip>)}</div>
-          </div>
+    <div className="fm">
+      <StrictStatus words={words} line={statusLine(words, st)} about="Covers every computer and browser on your account. Each phone has its own."
+        note={words.state === 'off' ? (needsPin ? 'Choose a PIN first' : needsTime ? 'Pick when the timer ends first' : undefined) : undefined}
+        actions={<>
+          {words.state === 'off' && <Btn icon="lock" disabled={needsPin || needsTime} onClick={() => setConfirmOn(true)}>Turn on</Btn>}
+          {words.state === 'locked' && st.enabled && st.method !== 'timer' && !quick && <Btn icon="lockOpen" onClick={() => setUnlock(true)}>Unlock</Btn>}
+          {words.state === 'unlocked' && <><Btn kind="outlined" onClick={turnOff}>Turn off</Btn><Btn icon="lock" onClick={() => void lockNow()}>Lock now</Btn></>}
+          {words.state === 'on' && <Btn kind="outlined" onClick={turnOff}>Turn off</Btn>}
+        </>} />
+      <QuickStrictRow />
+      <FormRow label="Unlock method">
+        {!editable ? <><span>{unlockLine(st)}</span><span className="t-bs c-muted">You can change this after you unlock.</span></> : (
+          <>
+            <RadioRows label="Unlock method">
+              {METHODS.map((m) => (
+                <RadioRow key={m.m} on={draft.method === m.m} title={m.title} line={m.m === 'partner' && !partners ? 'Add a partner first' : m.line}
+                  disabled={m.m === 'partner' && !partners && draft.method !== 'partner'} onPick={() => set({ method: m.m })}>{setting[m.m]}</RadioRow>
+              ))}
+            </RadioRows>
+            {draft.method === 'partner' && !!partnerList?.length && (
+              <div className="col gap-4 fm-under"><span className="t-ls" id="strict-who">Who gets the ask</span><PartnerPick list={partnerList} chosen={draft.partners} labelledBy="strict-who" onChange={(ids) => set({ partners: ids })} /></div>
+            )}
+            <span className="t-bs c-muted">{after}</span>
+          </>
         )}
-        {draft.method === 'pin' && (
-          <div className="row gap-8">
-            <Field label={st.hasPin ? 'New PIN (leave empty to keep)' : 'PIN (4–8 digits)'} type="password" inputMode="numeric" disabled={!editable} value={pin} onChange={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} style={{ ['--label-bg' as string]: 'var(--surface-low)', maxWidth: 300 }} />
-            {editable && pin.length >= 4 && <Btn kind="tonal" onClick={() => save()}>{st.hasPin ? 'Change PIN' : 'Set PIN'}</Btn>}
-          </div>
-        )}
-        {draft.method === 'typing' && (
-          <div className="row gap-8 wrap">{TYPING_CHOICES.map((n) => <Chip key={n} sel={(draft.typingWords ?? 30) === n} onClick={() => editable && set({ typingWords: n })}>{n} words</Chip>)}</div>
-        )}
-        {draft.method === 'timer' && (
-          <label className="col gap-4 t-bs c-muted">Locked until (it can't end early)
-            <input className="time-input" type="datetime-local" disabled={!editable} value={draft.lockedUntil ? toLocalInput(draft.lockedUntil) : ''} onChange={(e) => { const t = new Date(e.target.value).getTime(); if (!isNaN(t)) set({ lockedUntil: t }, 800) }} />
-          </label>
-        )}
-        {draft.method === 'partner' && !!partnerList?.length && (editable
-          ? <div className="col gap-4"><span className="t-bs c-muted" id="strict-who">Who gets the ask</span><PartnerPick list={partnerList} chosen={draft.partners} labelledBy="strict-who" onChange={(ids) => set({ partners: ids })} /></div>
-          : <span className="t-bm">{askedLine(partnerList, draft.partners)}</span>)}
-        {draft.method === 'partner' && <span className="t-bs c-muted">{PARTNER_LINE}</span>}
-        {draft.method !== 'timer' && draft.method !== 'partner' && <span className="t-bs c-muted">{AFTER_UNLOCK}</span>}
-      </div>}
-
-      {draft.method !== 'timer' && (
-        <div className="set-card">
-          <div className="row gap-12">
-            <div className="col grow"><h3 className="t-tm">Only at certain hours</h3><span className="t-bs c-muted">{editable ? 'Locked during these hours, free outside them' : !sch.on ? 'Off: locked whenever it\u2019s on' : `${sch.from === sch.to ? 'All day' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span></div>
-            {editable && <Switch on={sch.on} label="Only at certain hours" onChange={(on) => set({ schedule: { ...sch, on } })} />}
-          </div>
-          {sch.on && editable && (
-            <>
-              <div className="days">{DAYS.map((d, i) => <button key={i} type="button" disabled={!editable} className={cx(sch.days[i] && 'on')} onClick={() => set({ schedule: { ...sch, days: sch.days.map((x, j) => (j === i ? !x : x)) } })}>{d}</button>)}</div>
-              <div className="row gap-12 wrap">
-                <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.from)} onChange={(e) => e.target.value && set({ schedule: { ...sch, from: mins(e.target.value) } }, 800)} /></label>
-                <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" disabled={!editable} value={hhmm(sch.to)} onChange={(e) => e.target.value && set({ schedule: { ...sch, to: mins(e.target.value) } }, 800)} /></label>
-              </div>
-              <span className="t-bs c-muted">{sch.from === sch.to ? 'All day on the chosen days.' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}.`}</span>
-            </>
-          )}
-        </div>
-      )}
+      </FormRow>
+      <StrictKeeps list={PC_KEEPS} />
+      {draft.method !== 'timer' && (editable
+        ? <StrictHours sch={sch} onChange={(schedule, delay) => set({ schedule }, delay)} />
+        : <FormRow label="Locked"><span>{!sch.on ? 'Whenever it\u2019s on' : `${sch.from === sch.to ? 'All day' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span></FormRow>)}
 
       {confirmOn && (
         <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)} actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
           <span className="t-bm">{confirmLine(draft)}</span>
-          {draft.method === 'pin' && !st.hasPin && !pin && <span className="t-bs c-error">Choose a PIN first.</span>}
         </Dialog>
       )}
       {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
-    </>
+    </div>
   )
 }
 
@@ -533,17 +520,14 @@ export function StrictPage() {
     }))
   })
   const phoneList = <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }} rows={listRows} />
-  const list = (
-    <div className="strict-devs" role="list">
+  // A computer: one tab per device on the pane's head, each with its state, so the pane says who it's about.
+  const tabs = rows.length > 1 && (
+    <div className="pane-tabs" role="tablist" aria-label="Device" onKeyDown={tabKeys}>
       {rows.map((r) => (
-        <button key={r.id} type="button" role="listitem" className={cx('sd-row state', !narrow && pick?.id === r.id && 'on', r.locked && 'locked')} onClick={() => choose(r)} aria-current={!narrow && pick?.id === r.id ? 'true' : undefined}>
-          <span className="sd-ic"><Icon name={r.icon} size={22} /></span>
-          <span className="text">
-            <span className="t-bl ellipsis">{r.name}</span>
-            <span className="t-bs c-muted ellipsis">{r.sub}</span>
-          </span>
-          <span className={cx('sd-state', r.on && 'on', r.locked && 'locked')}>{r.locked && <Icon name="lock" size={14} />}{r.state}</span>
-          {(narrow || r.here) && <Icon name="chevRight" className="c-faint" />}
+        <button key={r.id} type="button" role="tab" className={cx('ptab state', pick?.id === r.id && 'on')} tabIndex={pick?.id === r.id ? 0 : -1} onClick={() => choose(r)} aria-selected={pick?.id === r.id} data-tip={r.sub}>
+          <Icon name={r.icon} size={16} />
+          <span className="ellipsis">{r.name}</span>
+          <span className={cx('sd-state', r.on && 'on', r.locked && 'locked')}>{r.locked && <Icon name="lock" size={12} />}{r.state}</span>
         </button>
       ))}
     </div>
@@ -567,25 +551,16 @@ export function StrictPage() {
       {phonePane(pick)}
     </>
   )
-  return (
+  if (narrow) return (
     <>
-      {narrow ? <TopBar title="Strict Mode" back={toBlocking} /> : (
-        <div className="page-head v2 editor-head">
-          <IBtn icon="back" label="Back" onClick={() => openPath(nav, '/blocking')} />
-          <div className="title"><h1 className="t-hl">Strict Mode</h1></div>
-        </div>
-      )}
-      {narrow ? (
-        rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList
-      ) : rows.length < 2 ? (
-        <div className="col gap-16" style={{ maxWidth: 820 }}>{rows.length === 1 && !rows[0].here ? pane(rows[0]) : list}</div>
-      ) : (
-        <div className="strict-split">
-          {list}
-          <div className="col gap-16 grow" style={{ minWidth: 0 }}>{pick && pane(pick)}</div>
-        </div>
-      )}
+      <TopBar title="Strict Mode" back={toBlocking} />
+      {rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList}
     </>
+  )
+  return (
+    <Pane title="Strict Mode" className="strict" sub="Keeps your blocks in place when it counts" tabs={loaded && tabs}>
+      {!loaded ? <Skeleton variant="box" height="var(--skel-profile-page)" /> : pick && pane(pick)}
+    </Pane>
   )
 }
 
@@ -594,33 +569,46 @@ function ThisPhonePane({ phone }: { phone: Device }) {
   const info = usePhoneInfo()
   const words = phoneWords(info?.strict ?? phone.meta?.strict)
   return (
-    <div className={cx('set-card strict-hero', words.state !== 'off' && 'on', words.state === 'locked' && 'locked')}>
-      <div className="row gap-16">
-        <span className="hero-icon"><Icon name={words.icon} size={28} /></span>
-        <div className="col grow">
-          <span className="t-tl">{STATUS_TITLES[words.state]}</span>
-          <span className="t-bm">{statusLine(words)}</span>
-          <span className="t-bs c-muted">For this phone.</span>
-        </div>
-        <Btn icon={words.state === 'locked' ? 'lockOpen' : 'lock'} onClick={() => openPhone('/phone/strict')}>{words.state === 'off' || words.state === 'unknown' ? 'Set up' : 'Open'}</Btn>
-      </div>
+    <div className="fm">
+      <StrictStatus words={words} line={statusLine(words)} about="For this phone."
+        actions={<Btn icon={words.state === 'locked' ? 'lockOpen' : 'lock'} onClick={() => openPhone('/phone/strict')}>{words.state === 'off' || words.state === 'unknown' ? 'Set up' : 'Open'}</Btn>} />
     </div>
   )
 }
 
 /** Small status line for the sidebar. */
+/**
+ * The sidebar's Strict Mode chip (computers only). Locked: it says until when and opens the details.
+ * Otherwise it opens a menu right above it: lock every computer and browser for a length (Quick Strict),
+ * or the Strict Mode page. Shown when Strict Mode is off too, so Quick Strict is always one click away.
+ */
 export function StrictChip() {
   const { st, locked } = useStrict()
+  const q = useQuickLock(true)
   const nav = useNavigate()
-  if (!st.enabled) return null
-  return (
-    <button type="button" className={cx('strict-chip state', locked && 'locked')} onClick={() => nav(STRICT_PATH)}
-      aria-label={`Strict Mode: ${locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}`}>
-      <Icon name={locked ? 'lock' : 'lockOpen'} size={18} />
+  // One word beside the name; the whole line is in the tooltip and on the Strict Mode page.
+  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : st.enabled ? 'On' : 'Off'
+  const tip = `Strict Mode: ${q.until ? `locked until ${clock12FromMs(q.until)}` : locked ? 'locked' : st.enabled ? strictLine(st).replace(/^On · l/, 'on, l') : 'off'}`
+  const chip = (p: { onClick: () => void; expanded?: boolean }) => (
+    <button type="button" className={cx('strict-chip state', (locked || !!q.until) && 'locked')} onClick={p.onClick}
+      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={`Strict Mode: ${sub}`} data-tip={p.expanded ? undefined : tip}>
+      <Icon name={locked || q.until ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>
-        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{locked ? 'Locked' : strictLine(st).replace(/^On · l/, 'L')}</span>
+        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{sub}</span>
       </span>
     </button>
   )
+  if (!q.offered) return chip({ onClick: () => nav(STRICT_PATH) })
+  return (
+    <div className="strict-chip-wrap">
+      <MoreMenu label="Strict Mode" trigger={({ onClick, expanded }) => chip({ onClick, expanded })}>
+        <QuickLengths q={q} />
+        <hr className="divider" />
+        <button type="button" role="menuitem" className="menu-item" onClick={() => nav(STRICT_PATH)}><Icon name="settings" />Strict Mode settings</button>
+      </MoreMenu>
+    </div>
+  )
 }
+
+const clock12FromMs = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })

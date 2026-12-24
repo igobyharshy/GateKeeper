@@ -37,13 +37,17 @@ class BlockOverlay(private val service: AccessibilityService, private val onHidd
 
     val isShowing: Boolean get() = view != null
 
-    fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean) {
+    fun show(reason: BlockReason, seconds: Int, headline: String, showWhy: Boolean, onUnblock: (() -> Unit)? = null) {
         if (view != null) return
         com.igobyharshy.gatekeeper.ui.theme.ThemePrefs.load(service)
         // Not focusable: Gatekeeper's own Back press must reach the app underneath. Touches still
         // land on the block screen, so Close is the only way out.
         add(focusable = false, onBack = null) {
-            BlockScreen(headline, reason, showWhy, seconds, quick = quickFor(reason), onClose = this@BlockOverlay::hide)
+            BlockScreen(
+                headline, reason, showWhy, seconds, quick = quickFor(reason),
+                onUnblock = onUnblock?.let { u -> { hide(); u() } },
+                onClose = this@BlockOverlay::hide,
+            )
         }
     }
 

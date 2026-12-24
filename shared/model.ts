@@ -130,6 +130,8 @@ export interface Settings {
   tracking?: TrackingSettings
   /** How each notice reaches you (Build 37): 'off', 'app' (in Gatekeeper) or 'phone' (also on your phone). */
   notify?: { partnerBlocked?: NotifyMode; partnerAsks?: NotifyMode }
+  /** Quick blocks: one app or site blocked for a while on every device (shared/quickBlocks.ts). */
+  quick_blocks?: import('./quickBlocks').QuickBlock[]
 }
 
 export type NotifyMode = 'off' | 'app' | 'phone'
@@ -182,7 +184,7 @@ export interface BlockSetConfig {
   activeOnly: boolean
   block: Rule[]
   allow: Rule[]
-  /** What only phones do with this profile (Build 26); computers ignore it. */
+  /** Limits and phone parts (Build 26). Opens, scrolls and allow-only also apply in browsers (opens in Windows apps too, see shared/limits.ts); the rest is phone-only. */
   phone?: PhoneExtras
   /** Put away (shared/profiles.ts): the profile is off and listed under Archived; [wasOn] is restored. */
   archived?: { at: number; wasOn: boolean }

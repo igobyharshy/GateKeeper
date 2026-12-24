@@ -108,7 +108,7 @@ def run(b, out, group, state, path, o, dark):
     st.update(o.get("fx") or {})
     ctx = b.new_context(viewport={"width": W, "height": H}, timezone_id="Asia/Calcutta", device_scale_factor=1, has_touch=True)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", "true"))
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true"))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))

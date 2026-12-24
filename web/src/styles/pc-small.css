@@ -1,0 +1,36 @@
+/* The computer's small surfaces: the extension's popup and block page, and the Windows app's own windows.
+   The same controls as the dashboard's (pc.css), for pages that don't load it. Goes after pc-tokens.css.
+   The extension wraps both in (pointer: fine), so Firefox on Android keeps the phone's sizes. */
+.md-ripple { display: none; }
+.state::after { transition-duration: 60ms; }
+body { background: var(--pc-sheet); color: var(--on-surface); font: var(--t-body-m); letter-spacing: 0; }
+.btn, .btn.big, .acts .btn.big { height: 32px; padding: 0 14px; gap: 6px; border-radius: var(--pc-r); font: var(--t-label-l); letter-spacing: 0; box-shadow: none; }
+.btn svg, .btn svg.i, .btn .icon { width: 16px; height: 16px; }
+.btn.has-icon { padding-left: 10px; }
+.btn.text { padding: 0 10px; }
+.btn.xs, .btn.sm-btn { position: relative; height: 26px; padding: 0 10px; }
+.btn.xs::before, .btn.sm-btn::before { content: ''; position: absolute; inset: -2px 0; }
+.btn.outlined { border: 1px solid var(--outline-variant); background: none; color: var(--on-surface); }
+@media (hover: hover) { .btn:hover:not(:disabled) { box-shadow: none; } }
+.ibtn { width: 32px; height: 32px; border-radius: var(--pc-r); color: var(--on-surface-variant); }
+.ibtn svg, .ibtn svg.i { width: 18px; height: 18px; }
+.field { height: 36px; padding: 0 10px; border-radius: var(--pc-r); border-color: var(--outline-variant); }
+.field input { font: var(--t-body-m); }
+.field > label { left: 8px; }
+kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 4px; font: 400 11px/16px var(--md-ref-typeface-plain); opacity: 0.8; }
+
+/* One action and, beside it, a menu of its variants. */
+.split { display: inline-flex; gap: 1px; }
+.split > .btn { flex: 1; border-radius: var(--pc-r) 0 0 var(--pc-r); white-space: nowrap; }
+.split > .btn:last-child, .split > .btn:last-child[aria-expanded='true'] { flex: none; width: 28px; padding: 0; border-radius: 0 var(--pc-r) var(--pc-r) 0; }
+.lens button { position: relative; height: 28px; border: 1px solid var(--outline-variant); border-radius: var(--pc-r); background: none; color: var(--on-surface-variant); font: var(--t-label-l); cursor: pointer; }
+.lens button.sel, .lens button[aria-checked='true'] { border-color: transparent; background: var(--secondary-container); color: var(--on-secondary-container); }
+@media (hover: hover) { .lens button:hover:not(.sel, [aria-checked='true'], :disabled) { background: var(--pc-hover); } }
+.locked-note { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; color: var(--on-surface); font: var(--t-body-m); }
+.locked-note svg { flex: none; width: 16px; height: 16px; fill: var(--primary); }
+
+/* Why something is blocked: what it is on the left, the answer on the right, a hairline between. */
+.why { display: flex; flex-direction: column; gap: 0; width: 100%; margin: 0; padding: 0; text-align: left; }
+.why > div { display: grid; grid-template-columns: var(--why-lab, 96px) minmax(0, 1fr); gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--pc-line); border-radius: 0; background: none; }
+.why dt { color: var(--on-surface-variant); font: var(--t-body-m); }
+.why dd { margin: 0; color: var(--on-surface); font: var(--t-body-m); overflow-wrap: anywhere; }

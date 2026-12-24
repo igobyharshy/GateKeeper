@@ -57,7 +57,7 @@ with sync_playwright() as p:
     check("Strict card: one cell per device", cells.count() == 2, str(cells.all_inner_texts()))
     check("Strict card: shared words (On, Unlocked)", [page.locator(".strict-row .sr-state").nth(i).inner_text() for i in range(2)] == ["On", "Unlocked"])
     check("row line is profileLine", "23 rules · 30 min a day · Every day" in row(page, "YouTube rabbit holes").inner_text())
-    check("adult content: three explained rows", page.locator(".adult-row").count() == 3 and "in every browser" in page.locator(".adult-row").first.inner_text())
+    check("adult content: three explained rows", page.locator(".adult-row").count() == 3 and "Porn and other adult sites" in page.locator(".adult-row").first.inner_text())
     check("hide tile says X", page.locator(".hide-tile .t-bl").all_inner_texts()[-1] == "X")
     check("no Save button", page.locator("button", has_text=re.compile(r"^Save$")).count() == 0)
 
@@ -155,7 +155,7 @@ with sync_playwright() as p:
     check("locked: adult rows say Strict Mode keeps this on", page.locator(".adult-row", has_text="Strict Mode keeps this on").count() == 3)
     check("locked: Strict card says Locked", "Locked" in page.locator(".strict-row").inner_text())
     page.screenshot(path=f"{OUT}/locked.png")
-    page.goto(BASE + f"/blocking/browser/{P1}"); page.wait_for_selector(".prof-head", timeout=8000); page.wait_for_timeout(400)
+    page.goto(BASE + f"/blocking/browser/{P1}"); page.wait_for_selector(".split-detail.prof .pane-head", timeout=8000); page.wait_for_timeout(400)
     check("locked: the editor opens without the pause (Strict decides)", page.locator(".pause").count() == 0)
     ctx.close()
 
@@ -168,9 +168,9 @@ with sync_playwright() as p:
     # 9. The editor: the pause on open, then the header line, Archive, a Delete that works.
     ctx, page, writes, errs = open_page(b, f"/blocking/browser/{P1}", wait=".pause")
     check("editor: opening a protecting profile pauses", page.locator(".pause").count() == 1)
-    page.wait_for_timeout(10300); page.locator(".pause-go").click(); page.wait_for_selector(".prof-head", timeout=5000); page.wait_for_timeout(300)
-    check("editor: header line in the phone's words", page.locator(".prof-title .t-bm").inner_text() == "30 min a day · Every day", page.locator(".prof-title .t-bm").inner_text())
-    page.locator(".prof-head .actions .pop-wrap .ibtn").click(); page.wait_for_timeout(150)
+    page.wait_for_timeout(10300); page.locator(".pause-go").click(); page.wait_for_selector(".split-detail.prof .pane-head", timeout=5000); page.wait_for_timeout(300)
+    check("editor: header line in the phone's words", page.locator(".split-detail.prof .pane-sub").inner_text() == "30 min a day · Every day", page.locator(".split-detail.prof .pane-sub").inner_text())
+    page.locator(".split-detail.prof .pane-actions .pop-wrap .ibtn").click(); page.wait_for_timeout(150)
     check("editor menu: Archive, Export, Delete", menu_items(page) in (["Archive", "Export", "Delete"], ["Archive", "Delete"]), str(menu_items(page)))
     page.locator(".menu:visible .menu-item", has_text="Delete").click(); page.wait_for_timeout(300)
     check("editor: Delete asks (it did nothing before)", page.locator(".confirm").count() == 1 and "23 rules go too" in page.locator(".confirm").inner_text())
@@ -184,14 +184,14 @@ with sync_playwright() as p:
     sets[0]["created_at"] = "2026-11-30T15:59:00Z"
     ctx, page, writes, errs = open_page(b, f"/blocking/browser/{P1}", sets=sets, wait=None)
     page.wait_for_timeout(1200)
-    check("editor: a new profile opens straight away", page.locator(".pause").count() == 0 and page.locator(".prof-head").count() == 1)
+    check("editor: a new profile opens straight away", page.locator(".pause").count() == 0 and page.locator(".split-detail.prof .pane-head").count() == 1)
     ctx.close()
 
     # 11. New profile: a draft until the first rule, then made on; the open part stays.
-    ctx, page, writes, errs = open_page(b, "/blocking/browser/new", wait=".prof-head")
+    ctx, page, writes, errs = open_page(b, "/blocking/browser/new", wait=".split-detail.prof .pane-head")
     check("new: nothing made on open", not [w for w in writes if w[0] == "POST"])
     check("new: the name is selected, ready to type", page.evaluate("document.activeElement?.classList.contains('title-input') && document.activeElement.selectionEnd - document.activeElement.selectionStart > 0"))
-    check("new: no switch or menu yet", page.locator(".prof-head .switch").count() == 0 and page.locator(".prof-head .pop-wrap").count() == 0)
+    check("new: no switch or menu yet", page.locator(".split-detail.prof .pane-head .switch").count() == 0 and page.locator(".split-detail.prof .pane-head .pop-wrap").count() == 0)
     page.keyboard.type("Evenings"); page.keyboard.press("Enter")
     page.locator(".pnav-row", has_text="Keywords").click(); page.wait_for_timeout(150)
     page.locator(".ppane input").first.fill("drama"); page.locator(".ppane input").first.press("Enter"); page.wait_for_timeout(900)
@@ -205,23 +205,23 @@ with sync_playwright() as p:
 
     # 12. Hide distractions: the page title.
     ctx, page, writes, errs = open_page(b, "/blocking/hide/twitter")
-    check("hide page: 'Hide on X'", page.locator(".page-head h1").inner_text() == "Hide on X")
+    check("hide page: 'Hide on X'", page.locator(".pane-head h2").inner_text() == "Hide on X")
     ctx.close()
 
     # 13. Strict Mode page: words, Lock now, the locked fold, Turn on waiting for a PIN.
     ctx, page, writes, errs = open_page(b, "/blocking/strict", settings={"strict": {**LOCKED, "unlockedUntil": NOW_MS + 12 * 60000}})
     check("unlocked: 'Unlocked' (the phone's word), Locks again in …", page.locator(".strict-hero .t-tl").inner_text() == "Unlocked" and "Locks again in" in page.locator(".strict-hero").inner_text())
     check("unlocked: Turn off and Lock now", page.locator(".strict-act button", has_text="Lock now").count() == 1 and page.locator(".strict-act button", has_text="Turn off").count() == 1)
-    check("the phone's list: When it's on, you can't", "When it\u2019s on, you can\u2019t" in page.locator(".strict-hero").inner_text() and "Change these settings" in page.locator(".strict-hero").inner_text())
+    check("the phone's list: When it's on, you can't", "When it\u2019s on, you can\u2019t" in page.locator(".fm").inner_text() and "Change these settings" in page.locator(".strict-list").inner_text())
     ctx.close()
     ctx, page, writes, errs = open_page(b, "/blocking/strict", settings={"strict": LOCKED})
-    check("locked: how you unlock in one line", "15 min cooldown to unlock" in page.locator(".strict-fixed").inner_text() and page.locator(".set-card .r.click", has_text="PIN").count() == 0)
-    check("locked: device list says Locked", "Locked" in page.locator(".sd-row").first.inner_text())
+    check("locked: how you unlock in one line", "15 min cooldown to unlock" in page.locator(".fm").inner_text() and page.locator(".radio-row").count() == 0)
+    check("locked: device list says Locked", "Locked" in page.locator(".ptab").first.inner_text())
     page.screenshot(path=f"{OUT}/strict-locked.png")
     ctx.close()
     ctx, page, writes, errs = open_page(b, "/blocking/strict", settings={"strict": {"enabled": False, "method": "pin", "hasPin": False}})
     btn = page.locator(".strict-act button", has_text="Turn on")
-    check("off + PIN not chosen: Turn on waits, and says why", btn.is_disabled() and "Choose a PIN first." in page.locator(".strict-act").inner_text())
+    check("off + PIN not chosen: Turn on waits, and says why", btn.is_disabled() and "Choose a PIN first" in page.locator(".strict-act").inner_text())
     check("no page errors (strict)", not errs, str(errs))
     ctx.close()
 
@@ -238,9 +238,10 @@ with sync_playwright() as p:
     check("loading: skeleton rows first, never the empty state", seen["skel"] and not seen["empty"], str(seen))
     ctx.close()
     # 15. Pointer targets: every control in the page area is at least 32 × 32 px.
+    # Rows of a list touch each other across the whole pane, so 28 px high is enough for them.
     # The answer area counts (a ::before may reach past the drawn shape, as on the phone): probe 16 px around the centre.
     SMALL = """[...document.querySelectorAll('.main button, .main [role=switch], .main [role=link], .main a, .main input')]
-      .filter((e) => e.offsetParent && !e.closest('.menu[hidden]') && !e.disabled).map((e) => [e, e.getBoundingClientRect()])
+      .filter((e) => e.offsetParent && !e.closest('.menu[hidden]') && !e.disabled && !(e.matches('.tick-row, .rule-line') && e.offsetHeight >= 28)).map((e) => [e, e.getBoundingClientRect()])
       .filter(([e, r]) => {
         if (r.top < 0 || r.bottom > innerHeight) return false
         const cx = r.left + r.width / 2, cy = r.top + r.height / 2

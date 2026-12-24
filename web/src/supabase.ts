@@ -8,7 +8,7 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
 /** The Windows and Android apps host this web app; they need the session to sync usage. */
 declare global {
   interface Window {
-    GatekeeperDesktop?: { setSession(json: string): void; info?(): string }
+    GatekeeperDesktop?: { setSession(json: string): void; info?(): string; setPaused?(on: boolean): void; setTitleBar?(symbol: string): void }
     GatekeeperAndroid?: { setSession(json: string): void; info?(): string; open?(path: string): boolean; syncNow?(): void; quickLock?(minutes: number): number; setPause?(on: boolean): void }
   }
 }

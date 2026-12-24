@@ -1,32 +1,33 @@
 // Where your time went: apps and sites (or categories) on the left, the one you pick on the right
 // with what happened inside it: channels, communities, accounts and feeds, or window titles.
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { useLens } from '../lens'
 import { isPhoneApp, type Device } from '../../../shared/model'
 import type { Rule } from '../../../shared/rules'
 import { appSiteOf, socialSite } from '../../../shared/breakdown'
 import { browserOfWindow, fmtDuration, groupOf, isPhoneBrowser, machineOf, pathOf, ratingOf, searchItems, UNCATEGORIZED, bandOf, type CategoryIndex, type DayStats, type Item } from '../../../shared/stats'
-import { BackgroundChoice, BlockMenu } from './apps'
+import { BlockItems } from './apps'
+import { useBlocked } from './Blocked'
+import { BlockedPane, CategoryPane, ItemPane, type PaneView } from './DeskPanes'
 import { SiteBreakdown } from '../report/breakdown'
-import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
-import { Btn, Dialog, IBtn, Seg, cx, useEsc, useNarrow } from '../ui/kit'
-import { appColor, type ColorBy, type Locate } from './Timeline'
+import { MoreMenu } from '../ui/Menu'
+import { Btn, Dialog, IBtn, Seg, cx } from '../ui/kit'
+import { TOP_COLORS, appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, rateColor, type BandId } from './worth'
-import { AppSheet, Bars, CatChip, CategoryStep, Limit, Pattern, Tiles, usualLine, useSheetActions } from './AppSheet'
-import { useAppData } from './appData'
-import { DashPeriod } from './period'
-import { InsideWhenDialog, type InsideOpen } from './InsideWhen'
+import { AppSheet } from './AppSheet'
+import type { InsideOpen } from './InsideWhen'
 
-type Mode = 'items' | 'categories'
+type Mode = 'items' | 'categories' | 'blocked'
 
 export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? rateColor(it.rating) : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet, within }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
@@ -41,6 +42,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   onHover?: (key: string | null) => void
   /** Phones: the list only; what you tap opens in a sheet. */
   sheet?: boolean
+  /** Computers: the period in ms, for the list of what was blocked in it. */
+  within?: [number, number]
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
   // Dev pages only (/dev/app/…): another app detail to try in the real page.
@@ -51,6 +54,12 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   const [sort, setSort] = useState<'time' | 'latest'>('time')
   // A word to look for in names, titles, addresses and channels (null = closed).
   const [q, setQ] = useState<string | null>(null)
+  // Computers: what was blocked is the list's third tab, and the pane keeps its chart from row to row.
+  const blocked = useBlocked(within?.[0] ?? 0, within?.[1] ?? 0, !sheet && !!within)
+  const [hit, setHit] = useState<string | null>(null)
+  const [view, setView] = useState<PaneView>('week')
+  const [ctx, setCtx] = useState<Item | null>(null)
+  const root = useRef<HTMLElement>(null)
   const all = stats.items
   const query = q?.trim() ?? ''
   const found = useMemo(() => (query ? searchItems(all, query) : null), [all, query])
@@ -77,73 +86,116 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
     const path = it.categoryId === UNCATEGORIZED ? [UNCATEGORIZED] : pathOf(it.categoryId, idx).map((c) => c.id)
     setOpen((o) => (path.every((p) => o.has(p)) ? o : new Set([...o, ...path])))
   }, [selected]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Picked on the timeline: its row comes into view (the list scrolls on its own).
+  useEffect(() => { if (!sheet && selected) root.current?.querySelector('.where-list .on')?.scrollIntoView({ block: 'nearest' }) }, [selected, mode, sheet])
   useEffect(() => { if (worth && scope.apps) setMode('items') }, [worth]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const limit = 12
   const at = items.findIndex((it) => it.key === sel)
-  const shown = more ? items : items.slice(0, Math.max(limit, at + 1))
+  const shown = more || !sheet ? items : items.slice(0, Math.max(limit, at + 1))
   const max = Math.max(1, ...items.map((it) => it.seconds))
   const multiDay = period !== 'day'
   const when = (ms?: number) => (ms ? new Date(ms).toLocaleString([], multiDay ? { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } : { hour: 'numeric', minute: '2-digit' }) : '')
 
   if (!all.length || (!scope.apps && !scope.categories)) return null
+  const selHit = blocked?.find((b) => b.key === hit) ?? blocked?.[0]
+  const openCtx = (it: Item, x: number, y: number) => {
+    flushSync(() => setCtx(it))
+    root.current?.querySelector('.row-ctx > .pop-wrap')?.dispatchEvent(new CustomEvent('gk-menu', { detail: { x, y } }))
+  }
+  if (!sheet) return (
+    <section className="where" ref={root} aria-label={readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}>
+      <div className="where-list">
+        <div className="where-bar">
+          <Seg<Mode> value={mode} label="Show" onChange={(m) => { setMode(m); setQ(null); if (m !== 'blocked') onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
+            items={[...(scope.apps ? [{ value: 'items' as const, label: 'Apps' }] : []), ...(scope.categories ? [{ value: 'categories' as const, label: 'Categories' }] : []), ...(!readOnly || blocked?.length ? [{ value: 'blocked' as const, label: 'Blocked' }] : [])]} />
+          {scope.apps && (
+            <>
+              <label className="field sm where-find">
+                <Icon name="search" />
+                {step && <button type="button" className="filter-chip state" onClick={onClearWorth} aria-label={`Only ${step.name}. Show everything`}><i style={{ background: step.color }} />{step.name}<Icon name="close" /></button>}
+                <input data-key="/" value={q ?? ''} placeholder={step ? '' : 'Search'} aria-label="Search titles, sites, channels" data-tip={q ? undefined : 'Titles, sites and channels (/)'}
+                  onChange={(e) => { setQ(e.target.value || null); if (e.target.value) setMode('items') }}
+                  onKeyDown={(e) => { if (e.key === 'Escape') { if (q) setQ(null); else e.currentTarget.blur() } else if (e.key === 'ArrowDown') { e.preventDefault(); root.current?.querySelector<HTMLElement>('.where-list .wl-row')?.focus() } }} />
+                {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
+              </label>
+              <IBtn icon="sort" label={sort === 'latest' ? 'Latest first. Show most time first' : 'Most time first. Show the latest first'} data-tip={sort === 'latest' ? 'Latest first' : 'Most time first'} className={cx(sort === 'latest' && 'on')} aria-pressed={sort === 'latest'}
+                disabled={mode !== 'items'} onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')} />
+            </>
+          )}
+        </div>
+        <div className="where-rows">
+          {mode === 'items' ? (
+            <div className="wl">
+              {!items.length && <div className="where-none">{query ? `“${query}” wasn’t seen in this period.` : 'Nothing here.'}</div>}
+              {shown.map((it) => (
+                <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}
+                  onContextMenu={(e) => { if (readOnly) return; e.preventDefault(); e.stopPropagation(); openCtx(it, e.clientX, e.clientY) }}
+                  onMouseEnter={() => onHover?.(it.key)} onMouseLeave={() => onHover?.(null)} onFocus={() => onHover?.(it.key)} onBlur={() => onHover?.(null)}>
+                  <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={20} />
+                  <span className="name"><span className="ellipsis">{it.label}</span><DeviceGlyphs item={it} devices={deviceMap} /></span>
+                  {sort === 'latest' ? <span className="last-at t-num">{when(it.lastAt)}</span>
+                    : <span className="bar"><i style={{ width: `${Math.max(1.5, (it.seconds / max) * 100)}%`, background: itemColor(it, rank.get(it.key) ?? -1, colorBy) }} /></span>}
+                  <span className="time t-num">{fmtDuration(it.seconds)}</span>
+                </button>
+              ))}
+            </div>
+          ) : mode === 'categories' ? (
+            <CategoryTree stats={stats} idx={idx} open={open} setOpen={setOpen} sel={sel} onSelect={onSelect} onHover={onHover} total={total} withItems={scope.apps} />
+          ) : (
+            <div className="wl">
+              {blocked && !blocked.length && <div className="where-none">Nothing was blocked.</div>}
+              {blocked?.map((b) => (
+                <button key={b.key} type="button" className={cx('wl-row', b.key === selHit?.key && 'on')} aria-pressed={b.key === selHit?.key} onClick={() => setHit(b.key)}>
+                  <Icon name="block" size={18} className="c-error" />
+                  <span className="name"><span className="ellipsis">{b.label}</span></span>
+                  <span className="last-at t-num">{when(b.last)}</span>
+                  <span className="time t-num">{b.n}×</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {ctx && <RowMenu it={ctx} />}
+      </div>
+      <div className="where-detail">
+        {mode === 'blocked' ? (selHit && <BlockedPane key={selHit.key} b={selHit} multiDay={multiDay} />)
+          : selItem ? <ItemPane key={selItem.key} it={selItem} total={total} color={paneColor(selItem, rank.get(selItem.key) ?? -1, colorBy)} onLocate={onLocate} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} view={view} setView={setView} />
+            : selCat && <CategoryPane key={selCat} id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} view={view} setView={setView} />}
+      </div>
+    </section>
+  )
   return (
     <div className="where">
       <div className="where-list">
-        {sheet ? (
-          <>
-            {/* Phones: the title and Apps / Categories on one line; under it one bar that never changes
-                place: the order on the left (it says which), search on the right, or the search field. */}
-            <div className="card-head where-head">
-              <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
-              {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); setQ(null); onSelect(null) }}
-                items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
-            </div>
-            {step && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
-            {scope.apps && mode === 'items' && (
-              <div className="where-bar">
-                {q === null ? (
-                  <>
-                    <button type="button" className="where-sort state" onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')}
-                      aria-label={sort === 'latest' ? 'Order: latest first. Tap for most time first.' : 'Order: most time first. Tap for latest first.'}>
-                      <Icon name="sort" size={20} />{sort === 'latest' ? 'Latest first' : 'Most time'}
-                    </button>
-                    <IBtn icon="search" label="Search" onClick={() => setQ('')} />
-                  </>
-                ) : (
-                  <div className="where-search">
-                    <Icon name="search" size={20} className="c-muted" />
-                    <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setMore(false) }} placeholder="Search titles, sites, channels…" aria-label="Search" onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />
-                    {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
-                    <IBtn icon="close" label="Close search" onClick={() => setQ(null)} />
-                  </div>
-                )}
+        {/* Phones: the title and Apps / Categories on one line; under it one bar that never changes
+            place: the order on the left (it says which), search on the right, or the search field. */}
+        <div className="card-head where-head">
+          <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
+          {scope.apps && scope.categories && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); setQ(null); onSelect(null) }}
+            items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
+        </div>
+        {step && <button type="button" className="filter-chip state where-filter" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
+        {scope.apps && mode === 'items' && (
+          <div className="where-bar">
+            {q === null ? (
+              <>
+                <button type="button" className="where-sort state" onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')}
+                  aria-label={sort === 'latest' ? 'Order: latest first. Tap for most time first.' : 'Order: most time first. Tap for latest first.'}>
+                  <Icon name="sort" size={20} />{sort === 'latest' ? 'Latest first' : 'Most time'}
+                </button>
+                <IBtn icon="search" label="Search" onClick={() => setQ('')} />
+              </>
+            ) : (
+              <div className="where-search">
+                <Icon name="search" size={20} className="c-muted" />
+                <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setMore(false) }} placeholder="Search titles, sites, channels…" aria-label="Search" onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />
+                {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
+                <IBtn icon="close" label="Close search" onClick={() => setQ(null)} />
               </div>
             )}
-          </>
-        ) : (<>
-        <div className="card-head">
-          <span className="t-tm">{readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}</span>
-          {step && <button type="button" className="filter-chip state" onClick={onClearWorth}><i style={{ background: step.color }} />{step.name}<Icon name="close" size={16} /></button>}
-          {scope.apps && scope.categories && q === null && <Seg<Mode> value={mode} onChange={(m) => { setMode(m); onSelect(m === 'categories' && firstCat && !sheet ? `cat:${firstCat}` : null) }}
-            items={[{ value: 'items', label: 'Apps' }, { value: 'categories', label: 'Categories' }]} />}
-          {scope.apps && mode === 'items' && (
-            <span className="where-tools">
-              <IBtn icon="sort" label={sort === 'latest' ? 'Order: latest first' : 'Order: most time first'} className={cx(sort === 'latest' && 'on')} onClick={() => setSort(sort === 'latest' ? 'time' : 'latest')} />
-              {q === null && <IBtn icon="search" label="Search" onClick={() => setQ('')} />}
-            </span>
-          )}
-        </div>
-        {q !== null && mode === 'items' && (
-          <div className="where-search">
-            <Icon name="search" size={20} className="c-muted" />
-            <input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setMore(false) }} placeholder="Search titles, sites, channels…" aria-label="Search" onKeyDown={(e) => e.key === 'Escape' && setQ(null)} />
-            {query && <span className="t-bs c-muted t-num">{fmtDuration(foundS)}</span>}
-            <IBtn icon="close" label="Close search" onClick={() => setQ(null)} />
           </div>
         )}
-        {sort === 'latest' && mode === 'items' && <span className="t-bs c-muted where-note">Latest first</span>}
-        </>)}
         {mode === 'items' ? (
           <div className="wl">
             {!items.length && <div className="t-bm c-muted" style={{ padding: 8 }}>{query ? `“${query}” wasn’t seen in this period.` : 'Nothing here.'}</div>}
@@ -165,21 +217,29 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
           <CategoryTree stats={stats} idx={idx} open={open} setOpen={setOpen} sel={sel} onSelect={onSelect} onHover={onHover} total={total} withItems={scope.apps} />
         )}
       </div>
-      {!sheet && (
-        <div className="where-detail">
-          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} devices={deviceMap} period={period} onLocate={onLocate} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} />
-            : selCat ? <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />
-              : <div className="t-bm c-muted" style={{ padding: 8 }}>Pick something on the left.</div>}
-        </div>
-      )}
-      {sheet && selItem ? <AppSheet key={selItem.key} it={selItem} onClose={() => onSelect(null)} /> : sheet && selCat && (
-        <Dialog className="sheet-detail" close onClose={() => onSelect(null)}
-          title={selItem ? <span className="row gap-12"><AppMark label={selItem.label} domain={selItem.domain} app={selItem.app} web={selItem.source === 'web'} size={32} /><span className="ellipsis">{selItem.label}</span></span>
-            : idx.byId.get(selCat!)?.name ?? 'Not sorted'}>
-          {selItem ? <ItemDetail key={selItem.key} it={selItem} total={total} devices={deviceMap} period={period} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} />
-            : <CategoryDetail id={selCat!} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />}
+      {selItem ? <AppSheet key={selItem.key} it={selItem} onClose={() => onSelect(null)} /> : selCat && (
+        <Dialog className="sheet-detail" close onClose={() => onSelect(null)} title={idx.byId.get(selCat)?.name ?? 'Not sorted'}>
+          <CategoryDetail id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} period={period} />
         </Dialog>
       )}
+    </div>
+  )
+}
+
+/** The pane's chart in the item's own colour on the timeline; what has none there is in the accent. */
+const paneColor = (it: Item, rank: number, by: ColorBy) => (by === 'apps' && rank >= TOP_COLORS ? 'var(--primary)' : itemColor(it, rank, by))
+
+/** Right-click on a row: what can be done with it, at the pointer (opened by the gk-menu event). */
+function RowMenu({ it }: { it: Item }) {
+  const { deviceMap } = useLens()
+  const { block } = appRules(it, deviceMap)
+  return (
+    <div className="row-ctx">
+      <MoreMenu label={it.label}>
+        <span className="menu-label ellipsis">{it.label}</span>
+        {it.source === 'web' && it.domain && <a role="menuitem" className="menu-item" href={`https://${it.domain}`} target="_blank" rel="noreferrer"><Icon name="open" />Open site</a>}
+        {block ? <BlockItems rule={block} label={it.label} /> : <button type="button" role="menuitem" className="menu-item" disabled><Icon name="block" />Can’t be blocked on its own</button>}
+      </MoreMenu>
     </div>
   )
 }
@@ -226,91 +286,12 @@ export function appRules(it: Item, devices: Map<string, Device>): { exe: string 
   return { exe, block }
 }
 
-/**
- * Computers: the picked app or site in the right-hand pane. The phone's app detail (F-009) in a pane: how
- * it compares with a usual same weekday, its sessions and peak hours, its limit, its last 7 and 30 days and
- * its daily pattern; then the desktop's own Block menu, "Count in the background" and what's inside it
- * (hover one to see it on the timeline). Its category changes right here, the pane turning into the list
- * (Back or Esc returns), and saves at once. A partner's only reads.
- */
-type PaneStep = 'app' | 'category'
-type PaneView = 'week' | 'month' | 'pattern'
-const PANE_VIEWS: { value: PaneView; label: string }[] = [{ value: 'week', label: '7 days' }, { value: 'month', label: '30 days' }, { value: 'pattern', label: 'Pattern' }]
-
-function ItemDetail({ it, total, devices, period, onLocate, readOnly, latest }: { it: Item; total: number; devices: Map<string, Device>; period: string; onLocate?: (l: Locate | null) => void; readOnly?: boolean; latest?: (ms?: number) => string }) {
-  const per = useContext(DashPeriod)!
-  const a = useAppData(it)
-  const act = useSheetActions()
-  const [step, setStep] = useState<PaneStep>('app')
-  const [view, setView] = useState<PaneView>('week')
-  // An Inside row's sessions (a dialog over the dashboard).
-  const [when, setWhen] = useState<InsideOpen | null>(null)
-  const head = useRef<HTMLHeadingElement>(null)
-  const pill = useRef<HTMLDivElement>(null)
-  const wasStep = useRef(false)
-  const byMachine = new Map<string, number>()
-  for (const [id, s] of it.devices) { const m = machineOf(id, devices); byMachine.set(m, (byMachine.get(m) ?? 0) + s) }
-  const { exe, block } = appRules(it, devices)
-  const back = useCallback(() => setStep('app'), [])
-  useEsc(back, step !== 'app')
-  // The step's heading takes focus; coming back, the category chip does.
-  useEffect(() => {
-    if (step !== 'app') { head.current?.focus(); wasStep.current = true }
-    else if (wasStep.current) { pill.current?.querySelector('button')?.focus(); wasStep.current = false }
-  }, [step])
-  // Leaving the item (or the whole detail) stops showing where something was.
-  useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (step !== 'app') return (
-    <div className="detail apd-pane">
-      <div className="pane-step">
-        <IBtn icon="back" label="Back" onClick={back} />
-        <h3 className="t-tm grow ellipsis" tabIndex={-1} ref={head}>{`Category of ${it.label}`}</h3>
-      </div>
-      <CategoryStep it={it} act={act} onDone={() => setStep('app')} />
-    </div>
-  )
-  const usual = per.span === 'day' && a.usual ? usualLine(a, per.start === per.today) : null
-  return (
-    <div className="detail apd-pane" onMouseLeave={() => onLocate?.(null)}>
-      <div className="detail-head">
-        <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={44} />
-        <div className="col grow" style={{ minWidth: 0 }}>
-          <span className="t-tl ellipsis">{it.label}</span>
-          <span className="t-bm c-muted">{fmtDuration(it.seconds)} · {Math.round((it.seconds / total) * 100)}% of the {period}</span>
-          {usual && <span className="t-bm pane-usual">{usual}</span>}
-        </div>
-        {it.source === 'web' && it.domain && <a className="ibtn state sm" href={`https://${it.domain}`} target="_blank" rel="noreferrer" aria-label={`Open ${it.domain}`} data-tip="Open site"><Icon name="open" /></a>}
-      </div>
-      <div className="detail-meta" ref={pill}>
-        <CatChip it={it} onOpen={readOnly ? undefined : () => setStep('category')} />
-        {block && !readOnly && <BlockMenu rule={block} label={it.label} />}
-        {byMachine.size > 1 && [...byMachine.entries()].sort((x, y) => y[1] - x[1]).map(([id, s]) => (
-          <span key={id} className="dev-pill"><Icon name={deviceIcon(devices.get(id)?.kind)} size={14} />{shortDevice(devices.get(id))} {fmtDuration(s)}</span>
-        ))}
-      </div>
-      {a.loading ? <div className="skeleton pane-skel" /> : (
-        <>
-          <Tiles a={a} />
-          {!readOnly && <Limit it={it} a={a} act={act} add={false} />}
-          <section className="apd-sec card pane-chart">
-            <Seg<PaneView> full value={view} onChange={setView} items={PANE_VIEWS} />
-            <div className="apd-chart">
-              {view === 'pattern' ? <Pattern a={a} /> : <Bars key={view} a={a} n={view === 'week' ? 7 : 30} pointer />}
-            </div>
-          </section>
-        </>
-      )}
-      {exe && !readOnly && <BackgroundChoice app={exe} name={it.label} />}
-      <ItemInside it={it} latest={latest} onLocate={onLocate} onOpen={setWhen} />
-      {when && <InsideWhenDialog it={it} open={when} a={a} view={per.span === 'day' ? 'day' : view} canDay={per.span === 'day'} onClose={() => setWhen(null)} />}
-    </div>
-  )
-}
-
 /** What happened inside an app or site: its pages (YouTube, Reddit…) or window titles. A partner's only if they share titles. */
-export function ItemInside({ it, latest, onLocate, onOpen }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void
+export function ItemInside({ it, latest, onLocate, onOpen, head, limit = 10 }: { it: Item; latest?: (ms?: number) => string; onLocate?: (l: Locate | null) => void
   /** A row opens when it was used (activity/InsideWhen.tsx). */
-  onOpen?: (o: InsideOpen) => void }) {
+  onOpen?: (o: InsideOpen) => void
+  /** Computers: a heading over the titles, and how many show before "N more". */
+  head?: string; limit?: number }) {
   const { scope } = useLens()
   const [allTitles, setAllTitles] = useState(false)
   const site = it.pages?.length ? socialSite(it.domain) ?? (it.source === 'app' ? appSiteOf(it.app, isPhoneBrowser(it.app)) : null) : null
@@ -321,9 +302,10 @@ export function ItemInside({ it, latest, onLocate, onOpen }: { it: Item; latest?
   const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <>
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={10} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={limit} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
-          {(allTitles ? titles.slice(0, 80) : titles.slice(0, 10)).map(([t, s]) => (
+          {head && <div className="where-h"><h3>{head}</h3></div>}
+          {(allTitles ? titles.slice(0, 200) : titles.slice(0, limit)).map(([t, s]) => (
             <button key={t} type="button" className="tt state" {...locate(it.spans?.get(t))} disabled={!onOpen}
               onClick={() => onOpen?.({ ref: { kind: 'title', title: t }, label: t, sub: it.label })}>
               <span className="ellipsis" title={t}>{t}</span>
@@ -331,7 +313,7 @@ export function ItemInside({ it, latest, onLocate, onOpen }: { it: Item; latest?
               <span className="bar"><i style={{ width: `${Math.max(1.5, (s / tmax) * 100)}%` }} /></span>
             </button>
           ))}
-          {titles.length > 10 && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - 10} more`}</button>}
+          {titles.length > limit && <button type="button" className="wl-more" onClick={() => setAllTitles(!allTitles)}>{allTitles ? 'Fewer' : `${titles.length - limit} more`}</button>}
         </div>
       ) : null}
     </>
@@ -389,7 +371,7 @@ function CategoryTree({ stats, idx, open, setOpen, sel, onSelect, onHover, total
   return <div className="wl ct">{rows}</div>
 }
 
-/** A category: how much, how it's rated, and what's in it, broken down. Edit it from here. */
+/** Phones: a category in a sheet: how much, how it's rated, and what's in it, broken down. Edit it from here. */
 function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { id: string; stats: DayStats; idx: CategoryIndex; onPick: (key: string) => void; readOnly?: boolean; total: number; period: string }) {
   const nav = useNavigate()
   const { scope } = useLens()
@@ -401,15 +383,13 @@ function CategoryDetail({ id, stats, idx, onPick, readOnly, total, period }: { i
   const band = bandOf(ratingOf(id, idx))
   const subs = isU ? [] : (idx.children.get(id) ?? []).map((c) => ({ c, s: stats.byCategory.get(c.id) ?? 0 })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s)
   const max = Math.max(list[0]?.seconds ?? 0, subs[0]?.s ?? 0, 1)
-  // Rating colours never colour text: computers say the word plainly (the phone's sheet is left as it is).
-  const phone = useNarrow()
   return (
     <div className="detail">
       <div className="detail-head">
         <span className="appmark" style={{ width: 44, height: 44, borderRadius: 12 }}><span className="cat-dot" style={{ width: 16, height: 16, background: cat?.color ?? 'var(--outline-variant)' }} /></span>
         <div className="col grow" style={{ minWidth: 0 }}>
           <span className="t-tl ellipsis">{cat?.name ?? 'Not sorted'}</span>
-          <span className="t-bm c-muted">{fmtDuration(s)} · {Math.round((s / (total || 1)) * 100)}% of the {period} · <span style={phone ? { color: band.color } : undefined}>{band.name}</span></span>
+          <span className="t-bm c-muted">{fmtDuration(s)} · {Math.round((s / (total || 1)) * 100)}% of the {period} · <span style={{ color: band.color }}>{band.name}</span></span>
         </div>
         {!isU && !readOnly && <Btn kind="tonal" icon="edit" onClick={() => nav(`/categories/${id}`)}>Edit</Btn>}
       </div>

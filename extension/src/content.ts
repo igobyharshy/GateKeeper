@@ -6,6 +6,8 @@
 import { WEB_APP_URL } from '../../shared/sbrest'
 import { initYouTube, videoMeta } from './youtube'
 import { initReddit, redditPage } from './reddit'
+import { initFlowChip } from './flowChip'
+import { startFeedCount } from './feedCount'
 
 declare const chrome: any
 
@@ -13,7 +15,10 @@ declare const chrome: any
 if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '127.0.0.1' || location.hostname === 'localhost') {
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data?.type === 'gatekeeper:block-sets-changed') chrome.runtime.sendMessage({ t: 'sync' }).catch(() => {})
+    // The dashboard asks whether this browser has Gatekeeper (its health card): say so.
+    if (e.source === window && e.data?.type === 'gatekeeper:extension-ping') window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
   })
+  window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
 }
 
 // Firefox for Android: say when this page leaves the screen (another app, screen off, another tab)
@@ -24,6 +29,9 @@ if (/Android/.test(navigator.userAgent) && window === window.top) {
   window.addEventListener('pageshow', vis)
   if (document.visibilityState === 'hidden') vis()
 }
+
+// The flow timer on sites with a daily allowance (not on the dashboard itself, nor on Android, which has its own).
+if (location.origin !== new URL(WEB_APP_URL).origin && !/Android/.test(navigator.userAgent)) initFlowChip()
 
 const isYouTube = /(^|\.)youtube\.com$/.test(location.hostname)
 // Hide blocked channels' videos everywhere on YouTube, and put a ✕ beside every channel name.
@@ -205,6 +213,7 @@ async function send() {
   lastSent = key
   try {
     const r = await chrome.runtime.sendMessage({ t: 'page', info: sent })
+    if (r?.countFeed) startFeedCount()
     if (r && r.needYtCategory && !needYtCategory) {
       needYtCategory = true
       lastSent = ''

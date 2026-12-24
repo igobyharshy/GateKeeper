@@ -19,7 +19,7 @@ with sync_playwright() as p:
     st["usage_events"] = F["events"]; st["usage_rows"] = F["usage_rows"]
     ctx = b.new_context(viewport={"width": 412, "height": H}, timezone_id="Asia/Calcutta", device_scale_factor=2, has_touch=True, reduced_motion="reduce" if reduced else "no-preference")
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", "true"))
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true"))
     pg = ctx.new_page(); pg.goto(BASE + path + "?embed=android"); pg.wait_for_timeout(1800)
     pg.locator(".tl2").scroll_into_view_if_needed()
     frames = []

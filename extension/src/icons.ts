@@ -16,6 +16,7 @@ const P: Record<string, string> = {
   person: 'M12 6c1.1 0 2 .9 2 2s-.9 2-2 2-2-.9-2-2 .9-2 2-2m0 10c2.7 0 5.8 1.29 6 2H6c.23-.72 3.31-2 6-2m0-12C9.79 4 8 5.79 8 8s1.79 4 4 4 4-1.79 4-4-1.79-4-4-4m0 10c-2.67 0-8 1.34-8 4v3h16v-3c0-2.66-5.33-4-8-4',
   chev: 'M16.59 8.59 12 13.17 7.41 8.59 6 10l6 6 6-6z',
   add: 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z',
+  close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
   check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
 }
 
@@ -30,7 +31,17 @@ export function fmt(seconds: number): string {
   const m = Math.round(seconds / 60)
   if (m < 1) return seconds > 0 ? '<1m' : '0m'
   const h = Math.floor(m / 60)
-  return h ? `${h}h ${m % 60}m` : `${m}m`
+  return h ? (m % 60 ? `${h}h ${m % 60}m` : `${h}h`) : `${m}m`
+}
+
+/** "Opens again at 4:00 PM", "… tomorrow at 12:00 AM", "… Friday at 9:00 AM"; null = while the profile is on. */
+export function opensAgain(until: number | null): string {
+  if (until == null) return 'Blocked whenever this profile is on'
+  const d = new Date(until)
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const diff = Math.round((day(d) - day(new Date())) / 86_400_000)
+  const when = diff <= 0 ? '' : diff === 1 ? 'tomorrow ' : `${d.toLocaleDateString([], { weekday: 'long' })} `
+  return `Opens again ${when}at ${d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
 }
 
 export function esc(s: string): string {

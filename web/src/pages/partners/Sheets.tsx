@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Scope } from '../../lens'
 import { LEVELS, shareApi } from '../../share'
+import { FormRow } from '../../blocking/DeskForm'
 import { Icon } from '../../ui/Icon'
-import { Btn, Dialog, Field, cx } from '../../ui/kit'
+import { Btn, Dialog, Field, cx, useNarrow } from '../../ui/kit'
 import { CopyNote, LevelPicker, LinkBox, SendButtons, useLinkActions, type LinkState } from './controls'
 import { A } from './copy'
 import { refreshShares, useScopeSaver } from './data'
@@ -16,6 +17,12 @@ const noop = () => undefined
 /** What holds a sheet's content: a bottom sheet on a phone (the default), the side pane on a computer (PartnersDesktop). */
 export type Frame = (p: { title: string; onClose: () => void; actions?: ReactNode; children: ReactNode; full?: boolean; close?: boolean; className?: string }) => ReactNode
 const SheetFrame: Frame = (p) => <Dialog {...p} />
+
+/** One part of a sheet: a small heading over it on a phone (none when it's [plain]), a form row in the pane on a computer. */
+function Part({ label, plain, children }: { label: string; plain?: boolean; children: ReactNode }) {
+  if (!useNarrow()) return <FormRow label={label}>{children}</FormRow>
+  return <>{!plain && <h3 className="pp-sub-head">{label}</h3>}{children}</>
+}
 
 /** What was made and whether anyone has the link yet. Closing a link nobody got removes it. */
 function useDraftLink(kind: 'give' | 'ask') {
@@ -78,15 +85,14 @@ export function ShareSheet({ onClose, frame: F = SheetFrame }: { onClose: () => 
     // Opens at its full height, so picking parts never makes it jump.
     <F title={A.link.shareTitle} full close className="pp-sheet" onClose={dismiss}
       actions={<SendButtons actions={actions} disabled={status !== 'ready'} onResult={keepSent(draft, onClose)} />}>
-      <LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} />
+      <Part label={A.link.link} plain><LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} /></Part>
       {status !== 'error' && (
-        <>
-          <h3 className="pp-sub-head">{A.link.whatTheySee}</h3>
+        <Part label={A.link.whatTheySee}>
           <div className={cx(status === 'making' && 'pp-off')} inert={status === 'making'}>
             <LevelPicker value={scope} onChange={setScope} label={A.link.whatTheySee} />
           </div>
           <p className="t-bm pp-note pp-disclosure">{A.disclosure.mine(scope)}</p>
-        </>
+        </Part>
       )}
     </F>
   )
@@ -101,7 +107,7 @@ export function AskSheet({ onClose, frame: F = SheetFrame }: { onClose: () => vo
     <F title={A.link.askTitle} close className="pp-sheet" onClose={dismiss}
       actions={<SendButtons actions={actions} disabled={draft.state.status !== 'ready'} onResult={keepSent(draft, onClose)} />}>
       <p className="t-bm pp-note">{A.link.askIncludes}</p>
-      <LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} />
+      <Part label={A.link.link} plain><LinkBox state={draft.state} onRetry={() => void draft.make()} copyFailed={actions.copyFailed} /></Part>
     </F>
   )
 }
@@ -110,6 +116,7 @@ type CodeState = 'idle' | 'checking' | 'wrong' | 'own' | 'network'
 
 /** A code or a pasted link: checked as soon as it is complete, no Continue. */
 export function CodeSheet({ own, onFound, onClose, frame: F = SheetFrame }: { own: Waiting[]; onFound: (code: string, info: PeekResult) => void; onClose: () => void; frame?: Frame }) {
+  const narrow = useNarrow()
   const [typed, setTyped] = useState('')
   const [attempt, setAttempt] = useState(0)
   const [state, setState] = useState<CodeState>('idle')
@@ -135,8 +142,9 @@ export function CodeSheet({ own, onFound, onClose, frame: F = SheetFrame }: { ow
   const message = { idle: A.code.hint, checking: A.code.checking, wrong: A.code.wrong, own: A.code.own, network: A.errors.checkCode }[state]
   return (
     <F title={A.code.title} close className="pp-sheet" onClose={onClose}>
+      <Part label={A.code.field} plain>
       <div className="col gap-8 pp-code-entry" ref={wrap}>
-        <Field label={A.code.field} value={typed} onChange={setTyped} mono error={state === 'wrong'} />
+        <Field label={narrow ? A.code.field : undefined} aria-label={A.code.field} value={typed} onChange={setTyped} mono error={state === 'wrong'} />
         <span className={cx('t-bs pp-field-help', state === 'wrong' ? 'c-error' : 'c-muted')} aria-live="polite">{message}</span>
         {/* The room for what a result adds (Try again, or Copy and Send link) is there from the start: nothing moves. */}
         <div className="pp-code-result">
@@ -145,21 +153,23 @@ export function CodeSheet({ own, onFound, onClose, frame: F = SheetFrame }: { ow
         </div>
         <CopyNote failed={state === 'own' && actions.copyFailed} />
       </div>
+      </Part>
     </F>
   )
 }
 
 /** A link of mine nobody has opened: copy or send it again, or cancel it. */
 export function WaitingSheet({ w, onClose, onCancel, frame: F = SheetFrame }: { w: Waiting; onClose: () => void; onCancel: (w: Waiting) => void; frame?: Frame }) {
+  const narrow = useNarrow()
   const actions = useLinkActions(w.dir === 'share' ? A.link.shareMessage : A.link.askMessage, w.code)
   const line = A.waiting.line(when(w.at), daysLeft(w.at)) + (w.scope ? ` · ${A.waiting.shares(levelKey(w.scope)).toLowerCase()}` : '')
   return (
     <F title={w.dir === 'share' ? A.waiting.share : A.waiting.ask} close className="pp-sheet" onClose={onClose}
-      actions={<SendButtons actions={actions} onResult={(r) => r === 'shared' && onClose()} />}>
+      actions={<><SendButtons actions={actions} onResult={(r) => r === 'shared' && onClose()} />{!narrow && <Btn kind="outlined" className="danger" onClick={() => onCancel(w)}>{A.waiting.cancel}</Btn>}</>}>
       <p className="t-bm c-muted pp-note">{line}</p>
-      <LinkBox state={{ status: 'ready', code: w.code }} onRetry={noop} copyFailed={actions.copyFailed} />
-      <div className="pp-list"><div className="pp-row one danger"><button type="button" className="pp-row-main" onClick={() => onCancel(w)}>
-        <span className="pp-row-lead"><Icon name="close" /></span><span className="pp-row-title">{A.waiting.cancel}</span></button></div></div>
+      <Part label={A.link.link} plain><LinkBox state={{ status: 'ready', code: w.code }} onRetry={noop} copyFailed={actions.copyFailed} /></Part>
+      {narrow && <div className="pp-list"><div className="pp-row one danger"><button type="button" className="pp-row-main" onClick={() => onCancel(w)}>
+        <span className="pp-row-lead"><Icon name="close" /></span><span className="pp-row-title">{A.waiting.cancel}</span></button></div></div>}
     </F>
   )
 }

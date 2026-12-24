@@ -1,10 +1,10 @@
 // /join/:code on a phone: what the link is, and accept or not now. Accepting is the consent.
 import { useEffect, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { LEVELS, fullScope, shareApi } from '../../share'
 import { useStore } from '../../store'
-import { Btn, TopBar, useBack, useNarrow } from '../../ui/kit'
 import { Icon } from '../../ui/Icon'
+import { Btn, PageBody, TopBar, useBack, useNarrow } from '../../ui/kit'
 import { haptic } from '../../ui/haptic'
 import { Avatar, CopyNote, Hello, JoinSkeleton, LevelPicker, SendButtons, useLinkActions } from './controls'
 import { A } from './copy'
@@ -60,14 +60,15 @@ export function JoinPhone() {
 
   // A computer: the same page, centred, under a crumb back to Partners (the phone's bar is a phone part).
   const narrow = useNarrow()
-  const header = narrow ? <TopBar title={A.incoming.bar} back={back} /> : (
-    <div className="partner-bar ppd-crumb">
-      <button type="button" className="back state" onClick={back}><Icon name="back" size={18} />{A.page}</button>
-      <Icon name="chevRight" size={16} className="c-faint" />
-      <h1 className="t-ts">{A.incoming.bar}</h1>
-    </div>
-  )
-  const page = (body: ReactNode) => (narrow ? body : <div className="ppd-join">{body}</div>)
+  const header = narrow && <TopBar title={A.incoming.bar} back={back} />
+  const page = (body: ReactNode) => (narrow ? body : (
+    <>
+      <div className="page-head v2">
+        <div className="title crumbs"><Link to="/partners">{A.page}</Link><Icon name="chevRight" /><h1 className="t-hl">{A.incoming.bar}</h1></div>
+      </div>
+      <PageBody><div className="ppd-join">{body}</div></PageBody>
+    </>
+  ))
   if (peek.status === 'dead') {
     return page(<div className="pp-root">{header}<Hello icon="link" title={A.incoming.dead} line={A.incoming.deadLine}><Btn kind="tonal" onClick={toList}>{A.incoming.back}</Btn></Hello></div>)
   }

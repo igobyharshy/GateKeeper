@@ -34,7 +34,7 @@ def page_for(b, url, fx="normal", width=360, dark=False):
     st["usage_rows"] = F["usage_rows"]
     ctx = b.new_context(viewport={"width": width, "height": 915}, timezone_id="Asia/Calcutta", has_touch=True)
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
-    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", "true"))
+    ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true"))
     p = ctx.new_page()
     p.goto(url + ("&" if "?" in url else "?") + "embed=android")
     p.wait_for_timeout(1800)

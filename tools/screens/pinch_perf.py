@@ -60,7 +60,7 @@ with sync_playwright() as p:
         st["usage_events"] = FX["events"]
         ctx = b.new_context(viewport={"width": 412, "height": 915}, timezone_id="Asia/Calcutta", device_scale_factor=2, has_touch=True, is_mobile=True)
         ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(st))
-        ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("light"), "true", "true"))
+        ctx.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("light"), "true", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true"))
         page = ctx.new_page()
         page.goto(BASE + path + ("&" if "?" in path else "?") + "embed=android")
         page.wait_for_timeout(2000)

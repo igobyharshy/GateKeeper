@@ -12,7 +12,10 @@
  */
 import { evaluate, usageKey, pruneUsage } from '../../shared/engine'
 import { normalizeBlockConfig, type BlockSet } from '../../shared/model'
+import { anyRuleMatches, describeRule } from '../../shared/rules'
 import { browserOfWindow } from '../../shared/stats'
+import { countWords, registerOpen, type CountHit } from '../../shared/limits'
+import { quickMatch, type QuickBlock } from '../../shared/quickBlocks'
 
 export interface AppWindow {
   /** Native window handle (opaque). */
@@ -28,10 +31,25 @@ export interface AppWindow {
 
 export interface InUse { app: string; appName: string; title: string }
 
+/** What the block window says about an app it just closed: the profile, the rule that matched, and when. */
+export interface Blocked {
+  app: string
+  appName: string
+  setName: string
+  /** The App rule that matched, in the dashboard's words. */
+  rule: string
+  allowanceMinutes: number
+  usedS: number
+  /** When it opens again (ms); null = whenever the profile is on. */
+  until: number | null
+}
+
 export interface Action {
   close: AppWindow[]
   end: { pid: number; app: string; appName: string }[]
   notices: { key: string; title: string; body: string }[]
+  /** Apps closed in this check, one entry each (for the block window). */
+  blocked: Blocked[]
 }
 
 /** Never closed, whatever a rule says. */
@@ -61,6 +79,9 @@ export class Blocker {
   /** Processes asked to close: when, so they can be ended if they don't. */
   private asked = new Map<number, number>()
   private told = new Set<string>()
+  /** Opens a day: when each profile was last in front, and apps refused an open (closed for a moment). */
+  private lastIn: Record<string, number> = {}
+  private refused = new Map<string, { hit: CountHit; at: number }>()
 
   constructor(usage: Record<string, number> = {}, private opts = { graceMs: 8000, warnS: 5 * 60 }) {
     this.usage = usage
@@ -79,19 +100,60 @@ export class Blocker {
     return changed
   }
 
+  /**
+   * Opens a day: the app in front this poll. Coming to a profile's app after more than a minute away
+   * is an open; once the profile's opens are used, that open is refused (the app closes, the block
+   * window says why). Counts live in [usage] as "id#opens@start". True when something was counted.
+   */
+  opened(sets: BlockSet[], fg: InUse | null, now: Date): boolean {
+    if (!fg || protectedApp(fg.app)) return false
+    const live = appSets(sets).filter((s) => (s.config.phone?.opens ?? 0) > 0)
+    if (!live.length) return false
+    const before = JSON.stringify(this.usage)
+    const hit = registerOpen(live, subject(fg), this.usage, this.lastIn, now)
+    if (hit) this.refused.set(fg.app, { hit, at: now.getTime() })
+    return JSON.stringify(this.usage) !== before
+  }
+
   /** What to do about the windows open right now. */
-  check(sets: BlockSet[], wins: AppWindow[], now: Date): Action {
-    const act: Action = { close: [], end: [], notices: [] }
+  check(sets: BlockSet[], wins: AppWindow[], now: Date, quick: QuickBlock[] = []): Action {
+    const act: Action = { close: [], end: [], notices: [], blocked: [] }
     const live = appSets(sets)
-    if (!live.length) return act
+    if (!live.length && !quick.some((x) => x.kind === 'app' && x.until > now.getTime())) return act
     const t = now.getTime()
     const blockedApps = new Map<string, string>()
+    for (const [app, r] of [...this.refused]) if (t - r.at > 15_000) this.refused.delete(app)
     for (const w of wins) {
       if (protectedApp(w.app)) continue
+      // Blocked for now (a quick block from any device).
+      const qb = quickMatch(quick, { app: w.app }, t)
+      if (qb) {
+        blockedApps.set(w.app, 'Blocked for now')
+        if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
+          act.blocked.push({ app: w.app, appName: w.appName, setName: 'Blocked for now', rule: 'You chose to block it for a while', allowanceMinutes: 0, usedS: 0, until: qb.until })
+        }
+        if (w.visible) act.close.push(w)
+        if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)
+        continue
+      }
+      const r = this.refused.get(w.app)
+      if (r) {
+        blockedApps.set(w.app, r.hit.set.name)
+        if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
+          act.blocked.push({ app: w.app, appName: w.appName, setName: r.hit.set.name, rule: countWords(r.hit), allowanceMinutes: 0, usedS: 0, until: r.hit.until })
+        }
+        if (w.visible) act.close.push(w)
+        if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)
+        continue
+      }
       const v = evaluate(live, subject(w), this.usage, now)
       const hit = v.find((x) => x.blocked)
       if (hit) {
         blockedApps.set(w.app, hit.set.name)
+        if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
+          const rule = anyRuleMatches(hit.config.block, subject(w))
+          act.blocked.push({ app: w.app, appName: w.appName, setName: hit.set.name, rule: rule ? describeRule(rule) : '', allowanceMinutes: hit.config.allowanceMinutes, usedS: hit.usedS, until: hit.until })
+        }
         if (w.visible) act.close.push(w)
         if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)
         continue

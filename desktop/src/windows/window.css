@@ -1,0 +1,43 @@
+/* The Windows app's own small windows (block window, pause, check), drawn as the computer's dialogs are: an icon and
+   text from the top left, the reasons as a table, the buttons in a strip along the bottom. Each window is as tall as
+   what's in it (window.ts › fit). On the dashboard's tokens, with pc-tokens.css and pc-small.css in front. */
+html, body { height: auto; margin: 0; }
+body { overflow: hidden; user-select: none; }
+main { display: flex; flex-direction: column; box-sizing: border-box; }
+svg.icon { fill: currentColor; }
+
+.body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 0 12px; padding: 20px 20px 18px 16px; }
+.body > * { grid-column: 2; }
+.mark { grid-column: 1; grid-row: 1 / span 2; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--primary-container); color: var(--on-primary-container); }
+.mark svg { width: 18px; height: 18px; }
+h1 { margin: 0; padding: 4px 0; font: var(--t-title-l); color: var(--on-surface); overflow-wrap: anywhere; text-wrap: pretty; }
+.sub { margin: 0; font: var(--t-body-m); color: var(--on-surface-variant); text-wrap: pretty; }
+.why { --why-lab: 96px; margin-top: 10px; }
+.why > div:last-child { padding-bottom: 0; }
+.err { margin: 10px 0 0; font: var(--t-body-m); color: var(--error); }
+.err:empty { display: none; }
+
+.acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--pc-line); background: var(--pc-frame); }
+.acts > .push { margin-right: auto; }
+.acts .btn.outlined { background: var(--pc-sheet); }
+.acts .split { gap: 0; }
+.acts .split > .btn:last-child { margin-left: -1px; }
+[data-theme='dark'] .acts { background: var(--pc-sunk); }
+
+/* The pause: Continue is its own progress bar, as on the dashboard. */
+.go { position: relative; overflow: hidden; min-width: 116px; }
+.go .fill { position: absolute; inset: 0; background: var(--primary); opacity: 0.16; transform-origin: left; animation: fill linear forwards; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .go .fill { display: none; } }
+
+/* The check: a notification's buttons, two by two, in the corner. */
+.acts.grid { display: grid; grid-template-columns: 1fr 1fr; }
+.acts.grid .btn { justify-content: center; min-width: 0; padding: 0 8px; }
+
+/* The timer chip: a pill in the flow colour on a transparent window. */
+body.chip-page { background: transparent; }
+body.chip-page main { display: block; padding: 4px; }
+.chip-timer { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: var(--md-sys-shape-corner-full);
+  background: var(--flow, #00b062); color: var(--on-flow, #fff); transition: background-color 600ms linear, color 600ms linear;
+  font: var(--t-label-l); font-variant-numeric: tabular-nums; cursor: grab; box-shadow: var(--md-sys-elevation-level1); white-space: nowrap; }
+.chip-timer:active { cursor: grabbing; }

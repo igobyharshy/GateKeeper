@@ -23,13 +23,19 @@ import com.igobyharshy.gatekeeper.model.SectionRule
  */
 object LockedMerge {
     const val HIDE_ID = "hide-distractions"
+    /** Quick blocks' profiles: "quick:<end ms>:<kind>:<app or site>" (see ProfileSync.quickProfiles). */
+    const val QUICK_PREFIX = "quick:"
+
+    /** A quick block whose end has passed: dropped by any sync, locked or not. */
+    fun quickEnded(id: String, now: Long): Boolean =
+        id.startsWith(QUICK_PREFIX) && (id.removePrefix(QUICK_PREFIX).substringBefore(':').toLongOrNull() ?: 0L) <= now
 
     /** The state after a sync read [sets] (the account's profiles), [hide] (Hide distractions) and [adult]. */
     fun applyPull(st: AppState, sets: List<Profile>, hide: Profile?, adult: Boolean, now: Long = System.currentTimeMillis()): AppState {
         val incoming = sets + listOfNotNull(hide)
         // Locked: only more blocking. Unlocked, or unlocked for a while: the account as it is.
         val locked = st.strict.isLocked(now)
-        val profiles = if (locked) keepWhileLocked(st.profiles, incoming, now) else incoming
+        val profiles = if (locked) keepWhileLocked(st.profiles.filterNot { quickEnded(it.id, now) }, incoming, now) else incoming
         return st.copy(profiles = profiles, adult = adult || (locked && st.adult))
     }
 

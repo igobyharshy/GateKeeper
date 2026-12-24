@@ -33,7 +33,7 @@ def context(b, w=412, h=915, dark=False, reduced=False):
     c = b.new_context(viewport={"width": w, "height": h}, timezone_id="Asia/Calcutta", device_scale_factor=2, is_mobile=True, has_touch=True,
                       reduced_motion="reduce" if reduced else "no-preference")
     c.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
-    c.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", "true"))
+    c.add_init_script(INIT % (NOW_MS, "true", json.dumps(SESSION), json.dumps("dark" if dark else "light"), "true", json.dumps("00000000-0000-0000-0000-00000000000f"), "false", "false", "true"))
     return c
 
 def open_page(c, path, base=PREVIEW, wait=1800):

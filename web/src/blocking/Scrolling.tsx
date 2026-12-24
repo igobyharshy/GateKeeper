@@ -1,13 +1,12 @@
 // While you scroll (Build 47; Build 50 moved scroll limits into profiles as "Scrolls a day"): the top
 // of the phone's Blocking page, right under Strict Mode. The flow timer, the check every 30 minutes,
-// and a row for each app blocked from the timer or the check, to unblock it. All of it is this phone's
+// (apps blocked from the timer or the check are listed under Blocked for now, blocking/QuickBlocks.tsx). All of it is this phone's
 // own (app/…/focus/FocusPrefs.kt), read and written through the app's bridge (GatekeeperAndroid.getFocus
 // / setFocus); nothing here syncs. While Strict Mode is locked only stricter changes stick.
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '../ui/Icon'
-import { AppMark } from '../ui/AppMark'
-import { Btn, Dialog, Seg, Switch } from '../ui/kit'
+import { Dialog, Seg, Switch } from '../ui/kit'
 import { haptic } from '../ui/haptic'
 import { timerStatus, useFloatingTimer } from '../settings/FloatingTimer'
 
@@ -52,7 +51,6 @@ export function ScrollSection() {
   // An app too old to have it: the section waits for the update instead of showing what it can't do.
   if (!f) return null
   const set = (patch: object) => { haptic('tick'); focus.set(patch) }
-  const blocked = f.apps.filter((a) => a.untilWords)
   return (
     <section className="col scroll-sec" aria-labelledby="scroll-h">
       <div className="sec-head"><h2 id="scroll-h">While you scroll</h2></div>
@@ -77,15 +75,6 @@ export function ScrollSection() {
               why={f.locked && f.checkOn ? 'Strict Mode is on' : undefined} onChange={(checkOn) => set({ checkOn })} />
           </span>
         </div>
-        {blocked.map((a) => (
-          <div key={a.pkg} className="lrow two">
-            <div className="lrow-main">
-              <span className="lrow-lead"><AppMark label={a.label} app={a.pkg} size={40} /></span>
-              <span className="lrow-text"><span className="lrow-title">{a.label}</span><span className="lrow-sub c-error">Blocked {a.untilWords}</span></span>
-            </div>
-            {!f.locked && <span className="lrow-trail"><Btn kind="text" onClick={() => set({ unblock: a.pkg })}>Unblock</Btn></span>}
-          </div>
-        ))}
       </div>
       {checkOpen && <CheckSheet f={f} set={set} onClose={() => setCheckOpen(false)} />}
     </section>

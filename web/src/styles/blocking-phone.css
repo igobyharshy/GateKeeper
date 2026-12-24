@@ -8,6 +8,8 @@
 /* ✕ in the top bar's place, at its end (under the status bar); the body stays centred on the screen. */
 .pause-top { display: flex; justify-content: flex-end; align-items: center; height: var(--top-h, 64px); margin-right: calc(var(--space-1) - var(--gutter)); }
 .pause-top + .pause-body { margin-bottom: var(--top-h, 64px); }
+/* A computer draws the box as a dialog (pc.css). */
+.pause-box { display: contents; }
 .pause-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-4); text-align: center; max-width: 420px; width: 100%; margin: 0 auto; }
 .pause-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); }
 .pause-icon > .icon { width: 28px; height: 28px; }
@@ -24,7 +26,7 @@
 @keyframes pause-fill { to { transform: scaleX(1); } }
 @media (prefers-reduced-motion: reduce) { .pause { animation: none; } .pause-fill { display: none; } }
 
-/* ---------- Quick Strict on the wait screen (phone app only) ---------- */
+/* ---------- Quick Strict on the wait screen (this phone in the app; computers and browsers elsewhere) ---------- */
 /* Fixed slot: the options open above it, over the free middle, and the note takes its place. Nothing moves. */
 .qs-slot { position: relative; display: flex; flex-direction: column; justify-content: center; min-height: 56px; margin-bottom: var(--space-1); }
 /* One primary action: with Quick Strict there, Continue stays tonal when ready. */
@@ -48,6 +50,16 @@
 .qs-hint { margin: 0; font: var(--t-body-s); color: var(--on-surface-variant); }
 .qs-note { display: flex; align-items: center; justify-content: center; gap: var(--space-2); min-height: 56px; padding: var(--space-2) var(--space-4); border-radius: var(--r-full); background: var(--secondary-container); color: var(--on-secondary-container); text-align: center; }
 .qs-note b { font: var(--t-title-s); }
+/* Quick Strict as a split button (PC Strict page, the phone's computers page), and a running one's line. */
+.qs-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding-top: var(--space-2); border-top: 1px solid var(--outline-variant); }
+.qs-row .t-bs { flex: 1 1 240px; min-width: 0; text-wrap: pretty; }
+.qs-running { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; font: var(--t-label-l); color: var(--on-secondary-container); }
+.sx-status-act { display: flex; }
+.strict-chip-wrap { position: relative; }
+.strict-chip-wrap > .pop-wrap { display: block; }
+.strict-chip-wrap > .pop-wrap > .strict-chip { width: 100%; }
+/* The sidebar sits at the bottom: its menu opens upward, starting at the chip's edge. */
+.strict-chip-wrap > .pop-wrap > .menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; min-width: 240px; max-height: calc(100vh - 160px); transform-origin: bottom center; }
 
 @media (max-width: 860px) {
   /* ---------- Selection mode: the contextual top bar ---------- */
@@ -94,7 +106,10 @@
   .sx-group { display: flex; flex-direction: column; }
   .sx-group-note { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: calc(-1 * var(--space-1)) var(--space-1) var(--space-3); font: var(--t-body-m); letter-spacing: 0.25px; color: var(--on-surface-variant); }
   .sx { display: flex; flex-direction: column; padding-bottom: var(--space-4); }
-  .sx-status { display: flex; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-high); }
+  .sx-status { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); padding: var(--space-4); border-radius: var(--r-md); background: var(--surface-high); }
+  .sx-status-text { flex: 1 1 0; }
+  .sx-status-act { flex-basis: 100%; padding-left: calc(48px + var(--space-4)); }
+  .sx-status-act:empty { display: none; }
   .sx-status-icon { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border-radius: var(--r-full); background: var(--surface-lowest); color: var(--on-surface-variant); }
   .sx-status.locked .sx-status-icon, .sx-status.unlocked .sx-status-icon, .sx-status.on .sx-status-icon { background: var(--primary-container); color: var(--on-primary-container); }
   .sx-status-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding-top: 2px; }

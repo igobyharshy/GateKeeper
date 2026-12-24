@@ -487,3 +487,17 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
 @container (max-width: 420px) { .bd-row { grid-template-columns: 18px minmax(0, 1fr) 56px 18px; } .bd-row .bar { display: none; } }
 .bd-wrap { container-type: inline-size; margin: 0 0 6px 28px; }
 .usage-sub .bd { container-type: inline-size; }
+
+/* The PC's health card in the sidebar's free space (PcHealth.tsx): the phone permission card's parts, sidebar-sized. */
+.side-health { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 12px 12px 6px 16px; border-radius: var(--md-sys-shape-corner-large);
+  background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface); animation: md-menu-in var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-emphasized-decelerate); }
+.sh-head { display: flex; align-items: center; gap: 8px; }
+.sh-head .icon { width: 20px; height: 20px; color: var(--md-sys-color-primary); flex: none; }
+.sh-title { font: var(--md-sys-typescale-title-small); letter-spacing: var(--md-sys-typescale-title-small-tracking); }
+.sh-line { font: var(--md-sys-typescale-body-small); letter-spacing: var(--md-sys-typescale-body-small-tracking); color: var(--md-sys-color-on-surface-variant); text-wrap: pretty; }
+.sh-acts { display: flex; justify-content: flex-end; gap: 4px; margin: 4px -6px 0 0; }
+.sh-rail { display: none; }
+@media (prefers-reduced-motion: reduce) { .side-health { animation: none; } }
+/* Settings › This computer: the timer's foot line and the apps it never shows in. */
+.flow-foot { padding: 4px 0 0 40px; flex-wrap: wrap; }
+.flow-hidden { padding: 8px 0 0 40px; }

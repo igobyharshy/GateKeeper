@@ -7,6 +7,7 @@ import type { StrictSettings } from '../../../shared/model'
 import { Icon } from '../ui/Icon'
 import { Btn, Chip, Field, Switch, cx } from '../ui/kit'
 import { PartnerPick, type PartnerChoice } from './PartnerPick'
+import { QuickStrictButton } from './QuickStrict'
 import { DateTimeField, TimeField } from '../ui/TimeField'
 import { AFTER_UNLOCK, KEEPS_TITLE, METHODS, METHOD_ICONS, PARTNER_LINE, PC_KEEPS, STATUS_TITLES, TYPING_CHOICES, WAIT_CHOICES, quickOn, statusLine, unlockLine, type StrictWords } from './strictWords'
 
@@ -57,6 +58,8 @@ export function StrictComputers(p: StrictComputersProps) {
           {line && <span className="sx-status-line">{line}</span>}
           <span className="sx-status-scope">Covers every computer and browser on your account.</span>
         </span>
+        {/* Quick Strict: locked at once for a while, whatever the method; a running one says when it ends. */}
+        {words.state !== 'unknown' && <span className="sx-status-act"><QuickStrictButton computers kind="outlined" /></span>}
       </section>
 
       <section className="col" aria-labelledby="sx-how">
@@ -152,7 +155,7 @@ function MethodMore(p: StrictComputersProps) {
     case 'cooldown':
       return (
         <div className="sx-more">
-          <span className="sx-more-label" id="sx-wait">How long</span>
+          <span className="sx-more-label" id="sx-wait">Wait before it unlocks</span>
           <div className="sx-grid" role="group" aria-labelledby="sx-wait">
             {WAIT_CHOICES.map((n) => <Chip key={n} sel={(draft.cooldownMinutes ?? 15) === n} onClick={() => p.onSet({ cooldownMinutes: n })}>{n} min</Chip>)}
           </div>

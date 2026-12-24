@@ -7,9 +7,9 @@ import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router-do
 import { PartnerLens } from '../lens'
 import { DashboardPage } from './Dashboard'
 import { Icon } from '../ui/Icon'
-import { Btn, Empty, IBtn, TopBar, cx, useBack, useEsc, useNarrow } from '../ui/kit'
+import { Btn, Empty, IBtn, PageBody, Pane, TopBar, cx, useBack, useEsc, useNarrow } from '../ui/kit'
 import { PartnersPhone, PersonRow, WAYS, type Way } from './partners/PartnersPhone'
-import { PersonContent } from './partners/PersonPage'
+import { PersonPane } from './partners/PersonPage'
 import { JoinPhone } from './partners/JoinPhone'
 import { Avatar, Hello, LoadError, PersonSkeleton, PopMenu, SkeletonRows } from './partners/controls'
 import { A } from './partners/copy'
@@ -20,16 +20,14 @@ import { AskSheet, CodeSheet, ShareSheet, WaitingSheet, type Frame } from './par
 /** What the pane shows: a person, one of the three ways to add someone, or a link nobody has opened. */
 type Pick = { view: 'person'; id: string } | { view: Way } | { view: 'waiting'; id: string }
 
-/** A sheet's content in the pane: its title, a close button (Esc too), the content, and its buttons under it. */
-const PaneFrame: Frame = ({ title, onClose, actions, children }) => <PaneShell title={title} onClose={onClose} actions={actions}>{children}</PaneShell>
-function PaneShell({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ReactNode; children: ReactNode }) {
+/** A sheet's content in the pane: its title, a close button (Esc too), the content as form rows, and its buttons under the link. */
+const PaneFrame: Frame = ({ title, onClose, actions, children }) => <WayPane title={title} onClose={onClose} actions={actions}>{children}</WayPane>
+function WayPane({ title, onClose, actions, children }: { title: string; onClose: () => void; actions?: ReactNode; children: ReactNode }) {
   useEsc(onClose)
   return (
-    <section className="ppd-way" aria-label={title}>
-      <div className="ppd-way-head"><h2 className="t-tl grow">{title}</h2><IBtn icon="close" label="Close" onClick={onClose} /></div>
-      <div className="ppd-way-body">{children}</div>
-      {actions && <div className="ppd-way-actions">{actions}</div>}
-    </section>
+    <Pane className="ppd-pane ppd-way" title={title} actions={<IBtn icon="close" label="Close" onClick={onClose} />}>
+      <div className="fm">{children}{actions && <div className="ppd-way-actions">{actions}</div>}</div>
+    </Pane>
   )
 }
 
@@ -68,15 +66,15 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
   // A way closed: back to whoever was showing before.
   const closeWay = () => setPick(shown ? { view: 'person', id: shown.id } : null)
 
-  const pane = !loaded ? (data.error && !retrying ? null : <PersonSkeleton />)
+  const pane = !loaded ? (data.error && !retrying ? <Pane>{null}</Pane> : <Pane className="ppd-pane" title={' '}><PersonSkeleton /></Pane>)
     : way === 'share' ? <ShareSheet key="share" frame={PaneFrame} onClose={closeWay} />
       : way === 'ask' ? <AskSheet key="ask" frame={PaneFrame} onClose={closeWay} />
         : way === 'code' ? <CodeSheet key="code" frame={PaneFrame} own={waiting} onFound={found} onClose={closeWay} />
           : shown ? (
-            <PersonContent key={shown.id} pane person={shown} asks={[]} blocks={blocks.filter((b) => b.personId === shown.id)}
+            <PersonPane key={shown.id} person={shown} blocks={blocks.filter((b) => b.personId === shown.id)}
               back={() => setPick(null)} reload={data.reload} leaving={leaving} />
           ) : shownLink ? <WaitingSheet key={shownLink.id} frame={PaneFrame} w={shownLink} onClose={() => setPick(null)} onCancel={cancelLink} />
-            : <Hello icon="group" title={A.empty.title} line={A.empty.line} />
+            : <Pane className="ppd-pane"><Hello icon="group" title={A.empty.title} line={A.empty.line} /></Pane>
 
   const wayRows = (
     <div className="pp-list" role="list">
@@ -97,11 +95,11 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
         <div className="title"><h1 className="t-hl">{A.page}</h1></div>
         {/* The phone's Add partner button, as a PC button with the same menu. While the list is empty the ways are the list. */}
         <div className="actions">
-          {loaded && !empty && <span ref={addWrap} className="row"><Btn icon="add" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(addBtn()?.getBoundingClientRect() ?? null)}>{A.add.fab}</Btn></span>}
+          {loaded && !empty && <span ref={addWrap} className="row"><Btn icon="add" kind="tonal" aria-haspopup="menu" aria-expanded={!!menu} onClick={() => setMenu(addBtn()?.getBoundingClientRect() ?? null)}>{A.add.fab}</Btn></span>}
         </div>
       </div>
-      <div className="ppd">
-        <div className="ppd-list">
+      <PageBody split className="ppd">
+        <div className="split-list ppd-list">
           {!loaded && (data.error && !retrying ? <LoadError onRetry={() => void retry()} /> : <SkeletonRows />)}
           {empty && wayRows}
           {loaded && people.length > 0 && (
@@ -132,8 +130,8 @@ export function PartnersDesktop({ initial }: { initial?: string }) {
             </>
           )}
         </div>
-        <div className="ppd-pane card">{pane}</div>
-      </div>
+        {pane}
+      </PageBody>
       {menu && (
         <PopMenu at={menu} label={A.add.sheet} onClose={() => setMenu(null)} returnFocusTo={addBtn}>
           {WAYS.map((w) => (
@@ -162,8 +160,8 @@ export function PartnerRoutes() {
   const bar = phone && <TopBar title="" docTitle="Partner" back={toPartners} />
   return (
     <PartnerLens id={id} fallback={(err) => err ? (
-      <>{bar}<div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div></>
-    ) : <>{bar}<div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></>}>
+      <>{bar}<PageBody><div className="card pad"><Empty icon="group" title="Not shared with you any more" action={<Btn kind="tonal" onClick={() => nav('/partners')}>Back</Btn>} /></div></PageBody></>
+    ) : <>{bar}{!phone && <div className="page-head v2" />}<PageBody className="dash"><div className="skeleton" style={{ height: 156 }} /><div className="skeleton" style={{ height: 220 }} /></PageBody></>}>
       <Routes>
         <Route index element={<DashboardPage span="day" />} />
         <Route path="day/:key" element={<DashboardPage span="day" />} />

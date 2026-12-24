@@ -8,16 +8,20 @@
  * fight over Supabase's rotating refresh token. The window is hidden, not closed, so the web app
  * keeps running in the tray.
  */
-import { app, BrowserWindow, Menu, Notification, Tray, ipcMain, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
+import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, screen, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
-import type { BlockSet, TrackingSettings } from '../../shared/model'
+import { strictLocked, type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
+import { activeQuick, addQuick, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+type ProtectionSettings = { pause?: boolean }
+import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
-import { Blocker, appSets, type InUse } from './blocker'
+import { Blocker, appSets, type Blocked, type InUse } from './blocker'
+import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -53,6 +57,14 @@ interface Config {
   registered: boolean
   openAtLogin: boolean
   paused: boolean
+  /** Quick Strict's last length (minutes). */
+  quickMinutes?: number
+  /** Where the window was, so it opens there again. */
+  window?: { x: number; y: number; width: number; height: number; max: boolean }
+  /** The flow timer and the check (this PC only, like the phone's). */
+  flow?: Partial<FlowPrefs>
+  /** Where the timer chip was dragged to (screen coordinates). */
+  timerAt?: { x: number; y: number }
 }
 
 const config: Config = { deviceId: randomUUID(), registered: false, openAtLogin: true, paused: false, ...readJson<Partial<Config>>('config.json', {}) }
@@ -106,11 +118,13 @@ function poll() {
   lastTick = now
   const sample = locked ? null : foreground()
   const systemIdle = powerMonitor.getSystemIdleTime() * 1000
-  const idleMs = sample && fullScreen() ? 0 : systemIdle
+  const full = !!sample && fullScreen()
+  const idleMs = full ? 0 : systemIdle
   if (!config.paused) enqueue(tracker.beat(sample, now, idleMs))
+  flowStep(sample && !ownWindow(sample) ? sample : null, idleMs >= AFK_MS, full, now)
 
   // The window list is only needed for background apps and app blocking.
-  const blocking = appSets(rules.sets).length > 0
+  const blocking = appSets(rules.sets).length > 0 || activeQuick(quick, now).some((x) => x.kind === 'app')
   if (locked || (!blocking && !rules.background.length)) {
     if (background.cur.size) enqueue(background.flush(now))
     return
@@ -123,10 +137,13 @@ function poll() {
   const inUse: InUse[] = [...background.cur.values()]
   if (sample && idleMs < AFK_MS) inUse.push(sample)
   if (dt > 0 && blocker.count(rules.sets, inUse, dt, new Date(now))) allowanceDirty = true
-  const act = blocker.check(rules.sets, wins, new Date(now))
+  if (blocker.opened(rules.sets, sample && idleMs < AFK_MS ? sample : null, new Date(now))) allowanceDirty = true
+  const act = blocker.check(rules.sets, wins, new Date(now), quick)
   for (const w of act.close) closeWindow(w)
   for (const p of act.end) endProcess(p.pid)
-  for (const n of act.notices) notify(n.title, n.body)
+  // A closed app gets the block window; its notification is only for when the window can't show.
+  if (act.blocked.length) showBlock(act.blocked[0])
+  for (const n of act.notices) if (!(act.blocked.length && n.key.startsWith('closed:'))) notify(n.title, n.body)
 }
 
 function notify(title: string, body: string) {
@@ -156,8 +173,14 @@ function stopTracking() {
 async function refreshRules(token: string) {
   const [sets, st] = await Promise.all([
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
-    sb.select<{ tracking: TrackingSettings | null }>(token, 'settings', 'select=tracking'),
+    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(token, 'settings', 'select=tracking,strict,protection,appearance,quick_blocks,day_start_minute'),
   ])
+  quick = st[0]?.quick_blocks ?? []
+  dayStart = st[0]?.day_start_minute ?? 0
+  strict = st[0]?.strict ?? null
+  protection = st[0]?.protection ?? null
+  appearance = st[0]?.appearance ?? null
+  updateTray()
   rules = { sets: forDevice(sets, [config.deviceId]), background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
   writeJson('rules.json', rules)
 }
@@ -226,6 +249,317 @@ async function sync() {
   }
 }
 
+// ---- Quick Strict ----------------------------------------------------------------------------
+// One click (or Ctrl+Alt+Shift+L anywhere) locks Strict Mode on every computer and browser for a while,
+// through the same database function as the dashboard and the extension's block page. Nothing ends it early.
+
+/** The account's Strict Mode, the 10-second pause setting and the dashboard's theme, as of the last sync. */
+let strict: StrictSettings | null = null
+/** Quick blocks from any device (settings.quick_blocks), and the account's day start for "until tomorrow". */
+let quick: QuickBlock[] = []
+let dayStart = 0
+let protection: ProtectionSettings | null = null
+let appearance: { theme?: string; accent?: string } | null = null
+const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
+const QUICK_KEY = 'Control+Alt+Shift+L'
+const quickMinutes = () => Math.min(1440, Math.max(1, config.quickMinutes ?? 15))
+const clockAt = (t: number) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+export function fmtLen(m: number): string {
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60), r = m % 60
+  return r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min`
+}
+const quickUntil = () => ((strict?.quickUntil ?? 0) > Date.now() ? strict!.quickUntil! : null)
+
+async function quickLock(minutes = quickMinutes(), tell = true) {
+  const s = session
+  config.quickMinutes = minutes
+  saveConfig()
+  if (!s || s.expires_at - 30 < Date.now() / 1000) {
+    notify('Couldn’t lock', 'Open Gatekeeper and sign in, then try again.')
+    return
+  }
+  try {
+    strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
+    if (tell) notify('Strict Mode is locked', `Every computer and browser stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
+    // The dashboard shows the lock now, not at its next reload.
+    if (win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
+  } catch (e: any) {
+    notify('Couldn’t lock', net.isOnline() ? String(e?.message ?? e) : 'You’re offline. Connect and try again.')
+  }
+  updateTray()
+  // A running lock leaves the tray when it ends.
+  const u = quickUntil()
+  if (u) setTimeout(updateTray, Math.min(u - Date.now() + 1000, 2 ** 31 - 1))
+}
+
+function quickMenu(): Electron.MenuItemConstructorOptions[] {
+  const until = quickUntil()
+  if (until) return [{ label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }]
+  // Already locked another way: nothing to add.
+  if (strictLocked(strict)) return [{ label: 'Strict Mode is locked', enabled: false }]
+  return [
+    { label: `Lock for ${fmtLen(quickMinutes())}`, accelerator: QUICK_KEY, enabled: !!session, click: () => void quickLock() },
+    { label: 'Lock for', enabled: !!session, submenu: QUICK_LENGTHS.map((m) => ({ label: fmtLen(m), type: 'radio' as const, checked: m === quickMinutes(), click: () => void quickLock(m) })) },
+  ]
+}
+
+// ---- block window and pause --------------------------------------------------------------------
+// The block window opens where the closed app was (its monitor's middle), says why and lets you go back;
+// the same app again within a minute brings the same window back instead of another. The pause comes
+// before quitting and pausing tracking, like the dashboard's before loosening a profile.
+
+let small: BrowserWindow | null = null
+let smallDone: ((ok: boolean, minutes?: number) => void) | null = null
+let lastBlock = { app: '', at: 0 }
+
+/** How wide each small window is, and a first guess at its height until its page says how tall it is. */
+const SMALL = { block: [480, 230], pause: [400, 170], check: [340, 190] } as const
+let smallCorner = false
+
+/** The middle of the monitor in use, or its bottom-right corner above the timer. */
+function placeSmall(w: number, h: number, corner: boolean) {
+  const area = screen.getDisplayNearestPoint(small && !small.isDestroyed() ? small.getBounds() : screen.getCursorScreenPoint()).workArea
+  return corner
+    ? { x: area.x + area.width - w - 24, y: area.y + area.height - h - CHIP.h - 40 }
+    : { x: Math.round(area.x + (area.width - w) / 2), y: Math.round(area.y + (area.height - h) / 2) }
+}
+
+function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean, minutes?: number) => void, opts: { corner?: boolean } = {}) {
+  const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' }
+  for (const [k, v] of Object.entries(params)) if (v != null) query[k] = String(v)
+  smallDone?.(false)
+  smallDone = onDone ?? null
+  // A different kind of window (the check after a block) starts afresh, sized and placed for it.
+  if (small && !small.isDestroyed() && small.webContents.getURL().indexOf(`/${page}.html`) < 0) { small.removeAllListeners('closed'); small.destroy(); small = null }
+  if (!small || small.isDestroyed()) {
+    const [w, h] = SMALL[page]
+    smallCorner = !!opts.corner
+    small = new BrowserWindow({
+      width: w, height: h, ...placeSmall(w, h, smallCorner), useContentSize: true, focusable: true,
+      resizable: false, minimizable: false, maximizable: false, fullscreenable: false, alwaysOnTop: true, skipTaskbar: false,
+      show: false, title: 'Gatekeeper', icon: asset('icon.ico'), autoHideMenuBar: true,
+      backgroundColor: smallDark() ? '#1d1b20' : '#ffffff',
+      webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    small.on('closed', () => { small = null; const d = smallDone; smallDone = null; d?.(false) })
+    // Shown once its page has said how tall it is (gk:win-fit), so it never opens at one size and jumps to another.
+    const mine = small
+    small.once('ready-to-show', () => setTimeout(() => { if (small === mine) revealSmall() }, 250))
+    small.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    small.webContents.on('will-navigate', (e) => e.preventDefault())
+  } else {
+    small.show()
+    small.focus()
+  }
+  small.loadFile(asset(`${page}.html`), { query })
+}
+
+const smallDark = () => (appearance?.theme === 'dark' ? true : appearance?.theme === 'light' ? false : nativeTheme.shouldUseDarkColors)
+
+function revealSmall() {
+  if (!small || small.isDestroyed() || small.isVisible()) return
+  if (smallCorner) small.showInactive()
+  else { small.show(); small.focus() }
+}
+
+ipcMain.on('gk:win-fit', (e, height: number) => {
+  if (!small || small.isDestroyed() || e.sender !== small.webContents || !(height > 0)) return
+  const [w, old] = small.getContentSize()
+  const h = Math.min(640, Math.round(height))
+  if (h !== old) {
+    small.setContentSize(w, h)
+    // Placed when it opens; later it grows where it is, so the buttons you're looking at don't move away.
+    if (!small.isVisible()) { const [fw, fh] = small.getSize(); const at = placeSmall(fw, fh, smallCorner); small.setPosition(at.x, at.y) }
+  }
+  revealSmall()
+})
+/** Quick Strict's lengths as Windows' own menu, under the block window's button. */
+ipcMain.handle('gk:win-lengths', (_e, x: number, y: number, now: number) => new Promise<number | null>((resolve) => {
+  if (!small || small.isDestroyed()) { resolve(null); return }
+  Menu.buildFromTemplate(QUICK_LENGTHS.map((m) => ({ label: `Lock for ${fmtLen(m)}`, type: 'radio' as const, checked: m === now, click: () => resolve(m) })))
+    .popup({ window: small, x: Math.round(x), y: Math.round(y), callback: () => setTimeout(() => resolve(null), 200) })
+}))
+
+function showBlock(b: Blocked) {
+  const now = Date.now()
+  const again = lastBlock.app === b.app && now - lastBlock.at < 60_000 && small && !small.isDestroyed()
+  lastBlock = { app: b.app, at: now }
+  if (again) { small!.show(); small!.focus(); return }
+  // A block you chose (Blocked for now) can be undone from its window, outside Strict Mode.
+  const own = b.setName === 'Blocked for now' && !!session && !strictLocked(strict)
+  try {
+    openSmall('block', {
+      appName: b.appName, set: b.setName, rule: b.rule, until: b.until, allowance: b.allowanceMinutes, used: Math.round(b.usedS),
+      quick: session && !strictLocked(strict) ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(), unblock: own ? 1 : 0,
+    }, (ok, minutes) => { if (ok && minutes === -2) void quickUnblockApp(b.app) })
+  } catch {
+    notify(`${b.appName} is blocked`, `${b.setName}: blocked right now.`)
+  }
+}
+
+/** Runs [then] after the 10-second pause (at once when the pause is off in Settings › Blocking). */
+function afterPause(title: string, line: string, then: () => void) {
+  if (protection && !pauseOn(protection)) { then(); return }
+  openSmall('pause', { title, line, seconds: PAUSE_SECONDS }, (ok) => { if (ok) then() })
+}
+
+ipcMain.handle('gk:win-quick', async (_e, minutes: number) => {
+  await quickLock(Math.min(1440, Math.max(1, Math.round(minutes) || 15)), false)
+  const u = quickUntil()
+  return u ? { until: u } : { error: session ? 'Couldn’t lock. Check your connection and try again.' : 'Open Gatekeeper and sign in first.' }
+})
+ipcMain.on('gk:win-done', (_e, ok: boolean, minutes?: number) => {
+  const d = smallDone
+  smallDone = null
+  d?.(ok, minutes)
+  small?.close()
+})
+
+// ---- flow timer and check ----------------------------------------------------------------------
+// The timer is a small chip that stays on top, never takes focus and can be dragged anywhere; a click
+// opens its menu. The check is a small card in the screen's corner, shown without taking focus, so
+// typing goes on where it was.
+
+const flow = new Flow({ ...FLOW_DEFAULTS, ...config.flow })
+let chip: BrowserWindow | null = null
+let chipView: FlowView | null = null
+let asking: FlowAsk | null = null
+const CHIP = { w: 132, h: 36 }
+const ownWindow = (s: InUse) => s.app === 'gatekeeper.exe' || s.app === 'electron.exe'
+
+function flowStep(fg: InUse | null, idle: boolean, full: boolean, now: number) {
+  const { view, ask } = flow.step(fg, idle, rules.sets, blocker.usage, new Date(now), full)
+  showChip(view)
+  if (ask && !asking) showCheck(ask)
+}
+
+function chipPlace() {
+  const area = screen.getPrimaryDisplay().workArea
+  const at = config.timerAt
+  const on = at && screen.getAllDisplays().some((d) => at.x >= d.workArea.x && at.y >= d.workArea.y && at.x + CHIP.w <= d.workArea.x + d.workArea.width && at.y + CHIP.h <= d.workArea.y + d.workArea.height)
+  return on ? at! : { x: area.x + area.width - CHIP.w - 24, y: area.y + area.height - CHIP.h - 24 }
+}
+
+function showChip(view: FlowView | null) {
+  chipView = view
+  if (!view) { if (chip && !chip.isDestroyed() && chip.isVisible()) chip.hide(); return }
+  if (!chip || chip.isDestroyed()) {
+    const at = chipPlace()
+    chip = new BrowserWindow({
+      ...CHIP, ...at, frame: false, transparent: true, resizable: false, movable: true, minimizable: false, maximizable: false, fullscreenable: false,
+      focusable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false, show: false, title: 'Gatekeeper timer',
+      webPreferences: { preload: join(__dirname, 'window-preload.cjs'), contextIsolation: true, sandbox: true },
+    })
+    chip.setAlwaysOnTop(true, 'screen-saver')
+    chip.setVisibleOnAllWorkspaces(true)
+    chip.loadFile(asset('timer.html'), { query: { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' } })
+    chip.webContents.once('did-finish-load', () => { if (chipView) { chip?.webContents.send('gk:timer', chipView); chip?.showInactive() } })
+    chip.on('closed', () => { chip = null })
+    return
+  }
+  if (chip.webContents.isLoading()) return
+  chip.webContents.send('gk:timer', view)
+  if (!chip.isVisible()) chip.showInactive()
+}
+
+ipcMain.on('gk:timer-move', (_e, dx: number, dy: number) => {
+  if (!chip || chip.isDestroyed()) return
+  const [x, y] = chip.getPosition()
+  chip.setPosition(Math.round(x + dx), Math.round(y + dy))
+})
+ipcMain.on('gk:timer-moved', () => {
+  if (!chip || chip.isDestroyed()) return
+  const [x, y] = chip.getPosition()
+  config.timerAt = { x, y }
+  saveConfig()
+})
+ipcMain.on('gk:timer-menu', () => {
+  const v = chipView
+  if (!v) return
+  const until = quickUntil()
+  Menu.buildFromTemplate([
+    { label: v.appName, enabled: false },
+    { type: 'separator' },
+    until ? { label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }
+      : strictLocked(strict) ? { label: 'Strict Mode is locked', enabled: false }
+      : { label: `Lock for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
+    { label: 'Block it until tomorrow', enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
+    { label: 'Hide for 15 minutes', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
+    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+    { type: 'separator' },
+    { label: 'Timer settings', click: () => openDashboard('/settings/computer') },
+  ]).popup()
+})
+
+function showCheck(ask: FlowAsk) {
+  asking = ask
+  openSmall('check', { appName: ask.appName, minutes: ask.minutes, quick: session ? 1 : 0 }, (ok, minutes) => {
+    const a = asking
+    asking = null
+    if (!a) return
+    if (ok && minutes === -1) { flow.answer(a.app, null, Date.now()); void quickBlockApp(a.app, a.appName); return }
+    if (ok && minutes) { flow.answer(a.app, minutes, Date.now()); return }
+    // "Close it": the app closes as a blocked one does (politely, like its X).
+    flow.answer(a.app, null, Date.now())
+    if (ok) for (const w of windowList().filter((w) => w.app === a.app && w.visible)) closeWindow(w)
+  }, { corner: true })
+}
+
+/** Ends a quick block early, on every device (the database refuses it while Strict Mode is locked). */
+async function quickUnblockApp(app: string) {
+  const s = session
+  if (!s) return
+  try {
+    const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+    quick = removeQuick(cur?.quick_blocks, 'app', app)
+    await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+    poll()
+  } catch {
+    notify('Couldn’t unblock it', 'Check your connection and try again.')
+  }
+}
+
+/** Blocks an app until tomorrow on every device (a quick block), then closes it here at once. */
+async function quickBlockApp(app: string, appName: string) {
+  const s = session
+  if (!s) return
+  const until = untilTomorrow(dayStart)
+  try {
+    const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+    quick = addQuick(cur?.quick_blocks, { kind: 'app', id: app, name: appName, until })
+    await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+    poll()
+  } catch {
+    notify('Couldn’t block it', 'Check your connection and try again.')
+  }
+}
+
+function setFlow(patch: Partial<FlowPrefs>) {
+  flow.prefs = { ...flow.prefs, ...patch }
+  config.flow = flow.prefs
+  saveConfig()
+  if (!flow.prefs.timer) showChip(null)
+}
+
+/** Opens the dashboard window at [path]. */
+function openDashboard(path: string) {
+  showWindow()
+  win?.webContents.executeJavaScript(`window.gkNavigate ? window.gkNavigate(${JSON.stringify(path)}) : location.assign(${JSON.stringify(path)})`).catch(() => {})
+}
+
+// The dashboard's Settings › This computer reads and writes these.
+ipcMain.on('gk:getFlow', (e) => { e.returnValue = JSON.stringify(flow.prefs) })
+ipcMain.on('gk:setFlow', (e, json: string) => {
+  try { setFlow(JSON.parse(json)) } catch { /* bad input */ }
+  e.returnValue = JSON.stringify(flow.prefs)
+})
+ipcMain.on('gk:previewTimer', () => {
+  flow.hiddenUntil = 0
+  showChip({ app: 'preview', appName: 'Gatekeeper', text: '12m left', frac: 0.6 })
+  setTimeout(() => { if (chipView?.app === 'preview') showChip(null) }, 10_000)
+})
+
 // ---- window and tray -------------------------------------------------------------------------
 
 let win: BrowserWindow | null = null
@@ -234,10 +568,38 @@ let quitting = false
 
 const asset = (n: string) => join(__dirname, '..', 'assets', n)
 
+/** The dashboard's toolbar is the title bar (web: styles/pc.css, html.win): Windows draws only its three buttons, over it. */
+const BAR_H = 48
+const titleBar = (symbolColor = nativeTheme.shouldUseDarkColors ? '#e6e0e9' : '#1d1b20') => ({ color: '#00000000', symbolColor, height: BAR_H })
+ipcMain.on('gk:titleBar', (e, symbolColor: unknown) => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents || typeof symbolColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(symbolColor)) return
+  try { win.setTitleBarOverlay(titleBar(symbolColor)) } catch { /* no overlay on this system */ }
+})
+
+/** Where the window was last time, if a screen still shows enough of it to grab. */
+function lastBounds() {
+  const w = config.window
+  if (!w || ![w.x, w.y, w.width, w.height].every(Number.isFinite)) return null
+  const area = screen.getDisplayMatching(w).workArea
+  const seenX = Math.min(w.x + w.width, area.x + area.width) - Math.max(w.x, area.x)
+  return seenX > 200 && w.y >= area.y - 8 && w.y < area.y + area.height - BAR_H ? { x: w.x, y: w.y, width: Math.min(w.width, area.width), height: Math.min(w.height, area.height) } : null
+}
+let boundsTimer: ReturnType<typeof setTimeout> | undefined
+function rememberBounds() {
+  clearTimeout(boundsTimer)
+  boundsTimer = setTimeout(() => {
+    if (!win || win.isDestroyed() || win.isMinimized() || !win.isVisible()) return
+    config.window = { ...win.getNormalBounds(), max: win.isMaximized() }
+    saveConfig()
+  }, 500)
+}
+
 function createWindow(show: boolean) {
+  const at = lastBounds()
   win = new BrowserWindow({
     width: 1280,
     height: 860,
+    ...at,
     minWidth: 400,
     minHeight: 560,
     show: false,
@@ -246,7 +608,8 @@ function createWindow(show: boolean) {
     autoHideMenuBar: true,
     // The M3 baseline surface, so the window never flashes another colour before the dashboard paints.
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#141218' : '#fdf7ff',
-    backgroundMaterial: 'mica',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBar(),
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -254,7 +617,25 @@ function createWindow(show: boolean) {
       backgroundThrottling: false,
     },
   })
-  win.once('ready-to-show', () => show && win?.show())
+  win.once('ready-to-show', () => { if (!show) return; if (config.window?.max) win?.maximize(); win?.show() })
+  for (const ev of ['resize', 'move', 'maximize', 'unmaximize'] as const) win.on(ev as 'resize', rememberBounds)
+  const web = win.webContents
+  // Right-click in a box or on selected words: what every Windows app offers there. (The page's own rows answer with their menu.)
+  web.on('context-menu', (_e, p) => {
+    const can = p.editFlags
+    const items: Electron.MenuItemConstructorOptions[] = p.isEditable
+      ? [{ role: 'undo', enabled: can.canUndo }, { type: 'separator' }, { role: 'cut', enabled: can.canCut }, { role: 'copy', enabled: can.canCopy }, { role: 'paste', enabled: can.canPaste }, { type: 'separator' }, { role: 'selectAll', enabled: can.canSelectAll }]
+      : p.selectionText.trim() ? [{ role: 'copy' }] : []
+    if (items.length && win) Menu.buildFromTemplate(items).popup({ window: win })
+  })
+  // Ctrl + and − make everything bigger or smaller, Ctrl 0 goes back (there is no menu bar to do it for us).
+  web.on('before-input-event', (e, i) => {
+    if (i.type !== 'keyDown' || !i.control || i.alt || i.meta) return
+    const step = i.key === '=' || i.key === '+' ? 0.5 : i.key === '-' ? -0.5 : i.key === '0' ? 0 : null
+    if (step === null) return
+    e.preventDefault()
+    web.setZoomLevel(step === 0 ? 0 : Math.max(-2, Math.min(4, web.getZoomLevel() + step)))
+  })
   win.on('close', (e) => {
     if (quitting) return
     e.preventDefault()
@@ -304,15 +685,23 @@ function updateTray() {
       { label: 'Open Gatekeeper', click: showWindow },
       { label: status, enabled: false },
       { type: 'separator' },
+      ...quickMenu(),
+      { type: 'separator' },
       {
         label: 'Pause tracking',
         type: 'checkbox',
         checked: config.paused,
         click: (i) => {
-          if (i.checked) stopTracking()
-          config.paused = i.checked
-          saveConfig()
-          updateTray()
+          const set = (on: boolean) => {
+            if (on) stopTracking()
+            config.paused = on
+            saveConfig()
+            updateTray()
+          }
+          // Resuming never waits; pausing waits for the 10-second pause.
+          if (!i.checked) return set(false)
+          updateTray() // leave it unchecked until the pause is passed
+          afterPause('Pause tracking', 'A short pause before tracking stops. Blocking keeps working.', () => set(true))
         },
       },
       { label: 'Sync now', click: () => sync() },
@@ -327,13 +716,16 @@ function updateTray() {
         },
       },
       { type: 'separator' },
-      {
-        label: 'Quit Gatekeeper',
-        click: () => {
-          quitting = true
-          app.quit()
-        },
-      },
+      // Quitting stops app blocking until Gatekeeper starts again: not while Strict Mode is locked, and after the pause.
+      strictLocked(strict)
+        ? { label: 'Quit Gatekeeper (Strict Mode is locked)', enabled: false }
+        : {
+            label: 'Quit Gatekeeper',
+            click: () => afterPause('Quit Gatekeeper', 'A short pause before you quit. Apps stop being blocked until Gatekeeper starts again.', () => {
+              quitting = true
+              app.quit()
+            }),
+          },
     ]),
   )
 }
@@ -380,6 +772,13 @@ ipcMain.on('gk:info', (e) => {
 
 ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 
+// The dashboard's health card resumes tracking at once; pausing from the page waits for the pause, as in the tray.
+ipcMain.on('gk:setPaused', (_e, on: boolean) => {
+  const set = (v: boolean) => { if (v) stopTracking(); config.paused = v; saveConfig(); updateTray() }
+  if (!on) set(false)
+  else afterPause('Pause tracking', 'A short pause before tracking stops. Blocking keeps working.', () => set(true))
+})
+
 // The dashboard changed a profile or the background apps: pick it up now, not at the next sync.
 ipcMain.on('gk:refresh', () => {
   const s = session
@@ -414,6 +813,8 @@ if (selfTest) {
     tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon)
     tray.on('click', showWindow)
     updateTray()
+    // Taken by another app: the tray item still works, it just shows no shortcut.
+    if (!globalShortcut.register(QUICK_KEY, () => void quickLock())) console.warn(`Quick Strict: ${QUICK_KEY} is taken`)
 
     setInterval(poll, POLL_MS)
     setInterval(checkpoint, 60_000)
@@ -434,6 +835,7 @@ if (selfTest) {
     })
   })
 
+  app.on('will-quit', () => globalShortcut.unregisterAll())
   app.on('before-quit', () => {
     quitting = true
     stopTracking()

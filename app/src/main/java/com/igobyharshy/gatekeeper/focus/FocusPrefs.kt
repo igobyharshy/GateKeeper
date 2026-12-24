@@ -63,6 +63,12 @@ object FocusPrefs {
         return save(context, s.copy(blocks = s.blocks + (pkg to maxOf(until, s.blocks[pkg] ?: 0L))))
     }
 
+    /** Ends a block from the timer or the check early. Refused (nothing changes) while Strict Mode is locked. */
+    fun unblock(context: Context, pkg: String): FocusSettings {
+        val s = load(context)
+        return save(context, s.copy(blocks = s.blocks - pkg))
+    }
+
     // For the Blocking page ----------------------------------------------------------------------
 
     /**

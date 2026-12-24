@@ -78,8 +78,11 @@ for (const [target, manifest] of Object.entries(manifests)) {
     logLevel: 'warning',
   })
   for (const f of ['popup.html', 'block.html']) cpSync(`src/${f}`, `${out}/${f}`)
-  // One stylesheet: the dashboard's tokens, 12 colour themes and base components, plus the extension's own.
-  const css = ['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', 'src/ui.css'].map((f) => readFileSync(f, 'utf8')).join('\n')
+  // One stylesheet: the dashboard's tokens, 12 colour themes and base components, the extension's own, and for a
+  // mouse the computer's sizes and small surfaces (Firefox on Android keeps the phone's).
+  const read = (files) => files.map((f) => readFileSync(f, 'utf8')).join('\n')
+  const css = read(['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', 'src/ui.css'])
+    + `\n@media (pointer: fine) {\n${read(['../web/src/styles/pc-tokens.css', '../web/src/styles/pc-small.css'])}\n}\n`
   writeFileSync(`${out}/styles.css`, css)
   writeFileSync(`${out}/declutter.css`, declutterCss)
   cpSync('icons', `${out}/icons`, { recursive: true })

@@ -1,10 +1,12 @@
 import type { Cond, Field, Op, Rule } from '../../../shared/rules'
-import { useContext, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useContext, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { ADULT_RULE, FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../../../shared/rules'
 import { ADULT_HELP, AdultRuleInfo, adultLine } from '../settings/categories/AdultRule'
 import { YT_CATEGORIES } from '../../../shared/ytCategories'
+import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
+import { MoreMenu } from '../ui/Menu'
 import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
 import { SelAction, SelectionBar } from '../blocking/SelectionBar'
 import { useLongPressFor } from '../blocking/longPress'
@@ -33,22 +35,25 @@ function CategoryPick({ value, onChange, taken = [], disabled }: { value: string
 
 /**
  * A list of rules, compact like Dawdle Block's: one bar to add a rule, then one short line per
- * rule ("YouTube channel is MrBeast  @MrBeast"), newest first. Tap a line to edit it, with its
+ * rule ("YouTube channel is MrBeast  @MrBeast"), newest first. Click a line to edit it, with its
  * extra "and" conditions ("Site contains pinterest" and "Page text contains anime").
  *
- * Select like a file list: Ctrl-click (⌘ on a Mac) picks lines one by one, Shift-click picks a run,
- * the box at the start of a line picks it too. Then remove them, or hand them to `bulk` (Move to…).
+ * On a computer it works like a file list: a bar with a box for all of them, how many there are, and a
+ * search; Ctrl-click picks lines one by one, Shift-click picks a run, Ctrl+A picks everything, Delete
+ * removes, right-click opens a menu. With lines picked the same bar holds what to do with them.
  *
  * On a phone ([touch]) there are no boxes: long-press a line to start selecting (the sheet's title
  * row becomes the selection bar), tap lines to add or remove them, Back or ✕ to stop. Tapping a
  * line otherwise edits it, as before.
  */
-export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk, hideAdd, plain, touch, onMove }: {
+export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabel = 'Add', andHint, bulk, hideAdd, plain, touch, onMove, noun = 'rules' }: {
   rules: Rule[]; onChange: (r: Rule[]) => void; fields: Field[]; disabled?: boolean; emptyText: string; addLabel?: string; andHint?: string
   /** The list only: the page has its own way to add (profile sheets). */
   hideAdd?: boolean
   /** One kind of rule (all channels, all sites): no "YouTube channel is" on every line. */
   plain?: boolean
+  /** What the lines are, for the count: "16 channels". */
+  noun?: string
   /** Extra actions for the selected rules; call `done` once they're handled. */
   bulk?: (picked: Rule[], done: () => void) => ReactNode
   /** Phone: long-press selection, no boxes at rest. */
@@ -126,9 +131,32 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
     return () => window.removeEventListener('keydown', key)
   })
   const picked = rules.filter((_, i) => sel.has(i))
+  const removeAll = (which: Set<number>) => { onChange(rules.filter((_, i) => !which.has(i))); clear() }
+
+  // A computer's list: ↑ ↓ walk the lines, Delete removes, Ctrl+A picks them all, right-click opens the menu.
+  const root = useRef<HTMLDivElement>(null)
+  const [ctx, setCtx] = useState<number | null>(null)
+  const acts = (i: number) => (sel.has(i) ? sel : new Set([i]))
+  const listKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    const line = (e.target as HTMLElement).closest<HTMLElement>('.rule-line')
+    if (!line || e.target !== line) return
+    const lines = [...e.currentTarget.querySelectorAll<HTMLElement>('.rule-line')]
+    const at = lines.indexOf(line)
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); lines[at + (e.key === 'ArrowDown' ? 1 : -1)]?.focus() }
+    else if (e.key === 'Delete' && !disabled) { e.preventDefault(); removeAll(acts(Number(line.dataset.i))); requestAnimationFrame(() => root.current?.querySelectorAll<HTMLElement>('.rule-line')[Math.max(0, Math.min(at, lines.length - 2))]?.focus()) }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && canSelect) { e.preventDefault(); setSel(new Set(shown.map((x) => x.i))) }
+  }
+  const openCtx = (i: number, e: MouseEvent) => {
+    if (touch) return
+    e.preventDefault()
+    flushSync(() => setCtx(i))
+    root.current?.querySelector('.row-ctx > .pop-wrap')?.dispatchEvent(new CustomEvent('gk-menu', { detail: { x: e.clientX, y: e.clientY } }))
+  }
+  const ctxRule = ctx != null ? rules[ctx] : undefined
+  const ctxMany = ctx != null && sel.has(ctx) && sel.size > 1 ? sel.size : 0
 
   return (
-    <div className={cx('col gap-8 rule-list', plain && 'plain', touch && 'touch')}>
+    <div ref={root} className={cx('col gap-8 rule-list', plain && 'plain', touch && 'touch')}>
       {!disabled && !hideAdd && (
         <div className="col gap-4">
           <form className="rule-add" onSubmit={(e) => { e.preventDefault(); add() }}>
@@ -151,7 +179,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           {draft.field === 'adult' && <span className="field-help adult-rule-help">{ADULT_HELP}</span>}
         </div>
       )}
-      {rules.length > 8 && (
+      {touch && rules.length > 8 && (
         <div className="rule-search">
           <Icon name="search" size={18} className="c-muted" />
           <input value={q} placeholder={`Search ${rules.length} rules`} onChange={(e) => setQ(e.target.value)} />
@@ -174,17 +202,30 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           <BackExits onExit={clear} />
         </>
       )}
-      {selecting && !touch && (
-        <div className="rule-bulk" role="toolbar" aria-label="Selected rules">
-          <IBtn icon="close" label="Clear selection" onClick={clear} />
-          <span className="t-ls grow">{sel.size} selected</span>
-          {!allShown && <Btn kind="text" onClick={() => setSel(new Set([...sel, ...shown.map((x) => x.i)]))}>Select all {shown.length}{needle ? ' shown' : ''}</Btn>}
-          {bulk?.(picked, clear)}
-          {!disabled && <Btn kind="text" icon="trash" onClick={() => { onChange(rules.filter((_, i) => !sel.has(i))); clear() }}>Remove</Btn>}
+      {!touch && rules.length > 0 && (
+        <div className={cx('rule-head', selecting && 'picking')} role="toolbar" aria-label={selecting ? 'Selected rules' : 'Rules'}>
+          {canSelect && (
+            <button type="button" className="rule-all" role="checkbox" aria-checked={allShown ? true : selecting ? 'mixed' : false} aria-label={allShown ? 'Clear selection' : 'Select all'} data-tip={allShown ? 'Clear selection' : 'Select all'}
+              onClick={() => { setEditing(null); if (allShown) clear(); else setSel(new Set([...sel, ...shown.map((x) => x.i)])) }}><Icon name={allShown ? 'checkBox' : selecting ? 'checkBoxSome' : 'checkBoxOff'} size={18} /></button>
+          )}
+          <span className="t-ls grow">{selecting ? `${sel.size} selected` : needle ? `${shown.length} of ${rules.length}` : `${rules.length} ${rules.length === 1 ? noun.replace(/s$/, '') : noun}`}</span>
+          {selecting ? (
+            <>
+              {bulk?.(picked, clear)}
+              {!disabled && <Btn kind="text" icon="trash" onClick={() => removeAll(sel)}>Remove</Btn>}
+              <IBtn icon="close" label="Clear selection" onClick={clear} />
+            </>
+          ) : rules.length > 6 && (
+            <div className="rule-search">
+              <Icon name="search" size={16} className="c-muted" />
+              <input value={q} placeholder="Search" aria-label="Search these rules" onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.stopPropagation(); setQ('') } }} />
+              {q && <IBtn icon="close" label="Clear" onClick={() => setQ('')} />}
+            </div>
+          )}
         </div>
       )}
       {rules.length === 0 ? <div className="t-bm c-muted">{emptyText}</div> : shown.length === 0 ? <div className="t-bm c-muted">Nothing matches “{q}”.</div> : (
-        <div className="rule-lines">
+        <div className="rule-lines" onKeyDown={touch ? undefined : listKey}>
           {shown.map(({ r, i }) => editing === i ? (
             <div className="rule" key={i}>
               <CondRow cond={r} fields={fields} disabled={disabled}
@@ -214,8 +255,8 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               </div>
             </div>
           ) : (
-            <div className={cx('rule-line', canSelect && 'can-pick', touch && 'touch', selecting && 'picking', sel.has(i) && 'picked')} key={i} role="button" tabIndex={0} aria-pressed={selecting ? sel.has(i) : undefined}
-              title={touch ? undefined : selecting ? 'Click to pick or unpick · Shift-click picks a run' : disabled ? undefined : 'Tap to edit · Ctrl-click or Shift-click to select'}
+            <div className={cx('rule-line', canSelect && 'can-pick', touch && 'touch', selecting && 'picking', sel.has(i) && 'picked')} key={i} data-i={i} role="button" tabIndex={0} aria-pressed={selecting ? sel.has(i) : undefined}
+              onContextMenu={touch ? undefined : (e) => openCtx(i, e)}
               {...press(i)}
               // Shift-click would also select the text in between.
               onMouseDown={(e) => { if (e.shiftKey && canSelect) e.preventDefault() }}
@@ -230,6 +271,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               )}
               {!plain && <span className="k">{FIELD_LABELS[r.field]}{r.field === 'adult' ? '' : ` ${OP_LABELS[r.op]}`}</span>}
               <span className="v">
+                {!touch && <RuleMark rule={r} />}
                 <span className="val">{r.field === 'adult' ? adultLine(r) : r.label || r.value || <i className="c-muted">empty</i>}</span>
                 {r.label && r.label !== r.value && r.field !== 'adult' && <span className="sub mono">{r.value}</span>}
                 {(r.and ?? []).map((a, k) => <span key={k} className="and"><b>and</b> {FIELD_LABELS[a.field]} {OP_LABELS[a.op]} <span className="mono">{a.value}</span></span>)}
@@ -239,8 +281,31 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
           ))}
         </div>
       )}
+      {!touch && ctxRule && (
+        <div className="row-ctx">
+          <MoreMenu label="Rule">
+            {!disabled && !ctxMany && <button type="button" role="menuitem" className="menu-item" onClick={() => { clear(); setEditing(ctx) }}><Icon name="edit" />Edit</button>}
+            {bulk && <button type="button" role="menuitem" className="menu-item" onClick={() => {
+              // The picked lines' own Move menu, opened for them.
+              flushSync(() => { if (!sel.has(ctx!)) setSel(new Set([ctx!])) })
+              window.setTimeout(() => root.current?.querySelector<HTMLElement>('.rule-head .pop-wrap > button')?.click())
+            }}><Icon name={disabled ? 'copy' : 'move'} />{disabled ? 'Copy to…' : 'Move to…'}</button>}
+            {!ctxMany && <button type="button" role="menuitem" className="menu-item" onClick={() => void navigator.clipboard?.writeText(ctxRule.value)}><Icon name="copy" />Copy text</button>}
+            {!disabled && <><hr className="divider" /><button type="button" role="menuitem" className="menu-item" onClick={() => removeAll(acts(ctx!))}><Icon name="trash" />{ctxMany ? `Remove ${ctxMany}` : 'Remove'}<kbd>Del</kbd></button></>}
+          </MoreMenu>
+        </div>
+      )}
     </div>
   )
+}
+
+/** A computer's lines carry the site's or app's own icon, so a long list is scanned by shape too. */
+function RuleMark({ rule: r }: { rule: Rule }) {
+  if (r.op === 'regex') return null
+  if (r.field === 'app') return <AppMark label={r.label || r.value} app={r.value} size={18} />
+  if (r.field !== 'domain' && r.field !== 'url') return null
+  const host = r.value.replace(/^https?:\/\//, '').split('/')[0]
+  return host.includes('.') ? <AppMark label={host} domain={host} size={18} /> : null
 }
 
 /** While rules are selected on a phone, Back stops selecting (the sheet stays). */

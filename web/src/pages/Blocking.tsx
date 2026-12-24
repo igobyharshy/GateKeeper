@@ -57,7 +57,7 @@ export function MoveMenu({ others, canMove, onPick }: { others: { id: string; na
             <button type="button" className={cx('state', !copy && 'on')} disabled={!canMove} title={canMove ? undefined : 'Strict Mode is on: rules can be copied, not taken out'} onClick={() => setCopy(false)}><Icon name="move" size={18} />Move</button>
             <button type="button" className={cx('state', copy && 'on')} onClick={() => setCopy(true)}><Icon name="copy" size={18} />Copy</button>
           </div>
-          <span className="menu-label">{copy ? 'COPY TO' : 'MOVE TO'}</span>
+          <span className="menu-label">{copy ? 'Copy to' : 'Move to'}</span>
           {others.map((b) => (
             <button key={b.id} type="button" role="menuitem" className="menu-item two" onClick={() => go(b.id)}>
               <Icon name="web" />

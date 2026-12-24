@@ -101,19 +101,17 @@ with sync_playwright() as p:
     ctx.close()
 
 
-    # Hit areas: a point just outside the visible box still lands on the control (≥ 32 px to the pointer).
-    HIT = """([sel, dy]) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect();
-      const x = r.left + r.width / 2; const a = document.elementFromPoint(x, r.top - dy); const b = document.elementFromPoint(x, r.bottom + dy - 0.5);
+    # Hit areas: a control drawn smaller than 32 px still answers a click over 32 px of height (or its whole row).
+    HIT = """([sel, want]) => { const e = document.querySelector(sel); const r = e.getBoundingClientRect(); const dy = Math.max(0, (want - r.height) / 2 - 0.5);
+      const x = r.left + r.width / 2; const a = document.elementFromPoint(x, r.top - dy + (dy ? 0 : 1)); const b = document.elementFromPoint(x, r.bottom + dy - (dy ? 0 : 1));
       return [Math.round(r.height), e.contains(a), e.contains(b)] }"""
-    ctx, page, errs = open_page(b, "/")
-    for sel, dy in ((".card-head .seg > button:not(.on)", 2), (".hero-legend .cell", 5)):
-        h, top, bot = page.evaluate(HIT, [sel, dy])
-        check(f"hit area {sel}: {h} + {2*dy} ≥ 32", top and bot and h + 2 * dy >= 32, f"{h} {top} {bot}")
-    ctx.close()
-    ctx, page, errs = open_page(b, "/categories/" + S.FX["categories"][0]["id"])
-    h, top, bot = page.evaluate(HIT, [".swatches button:not(.on)", 2])
-    check(f"hit area swatch: {h} + 4 ≥ 32", top and bot and h + 4 >= 32, f"{h} {top} {bot}")
-    ctx.close()
+    for path, sels in (("/", (".page-head .seg > button:not(.on)", ".hero-legend .cell")), ("/categories/" + S.FX["categories"][0]["id"], (".swatches button:not(.on)", ".cat-node button[aria-label^='Hide']"))):
+        ctx, page, errs = open_page(b, path)
+        for sel in sels:
+            want = 28 if ".cat-node" in sel else 32   # a row's own height
+            h, top, bot = page.evaluate(HIT, [sel, want])
+            check(f"hit area {sel}: {h} px drawn, {want} to the pointer", top and bot, f"{h} {top} {bot}")
+        ctx.close()
     ctx, page, errs = open_page(b, "/settings/devices")
     check("Settings nav item has aria-current", page.locator(".side .nav-item.on").get_attribute("aria-current") == "page")
     ctx.close()

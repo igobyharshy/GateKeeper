@@ -16,6 +16,8 @@ import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
+import { addQuick, quickMatch, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+import { allowOnlyBlocked, countWords, pruneCounts, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsCounted, scrollsLeft, stillIn, type CountHit } from '../../shared/limits'
 
 declare const chrome: any
 
@@ -93,6 +95,18 @@ interface State {
   distractions?: Distractions
   /** Quick Strict on the block page: the last length picked, in minutes. */
   quickMinutes?: number
+  /** Opens a day and Scrolls a day, per profile and period ("id#opens@start"), see shared/limits. */
+  counts?: Record<string, number>
+  /** When each profile with an opens limit was last in front (ms), so a quick look away isn't a new open. */
+  lastIn?: Record<string, number>
+  /** Posts, Reels and Shorts already counted today (each counts once a day). */
+  seen?: { day: string; ids: string[] }
+  /** Quick blocks from any device (settings.quick_blocks). */
+  quick?: QuickBlock[]
+  /** The account's day start (minutes after midnight), for "Until tomorrow". */
+  dayStart?: number
+  /** Sites the flow timer is never shown on ("Hide on this site"). */
+  flowHidden?: string[]
   /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
   hiddenTabs?: Record<string, true>
   /** The last website tab that was in front, for the popup when it opens as a tab of its own. */
@@ -219,6 +233,16 @@ async function retrack(st: State, now = Date.now()) {
   // No input for a while: still counts if the tab in front is playing (a video you're watching).
   if (st.idle && !tab.audible) return
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
+  // Opens a day: coming to one of a profile's sites after more than a minute away is an open.
+  if (st.sets?.length) {
+    const hit = registerOpen(st.sets, subjectFor(tab.url, tab.title, st.pages?.[tab.id]), (st.counts ??= {}), (st.lastIn ??= {}), new Date(now))
+    await save({ counts: st.counts, lastIn: st.lastIn })
+    if (hit) {
+      st.seg = null
+      await blockForCount(st, tab.id, tab.url, hit)
+      return
+    }
+  }
   if (st.frontWeb !== tab.id) {
     st.frontWeb = tab.id
     await save({ frontWeb: tab.id })
@@ -300,16 +324,51 @@ async function enforceSafeSearch(st: State, tabId: number, url: string): Promise
 async function enforceTab(st: State, tabId: number, url: string, title?: string) {
   if (await enforceSafeSearch(st, tabId, url)) return
   if (await enforceAdult(st, tabId, url, title, st.pages?.[tabId])) return
-  if (!trackable(url) || !st.sets?.length) return
+  if (!trackable(url)) return
+  // Blocked for now (a quick block from any device), never the dashboard itself.
+  const q = url.startsWith(sb.WEB_APP_URL) ? null : quickMatch(st.quick, { url, domain: domainOf(url) })
+  if (q) {
+    await chrome.tabs.update(tabId, { url: `${BLOCK_PAGE}?u=${encodeURIComponent(url)}&k=quick&w=${q.until}&q=${encodeURIComponent(q.id)}` }).catch(() => {})
+    void reportBlock(st, url, 'Blocked for now', q.name)
+    return
+  }
+  if (!st.sets?.length) return
   const subject = subjectFor(url, title, st.pages?.[tabId])
   const verdicts = evaluate(st.sets, subject, st.usage ?? {}, new Date())
   const hit = verdicts.find((v) => v.blocked)
-  if (!hit) return
+  if (!hit) {
+    // Scrolls a day used up, or a profile that only allows its own sites (never Gatekeeper itself).
+    const now = new Date()
+    const count = scrollsBlocked(st.sets, subject, st.counts ?? {}, now) ?? (url.startsWith(sb.WEB_APP_URL) ? null : allowOnlyBlocked(st.sets, subject, now))
+    if (count) await blockForCount(st, tabId, url, count)
+    return
+  }
   // Which rule caught it, for the block page's "why".
   const rule = normalizeBlockConfig(hit.set.config).block.find((r) => ruleMatches(r, subject))
   const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}${rule ? `&r=${encodeURIComponent(describeRule(rule))}` : ''}`
   await chrome.tabs.update(tabId, { url: target }).catch(() => {})
   void reportBlock(st, url, hit.set.name, rule ? describeRule(rule) : null)
+}
+
+/** The block page for a count limit: the profile, which limit, and when it opens again. */
+async function blockForCount(st: State, tabId: number, url: string, hit: CountHit) {
+  const why = countWords(hit)
+  const target = `${BLOCK_PAGE}?s=${encodeURIComponent(hit.set.id)}&u=${encodeURIComponent(url)}&r=${encodeURIComponent(why)}&k=${hit.kind}&w=${hit.until ?? ''}`
+  await chrome.tabs.update(tabId, { url: target }).catch(() => {})
+  void reportBlock(st, url, hit.set.name, why)
+}
+
+/** One post, Reel or Short reached the screen: counted once a day, then the tab is checked again. */
+async function countScroll(st: State, tabId: number, url: string, item: string) {
+  const day = localDay()
+  const seen = st.seen?.day === day ? st.seen : { day, ids: [] }
+  if (seen.ids.includes(item)) return
+  const page = st.pages?.[tabId]
+  if (!registerScroll(st.sets ?? [], subjectFor(url, page?.title, page), (st.counts ??= {}), new Date())) return
+  seen.ids = [...seen.ids, item].slice(-5000)
+  st.seen = seen
+  await save({ counts: st.counts, seen })
+  await enforceTab(st, tabId, url, page?.title)
 }
 
 /** Each block page shown goes to your account: Blocked on the dashboard, your partners' notices (Build 37). */
@@ -385,8 +444,12 @@ async function sync(force = false) {
       // A profile meant for other devices only counts as off in this browser.
       const sets = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
       st.sets = sets
-      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions').catch(() => [])
+      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions,quick_blocks,day_start_minute').catch(() => [])
       const st2: Partial<State> = { sets, setsAt: Date.now() }
+      if (prefs) {
+        st2.quick = st.quick = prefs.quick_blocks ?? []
+        st2.dayStart = prefs.day_start_minute ?? 0
+      }
       if (prefs?.appearance) st2.appearance = prefs.appearance as State['appearance']
       if (prefs) st2.strict = prefs.strict ?? null
       // Only rewrite when it changed, so YouTube/Instagram tabs don't redo their work every minute.
@@ -445,13 +508,15 @@ async function tick() {
       credit(st, st.seg, st.seg.start, now, true)
       st.seg.start = now
       st.seg.beat = now
+      stillIn(st.sets ?? [], subjectFor(st.seg.url, st.seg.title, st.pages?.[st.seg.tabId]), (st.lastIn ??= {}), new Date(now))
     }
   } else if (!st.locked) {
     await retrack(st, now)
   }
   if (now - prev < 3 * 60_000) await creditPassive(st, prev, now)
   st.usage = pruneUsage(st.usage ?? {}, now)
-  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage, lastTick: now })
+  st.counts = pruneCounts(st.counts ?? {}, now)
+  await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage, counts: st.counts, lastIn: st.lastIn, lastTick: now })
   await enforceAll(st)
 }
 
@@ -606,8 +671,11 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           await retrack(st)
           await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         }
+        const item = scrollItemOf(msg.info.url)
+        if (item) await countScroll(st, tabId, msg.info.url, item)
         await enforceTab(st, tabId, msg.info.url, msg.info.title)
-        return { needYtCategory: needsYtCategory(st.sets) }
+        const page = st.pages?.[tabId]
+        return { needYtCategory: needsYtCategory(st.sets), countFeed: scrollsCounted(st.sets ?? [], subjectFor(msg.info.url, page?.title, page), new Date()) }
       }
       case 'vis': {
         // Phone: the page went off screen or came back (Firefox to the background, screen off, tab switch).
@@ -621,6 +689,82 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         await retrack(st)
         await save({ hiddenTabs: hidden, seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         return null
+      }
+      case 'flow': {
+        // The flow timer on a page: what's left of the closest daily allowance that applies to it now
+        // (none: no chip). Hidden on sites you chose; never on the dashboard.
+        const tabId = sender.tab?.id
+        if (tabId == null || sender.tab.incognito) return null
+        const st = await load()
+        const url: string = msg.url
+        let site = ''
+        try { site = new URL(url).hostname.replace(/^www\./, '') } catch { return null }
+        if ((st.flowHidden ?? []).includes(site) || url.startsWith(sb.WEB_APP_URL)) return null
+        const page = st.pages?.[tabId]
+        const subj = subjectFor(url, page?.title, page)
+        const v = evaluate(st.sets ?? [], subj, st.usage ?? {}, new Date()).filter((x) => x.allowS > 0 && !x.blocked)
+        // Scrolls a day: what's left, next to the time (or alone where only scrolls are limited).
+        const sc = scrollsLeft(st.sets ?? [], subj, st.counts ?? {}, new Date())
+        if (!v.length && !sc) return null
+        const x = v.length ? v.reduce((a, b) => (b.allowS - b.usedS < a.allowS - a.usedS ? b : a)) : null
+        const frac = Math.max(x ? x.usedS / x.allowS : 0, sc ? 1 - sc.left / sc.limit : 0)
+        const until = (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null
+        return { site, leftS: x ? Math.max(0, x.allowS - x.usedS) : null, scrollsLeft: sc?.left ?? null, frac: Math.min(1, frac), set: (x?.set ?? sc!.set).name,
+          quick: { signedIn: !!st.session, locked: strictLocked(st.strict), until, minutes: st.quickMinutes ?? 15 } }
+      }
+      case 'scrolled': {
+        // A post in a feed reached the screen (content.ts counts feeds only where a scroll limit applies).
+        const tabId = sender.tab?.id
+        if (tabId == null || sender.tab.incognito) return null
+        await countScroll(await load(), tabId, String(msg.url), String(msg.item))
+        return null
+      }
+      case 'flowHide': {
+        const st = await load()
+        const list = [...new Set([...(st.flowHidden ?? []), String(msg.site)])]
+        await save({ flowHidden: list })
+        return { ok: true }
+      }
+      case 'quickBlock': {
+        // Block this site for now, on every device: an hour, or until tomorrow.
+        const st = await load()
+        const s = await session(st)
+        if (!s) return { error: 'Sign in first.' }
+        const site = String(msg.site)
+        const until = msg.tomorrow ? untilTomorrow(st.dayStart ?? 0) : Date.now() + Math.max(1, Number(msg.minutes) || 60) * 60_000
+        try {
+          const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+          const quick = addQuick(cur?.quick_blocks, { kind: 'site', id: site, name: site, until })
+          await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+          st.quick = quick
+          await save({ quick })
+          await enforceAll(st)
+          return { until }
+        } catch (e: any) {
+          return { error: 'Couldn’t block it. Check your connection and try again.' }
+        }
+      }
+      case 'quickUnblock': {
+        // Undo a block-for-now early (from its block page). The database refuses it while Strict Mode is locked.
+        const st = await load()
+        const s = await session(st)
+        if (!s) return { error: 'Sign in first.' }
+        if (strictLocked(st.strict)) return { error: 'Strict Mode keeps it blocked.' }
+        try {
+          const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
+          const quick = removeQuick(cur?.quick_blocks, 'site', String(msg.site))
+          await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
+          st.quick = quick
+          await save({ quick })
+          return { ok: true }
+        } catch {
+          return { error: 'Couldn’t unblock it. Check your connection and try again.' }
+        }
+      }
+      case 'flowShow': {
+        const st = await load()
+        await save({ flowHidden: (st.flowHidden ?? []).filter((x) => x !== String(msg.site)) })
+        return { ok: true }
       }
       case 'frontTab': {
         // The popup on a phone can open as a page of its own: it asks which site you were on.
@@ -640,6 +784,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return {
           signedIn: !!st.session,
           email: st.session?.user.email,
+          flowHidden: st.flowHidden ?? [],
           browser: BROWSER.name,
           version: VERSION,
           today: st.today?.day === localDay() ? st.today.sites : {},
@@ -652,6 +797,9 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           syncError: st.syncError ?? null,
           appearance: st.appearance ?? null,
           strictLocked: strictLocked(st.strict),
+          // Quick Strict in the popup: a running one's end, and the last length used.
+          quickUntil: (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null,
+          quickMinutes: st.quickMinutes ?? 15,
           web: sb.WEB_APP_URL,
         }
       }

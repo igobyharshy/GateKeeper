@@ -1,5 +1,6 @@
 // Bundles the Electron main process and preload. koffi stays external (native, unpacked from asar).
 import { build } from 'esbuild'
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 
 const test = process.argv.includes('--test')
 const common = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', logLevel: 'warning', legalComments: 'none' }
@@ -10,5 +11,11 @@ if (test) {
 } else {
   await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs', external: ['electron', 'koffi'] })
   await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs', external: ['electron'] })
-  console.log('built dist/main.cjs, dist/preload.cjs')
+  // The block window and the pause: their own page script and preload, and the dashboard's M3 tokens and components at a computer's sizes.
+  await build({ ...common, entryPoints: ['src/windows/preload.ts'], outfile: 'dist/window-preload.cjs', external: ['electron'] })
+  await build({ bundle: true, platform: 'browser', format: 'iife', target: 'chrome130', logLevel: 'warning', legalComments: 'none', entryPoints: ['src/windows/window.ts'], outfile: 'dist/window.js' })
+  mkdirSync('dist', { recursive: true })
+  const css = ['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', '../web/src/styles/pc-tokens.css', '../web/src/styles/pc-small.css', 'src/windows/window.css'].map((f) => readFileSync(f, 'utf8')).join('\n')
+  writeFileSync('dist/window.css', css)
+  console.log('built dist/main.cjs, dist/preload.cjs, dist/window.js, dist/window.css')
 }
