@@ -75,4 +75,48 @@ class UsageSyncTest {
         assertEquals(UsageSync.idFor("d", a), UsageSync.idFor("d", a.copy(end = 9_000)))
         assertNotEquals(UsageSync.idFor("d", a), UsageSync.idFor("e", a))
     }
+
+    private fun e(type: Int, pkg: String, t: Long, screen: String) = UsageSync.Event(type, pkg, t, screen)
+
+    @Test fun a_new_screen_inside_the_app_never_ends_its_session() {
+        // Android stops the old screen after the new one is already in front (Build 52).
+        val ig = "com.instagram.android"
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, ig, 0L, "LauncherActivity"), e(PAUSED, ig, 300L, "LauncherActivity"),
+            e(RESUMED, ig, 350L, "MainActivity"), e(STOPPED, ig, 700L, "LauncherActivity"),
+            e(PAUSED, ig, 60_000L, "MainActivity"), e(RESUMED, ig, 60_050L, "ModalActivity"), e(STOPPED, ig, 60_400L, "MainActivity"),
+            e(PAUSED, ig, 3_600_000L, "ModalActivity"), e(RESUMED, home, 3_600_100L, "Launcher"),
+        ), 4_000_000L) { it == ig }
+        assertEquals(listOf(AppSession(ig, 0, 3_600_000)), r.done)
+    }
+
+    @Test fun leaving_from_a_second_screen_ends_the_session_there() {
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, yt, 0L, "Main"), e(PAUSED, yt, 10_000L, "Main"), e(RESUMED, yt, 10_050L, "Watch"), e(STOPPED, yt, 10_400L, "Main"),
+            e(PAUSED, yt, 50_000L, "Watch"), e(RESUMED, wa, 50_100L, "Home"), e(STOPPED, yt, 50_500L, "Watch"),
+        ), 100_000L) { it in apps }
+        assertEquals(listOf(AppSession(yt, 0, 50_000)), r.done)
+        assertEquals(AppSession(wa, 50_100, 100_000), r.open)
+    }
+
+    @Test fun reddit_as_seen_on_a_pixel() {
+        // Captured order (26 Dec 2026): screens hand over, the old one stops 1–3 s later, MainActivity opens again.
+        val rd = "com.reddit.frontpage"
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, rd, 0L, "MainActivity"), e(PAUSED, rd, 2_000L, "MainActivity"), e(RESUMED, rd, 2_050L, "IntroductionActivity"), e(STOPPED, rd, 2_400L, "MainActivity"),
+            e(PAUSED, rd, 13_000L, "IntroductionActivity"), e(RESUMED, rd, 13_050L, "SessionChangeActivity"), e(STOPPED, rd, 14_000L, "IntroductionActivity"),
+            e(PAUSED, rd, 15_000L, "SessionChangeActivity"), e(RESUMED, rd, 15_050L, "MainActivity"), e(STOPPED, rd, 18_000L, "SessionChangeActivity"),
+            e(PAUSED, rd, 110_000L, "MainActivity"), e(RESUMED, rd, 110_050L, "FbpActivity"), e(STOPPED, rd, 111_000L, "MainActivity"),
+            e(PAUSED, rd, 126_000L, "FbpActivity"), e(RESUMED, rd, 126_050L, "MainActivity"), e(STOPPED, rd, 127_000L, "FbpActivity"),
+            e(PAUSED, rd, 240_000L, "MainActivity"), e(STOPPED, rd, 241_000L, "MainActivity"), e(RESUMED, home, 240_100L, "Launcher"),
+        ), 300_000L) { it == rd }
+        assertEquals(listOf(AppSession(rd, 0, 240_000)), r.done)
+    }
+
+    @Test fun an_older_copy_of_the_same_screen_stopping_late_changes_nothing() {
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, yt, 0L, "Main"), e(PAUSED, yt, 1_000L, "Main"), e(RESUMED, yt, 1_050L, "Main"), e(STOPPED, yt, 4_000L, "Main"),
+        ), 100_000L) { it in apps }
+        assertEquals(AppSession(yt, 0, 100_000), r.open)
+    }
 }

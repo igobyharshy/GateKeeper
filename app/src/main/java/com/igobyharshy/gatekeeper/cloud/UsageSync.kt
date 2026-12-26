@@ -59,7 +59,7 @@ object UsageSync {
 
     private const val WEEK = 7L * 24 * 3600_000
     /** Bump to recount the last week with new rules. */
-    private const val ALGO = 2
+    private const val ALGO = 3
     private val mutex = Mutex()
 
     // UsageEvents.Event types (as numbers: several constants are newer than minSdk).
@@ -76,11 +76,25 @@ object UsageSync {
     private const val OVERLAY_MS = 20_000L
     private const val MIN_MS = 2_000L
 
+    /** One usage event: its type, app, time, and the app's screen (Android's activity class) it's about. */
+    data class Event(val type: Int, val pkg: String, val t: Long, val screen: String = "")
+
+    /** Pure, for events without screens (tests, older callers). */
+    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, counts: (String) -> Boolean): Sessions =
+        sessionsOf(events.map { (type, pkg, t) -> Event(type, pkg, t) }, now, counts)
+
     /**
-     * Pure: events (type, pkg, time) in order -> sessions. [counts] says whether a package is a
-     * real app (has a launcher icon and isn't the home screen).
+     * Pure: events in order -> sessions. [counts] says whether a package is a real app (has a
+     * launcher icon and isn't the home screen).
+     *
+     * An app is in front while any of its screens is (Build 52). Opening a new screen inside an app
+     * (a story, comments, a profile, the app's own start-up screen) resumes the new screen before
+     * Android says the old one stopped, so a "stopped" for a screen that's no longer in front never
+     * ends the app's session. Only a pause takes a screen out of the front (Android always pauses a
+     * screen before stopping it): the late "stopped" may even be for an older copy of the screen
+     * now in front (Reddit opens MainActivity again on sign-in).
      */
-    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, counts: (String) -> Boolean): Sessions {
+    fun sessionsOf(events: List<Event>, now: Long, counts: (String) -> Boolean): Sessions {
         val raw = mutableListOf<AppSession>()
         var interactive = true
         var locked = false
@@ -88,13 +102,17 @@ object UsageSync {
         var cur: String? = null
         var start = 0L
         var pausedAt = -1L
+        /** The current app's screens in front now, and how many copies of each. */
+        val inFront = HashMap<String, Int>()
         fun close(at: Long) {
             val p = cur ?: return
             if (at > start) raw += AppSession(p, start, at)
             cur = null
             pausedAt = -1
+            inFront.clear()
         }
-        for ((type, pkg, t) in events) {
+        for (ev in events) {
+            val (type, pkg, t, screen) = ev
             // A pause with no resume of the same app within 2 s ends it.
             if (cur != null && pausedAt >= 0 && t - pausedAt > 2000) close(pausedAt)
             when (type) {
@@ -105,8 +123,14 @@ object UsageSync {
                         cur = pkg
                         start = t
                     }
+                    inFront[screen] = (inFront[screen] ?: 0) + 1
                 }
-                PAUSED, STOPPED -> if (cur == pkg && pausedAt < 0) pausedAt = t
+                PAUSED -> if (cur == pkg && pausedAt < 0) {
+                    val n = (inFront[screen] ?: 0) - 1
+                    if (n > 0) inFront[screen] = n else inFront.remove(screen)
+                    if (inFront.isEmpty()) pausedAt = t
+                }
+                // STOPPED never ends a session: the next app's resume or the screen going off does.
                 SCREEN_OFF, SHUTDOWN -> { close(if (pausedAt >= 0) pausedAt else t); interactive = false; boundary = t }
                 KEYGUARD_SHOWN -> { close(if (pausedAt >= 0) pausedAt else t); locked = true; boundary = t }
                 SCREEN_ON -> interactive = true
@@ -118,6 +142,18 @@ object UsageSync {
         val all = clean(raw + listOfNotNull(open), counts)
         val stillOpen = open != null && all.lastOrNull()?.end == now
         return Sessions(if (stillOpen) all.dropLast(1) else all, if (stillOpen) all.last() else null, boundary)
+    }
+
+    /** Android's usage events from [from] to [to], with each one's screen. */
+    fun events(usm: UsageStatsManager, from: Long, to: Long): List<Event> {
+        val raw = mutableListOf<Event>()
+        val ev = usm.queryEvents(from, to)
+        val e = UsageEvents.Event()
+        while (ev.hasNextEvent()) {
+            ev.getNextEvent(e)
+            raw += Event(e.eventType, e.packageName ?: "", e.timeStamp, e.className ?: "")
+        }
+        return raw
     }
 
     /** Merges pop-ups into the app underneath, drops non-apps and flashes, joins touching pieces. */
@@ -162,15 +198,8 @@ object UsageSync {
                 // New rules: recount the whole week Android still remembers.
                 val from = if (store.algo < ALGO) now - WEEK else maxOf(store.syncFrom, now - WEEK)
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val raw = mutableListOf<Triple<Int, String, Long>>()
-                val ev = usm.queryEvents(from, now)
-                val e = UsageEvents.Event()
-                while (ev.hasNextEvent()) {
-                    ev.getNextEvent(e)
-                    raw += Triple(e.eventType, e.packageName ?: "", e.timeStamp)
-                }
                 val counts = appFilter(context)
-                val found = sessions(raw, now, counts)
+                val found = sessionsOf(events(usm, from, now), now, counts)
                 val all = found.done + listOfNotNull(found.open)
                 val pm = context.packageManager
                 val labels = HashMap<String, String>()
@@ -350,7 +379,7 @@ object UsageSync {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "Build"
 
     /** Real apps: they have a home-screen icon and aren't the home screen itself. */
-    private fun appFilter(context: Context): (String) -> Boolean {
+    internal fun appFilter(context: Context): (String) -> Boolean {
         val pm = context.packageManager
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val launchers = pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }.toSet()
