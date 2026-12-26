@@ -75,4 +75,27 @@ class UsageSyncTest {
         assertEquals(UsageSync.idFor("d", a), UsageSync.idFor("d", a.copy(end = 9_000)))
         assertNotEquals(UsageSync.idFor("d", a), UsageSync.idFor("e", a))
     }
+
+    private fun e(type: Int, pkg: String, t: Long, screen: String) = UsageSync.Event(type, pkg, t, screen)
+
+    @Test fun a_new_screen_inside_the_app_never_ends_its_session() {
+        // Android stops the old screen after the new one is already in front (Build 52).
+        val ig = "com.instagram.android"
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, ig, 0L, "LauncherActivity"), e(PAUSED, ig, 300L, "LauncherActivity"),
+            e(RESUMED, ig, 350L, "MainActivity"), e(STOPPED, ig, 700L, "LauncherActivity"),
+            e(PAUSED, ig, 60_000L, "MainActivity"), e(RESUMED, ig, 60_050L, "ModalActivity"), e(STOPPED, ig, 60_400L, "MainActivity"),
+            e(PAUSED, ig, 3_600_000L, "ModalActivity"), e(RESUMED, home, 3_600_100L, "Launcher"),
+        ), 4_000_000L) { it == ig }
+        assertEquals(listOf(AppSession(ig, 0, 3_600_000)), r.done)
+    }
+
+    @Test fun leaving_from_a_second_screen_ends_the_session_there() {
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, yt, 0L, "Main"), e(PAUSED, yt, 10_000L, "Main"), e(RESUMED, yt, 10_050L, "Watch"), e(STOPPED, yt, 10_400L, "Main"),
+            e(PAUSED, yt, 50_000L, "Watch"), e(RESUMED, wa, 50_100L, "Home"), e(STOPPED, yt, 50_500L, "Watch"),
+        ), 100_000L) { it in apps }
+        assertEquals(listOf(AppSession(yt, 0, 50_000)), r.done)
+        assertEquals(AppSession(wa, 50_100, 100_000), r.open)
+    }
 }
