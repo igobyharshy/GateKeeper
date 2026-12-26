@@ -12,7 +12,7 @@ ok(rd.groups.get('r/gta6')!.posts === 2 && rd.groups.size === 1, 'by community, 
 ok(seenInside(rows, 'com.twitter.android') === null, 'nothing counted: null')
 const sl = seenSlots(rows, 0, 0, 2, [0, 35])
 ok(sl[0].reels === 2 && sl[0].posts === 1 && sl[1].posts === 3, 'slots by edges')
-ok(countsLabel({ reels: 1, posts: 0 }) === '1 reel' && countsLabel({ reels: 2, posts: 1200 }) === '2 reels · 1,200 posts', 'labels')
+ok(countsLabel({ reels: 1, posts: 0 }) === '1 Reel' && countsLabel({ reels: 2, posts: 1200 }) === '2 Reels · 1,200 posts', 'labels')
 
 // Browsers' rows (Build 53) are filed under their site, with the same parts and communities.
 const web = (seen: 'reel' | 'post', url: string, who: string | null): SeenRow => ({ device_id: 'b', app: 'chrome', app_name: 'Chrome', url, yt_channel: who, title: null, seen, at: 70, source: 'web', domain: 'www.reddit.com' })
