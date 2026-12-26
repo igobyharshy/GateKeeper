@@ -116,7 +116,7 @@ export function floatView(i: FloatInput): FloatView | null {
   const p = i.prefs
   if (!p.on || i.paused || p.hidden.includes(i.where)) return null
   const reel = i.reelWord ?? REELS
-  const word = (what: CountWhat, n: number) => (what === 'reels' ? (n === 1 ? reel.one : reel.many) : what === 'posts' ? (n === 1 ? 'post' : 'posts') : n === 1 ? 'scroll' : 'scrolls')
+  const word = (what: CountWhat, n: number) => (what === 'reels' ? (n === 1 ? reel.one : reel.many) : what === 'posts' ? (n === 1 ? 'post' : 'posts') : 'Reels and posts')
 
   // The count: Reels while one is on screen; a scrolls limit; posts in feeds.
   let count: CountFace | null = null
@@ -125,7 +125,7 @@ export function floatView(i: FloatInput): FloatView | null {
   const face = (what: CountWhat, n: number) => {
     const l = i.left[what]
     if (l) {
-      count = { number: String(l.left), word: `${word(what, l.left)} left`, icon: what === 'reels' ? 'reels' : 'posts', frac: (l.limit - l.left) / l.limit }
+      count = { number: String(l.left), word: what === 'scrolls' ? 'left' : `${word(what, l.left)} left`, icon: what === 'reels' ? 'reels' : 'posts', frac: (l.limit - l.left) / l.limit }
       countSpoken = `${l.left} ${word(what, l.left)} left today`
       countSet = l.set
     } else {

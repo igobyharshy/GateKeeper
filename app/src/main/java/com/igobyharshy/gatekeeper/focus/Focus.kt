@@ -89,11 +89,11 @@ object Focus {
     }
 
     /**
-     * What a profile's "Scrolls a day" counts in [pkg] (Build 50): every Reel, Short and post that
-     * reaches the screen in the apps Gatekeeper reads (Reddit and X: at least one per swipe), and
-     * every full swipe in any other app.
+     * What a profile's "Reels and posts together" counts in [pkg]: every Reel, Short and post that
+     * reaches the screen (Reddit and X: at least one per swipe). Since Build 54 swipes in other apps
+     * no longer count: it's Reels and posts, nothing else.
      */
-    fun scrolls(pkg: String, reels: Int, posts: Int, swipes: Int): Int = if (!reads(pkg)) swipes else when (kindFor(pkg)) {
+    fun scrolls(pkg: String, reels: Int, posts: Int, swipes: Int): Int = if (!reads(pkg)) reels + posts else when (kindFor(pkg)) {
         CountKind.POSTS -> maxOf(posts + reels, swipes)
         else -> reels + posts
     }

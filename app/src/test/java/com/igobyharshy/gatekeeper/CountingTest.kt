@@ -270,13 +270,19 @@ class CountingTest {
         assertNull(CountLimits.limitFor(listOf(a), reddit, CountKind.REELS, 1, 600, 0L))
     }
 
-    // Build 50: "Scrolls a day" in a profile, across its apps together.
-    @Test fun scrolls_a_day_counts_posts_reels_and_swipes_across_the_profiles_apps() {
+    // Reels and posts together (stored as "scrolls"), across the profile's apps.
+    @Test fun reels_and_posts_together_count_reels_and_posts_across_the_profiles_apps() {
         val amazon = "com.amazon.mShop.android.shopping"
         assertEquals(12, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 2, posts = 10, swipes = 4))
         assertEquals(9, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 0, posts = 3, swipes = 9))
         assertEquals(7, com.igobyharshy.gatekeeper.focus.Focus.scrolls(ig, reels = 5, posts = 2, swipes = 40))
-        assertEquals(20, com.igobyharshy.gatekeeper.focus.Focus.scrolls(amazon, reels = 0, posts = 0, swipes = 20))
+        // Build 54: swipes in other apps don't count; only Reels and posts do.
+        assertEquals(0, com.igobyharshy.gatekeeper.focus.Focus.scrolls(amazon, reels = 0, posts = 0, swipes = 20))
+        // While counted together, the separate Reels and posts limits are kept but don't apply.
+        val both = Profile(name = "B", items = listOf(Item.Apps(listOf(ig))), conditions = listOf(Condition.Scrolled(reels = 5, posts = 10, scrolls = 40)))
+        assertNull(CountLimits.limitFor(listOf(both), ig, CountKind.REELS, 3, 600, 0L))
+        assertNull(CountLimits.limitFor(listOf(both), ig, CountKind.POSTS, 3, 600, 0L))
+        assertEquals(40, CountLimits.limitFor(listOf(both), ig, CountKind.SCROLLS, 3, 600, 0L)?.count)
         val p = Profile(name = "Scroll", items = listOf(Item.Apps(listOf(reddit, amazon))), conditions = listOf(Condition.Scrolled(scrolls = 30)))
         val l = CountLimits.scrollLimitFor(listOf(p), amazon, 3, 600, 0L)!!
         assertEquals(30, l.count)

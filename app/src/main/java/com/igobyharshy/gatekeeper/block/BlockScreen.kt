@@ -147,6 +147,6 @@ fun kindLabel(kind: BlockReason.Kind) = when (kind) {
     BlockReason.Kind.ALLOW_ONLY -> "Not in allowed apps"
     BlockReason.Kind.REELS_LIMIT -> "Reels limit reached"
     BlockReason.Kind.POSTS_LIMIT -> "Posts limit reached"
-    BlockReason.Kind.SCROLLS_LIMIT -> "Scroll limit reached"
+    BlockReason.Kind.SCROLLS_LIMIT -> "Reels and posts limit reached"
     BlockReason.Kind.QUICK_BLOCK -> "Blocked by you"
 }

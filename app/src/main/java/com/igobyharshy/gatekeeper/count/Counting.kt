@@ -430,14 +430,14 @@ object CountLimits {
             val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
             if (dayOfWeek !in c.days) continue
             if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
-            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> c.scrolls }
+            val n = when (kind) { CountKind.REELS -> c.reelsLimit; CountKind.POSTS -> c.postsLimit; CountKind.SCROLLS -> c.scrolls }
             if (n <= 0) continue
             if (best == null || n < best.count) best = Limit(n, c.counter)
         }
         return best
     }
 
-    /** The lowest "Scrolls a day" that applies to [pkg] now, and the apps it counts together (its profile's). */
+    /** The lowest "Reels and posts together" that applies to [pkg] now, and the apps it counts together (its profile's). */
     data class ScrollLimit(val count: Int, val counter: Boolean, val apps: Set<String>)
 
     fun scrollLimitFor(profiles: List<Profile>, pkg: String, dayOfWeek: Int, minuteOfDay: Int, now: Long): ScrollLimit? {
@@ -454,7 +454,7 @@ object CountLimits {
         return best
     }
 
-    /** Apps whose swipes are counted: the apps of every profile with "Scrolls a day". */
+    /** Apps whose swipes are counted (Reddit's and X's floor for posts): the apps of every profile with Reels and posts together. */
     fun scrollApps(profiles: List<Profile>): Set<String> = profiles.filter { p -> p.conditions.any { it is Condition.Scrolled && it.scrolls > 0 } }
         .flatMap { p -> p.items.filterIsInstance<Item.Apps>().flatMap { it.packages } }.toSet()
 
@@ -470,7 +470,7 @@ object CountLimits {
     /** The word for [kind] in [app]: YouTube calls them Shorts. */
     fun word(kind: CountKind, app: InApp.App?): String = when {
         kind == CountKind.POSTS -> "posts"
-        kind == CountKind.SCROLLS -> "scrolls"
+        kind == CountKind.SCROLLS -> "Reels and posts"
         app == InApp.App.YOUTUBE -> "Shorts"
         else -> "Reels"
     }

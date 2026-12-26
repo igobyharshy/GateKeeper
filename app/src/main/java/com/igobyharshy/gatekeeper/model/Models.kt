@@ -149,13 +149,19 @@ sealed interface Condition {
         val reels: Int = 0,
         val posts: Int = 0,
         /**
-         * Scrolls a day (Build 50), across the profile's apps together: each post, Reel or Short that
-         * reaches the screen, and each full swipe in any other app, counts once (Focus.scrolls).
+         * Reels and posts together (Build 54; stored as "scrolls" since Build 50): one limit across the
+         * profile's apps, each Reel, Short and post that reaches the screen counting once (Focus.scrolls).
+         * While it's set, [reels] and [posts] are kept (turning it off brings them back) but don't apply.
          */
         val scrolls: Int = 0,
         val days: Set<Int> = ALL_DAYS,
         val counter: Boolean = true,
-    ) : Condition
+    ) : Condition {
+        /** The Reels limit that applies: none while Reels and posts are counted together. */
+        val reelsLimit: Int get() = if (scrolls > 0) 0 else reels
+        /** The posts limit that applies: none while Reels and posts are counted together. */
+        val postsLimit: Int get() = if (scrolls > 0) 0 else posts
+    }
 }
 
 /** Minutes since midnight; end may be smaller than start for overnight ranges. */
