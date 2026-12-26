@@ -348,7 +348,9 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val app = InApp.appOf(pkg) ?: return
         val counts = Counts.get(this)
         // Reels that can't be told apart are counted by the swipe, each one a Reel (Build 52).
-        val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED } == true
+        // Not in the first second back in Reels: the pager settling on the Reel already there (coming back
+        // from a profile) sends a scroll too, and counted that Reel again.
+        val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED && System.currentTimeMillis() - it.at > REELS_SETTLE_MS } == true
         // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
         // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
         val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && !(CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS)
@@ -647,6 +649,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             private set
         private const val CONTENT_DELAY_MS = 250L
         private const val COUNT_EVERY_MS = 300L
+        private const val REELS_SETTLE_MS = 1_000L
         private const val REPEAT_MS = 2000L
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L

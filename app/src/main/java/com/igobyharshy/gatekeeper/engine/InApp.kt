@@ -137,7 +137,10 @@ object InApp {
         val ids = ids(v)
         val tab = selectedTab(v)
         val section = when {
-            ids.anyHas("direct_", "thread_", "inbox") || tab?.startsWith("message") == true -> "messages"
+            // Only a chat or the inbox itself: every Instagram screen has an inbox button and a "send to"
+            // (direct_share) button, which made Reels and profiles read as Messages (Build 52).
+            ids.anyHas("direct_thread", "direct_text_message", "direct_inbox", "inbox_refreshable", "row_inbox", "thread_title") ||
+                tab?.startsWith("message") == true -> "messages"
             ids.anyHas("reel_viewer") -> "stories"
             ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") || tab == "reels" -> "reels"
             ids.anyHas("explore_grid", "action_bar_search_edit_text", "search_row") || tab?.startsWith("search") == true -> "explore"

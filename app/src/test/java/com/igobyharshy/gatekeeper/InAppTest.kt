@@ -42,6 +42,13 @@ class InAppTest {
         assertEquals("The easiest pasta you'll ever make, ready in 10 minutes", m.item)
     }
 
+    @Test fun the_inbox_and_send_buttons_are_not_messages() {
+        val v = listOf(t(null, 0.04f, "action_bar_inbox_button"), t(null, 0.7f, "direct_share_button"), t(null, 0.1f, "clips_viewer_view_pager"))
+        assertEquals("reels", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!.section)
+        val profile = listOf(t(null, 0.04f, "action_bar_inbox_button"), t(null, 0.2f, "profile_header_container"))
+        assertEquals("profile", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", profile))!!.section)
+    }
+
     @Test fun messages_are_never_read() {
         val v = listOf(t(null, 0.1f, "direct_thread_toolbar"), t("hey, see you at 8?", 0.5f, "direct_text_message_text_view"))
         val m = InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!
