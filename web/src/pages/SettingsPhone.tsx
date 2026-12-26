@@ -27,7 +27,7 @@ import { floatPrefs } from '../../../shared/floatTimer'
 import { floatLine } from '../settings/FloatTimerDesk'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
-const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
+const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app only', phone: 'phone notification' }
 
 /** The sections in their groups, each with what's set in it: the phone's Settings list and the computer's section list. */
 /** [desk]: the computer's list, which has the float timer as a section of its own. */

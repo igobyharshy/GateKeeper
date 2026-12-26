@@ -71,7 +71,7 @@ button.pp-row-main:active::before { opacity: 0.12; }
 /* Two targets: the person (opens their page) and Days (opens their dashboard). */
 .pp-row.has-days { padding: 0; overflow: hidden; }
 .pp-row.has-days > .pp-row-main { position: relative; padding: var(--space-2) var(--space-4); }
-.pp-days { flex: none; align-self: stretch; width: calc(var(--space-8) * 2); display: inline-flex; align-items: center; justify-content: center; padding: 0;
+.pp-days { flex: none; align-self: stretch; min-width: calc(var(--space-8) * 2); display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-4); white-space: nowrap;
   border: 0; border-left: 1px solid var(--outline-variant); background: none; color: var(--primary); font: var(--t-label-l); letter-spacing: 0.1px; }
 .pp-days:focus-visible { outline: var(--md-focus-ring); outline-offset: -2px; }
 .pp-row:has(> .pp-row-main:focus-visible) { outline: var(--md-focus-ring); outline-offset: -2px; }
