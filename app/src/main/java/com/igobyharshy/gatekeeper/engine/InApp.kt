@@ -64,7 +64,9 @@ object InApp {
             App.OTHER -> Moment("screen", null, screenTitle(v, s))
         }
         // Somewhere a reader doesn't know: the screen's own title instead of nothing.
-        val m = if (m0.section == "other") screenTitle(v, s)?.let { Moment("screen", null, it) } ?: m0 else m0
+        // Not in Instagram, Reddit and X: their unknown screens are sign-in and set-up pages
+        // whose titles ("What's your name?", "Save your login info?") are junk in the list (Build 52).
+        val m = if (m0.section == "other" && app != App.INSTAGRAM && app != App.REDDIT && app != App.X) screenTitle(v, s)?.let { Moment("screen", null, it) } ?: m0 else m0
         return if (m.section in PRIVATE) Moment(m.section) else m.copy(who = m.who?.let(::clip), item = m.item?.let(::clip))
     }
 

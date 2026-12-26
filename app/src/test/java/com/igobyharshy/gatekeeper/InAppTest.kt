@@ -49,6 +49,11 @@ class InAppTest {
         assertEquals("profile", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", profile))!!.section)
     }
 
+    @Test fun instagram_sign_in_pages_are_not_listed() {
+        val v = listOf(t("What's your name?", 0.12f, null), t("Next", 0.5f, null))
+        assertEquals("other", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!.section)
+    }
+
     @Test fun messages_are_never_read() {
         val v = listOf(t(null, 0.1f, "direct_thread_toolbar"), t("hey, see you at 8?", 0.5f, "direct_text_message_text_view"))
         val m = InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!
