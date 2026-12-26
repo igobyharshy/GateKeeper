@@ -126,6 +126,8 @@
   /* The flow timer's colours: the same in light and dark, as on the phone's floating timer (FlowColors.kt). */
   --flow-green: #00b062; --flow-amber: #ffab00; --flow-red: #d32f2f;
   --on-flow: #ffffff; --on-flow-amber: #241a00;
+  /* The floating timer's dark pills: the same in light and dark, as on the phone (FloatingTimerChip.kt). */
+  --pill-bg: #1e1e23; --pill-edge: rgb(255 255 255 / 0.2); --pill-text: #f4f2f7; --pill-text-soft: #b9b6c2; --pill-reels: #c6b5ff;
 
   /* ================= Aliases (the names the stylesheets grew up with) ================= */
   --primary: var(--md-sys-color-primary);

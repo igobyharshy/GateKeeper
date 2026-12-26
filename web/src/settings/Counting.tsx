@@ -61,9 +61,9 @@ export function countsRowLine(v: CountState): string {
 }
 
 const MODES: { value: CounterMode; label: string; sub: string }[] = [
-  { value: 'limit', label: 'With a limit', sub: 'Where a profile limits Reels or posts' },
-  { value: 'always', label: 'Always', sub: 'In Instagram, YouTube, Reddit and X' },
-  { value: 'never', label: 'Never', sub: 'Limits still count and block' },
+  { value: 'limit', label: 'Reels', sub: 'In any app’s Reels, and posts where a profile limits them' },
+  { value: 'always', label: 'Reels and posts', sub: 'Posts too, in Instagram, YouTube, Reddit and X' },
+  { value: 'never', label: 'Never', sub: 'No second pill. Limits still count and block' },
 ]
 
 export function CountingPage({ value: v, onChange, onBack, native }: {

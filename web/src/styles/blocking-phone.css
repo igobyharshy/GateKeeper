@@ -270,10 +270,6 @@
 
 /* ---------- While you scroll (Build 47): the flow timer and the check ---------- */
 /* The flow timer's own tag, as on the phone: Your Hour's small rounded label in green, amber or red. */
-.flow-tag { display: inline-flex; align-items: center; padding: 2px 6px; border-radius: 7px; font: var(--t-label-m); font-weight: 400; line-height: 16px; }
-.flow-tag.green { background: var(--flow-green); color: var(--on-flow); }
-.flow-tag.amber { background: var(--flow-amber); color: var(--on-flow-amber); }
-.flow-tag.red { background: var(--flow-red); color: var(--on-flow); }
 @media (max-width: 860px) {
   .scroll-sec .lrow-lead { width: 40px; }
   .scroll-sheet .dialog-body { gap: var(--space-2); }
