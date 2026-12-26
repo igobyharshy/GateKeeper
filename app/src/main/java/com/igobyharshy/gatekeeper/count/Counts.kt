@@ -82,6 +82,23 @@ class Counts private constructor(private val context: Context) {
         onChange?.invoke()
     }
 
+    /**
+     * Reels are on screen where they're counted by the swipe (CountReader.swipeReels; Build 52):
+     * the Reels pill shows, and each swipe counts one ([reel]). Worker thread.
+     */
+    fun reelsAt(pkg: String, app: InApp.App, now: Long) {
+        val prev = here
+        if (prev != null && prev.pkg == pkg && prev.kind == CountKind.REELS && prev.section == SWIPED) return
+        here = Here(pkg, app, CountKind.REELS, SWIPED, now)
+        onChange?.invoke()
+    }
+
+    /** One Reel swiped to in [pkg]. Main thread. */
+    fun reel(pkg: String, now: Long) {
+        synchronized(this) { current().reel(pkg); dirty = true; if (now - savedAt > SAVE_MS) save(now) }
+        onChange?.invoke()
+    }
+
     /** One swipe in [pkg] (focus/Focus.kt, SwipeCounter). Main thread; the chip and blocking follow. */
     fun swipe(pkg: String, now: Long) {
         synchronized(this) { current().swipe(pkg); dirty = true; if (now - savedAt > SAVE_MS) save(now) }
@@ -143,6 +160,8 @@ class Counts private constructor(private val context: Context) {
     }
 
     companion object {
+        /** [Here.section] of Reels counted by the swipe ([reelsAt]). */
+        const val SWIPED = "swiped"
         private const val SAVE_MS = 5_000L
         private val KNOWN = listOf("com.instagram.android", "com.google.android.youtube", "com.reddit.frontpage", "com.twitter.android")
 
