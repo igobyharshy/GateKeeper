@@ -48,8 +48,8 @@ object Permissions {
 
     fun title(p: Permission) = when (p) {
         Permission.ACCESSIBILITY -> "Accessibility"
-        Permission.OVERLAY -> "Display over apps"
-        Permission.BATTERY -> "Ignore battery limits"
+        Permission.OVERLAY -> "Display over other apps"
+        Permission.BATTERY -> "Run in the background"
         Permission.USAGE_ACCESS -> "Usage access"
         Permission.NOTIFICATION_ACCESS -> "Notification access"
         Permission.NOTIFICATIONS -> "Notifications"
@@ -58,11 +58,11 @@ object Permissions {
     }
 
     fun subtitle(p: Permission) = when (p) {
-        Permission.ACCESSIBILITY -> "Finds what to block"
-        Permission.OVERLAY -> "Shows the block screen"
-        Permission.BATTERY -> "Keeps blocking running"
+        Permission.ACCESSIBILITY -> "Sees which app is open, to track and block it"
+        Permission.OVERLAY -> "Shows the block screen over blocked apps"
+        Permission.BATTERY -> "Stops Android from closing Gatekeeper"
         Permission.USAGE_ACCESS -> "Screen time reports and usage limits"
-        Permission.NOTIFICATION_ACCESS -> "Mutes blocked apps"
+        Permission.NOTIFICATION_ACCESS -> "Mutes notifications from blocked apps"
         Permission.NOTIFICATIONS -> "Warns before a limit"
         Permission.LOCATION -> "Reads the Wi‑Fi name"
         Permission.DEVICE_ADMIN -> "Prevents uninstall"
