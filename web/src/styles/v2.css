@@ -611,3 +611,42 @@ html.in-app, html.in-app body { touch-action: pan-x pan-y; -webkit-text-size-adj
 .adult-except-chip { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; min-height: 32px; padding: 0 var(--space-1) 0 var(--space-3);
   border: 1px solid var(--outline-variant); border-radius: var(--space-2); }
 .cat-test-fix { align-self: flex-start; margin-left: calc(-1 * var(--space-3)); }
+
+/* Reels and posts (activity/Seen.tsx, Build 53). Reels and posts keep one colour each everywhere. */
+:root { --seen-reel: var(--tl-4); --seen-post: var(--tl-1); }
+.seen-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.seen-card.is-empty .card-head { margin: 0; }
+.seen-nums { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-6); align-items: baseline; }
+.seen-num { display: inline-flex; align-items: baseline; gap: var(--space-2); }
+.seen-key { width: 10px; height: 10px; border-radius: 3px; align-self: center; flex: none; }
+.seen-key.reel, .seen-bar > i.reel, .seen-col i.reel { background: var(--seen-reel); }
+.seen-key.post, .seen-bar > i.post, .seen-col i.post { background: var(--seen-post); }
+.seen-sum { margin: calc(-1 * var(--space-2)) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.seen-apps { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--space-2)); }
+.seen-app { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: var(--space-3); row-gap: 6px; align-items: center;
+  min-height: 56px; padding: var(--space-2); border-radius: var(--md-sys-shape-corner-medium, 12px); text-align: left; color: inherit; background: none; border: 0; font: inherit; width: 100%; }
+.seen-app > .appmark { grid-row: 1 / 3; }
+.seen-app-text { display: flex; flex-direction: column; min-width: 0; }
+.seen-app > .seen-bar { grid-column: 2 / 4; }
+.seen-bar { display: flex; gap: 2px; height: 6px; min-width: 0; }
+.seen-bar > i { display: block; height: 100%; border-radius: 3px; min-width: 3px; }
+.seen-line { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; margin-right: -8px; border-radius: 8px; color: var(--on-surface-variant); background: none; border: 0; cursor: pointer; }
+.seen-line .icon { color: inherit; }
+.seen-all { width: 20px; height: 20px; display: inline-grid; place-items: center; color: var(--on-surface-variant); }
+.seen-pane .pane-body { display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-4) var(--space-5) var(--space-6); }
+.seen-pane .seen-nums .t-hs { font: var(--md-sys-typescale-headline-small); }
+.seen-cols { display: flex; align-items: stretch; gap: 3px; height: 148px; flex: none; }
+.seen-pane .pane-body > * { flex: none; }
+.seen-col { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.seen-col .stack { flex: 1; display: flex; flex-direction: column-reverse; justify-content: flex-start; gap: 1px; border-bottom: 1px solid var(--outline-variant); }
+.seen-col .stack > i { display: block; border-radius: 2px 2px 0 0; min-height: 2px; }
+.seen-col .stack > i + i { border-radius: 2px; }
+.seen-col > .t-ls { height: 16px; white-space: nowrap; overflow: visible; }
+.seen-sec { display: flex; flex-direction: column; }
+.seen-sec .where-h { margin-bottom: var(--space-1); }
+.seen-tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; margin: 0 -8px; border-radius: var(--pc-r, 8px);
+  font: var(--t-body-m); text-align: left; color: inherit; background: none; border: 0; }
+div.seen-tr { grid-template-columns: minmax(0, 1fr) auto; }
+@media (hover: hover) { button.seen-tr:hover { background: var(--pc-hover, var(--surface-container)); } }
+.apd-seen { display: inline-flex; align-items: center; gap: 6px; font: var(--t-body-m); color: var(--on-surface-variant); }
+.apd-seen .icon { color: inherit; }

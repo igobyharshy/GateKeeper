@@ -6,9 +6,11 @@ import { createPortal } from 'react-dom'
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
 import { levelOf, scopeLabel } from '../share'
-import { actDay, addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
-import { clock, eventsInWindow, hoursLabel, hoursParam, parseClock, parseHoursParam, windowMinutes, type Hours } from '../../../shared/hours'
-import { fmtDuration, levelFor, makeCategorizer, ratingOf, type Item } from '../../../shared/stats'
+import { actDay, addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, useSeen, type ActDay } from '../data'
+import { clock, eventsInWindow, windowOf, hoursLabel, hoursParam, parseClock, parseHoursParam, windowMinutes, type Hours } from '../../../shared/hours'
+import { fmtDuration, levelFor, machineOf, makeCategorizer, ratingOf, type Item } from '../../../shared/stats'
+import { countOf, seenSummary, type SeenRow } from '../../../shared/seen'
+import { SeenCard, SeenCtx, SeenLine, type SeenScale } from '../activity/Seen'
 import { evRow } from '../../../shared/overlap'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Chip, Dialog, Empty, IBtn, PageBody, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
@@ -119,6 +121,8 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
   // Only some hours of each day: an overnight window ends the next morning, so one more day is read.
   const fetchEnd = hours ? addKey(end, 1) : end
   const { days: read, loading, error } = useActivity(prevStart, fetchEnd > addKey(today, 1) ? addKey(today, 1) : fetchEnd)
+  // Reels and posts (Build 53): the period's and the one before, on the chosen device and in its hours.
+  const { byDay: seenByDay } = useSeen(prevStart, fetchEnd > addKey(today, 1) ? addKey(today, 1) : fetchEnd)
   // Each day (or night) cut to its hours, filed under the day it starts on.
   const loaded = useMemo(() => {
     if (!hours) return read
@@ -133,6 +137,37 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
   const whole = useMemo(() => (span === 'day' ? loaded.find((d) => d.key === start) : periodOf(loaded.filter((d) => d.key >= start), start, catIndex, deviceMap)), [loaded, start, span, catIndex, deviceMap])
   const d = useMemo(() => (span === 'day' ? days[0] : days.length ? periodOf(days, start, catIndex, deviceMap) : undefined), [days, span, start, catIndex, deviceMap])
   const tracked = days.filter((x) => x.stats.totalS > 0)
+  const [seenNow, seenBefore] = useMemo(() => {
+    const onDev = (r: SeenRow) => device === 'all' || machineOf(r.device_id, deviceMap) === device
+    const cut = (k: string) => {
+      if (!hours) return (seenByDay.get(k) ?? []).filter(onDev)
+      const [a, b] = windowOf(k, hours)
+      return [-1, 0, 1].flatMap((n) => seenByDay.get(addKey(k, n)) ?? []).filter((r) => onDev(r) && r.at >= a && r.at < b)
+    }
+    const now: SeenRow[] = [], before: SeenRow[] = []
+    for (let k = prevStart; k <= last && k <= today; k = addKey(k, 1)) (k < start ? before : now).push(...cut(k))
+    return [now, before]
+  }, [seenByDay, device, deviceMap, hours, prevStart, start, last, today])
+  const seen = useMemo(() => seenSummary(seenNow), [seenNow])
+  const seenPrev = useMemo(() => countOf(seenSummary(seenBefore)), [seenBefore])
+  // Counts come from phones; the card shows where one could have counted them.
+  const counts = !lens.readOnly && (countOf(seen) > 0 || lens.devices.some((x) => x.kind === 'android'))
+  const [seenAsk, setSeenAsk] = useState(0)
+  // Computers: the pane's columns, the hours of a day or the days of the period.
+  const seenScale = useMemo<SeenScale>(() => {
+    const base = parseIso(start).getTime() + dsm * 60_000
+    if (span === 'day') {
+      const edges = Array.from({ length: 24 }, (_, i) => base + i * HOUR)
+      const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric' })
+      return { from: base, edges, labels: edges.map(t), tips: edges.map((e) => `${t(e)} – ${t(e + HOUR)}`) }
+    }
+    const ks = Array.from({ length: n }, (_, i) => addKey(start, i))
+    const edges = ks.map((k) => (hours ? windowOf(k, hours)[0] : parseIso(k).getTime() + dsm * 60_000))
+    const short = n <= 14
+    return { from: base, edges, labels: ks.map((k) => parseIso(k).toLocaleDateString([], short ? { weekday: 'short' } : { day: 'numeric' })),
+      tips: ks.map((k) => parseIso(k).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })) }
+  }, [span, start, n, dsm, hours])
+  const openApp = (pkg: string) => { const it = d?.stats.items.find((x) => x.source === 'app' && x.app === pkg); if (it) setSelected(it.key) }
   const prevTracked = before.filter((x) => x.stats.totalS > 0)
   const prevAvg = prevTracked.length ? prevTracked.reduce((a, x) => a + x.stats.totalS, 0) / prevTracked.length : 0
   const rated = !!d && (anyRated(d.stats) || days.some((x) => anyRated(x.stats)))
@@ -293,6 +328,7 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
 
   return (
     <DashPeriod.Provider value={period}>
+    <SeenCtx.Provider value={seenNow}>
       {head}
       <PageBody className="dash">
       {phone && !lens.readOnly && <PermissionCard nudge={phoneInfo?.nudge} />}
@@ -316,8 +352,13 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
             totalWord={span === 'day' ? '' : hours ? 'in these hours' : totalWord(span, start, last, today)} unit={hours && hours.to < hours.from ? 'night' : 'day'}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? (hours && hours.to < hours.from ? 'the nights before' : 'the days before') : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); }}
-            extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
+            extra={<>
+              {level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>}
+              {!phone && counts && <SeenLine s={seen} onOpen={() => { setSeenAsk((x) => x + 1); whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }} />}
+            </>} />
           {phone ? (<>
+            {counts && <SeenCard s={seen} before={span === 'day' ? seenPrev : undefined} perDay={span === 'day' ? undefined : shown}
+              periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : ''} emptyWord={span === 'day' ? (isNow ? 'today' : 'this day') : hours ? 'in these hours' : totalWord(span, start, last, today)} onApp={openApp} />}
             {(showLine || tabbed) && <section className={cx('card pad', tabbed && 'tabbed')}>
               {tabbed ? (
                 showLine ? <CardTabs<Tab> value={open} onChange={setTab} items={tabs} trail={ratingChip} />
@@ -373,12 +414,14 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
             )}
             <div className="dash-where" ref={whereRef}>
               <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={rated ? colorBy : 'apps'} period={span === 'custom' ? 'range' : span}
-                worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} within={hours ? undefined : within} />
+                worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} within={hours ? undefined : within}
+                seen={counts ? { rows: seenNow, summary: seen, scale: seenScale, open: seenAsk } : undefined} />
             </div>
           </>)}
         </>
       )}
       </PageBody>
+    </SeenCtx.Provider>
     </DashPeriod.Provider>
   )
 }

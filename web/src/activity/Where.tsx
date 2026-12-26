@@ -19,6 +19,8 @@ import { Btn, Dialog, IBtn, Seg, cx } from '../ui/kit'
 import { TOP_COLORS, appColor, type ColorBy, type Locate } from './Timeline'
 import { RATING_ASK, STEPS, rateColor, type BandId } from './worth'
 import { AppSheet } from './AppSheet'
+import { SeenPane, type SeenScale } from './Seen'
+import type { SeenRow, SeenSummary } from '../../../shared/seen'
 import type { InsideOpen } from './InsideWhen'
 
 type Mode = 'items' | 'categories' | 'blocked'
@@ -27,7 +29,7 @@ export function itemColor(it: Item, rank: number, colorBy: ColorBy) {
   return colorBy === 'apps' ? appColor(rank) : colorBy === 'worth' ? rateColor(it.rating) : 'var(--primary)'
 }
 
-export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet, within }: {
+export function Where({ stats, selected, onSelect, colorBy, period = 'day', worth = null, onClearWorth, onLocate, onHover, sheet, within, seen }: {
   stats: DayStats
   selected: string | null
   onSelect: (key: string | null) => void
@@ -44,6 +46,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   sheet?: boolean
   /** Computers: the period in ms, for the list of what was blocked in it. */
   within?: [number, number]
+  /** Computers: the period's reels and posts, the list's own tab; [open] changes when the summary asks for it. */
+  seen?: { rows: SeenRow[]; summary: SeenSummary; scale: SeenScale; open: number }
 }) {
   const { catIndex: idx, deviceMap, readOnly, scope, name } = useLens()
   // Dev pages only (/dev/app/…): another app detail to try in the real page.
@@ -59,6 +63,11 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
   const [hit, setHit] = useState<string | null>(null)
   const [view, setView] = useState<PaneView>('week')
   const [ctx, setCtx] = useState<Item | null>(null)
+  // Computers: Reels and posts open on the right from the summary (undefined: closed; null: every app).
+  const [seenApp, setSeenApp] = useState<string | null | undefined>(undefined)
+  useEffect(() => { if (seen?.open) setSeenApp(null) }, [seen?.open])
+  useEffect(() => { if (selected) setSeenApp(undefined) }, [selected])
+  const seenOn = seenApp !== undefined && !!seen && mode !== 'blocked'
   const root = useRef<HTMLElement>(null)
   const all = stats.items
   const query = q?.trim() ?? ''
@@ -107,7 +116,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
     <section className="where" ref={root} aria-label={readOnly ? `Where ${name?.trim() ? `${name.trim()}’s` : 'their'} time went` : 'Where your time went'}>
       <div className="where-list">
         <div className="where-bar">
-          <Seg<Mode> value={mode} label="Show" onChange={(m) => { setMode(m); setQ(null); if (m !== 'blocked') onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
+          <Seg<Mode> value={mode} label="Show" onChange={(m) => { setMode(m); setQ(null); setSeenApp(undefined); if (m !== 'blocked') onSelect(m === 'categories' && firstCat ? `cat:${firstCat}` : null) }}
             items={[...(scope.apps ? [{ value: 'items' as const, label: 'Apps' }] : []), ...(scope.categories ? [{ value: 'categories' as const, label: 'Categories' }] : []), ...(!readOnly || blocked?.length ? [{ value: 'blocked' as const, label: 'Blocked' }] : [])]} />
           {scope.apps && (
             <>
@@ -129,7 +138,7 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
             <div className="wl">
               {!items.length && <div className="where-none">{query ? `“${query}” wasn’t seen in this period.` : 'Nothing here.'}</div>}
               {shown.map((it) => (
-                <button key={it.key} type="button" className={cx('wl-row', it.key === sel && 'on')} onClick={() => onSelect(it.key)} aria-pressed={it.key === sel}
+                <button key={it.key} type="button" className={cx('wl-row', it.key === sel && !seenOn && 'on')} onClick={() => { setSeenApp(undefined); onSelect(it.key) }} aria-pressed={it.key === sel && !seenOn}
                   onContextMenu={(e) => { if (readOnly) return; e.preventDefault(); e.stopPropagation(); openCtx(it, e.clientX, e.clientY) }}
                   onMouseEnter={() => onHover?.(it.key)} onMouseLeave={() => onHover?.(null)} onFocus={() => onHover?.(it.key)} onBlur={() => onHover?.(null)}>
                   <AppMark label={it.label} domain={it.domain} app={it.app} web={it.source === 'web'} size={20} />
@@ -159,7 +168,8 @@ export function Where({ stats, selected, onSelect, colorBy, period = 'day', wort
         {ctx && <RowMenu it={ctx} />}
       </div>
       <div className="where-detail">
-        {mode === 'blocked' ? (selHit && <BlockedPane key={selHit.key} b={selHit} multiDay={multiDay} />)
+        {seenOn ? <SeenPane rows={seen.rows} app={seen.summary.apps.some((a) => a.app === seenApp) ? seenApp! : null} scale={seen.scale} onApp={setSeenApp} />
+          : mode === 'blocked' ? (selHit && <BlockedPane key={selHit.key} b={selHit} multiDay={multiDay} />)
           : selItem ? <ItemPane key={selItem.key} it={selItem} total={total} color={paneColor(selItem, rank.get(selItem.key) ?? -1, colorBy)} onLocate={onLocate} readOnly={readOnly} latest={sort === 'latest' ? when : undefined} view={view} setView={setView} />
             : selCat && <CategoryPane key={selCat} id={selCat} stats={stats} idx={idx} onPick={(k) => onSelect(k)} readOnly={readOnly} total={total} view={view} setView={setView} />}
       </div>
@@ -302,7 +312,7 @@ export function ItemInside({ it, latest, onLocate, onOpen, head, limit = 10 }: {
   const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <>
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} limit={limit} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} app={it.source === 'app' ? it.app : undefined} limit={limit} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {head && <div className="where-h"><h3>{head}</h3></div>}
           {(allTitles ? titles.slice(0, 200) : titles.slice(0, limit)).map(([t, s]) => (
