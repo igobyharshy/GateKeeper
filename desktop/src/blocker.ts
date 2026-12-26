@@ -152,7 +152,9 @@ export class Blocker {
         blockedApps.set(w.app, hit.set.name)
         if (w.visible && !act.blocked.some((b) => b.app === w.app)) {
           const rule = anyRuleMatches(hit.config.block, subject(w))
-          act.blocked.push({ app: w.app, appName: w.appName, setName: hit.set.name, rule: rule ? describeRule(rule) : '', allowanceMinutes: hit.config.allowanceMinutes, usedS: hit.usedS, until: hit.until })
+          // An app rule names the app ("ELDEN RING"), not only its file, as the dashboard does.
+          const named = rule && rule.field === 'app' && !rule.label && w.appName ? { ...rule, label: w.appName } : rule
+          act.blocked.push({ app: w.app, appName: w.appName, setName: hit.set.name, rule: named ? describeRule(named) : '', allowanceMinutes: hit.config.allowanceMinutes, usedS: hit.usedS, until: hit.until })
         }
         if (w.visible) act.close.push(w)
         if (!w.host && !this.asked.has(w.pid) && w.visible) this.asked.set(w.pid, t)

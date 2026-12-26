@@ -3,6 +3,7 @@
  * finished days are kept in memory, and each day's summary (time, stars…) is cached in
  * localStorage so the Daily / Weekly / Monthly lists open instantly.
  */
+import { rememberName } from './activity/appNames'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { activityOf, fillPhoneMedia, type Activity, type Ev } from '../../shared/overlap'
@@ -88,7 +89,9 @@ async function fetchRows(from: string, toExclusive: string, dsm: number): Promis
   for (let i = 0; i < 200; i++) {
     const { data, error } = await supabase.rpc('usage_rows2', p).range(i * 1000, i * 1000 + 999)
     if (error) throw new Error(error.message)
-    out.push(...((data ?? []) as UsageRow[]))
+    const rows = (data ?? []) as UsageRow[]
+    for (const r of rows) rememberName(r.app, r.app_name)
+    out.push(...rows)
     if (!data || data.length < 1000) break
   }
   return out
@@ -221,6 +224,7 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
     const data = await lens.page(from, to, i)
     for (const r of data) {
       const s = Date.parse(r.started_at)
+      rememberName(r.app, r.app_name)
       out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, cat: r.cat, s, e: s + r.duration_s * 1000 })
     }
     if (data.length < 1000) break

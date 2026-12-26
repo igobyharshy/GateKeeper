@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon'
 import { Dialog, Field, cx } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 import { useQuickBlocks } from '../blocking/QuickBlocks'
+import { rememberName, seenNames } from './appNames'
 import { quickKind } from '../../../shared/quickBlocks'
 
 export interface ComputerApp { app: string; name: string; seconds: number }
@@ -64,7 +65,6 @@ export function usePhoneApps(): { apps: ComputerApp[]; loading: boolean } {
  * An app's name for a rule that only holds its id (com.instagram.android, code.exe): what a phone
  * reported for it, else what the Windows app recorded once the app lists were read this session.
  */
-const seenNames = new Map<string, string>()
 export function useAppName(): (app: string) => string | undefined {
   const { devices } = useStore()
   const phone = useMemo(() => {
@@ -74,7 +74,7 @@ export function useAppName(): (app: string) => string | undefined {
   }, [devices])
   return (app: string) => phone.get(app.toLowerCase()) ?? seenNames.get(app.toLowerCase())
 }
-const remember = (apps: ComputerApp[]) => { for (const a of apps) if (a.name && a.name !== a.app) seenNames.set(a.app.toLowerCase(), a.name) }
+const remember = (apps: ComputerApp[]) => { for (const a of apps) rememberName(a.app, a.name) }
 
 /** Which apps to offer first: the device you're on. */
 export function appKinds(hasPc: boolean, hasPhone: boolean): ('pc' | 'phone')[] {
