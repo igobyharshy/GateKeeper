@@ -146,7 +146,7 @@ export default function BlockingPhone() {
           if (key === 'on' && !v) pauseFor('Block adult sites', PAUSE_OFF, run)
           else run()
         }} />
-      <HideCardsPhone />
+      <HideCardsPhone pauseFor={pauseFor} />
 
       {overlays}
     </>
