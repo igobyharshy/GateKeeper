@@ -57,7 +57,7 @@ export function ScrollSection() {
       <div className="lgroup">
         <div className="lrow two">
           <button type="button" className="lrow-main" onClick={() => nav('/settings/timer')}>
-            <span className="lrow-lead"><span className="flow-tag green t-num" aria-hidden>0:08</span></span>
+            <span className="lrow-lead"><Icon name="timer" /></span>
             <span className="lrow-text"><span className="lrow-title">Flow timer</span><span className="lrow-sub">{timer.value.enabled ? timerStatus(timer.value) : 'Off'}</span></span>
           </button>
           <span className="lrow-trail"><Switch on={timer.value.enabled} label="Flow timer" onChange={(on) => { haptic('tick'); timer.set({ enabled: on }) }} /></span>

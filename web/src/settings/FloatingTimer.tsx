@@ -2,7 +2,7 @@
 // this phone only: read and written through the app's bridge (GatekeeperAndroid.getFloatingTimer /
 // setFloatingTimer), never synced. Saves at once. Outside the app (a browser, the screenshot harness)
 // the page works on local state so it can be seen.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Icon } from '../ui/Icon'
 import { AppMark } from '../ui/AppMark'
 import { Btn, Dialog, Field, ListGroup, ListRow, SectionHeader, Seg, Switch, TopBar, cx } from '../ui/kit'
@@ -119,6 +119,25 @@ const WHICH: { value: TimerApps; label: string; sub?: string }[] = [
 ]
 const sample = (f: TimerState['format'], mode: TimerMode) => (mode === 'phone' ? (f === 'clock' ? '2:14:05' : '2h 14m') : mode === 'countdown' ? (f === 'clock' ? '0:21:18' : '21m 18s') : (f === 'clock' ? '0:08:42' : '8m 42s'))
 
+/** The floating timer as the phone shows it: a dark pill with the time, and in Reels a second pill
+ *  with the count (timer/FloatingTimerChip.kt). Follows Transparency and Text size. */
+function TimerPreview({ v }: { v: TimerState }) {
+  const time = sample(v.format, v.mode)
+  const style = { opacity: v.opacity / 100, '--ft-text': v.text / 100 } as CSSProperties
+  return (
+    <span className="ft-pills" role="img" aria-label={`Preview: the timer showing ${time}, and in Reels a second pill showing 14 Reels`} style={style}>
+      <span className="ft-pill">
+        <span className="ft-pill-dot flow"><Icon name="timerFill" /></span>
+        <span className="ft-pill-num t-num">{time}</span>
+      </span>
+      <span className="ft-pill">
+        <span className="ft-pill-dot reels"><Icon name="reelsFill" /></span>
+        <span className="ft-pill-num t-num">14</span><span className="ft-pill-word">Reels</span>
+      </span>
+    </span>
+  )
+}
+
 function Radios<T extends string>({ label, items, value, onChange }: { label: string; items: { value: T; label: string; sub?: string }[]; value: T; onChange: (v: T) => void }) {
   return (
     <div className="lgroup" role="radiogroup" aria-label={label}>
@@ -162,13 +181,7 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
         </ListGroup>
 
         <div className="ft-preview">
-          <span className="ft-tags" role="img" aria-label="Preview: green while there's room, turning amber and then red as you go">
-            {(['green', 'amber', 'red'] as const).map((f, i) => (
-              <span key={f} className={cx('flow-tag t-num', f)} style={{ opacity: v.opacity / 100, fontSize: `calc(12px * ${v.text / 100})`, lineHeight: `calc(16px * ${v.text / 100})` }}>
-                {i === 2 && v.mode === 'countdown' ? '+0:04:10' : sample(v.format, v.mode)}{i > 0 && (i === 1 ? ' · 18 left' : ' · 3 left')}
-              </span>
-            ))}
-          </span>
+          <TimerPreview v={v} />
           <Btn kind="tonal" icon="visibility" disabled={!native} onClick={preview}>Show it now</Btn>
         </div>
         <p className={cx('t-bm ft-preview-line', previewed === 'failed' ? 'c-error' : 'c-muted')} aria-live="polite">
@@ -176,7 +189,7 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
             : previewed === 'shown' ? 'It’s on screen for 10 seconds. Drag it to where you want it.' : 'Shows it on this screen for 10 seconds, where it will sit.'}
         </p>
 
-        <p className="t-bm c-muted ft-colors">Green while there’s room, slowly turning amber and then red. Full red after 30 minutes in an app (the check’s length), at the end of a daily limit, or at 90% of a profile’s scrolls a day, shown as what’s left.</p>
+        <p className="t-bm c-muted ft-colors">The dot turns from green to amber and then red: red after 30 minutes in an app (the check’s length) or at the end of a daily limit. In Reels a second pill counts them, or shows what’s left of a profile’s scrolls a day.</p>
 
         <SectionHeader title="In which apps" />
         <Radios label="In which apps" items={WHICH} value={v.apps} onChange={which} />
@@ -210,11 +223,11 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
         </div>
         {onCounts && (
           <ListGroup className="ft-apps">
-            <ListRow lead={<Icon name="swipe" />} box title="Reels and posts" sub={counts} trail="chev" onClick={onCounts} />
+            <ListRow lead={<Icon name="reels" />} box title="Reels and posts" sub={counts} trail="chev" onClick={onCounts} />
           </ListGroup>
         )}
         <p className="t-bm c-muted ft-foot">Scroll limits are set in a profile: add the apps, then Schedule and limits → Scrolls a day.</p>
-        <p className="t-bm c-muted ft-foot">Drag the timer to move it. It steps away in fullscreen video, while you type, and on the lock screen.</p>
+        <p className="t-bm c-muted ft-foot">Drag the timer to move it. It stays over full-screen Reels, and steps away in other full-screen video, while you type and on the lock screen.</p>
       </div>
       {picking && <TimerAppsSheet value={v} onChange={set} onClose={() => setPicking(false)} />}
     </>
