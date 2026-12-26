@@ -1,5 +1,23 @@
 import { createClient, type Session } from '@supabase/supabase-js'
-import { SUPABASE_KEY, SUPABASE_URL } from '../../shared/sbrest'
+import { SUPABASE_KEY, SUPABASE_URL, WEB_APP_URL } from '../../shared/sbrest'
+
+/**
+ * Links in sign-up and password emails always come back to the hosted dashboard: the Windows and
+ * Android apps load it from there, and an email link opens in the phone's or computer's browser anyway.
+ */
+export const EMAIL_LINK_URL = WEB_APP_URL
+
+/**
+ * What an email link brought back, read before the client below consumes the address:
+ * `#access_token=…&type=recovery` after a password link, `#error=…&error_description=…` when it had
+ * expired or was used already.
+ */
+export const emailLanding = (() => {
+  const hash = new URLSearchParams(location.hash.slice(1))
+  const query = new URLSearchParams(location.search)
+  const failed = hash.get('error_code') || query.get('error_code') || hash.get('error') || query.get('error')
+  return { recovery: hash.get('type') === 'recovery', failed: !!failed }
+})()
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
