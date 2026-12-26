@@ -92,6 +92,9 @@ class MediaLog private constructor(private val file: File) {
         save(l)
     }
 
+    /** The app playing right now, if anything is. */
+    @Synchronized fun playing(): String? = open?.first?.pkg
+
     /** What played in the last week, what plays now included (up to now). */
     @Synchronized fun spans(now: Long = System.currentTimeMillis()): List<MediaSpan> =
         load().toList() + listOfNotNull(open?.let { (c, s) -> MediaSpan(c.pkg, s, now, c.title, c.artist, c.domain).takeIf { now - s >= MIN_MS } })

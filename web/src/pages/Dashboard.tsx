@@ -111,6 +111,9 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
   const toPartners = useBack('/partners')
 
   const n = daysBetween(start, last) + 1
+  // Days (or nights) counted so far: tonight's window, not begun yet, isn't one of them (the average skips it too).
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
+  const shown = hours && last >= today && nowMin < hours.from ? n - 1 : n
   const end = addKey(last, 1)
   const prevStart = span === 'day' ? addKey(start, -1) : span === 'week' ? addKey(start, -7) : span === 'custom' ? addKey(start, -n) : nextMonth(start, -1)
   // Only some hours of each day: an overnight window ends the next morning, so one more day is read.
@@ -177,7 +180,7 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
   const sub = span === 'day'
     ? parseIso(start).toLocaleDateString([], start >= addKey(today, -1) ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
     : span === 'week' ? (last === today ? range : parseIso(last).getFullYear().toString())
-      : span === 'custom' ? (hours ? `${n} ${overnightWord(hours, n)} · ${hoursLabel(hours)}` : `${n} days`) : parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
+      : span === 'custom' ? (hours ? `${shown} ${overnightWord(hours, shown)} · ${hoursLabel(hours)}` : `${n} days`) : parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
   const pick = (k: string | null) => {
     setSelected(k)
     // On a phone the item opens in a sheet right where you are.
@@ -214,7 +217,7 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
   const back = () => go(span === 'custom' ? 'day' : span, today)
   const slot = (
     <span className="dash-slot">
-      {isNow ? <span className="dash-date t-num">{hours ? `${n} ${overnightWord(hours, n)}` : phoneDates(span, start, last, today)}</span>
+      {isNow ? <span className="dash-date t-num">{hours ? `${shown} ${overnightWord(hours, shown)}` : phoneDates(span, start, last, today)}</span>
         : <button type="button" className="now-chip state" onClick={back} aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined}>Today</button>}
     </span>
   )

@@ -129,7 +129,7 @@ fun PauseScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (ui != null) QuickStrictSlot(ui)
-                CountdownButton("Continue", seconds, tonal = ui != null, onClick = onContinue)
+                CountdownButton("Continue", seconds, tonal = false, onClick = onContinue)
             }
         }
         if (ui != null) QuickStrictLayer(ui, screenHeight)

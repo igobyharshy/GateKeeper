@@ -132,6 +132,38 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         syncer.post(syncNow)
         // Strict Mode a partner unlocks (Build 35).
         syncer.postDelayed(partnerTick, 20_000)
+        worker.postDelayed(limitTick, LIMIT_TICK_MS)
+    }
+
+    /**
+     * Every 15 s (Build 52): limits reached with nothing on screen changing. Music or a video
+     * playing in the background past its app's limit is paused; the app in front is checked again,
+     * so a player left open (or coming back from the lock screen) is blocked once over its limit.
+     */
+    private val limitTick: Runnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                val state = store.current
+                if (state.profiles.isNotEmpty() && !overlayUp) {
+                    val playing = MediaLog.get(this@GatekeeperAccessibilityService).playing()
+                    if (playing != null && playing != packageName && engine.isAppBlocked(playing, state)) pauseMedia()
+                    val front = rootInActiveWindow?.packageName?.toString()
+                    if (front != null && front != packageName && latest.get() == null) {
+                        latest.compareAndSet(null, Pending(front, lastClass[front], emptyList(), false))
+                        worker.post(checkNow)
+                    }
+                }
+            }
+            worker.postDelayed(this, LIMIT_TICK_MS)
+        }
+    }
+
+    /** Pauses whatever plays (the media key goes to the player that's playing). */
+    private fun pauseMedia() {
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return
+        val t = android.os.SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
     }
 
     /**
@@ -237,6 +269,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
+        worker.removeCallbacks(limitTick)
         syncThread.quitSafely()
         thread.quitSafely()
         super.onDestroy()
@@ -644,6 +677,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val LIMIT_TICK_MS = 15_000L
         /** Connected and running in this process (the dashboard's permissions card, util/PermissionNudge.kt). */
         @Volatile var connected = false
             private set
