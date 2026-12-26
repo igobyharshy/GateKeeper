@@ -42,7 +42,7 @@ export function useSettingsGroups(): HomeGroup[] {
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
       sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
-    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: 'Flow timer, check' }] }] : []),
+    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: 'Float timer, check' }] }] : []),
     { title: 'Tracking and blocking', rows: [
       { id: 'general', label: 'Your day', icon: 'today', sub: `Starts at ${clock12(settings?.day_start_minute ?? 0)}` },
       { id: 'categories', label: 'Categories', icon: 'category', sub: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}` },
@@ -73,7 +73,7 @@ function ThisPhonePhone() {
   const info = usePhoneInfo()
   const { toast } = useStore()
   const back = useBack('/settings')
-  // The flow timer and scroll counts moved to Blocking → While you scroll (Build 47): one place for them.
+  // The float timer and scroll counts moved to Blocking → Reminders (Build 47): one place for them.
   return (
     <ThisPhone onBack={back}
       status={{ permissionsLeft: info?.permissionsLeft ?? 0, blockingOff: !!info?.blockingOff, blockSeconds: info?.blockSeconds ?? 0, browsers: info?.browsers ?? 8, version: info?.version ?? null }}
@@ -81,21 +81,21 @@ function ThisPhonePhone() {
   )
 }
 
-/** Blocking → While you scroll → Flow timer: this phone's own settings, through the app's bridge. */
+/** Blocking → Reminders → Float timer: this phone's own settings, through the app's bridge. */
 function FloatingTimerPhone() {
   const back = useBack('/blocking')
   const nav = useNavigate()
   const t = useFloatingTimer()
   const c = useCounts()
   return <FloatingTimerPage value={t.value} onChange={t.set} onBack={back} native={t.native} onPreview={t.preview}
-    counts={countsRowLine(c.value)} onCounts={() => nav('/settings/counts')} />
+    counts={countsRowLine(c.value)} onCounts={() => nav('/settings/counts')} counter={c.value.counter} onCounter={(counter) => c.set({ counter })} />
 }
 
-/** Settings → This phone → Reels and posts: today's counts and the floating counter, through the app's bridge. */
+/** Float timer → Counted today: today's Reels and posts on this phone, through the app's bridge. */
 function CountingPhone() {
   const back = useBack('/settings/timer')
   const c = useCounts()
-  return <CountingPage value={c.value} onChange={c.set} onBack={back} native={c.native} />
+  return <CountingPage value={c.value} onBack={back} native={c.native} />
 }
 
 /** Saves settings and remembers a failure, with a retry of the same change. */

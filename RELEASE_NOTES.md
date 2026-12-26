@@ -1,3 +1,13 @@
+## Gatekeeper Build 53 (phone app, web, browser extension Build 29, Windows app Build 30)
+
+**Float timer**
+- The Flow timer is now the **Float timer**, and its section on the Blocking page is called **Reminders**.
+- Posts get their own count in feeds, like Reddit's home and subreddits, not just Reels. Choose what the timer counts on its own page: Reels and posts, only Reels, or nothing.
+- With a limit, the second pill shows what's left, like "18 Reels left".
+
+**Limits for Reels and posts**
+- A profile's Schedule and limits has **Reels a day** and **Posts a day**, each counted on its own. Profiles that already have "Scrolls a day" keep it.
+
 ## Gatekeeper Build 52 (phone app, browser extension Build 28, Windows app Build 28: install all three)
 
 **A new floating timer on the phone**

@@ -897,23 +897,15 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && (phone.opens ?? 0) - 1 < 1} raiseLocked={locked && (phone.opens ?? 0) > 0} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
-          {/* Scrolls a day (Build 50): the profile's apps together; each post, Reel or full swipe counts once.
-              A profile that already has Reels or posts limits keeps them, where they can be lowered or taken out. */}
-          <div className="row gap-12">
-            <span className="col grow">
-              <span className="t-bl">Scrolls a day</span>
-              <span className="t-bs c-muted">Each post, Reel or Short counts once, on phones and in browsers</span>
-            </span>
-            <Stepper value={phone.scrolls ?? 0} step={5} max={9999} typable fmt={(v) => (v ? `${v}` : 'No limit')}
-              lowerLocked={locked && (phone.scrolls ?? 0) - 5 < 1} raiseLocked={locked && (phone.scrolls ?? 0) > 0}
-              onChange={(scrolls) => setPhone({ ...phone, scrolls: locked && (phone.scrolls ?? 0) > 0 ? Math.min(phone.scrolls ?? 0, scrolls) : scrolls })} />
-          </div>
-          {(phone.reels ?? 0) > 0 && <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />}
-          {(phone.posts ?? 0) > 0 && <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />}
+          {/* Reels and posts are limited apart (Build 53): each counts once, when it reaches the screen, across
+              the profile's apps. "Scrolls a day" (Build 50, both together) stays on profiles that have it. */}
+          <CountRow label="Reels a day" sub="Reels and Shorts, in any app" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />
+          <CountRow label="Posts a day" sub="Posts in feeds" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />
+          {(phone.scrolls ?? 0) > 0 && <CountRow label="Scrolls a day" sub="Reels and posts together" value={phone.scrolls ?? 0} step={5} max={9999} locked={locked} onChange={(scrolls) => setPhone({ ...phone, scrolls })} />}
           {((phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
             <div className="row gap-12">
-              <span className="col grow"><span className="t-bl">Show what's left on the timer</span><span className="t-bs c-muted">Like 12 left, next to the flow timer</span></span>
-              <Switch on={phone.counter !== false} label="Show what's left on the timer" onChange={(counter) => setPhone({ ...phone, counter })} />
+              <span className="col grow"><span className="t-bl">Show what's left</span><span className="t-bs c-muted">On the float timer, like “12 Reels left”</span></span>
+              <Switch on={phone.counter !== false} label="Show what's left" onChange={(counter) => setPhone({ ...phone, counter })} />
             </div>
           )}
           <div className="row gap-12">
@@ -974,11 +966,11 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
         </div>
       </FormRow>
       <FormRow label="Opens"><div className="fm-line">{limit('opens', 1, 200)}<span className="c-muted">a day</span></div></FormRow>
-      <FormRow label="Scrolls">
-        <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">a day. Each post, Reel or Short counts once.</span></div>
-        {(phone.reels ?? 0) > 0 && <div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">Reels a day</span></div>}
-        {(phone.posts ?? 0) > 0 && <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">posts a day</span></div>}
-        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show how many are left" line="On the timer, like “12 left”" onChange={(counter) => setPhone({ ...phone, counter })} />
+      <FormRow label="Reels"><div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">a day: Reels and Shorts, in any app</span></div></FormRow>
+      <FormRow label="Posts">
+        <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">a day, in feeds</span></div>
+        {(phone.scrolls ?? 0) > 0 && <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">Reels and posts together a day</span></div>}
+        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show what's left" line="On the float timer, like “12 Reels left”" onChange={(counter) => setPhone({ ...phone, counter })} />
       </FormRow>
       <FormRow label="Everything else">
         <SwitchLine on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} why={LOCK_WHY} label="Only allow this profile’s apps and sites" line="On phones and in browsers" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
@@ -999,13 +991,13 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
 }
 
 /**
- * A Reels or posts limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
+ * A Reels, posts or scrolls limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
  * added or lowered, never raised or taken away.
  */
-function CountRow({ label, value, step, max, locked, onChange }: { label: string; value: number; step: number; max: number; locked: boolean; onChange: (v: number) => void }) {
+function CountRow({ label, sub, value, step, max, locked, onChange }: { label: string; sub?: string; value: number; step: number; max: number; locked: boolean; onChange: (v: number) => void }) {
   return (
     <div className="row gap-12">
-      <span className="t-bl grow">{label}</span>
+      {sub ? <span className="col grow"><span className="t-bl">{label}</span><span className="t-bs c-muted">{sub}</span></span> : <span className="t-bl grow">{label}</span>}
       <Stepper value={value} step={step} max={max} fmt={(v) => (v ? `${v}` : 'No limit')}
         lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => onChange(Math.min(max, v))} />
     </div>

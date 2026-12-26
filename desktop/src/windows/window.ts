@@ -175,7 +175,7 @@ function check() {
 
 /** The timer chip: what's left or the time in the app, green → amber → red. Drag to move; click for its menu. */
 function timer() {
-  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Flow timer"><span id="tt" class="t-num"></span></button>`
+  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Float timer"><span id="tt" class="t-num"></span></button>`
   const t = document.getElementById('t')!
   const text = document.getElementById('tt')!
   bridge?.onTimer((v) => {

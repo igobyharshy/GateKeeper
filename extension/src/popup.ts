@@ -349,7 +349,7 @@ async function flowHiddenLine(hidden: string[]) {
   let site = ''
   try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
   if (!hidden.includes(site)) return
-  box.innerHTML = `<div class="flow-off small"><span class="grow">The flow timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
+  box.innerHTML = `<div class="flow-off small"><span class="grow">The float timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
   document.getElementById('flow-show')!.onclick = async () => {
     await send({ t: 'flowShow', site })
     box.innerHTML = ''
