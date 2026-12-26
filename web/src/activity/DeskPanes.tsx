@@ -150,7 +150,7 @@ export function ItemPane({ it, total, color, readOnly, latest, onLocate, view, s
             !!usual && [per.start === per.today ? `${usual.weekday}s by now` : `Usual ${usual.weekday}`, fmtDuration(usual.s)],
             ['Average session', lengths.length ? fmtDuration(lengths.reduce((x, y) => x + y, 0) / lengths.length) : '–'],
             ['Longest session', lengths.length ? fmtDuration(Math.max(...lengths)) : '–'],
-            ['Busiest hours', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+            ['Usually busiest', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
             !!seen?.total.reels && [cap(seenWords.reels), seen.total.reels.toLocaleString()],
             !!seen?.total.posts && [cap(seenWords.posts), seen.total.posts.toLocaleString()],
           ]} />
