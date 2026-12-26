@@ -22,7 +22,7 @@ import org.json.JSONObject
 enum class CountKind(val id: String) {
     /** Full-screen short videos you swipe through: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. */
     REELS("reels"),
-    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines. */
+    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines, Facebook's and Threads' feeds. */
     POSTS("posts"),
     /** Any other app (Build 47): one full swipe of the screen (focus/Focus.kt, SwipeCounter). */
     SCROLLS("scrolls");
@@ -53,7 +53,7 @@ data class Counted(val kind: CountKind, val section: String, val who: String?, v
 object CountReader {
 
     /** The apps whose Reels or posts are counted. */
-    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X || app == InApp.App.FACEBOOK
+    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X || app == InApp.App.FACEBOOK || app == InApp.App.THREADS
 
     /** What counts on this screen of [app]; null where nothing does (messages, a profile, search…). */
     fun read(app: InApp.App, m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (app) {
@@ -62,7 +62,8 @@ object CountReader {
         InApp.App.REDDIT -> reddit(m, v)
         InApp.App.X -> x(m, v)
         // Facebook's reels by their creator and caption; where they can't be read, by the swipe.
-        InApp.App.FACEBOOK -> if (m?.section == "reels") one(CountKind.REELS, m) else null
+        InApp.App.FACEBOOK -> if (m?.section == "reels") one(CountKind.REELS, m) else facebook(m, v)
+        InApp.App.THREADS -> threads(m, v)
         else -> null
     }
 
@@ -82,7 +83,7 @@ object CountReader {
             InApp.App.REDDIT -> ids.any { "fbp_vertical_pager" in it || "fbp_video" in it || "fbp_screen" in it }
             InApp.App.X -> ids.any { "immersivevideo" in it || it.endsWith("videotab") }
             InApp.App.INSTAGRAM -> ids.any { "clips_viewer" in it || "clips_video" in it } ||
-                (ids.none { "profile_header" in it || "profile_tab" in it } &&
+                (!InApp.instagramProfile(ids) &&
                     v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true })
             else -> pkg in FACEBOOK && facebookReels(v)
         }
@@ -131,6 +132,35 @@ object CountReader {
             Sighting(CountKind.POSTS, about.keys.toList(), false, "home", about)
         }
         else -> null
+    }
+
+    // Facebook and Threads (Build 54) --------------------------------------------------------------
+
+    /** Where a feed's posts never count: what's in them isn't a feed you scroll. */
+    private val NOT_A_FEED = setOf("messages", "notifications", "search", "marketplace", "reels")
+
+    /** Each post by its author and the start of its text; a post whose text isn't on screen yet waits for it (CountBook.same). */
+    private fun posts(section: String, list: List<Pair<String, String?>>): Sighting {
+        val about = LinkedHashMap<String, About>()
+        list.forEach { (who, text) -> about.putIfAbsent("${norm(who)}|${norm(text)}", About(who, text)) }
+        return Sighting(CountKind.POSTS, about.keys.toList(), false, section, about)
+    }
+
+    private fun facebook(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.facebookPosts(v)
+        // Not a feed at all (a profile's About, settings): nothing to count, and no miss either.
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
+    }
+
+    private fun threads(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.threadsPosts(v)
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
     }
 
     // Reddit --------------------------------------------------------------------------------------

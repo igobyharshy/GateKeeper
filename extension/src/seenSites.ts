@@ -12,8 +12,8 @@ export function reelHereAt(url: string): boolean {
   return !!item && seenKindOf(item, url) === 'reel'
 }
 
-/** Posts are counted on this page: Reddit, X and Instagram, but not a Reel or Short. */
+/** Posts are counted on this page: Reddit, X, Instagram, Threads and Facebook, but not a Reel or Short. */
 export function postsCountedAt(url: string): boolean {
   const h = host(url)
-  return (h === 'reddit.com' || h === 'x.com' || h === 'twitter.com' || h === 'instagram.com') && !reelHereAt(url)
+  return ['reddit.com', 'x.com', 'twitter.com', 'instagram.com', 'threads.com', 'threads.net', 'facebook.com'].includes(h) && !reelHereAt(url)
 }

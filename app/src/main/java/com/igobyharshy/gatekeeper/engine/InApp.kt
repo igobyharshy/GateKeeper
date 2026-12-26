@@ -15,7 +15,7 @@ import java.io.File
  */
 object InApp {
     /** OTHER (Build 37): any app, by the title of the screen it shows; CHAT: messaging apps, never read. */
-    enum class App(val label: String) { INSTAGRAM("Instagram"), YOUTUBE("YouTube"), REDDIT("Reddit"), X("X"), PINTEREST("Pinterest"), NEWPIPE("NewPipe"), FACEBOOK("Facebook"), CHAT("Chat"), OTHER("App") }
+    enum class App(val label: String) { INSTAGRAM("Instagram"), YOUTUBE("YouTube"), REDDIT("Reddit"), X("X"), PINTEREST("Pinterest"), NEWPIPE("NewPipe"), FACEBOOK("Facebook"), THREADS("Threads"), CHAT("Chat"), OTHER("App") }
 
     private val YOUTUBE_PKGS = setOf("com.google.android.youtube", "app.revanced.android.youtube", "app.rvx.android.youtube", "com.vanced.android.youtube")
     private val NEWPIPE_PKGS = setOf("org.schabi.newpipe", "org.schabi.newpipe.debug", "org.polymorphicshade.tubular", "org.polymorphicshade.newpipe")
@@ -40,6 +40,7 @@ object InApp {
         pkg == "com.twitter.android" -> App.X
         pkg == "com.pinterest" -> App.PINTEREST
         pkg == "com.facebook.katana" || pkg == "com.facebook.lite" -> App.FACEBOOK
+        pkg == "com.instagram.barcelona" -> App.THREADS
         pkg in CHAT_PKGS -> App.CHAT
         ignored(pkg) -> null
         else -> App.OTHER
@@ -62,6 +63,7 @@ object InApp {
             App.X -> x(v)
             App.PINTEREST -> pinterest(v)
             App.FACEBOOK -> facebook(v)
+            App.THREADS -> threads(v)
             App.CHAT -> Moment("messages")
             App.OTHER -> Moment("screen", null, screenTitle(v, s))
         }
@@ -159,11 +161,11 @@ object InApp {
             ids.anyHas("reel_viewer") -> "stories"
             ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") -> "reels"
             // A profile's own Reels tab is selected on a profile: still the profile, not the Reels feed (Build 52).
-            ids.anyHas("profile_header", "profile_tab") -> "profile"
+            instagramProfile(ids) -> "profile"
             tab == "reels" -> "reels"
             ids.anyHas("explore_grid", "action_bar_search_edit_text", "search_row") || tab?.startsWith("search") == true -> "explore"
             tab == "profile" -> "profile"
-            ids.anyHas("row_feed") || tab == "home" -> "home"
+            ids.anyHas("row_feed", "main_feed_action_bar") || tab == "home" -> "home"
             else -> "other"
         }
         return when (section) {
@@ -185,9 +187,11 @@ object InApp {
                 Moment(section, who)
             }
             "home" -> {
-                // The post nearest the middle of the screen: its author above, its caption below.
-                val author = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "profile_name" in it || "username" in it } == true && i.top < 0.6f }
-                    .maxByOrNull { it.top }
+                // The post nearest the middle of the screen: its author above, its caption below. The
+                // post's own name line first: "username" is also the stories tray's "Your story".
+                val names = v.filter { i -> i.words != null && i.top < 0.6f && i.id?.lowercase()?.let { "row_feed_photo_profile_name" in it } == true }
+                    .ifEmpty { v.filter { i -> i.words != null && i.top < 0.6f && i.id?.lowercase()?.let { ("profile_name" in it || "username" in it) && "tray" !in it } == true } }
+                val author = names.maxByOrNull { it.top }
                 val cap = author?.let { a -> v.filter { it.top > a.top && it.top < a.top + 0.6f && it.id?.lowercase()?.let { id -> "comment_textview" in id || "caption" in id } == true }.minByOrNull { it.top }?.words }
                 Moment(section, author?.words, cap)
             }
@@ -195,6 +199,16 @@ object InApp {
                 ?: v.filter { it.top < 0.12f }.mapNotNull { it.text }.firstOrNull { USERNAME.matches(it) })
             else -> Moment(section)
         }
+    }
+
+    /**
+     * A profile page (its header, or its own Posts / Reels tabs). Not the bottom bar's Profile tab
+     * ("profile_tab", on every screen) nor a feed post's header ("row_feed_profile_header"): those
+     * made Instagram's whole Home feed read as a profile, so its posts were never counted (Build 54,
+     * from Instagram's own screens on Android 16 and 17).
+     */
+    fun instagramProfile(ids: Collection<String>): Boolean = ids.any { id ->
+        ("profile_header" in id && !id.startsWith("row_feed")) || ("profile_tab" in id && id != "profile_tab")
     }
 
     // YouTube -------------------------------------------------------------------------------------
@@ -377,9 +391,12 @@ object InApp {
     private fun facebook(v: List<ViewInfo>): Moment {
         val tab = v.filter { it.selected }.firstNotNullOfOrNull { i -> i.words?.trim()?.let { FB_TAB.find(it) }?.groupValues?.get(1)?.lowercase() }
         val viewer = v.any { it.words?.trim()?.let(FB_REELS_OF::matches) == true } && v.none { it.words?.trim()?.let { w -> FB_TAB.containsMatchIn(w) } == true }
+        // The tab bar slides away while you scroll the feed: posts on screen with no tab bar are still Home.
+        val tabBar = v.any { it.words?.trim()?.let { w -> FB_TAB.containsMatchIn(w) } == true }
         val section = when {
             tab == "reels" || tab == "video" || viewer -> "reels"
             tab == "home" -> "home"
+            !tabBar && facebookPosts(v).isNotEmpty() -> "home"
             tab == "friends" -> "friends"
             tab == "groups" -> "groups"
             tab == "notifications" -> "notifications"
@@ -393,6 +410,74 @@ object InApp {
             v.filter { it.top in 0.8f..0.95f && it.cls == "Button" }.mapNotNull { it.desc?.trim() }.firstOrNull { d -> d.endsWith(", more") }?.removeSuffix(", more")
         }
         return Moment(section, creator, caption)
+    }
+
+    /** One post in a Facebook feed: whose it is, the start of its text when it shows, and where it is. */
+    data class FacebookPost(val who: String, val text: String?, val top: Float)
+
+    /** Every feed post has a "More options for Name's post" button in its header (Facebook 591, Android 17). */
+    private val FB_POST_OF = Regex("^More options for (.+?)['’]s post$", RegexOption.IGNORE_CASE)
+    private val FB_NOT_TEXT = Regex("^(rate this translation|see translation|hide post|photo|video|reel|like|comment|share|send|follow|subscribe|join|see all|more|sponsored|suggested for you|write a comment.*|.*profile picture|go to .*|.*•.*)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * The posts on a Facebook feed screen (Build 54), top to bottom: the author from the post's
+     * options button, and its text from the first line of words under the header, cut ("… more") or not.
+     */
+    fun facebookPosts(v: List<ViewInfo>): List<FacebookPost> {
+        val heads = v.mapNotNull { i -> i.desc?.trim()?.let { FB_POST_OF.find(it) }?.let { i to it.groupValues[1].trim() } }
+            .sortedBy { it.first.top }.distinctBy { it.second to (it.first.top * 50).toInt() }
+        return heads.mapIndexed { n, (h, who) ->
+            val next = heads.getOrNull(n + 1)?.first?.top ?: 2f
+            val text = v.filter { it.top > h.top + 0.01f && it.top < minOf(next, h.top + 0.45f) }.sortedBy { it.top }
+                .mapNotNull { (it.text ?: it.desc)?.trim() }
+                .firstOrNull { t -> t.length >= 12 && ' ' in t && !FB_NOT_TEXT.matches(t) && !isChrome(t) && !t.equals(who, true) && !FB_POST_OF.matches(t) }
+            FacebookPost(who, text?.let { uncut(it) }?.let(::clip), h.top)
+        }
+    }
+
+    // Threads -------------------------------------------------------------------------------------
+
+    /** One post in a Threads feed: the author's username, its text when it shows, and where it is. */
+    data class ThreadsPost(val who: String, val text: String?, val top: Float)
+
+    private val TH_TIME = Regex("^(\\d{1,2}[smhdw]|now|just now|\\d{1,2}/\\d{1,2}/\\d{2,4}|\\d+ (sec|min|minute|hour|day|week)s? ago)$", RegexOption.IGNORE_CASE)
+    private val TH_NOT_TEXT = Regex("^(like|reply|repost|quote|share|follow|following|more|translate|see translation|liked by .*|.*replies|.*likes?|.*reposts?)$", RegexOption.IGNORE_CASE)
+
+    /**
+     * Threads (com.instagram.barcelona, Build 54): each post's header is the author's username with
+     * the time next to it ("2h"), then the post's words under it. Written from Threads' layout without
+     * a sample of its screens yet; the phone now reports one (devices.meta.inApps) to tune it.
+     */
+    fun threadsPosts(v: List<ViewInfo>): List<ThreadsPost> {
+        val times = v.filter { it.words?.trim()?.let(TH_TIME::matches) == true }
+        val heads = v.filter { i ->
+            val t = i.text?.trim() ?: return@filter false
+            USERNAME.matches(t) && t.any(Char::isLetter) && !TH_TIME.matches(t) && times.any { kotlin.math.abs(it.top - i.top) < 0.02f && it !== i }
+        }.sortedBy { it.top }.distinctBy { it.text!!.trim().lowercase() to (it.top * 50).toInt() }
+        return heads.mapIndexed { n, h ->
+            val next = heads.getOrNull(n + 1)?.top ?: 2f
+            val who = h.text!!.trim()
+            val text = v.filter { it.top > h.top + 0.005f && it.top < minOf(next, h.top + 0.4f) }.sortedBy { it.top }
+                .mapNotNull { it.text?.trim() }
+                .firstOrNull { t -> t.length >= 8 && !t.equals(who, true) && !TH_TIME.matches(t) && !TH_NOT_TEXT.matches(t) && !isChrome(t) }
+            ThreadsPost(who, text?.let { uncut(it) }?.let(::clip), h.top)
+        }
+    }
+
+    private fun threads(v: List<ViewInfo>): Moment {
+        val tab = selectedTab(v)
+        val section = when {
+            tab?.startsWith("message") == true || tab?.startsWith("inbox") == true -> "messages"
+            tab?.startsWith("search") == true -> "search"
+            tab?.startsWith("activity") == true || tab?.startsWith("notification") == true -> "notifications"
+            tab?.startsWith("profile") == true -> "profile"
+            tab?.startsWith("home") == true || tab?.startsWith("feed") == true -> "home"
+            threadsPosts(v).isNotEmpty() -> "home"
+            else -> "other"
+        }
+        if (section != "home") return Moment(section)
+        val p = threadsPosts(v).lastOrNull { it.top <= 0.5f } ?: threadsPosts(v).firstOrNull()
+        return Moment(section, p?.who, p?.text)
     }
 
     // Pinterest -----------------------------------------------------------------------------------

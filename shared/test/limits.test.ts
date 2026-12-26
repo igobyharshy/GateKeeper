@@ -78,5 +78,12 @@ assert.equal(scrollItemOf('https://www.instagram.com/reel/C1x2y3/'), 'ig:C1x2y3'
 assert.equal(scrollItemOf('https://x.com/someone/status/123456'), 'x:123456')
 assert.equal(scrollItemOf('https://www.reddit.com/r/pics/comments/abc12/title/'), 'rd:abc12')
 assert.equal(scrollItemOf('https://www.youtube.com/watch?v=abc'), null)
+assert.equal(scrollItemOf('https://www.threads.com/@someone/post/DAbc_12'), 'th:DAbc_12')
+assert.equal(scrollItemOf('https://www.facebook.com/someone/posts/pfbid0abc'), 'fb:pfbid0abc')
+assert.equal(scrollItemOf('https://www.facebook.com/permalink.php?story_fbid=123&id=4'), 'fb:123')
+assert.equal(scrollItemOf('https://www.facebook.com/reel/98765'), 'fb:reel:98765')
+assert.equal(seenKindOf('fb:reel:98765', 'https://www.facebook.com/reel/98765'), 'reel')
+assert.equal(seenKindOf('th:DAbc_12', 'https://www.threads.com/@someone/post/DAbc_12'), 'post')
+assert.equal(scrollItemOf('https://www.facebook.com/'), null)
 
 console.log('limits tests passed')
