@@ -144,9 +144,12 @@ object InApp {
             ids.anyHas("direct_thread", "direct_text_message", "direct_inbox", "inbox_refreshable", "row_inbox", "thread_title") ||
                 tab?.startsWith("message") == true -> "messages"
             ids.anyHas("reel_viewer") -> "stories"
-            ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") || tab == "reels" -> "reels"
+            ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") -> "reels"
+            // A profile's own Reels tab is selected on a profile: still the profile, not the Reels feed (Build 52).
+            ids.anyHas("profile_header", "profile_tab") -> "profile"
+            tab == "reels" -> "reels"
             ids.anyHas("explore_grid", "action_bar_search_edit_text", "search_row") || tab?.startsWith("search") == true -> "explore"
-            ids.anyHas("profile_header", "profile_tab") || tab == "profile" -> "profile"
+            tab == "profile" -> "profile"
             ids.anyHas("row_feed") || tab == "home" -> "home"
             else -> "other"
         }

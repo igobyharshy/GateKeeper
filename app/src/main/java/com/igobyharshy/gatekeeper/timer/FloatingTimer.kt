@@ -203,7 +203,8 @@ class FloatingTimer(
         if (here?.kind == CountKind.REELS && counts.counter != Counts.Counter.NEVER) {
             val limit = CountLimits.limitFor(store.current.profiles, p, CountKind.REELS, t.dayOfWeek.value, minute, now)
             val n = counts.count(p, CountKind.REELS)
-            val unavailable = counts.unavailable(p)
+            // Reels counted by the swipe are always counted, whatever the app's feed reader managed.
+            val unavailable = here.section != Counts.SWIPED && counts.unavailable(p)
             val word = { k: Int -> Focus.word(CountKind.REELS, p, k) }
             val number = when { unavailable -> "–"; limit != null -> "$n/${limit.count}"; else -> "$n" }
             return CountView(
@@ -257,6 +258,14 @@ class FloatingTimer(
 
     private fun evaluateUnsafe() {
         val now = System.currentTimeMillis()
+        // Re-read the bars each time: an inset change can be missed while the pills are hidden, and
+        // "fullscreen" then stuck, hiding them for good after a full-screen video (Build 52).
+        view?.let { v -> ViewCompat.getRootWindowInsets(v) }?.let { insets ->
+            val status = insets.isVisible(WindowInsetsCompat.Type.statusBars())
+            val nav = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            if (status || nav) barsSeen = true
+            fullscreen = TimerLogic.fullscreen(status, nav, barsSeen)
+        }
         val sit = situation(now)
         val why = TimerLogic.why(settings, sit)
         val p = pkg

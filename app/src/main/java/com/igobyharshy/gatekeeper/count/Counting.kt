@@ -67,7 +67,8 @@ object CountReader {
             InApp.App.REDDIT -> ids.any { "fbp_vertical_pager" in it || "fbp_video" in it || "fbp_screen" in it }
             InApp.App.X -> ids.any { "immersivevideo" in it || it.endsWith("videotab") }
             InApp.App.INSTAGRAM -> ids.any { "clips_viewer" in it || "clips_video" in it } ||
-                v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true }
+                (ids.none { "profile_header" in it || "profile_tab" in it } &&
+                    v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true })
             else -> pkg in FACEBOOK && facebookReels(v)
         }
     }
