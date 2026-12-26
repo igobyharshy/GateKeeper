@@ -12,7 +12,7 @@ import { parseChannel } from './stats'
  * instagram and pinterest only from their phone apps (Build 36); browser = a phone's browser by
  * site and page, app = any other phone app by screen (Build 37).
  */
-export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest' | 'browser' | 'app'
+export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest' | 'music' | 'browser' | 'app'
 
 export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; items: string; item: string }> = {
   youtube: { groups: 'Channels', group: 'channel', items: 'videos', item: 'video' },
@@ -20,6 +20,7 @@ export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; i
   twitter: { groups: 'Accounts', group: 'account', items: 'posts', item: 'post' },
   instagram: { groups: 'Accounts', group: 'account', items: 'reels and posts', item: 'reel or post' },
   pinterest: { groups: 'People', group: 'person', items: 'pins', item: 'pin' },
+  music: { groups: 'Artists', group: 'artist', items: 'songs', item: 'song' },
   browser: { groups: 'Sites', group: 'site', items: 'pages', item: 'page' },
   app: { groups: 'Screens', group: 'screen', items: 'screens', item: 'screen' },
 }
@@ -37,6 +38,8 @@ export function appSiteOf(pkg: string | null | undefined, browser = false): Soci
     case 'com.reddit.frontpage': return 'reddit'
     case 'com.twitter.android': return 'twitter'
     case 'com.pinterest': return 'pinterest'
+    // YouTube Music (Build 53): each song is its own row, its artist as whose.
+    case 'com.google.android.apps.youtube.music': return 'music'
     default: return pkg ? 'app' : null
   }
 }
@@ -46,7 +49,7 @@ export const APP_PART: Record<string, string> = {
   reels: 'Reels', shorts: 'Shorts', home: 'Home', explore: 'Explore and search', search: 'Search', post: 'Posts',
   video: 'Videos', stories: 'Stories', profile: 'Profiles', community: 'Communities', communities: 'Communities',
   messages: 'Messages', notifications: 'Notifications', subscriptions: 'Subscriptions', library: 'You',
-  answers: 'Answers', grok: 'Grok', pin: 'Pins', channel: 'Channels', other: 'Elsewhere in the app',
+  answers: 'Answers', playing: 'Songs', grok: 'Grok', pin: 'Pins', channel: 'Channels', other: 'Elsewhere in the app',
 }
 
 /** The site behind a domain, if it gets a breakdown. */
