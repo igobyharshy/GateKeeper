@@ -9,16 +9,17 @@ import { Icon } from '../ui/Icon'
 import { Btn, PageBody, Seg, Switch, TopBar, cx, useBack } from '../ui/kit'
 import { useLock } from '../strict'
 
-export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[] }
-const DEFAULTS: FlowPrefs = { timer: true, apps: 'limited', check: false, checkMinutes: 30, hidden: [] }
+export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[]; time?: 'left' | 'today'; format?: 'clock' | 'words' }
+const DEFAULTS: FlowPrefs = { timer: true, apps: 'limited', check: false, checkMinutes: 30, hidden: [], time: 'left', format: 'clock' }
 const CHECK_MINUTES = [15, 30, 45, 60]
 
 type Bridge = { getFlow?(): string; setFlow?(json: string): string; previewTimer?(): void }
 const bridge = () => (window as unknown as { GatekeeperDesktop?: Bridge }).GatekeeperDesktop
+export const timerBridge = bridge
 /** The Windows app can show this page (Build 27+). */
 export const hasComputerSettings = () => typeof bridge()?.getFlow === 'function'
 
-function useFlowPrefs(): [FlowPrefs, (p: Partial<FlowPrefs>) => void] {
+export function useFlowPrefs(): [FlowPrefs, (p: Partial<FlowPrefs>) => void] {
   const read = (): FlowPrefs => { try { const raw = bridge()?.getFlow?.(); return raw ? { ...DEFAULTS, ...JSON.parse(raw) } : DEFAULTS } catch { return DEFAULTS } }
   const [v, setV] = useState(read)
   const set = (p: Partial<FlowPrefs>) => {
@@ -28,7 +29,7 @@ function useFlowPrefs(): [FlowPrefs, (p: Partial<FlowPrefs>) => void] {
   return [v, set]
 }
 
-const appLabel = (exe: string) => exe.replace(/\.exe$/i, '').replace(/^uwp:/, '')
+export const appLabel = (exe: string) => exe.replace(/\.exe$/i, '').replace(/^uwp:/, '')
 
 const LOCKED = 'Strict Mode is locked, so this can only get stricter'
 
@@ -45,26 +46,12 @@ function Hidden({ list, onChange }: { list: string[]; onChange: (hidden: string[
   )
 }
 
-/** On the Settings page: the same choices as form rows. */
+/** On the Settings page: the check, as form rows (the float timer has its own section, FloatTimerDesk.tsx). */
 export function ThisComputerDesk() {
   const [v, set] = useFlowPrefs()
   const { locked } = useLock()
   return (
     <div className="fm">
-      <FormRow label="Float timer" hint="What’s left of an app’s daily limit, over the app you’re in">
-        <div className="fm-line">
-          <SwitchLine on={v.timer} label="Show the timer" disabled={locked && v.timer} why={LOCKED} onChange={(timer) => set({ timer })} />
-          {v.timer && <Btn kind="outlined" className="xs" onClick={() => bridge()?.previewTimer?.()} data-tip="Drag it anywhere. Click it to hide it or lock Strict Mode.">Show it now</Btn>}
-        </div>
-        {v.timer && (
-          <div className="fm-line fm-under">
-            <span>In</span>
-            <Seg label="In which apps" items={[{ value: 'limited', label: 'Apps with a limit' }, { value: 'all', label: 'Every app' }]} value={v.apps} onChange={(apps) => set({ apps })} />
-            {v.apps === 'all' && <span className="c-muted">Without a limit it shows the time since you opened the app</span>}
-          </div>
-        )}
-        {v.hidden.length > 0 && <div className="fm-line fm-under"><span>Never in</span><Hidden list={v.hidden} onChange={(hidden) => set({ hidden })} /></div>}
-      </FormRow>
       <FormRow label="Check" hint="Keep going, 5 or 15 more minutes, or close it. Calls and meetings are left alone.">
         <SwitchLine on={v.check} label="Ask if you want to keep going" disabled={locked && v.check} why={LOCKED} onChange={(check) => set({ check })} />
         {v.check && (

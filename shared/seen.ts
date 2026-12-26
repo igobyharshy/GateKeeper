@@ -6,7 +6,7 @@
  *
  * Time stays in the ordinary rows; these only count.
  */
-import { appSiteOf, type SocialSite } from './breakdown'
+import { appSiteOf, socialSite, type SocialSite } from './breakdown'
 import { parseChannel } from './stats'
 
 export type SeenKind = 'reel' | 'post'
@@ -21,7 +21,17 @@ export interface SeenRow {
   seen: SeenKind
   /** When it counted (ms). */
   at: number
+  /** 'web' for a browser's (Build 53): those are filed under their site, not the browser. */
+  source?: string | null
+  domain?: string | null
 }
+
+/** What a row is counted under: a phone app's package, or a browser's site ("reddit.com"). */
+export const seenAppOf = (r: Pick<SeenRow, 'app' | 'source' | 'domain'>) => (r.source === 'web' && r.domain ? r.domain.replace(/^www\./, '') : r.app)
+/** A browser's site ("reddit.com"), not a phone app's package ("com.reddit.frontpage"). */
+export const isSiteKey = (key: string) => /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(key) && !/^(com|org|net|app|io|dev|de|ch|me)\.[a-z0-9]+\./i.test(key)
+/** The site an app or a site is, for its words and its breakdown. */
+export const seenSiteOf = (key: string): SocialSite | null => (isSiteKey(key) ? socialSite(key) ?? (key.replace(/^www\./, '') === 'instagram.com' ? 'instagram' : 'browser') : appSiteOf(key))
 
 export interface Counts { reels: number; posts: number }
 
@@ -43,8 +53,9 @@ export function seenSummary(rows: SeenRow[]): SeenSummary {
   const by = new Map<string, SeenApp>()
   const out: SeenSummary = { reels: 0, posts: 0, apps: [] }
   for (const r of rows) {
-    let a = by.get(r.app)
-    if (!a) by.set(r.app, (a = { app: r.app, label: r.app_name || r.app, reels: 0, posts: 0 }))
+    const key = seenAppOf(r)
+    let a = by.get(key)
+    if (!a) by.set(key, (a = { app: key, label: key === r.app ? r.app_name || r.app : key, reels: 0, posts: 0 }))
     add(a, r.seen)
     add(out, r.seen)
   }
@@ -84,9 +95,9 @@ export function seenKeyOf(site: SocialSite, raw: string | null): string | null {
 export interface SeenInside { parts: Map<string, Counts>; groups: Map<string, Counts & { label: string }>; total: Counts }
 
 export function seenInside(rows: SeenRow[], app: string): SeenInside | null {
-  const mine = rows.filter((r) => r.app === app)
+  const mine = rows.filter((r) => seenAppOf(r) === app)
   if (!mine.length) return null
-  const site = appSiteOf(app) ?? 'app'
+  const site = seenSiteOf(app) ?? 'app'
   const parts = new Map<string, Counts>()
   const groups = new Map<string, Counts & { label: string }>()
   const total = { reels: 0, posts: 0 }
@@ -114,3 +125,37 @@ export function countsLabel(c: Counts, words: { reel: string; reels: string; pos
 export const WORDS = { reel: 'reel', reels: 'reels', post: 'post', posts: 'posts' }
 /** YouTube calls its reels Shorts. */
 export const wordsFor = (site: SocialSite | null) => (site === 'youtube' ? { ...WORDS, reel: 'Short', reels: 'Shorts', post: 'video', posts: 'videos' } : site === 'pinterest' ? { ...WORDS, post: 'pin', posts: 'pins' } : WORDS)
+
+/**
+ * The part of a site a browser counted a Reel or post in, named as the phone names an app's parts
+ * (APP_PART): "home", "community", "post", "shorts", "reels", "profile", "explore", "search".
+ */
+export function seenPartOf(url: string): string {
+  let u: URL
+  try { u = new URL(url) } catch { return 'other' }
+  const h = u.hostname.replace(/^(www|m|mobile|old|new|sh)\./, '')
+  const p = u.pathname
+  if (h === 'youtube.com') return p.startsWith('/shorts') ? 'shorts' : p === '/watch' ? 'video' : p === '/' ? 'home' : p.startsWith('/@') || p.startsWith('/channel') ? 'channel' : p.startsWith('/results') ? 'search' : 'other'
+  if (h === 'reddit.com') {
+    if (/\/comments\//.test(p)) return 'post'
+    if (/^\/r\/[^/]+/.test(p)) return 'community'
+    if (/^\/(u|user)\//.test(p)) return 'profile'
+    if (p.startsWith('/search')) return 'search'
+    return /^\/(best|hot|new|top|rising)?\/?$/.test(p) || p === '/' ? 'home' : 'other'
+  }
+  if (h === 'x.com' || h === 'twitter.com') {
+    if (/\/status\//.test(p)) return 'post'
+    if (p === '/home' || p === '/') return 'home'
+    if (p.startsWith('/explore') || p.startsWith('/search')) return 'explore'
+    if (p.startsWith('/notifications')) return 'notifications'
+    return /^\/\w{1,15}\/?$/.test(p) ? 'profile' : 'other'
+  }
+  if (h === 'instagram.com') {
+    if (/^\/(?:[\w.]+\/)?reels?\//.test(p) || p === '/reels/') return 'reels'
+    if (/^\/(?:[\w.]+\/)?p\//.test(p)) return 'post'
+    if (p === '/') return 'home'
+    if (p.startsWith('/explore')) return 'explore'
+    return /^\/[\w.]+\/?$/.test(p) ? 'profile' : 'other'
+  }
+  return 'other'
+}

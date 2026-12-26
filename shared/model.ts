@@ -167,6 +167,8 @@ export interface TrackingSettings {
   media?: boolean
   /** Phones: what's in front inside Instagram, YouTube, Reddit, X and Pinterest (on unless turned off). Build 36. */
   inApps?: boolean
+  /** Browsers: the float timer's settings, the same in every browser (Build 53, shared/floatTimer.ts FloatPrefs). */
+  floatTimer?: Partial<import('./floatTimer').FloatPrefs>
 }
 
 /** Browser block set (Dawdle Block style, plus meta-level AND rules). */
@@ -184,7 +186,7 @@ export interface BlockSetConfig {
   activeOnly: boolean
   block: Rule[]
   allow: Rule[]
-  /** Limits and phone parts (Build 26). Opens, scrolls and allow-only also apply in browsers (opens in Windows apps too, see shared/limits.ts); the rest is phone-only. */
+  /** Limits and phone parts (Build 26). Opens, Reels, posts, scrolls and allow-only also apply in browsers (opens in Windows apps too, see shared/limits.ts); the rest is phone-only. */
   phone?: PhoneExtras
   /** Put away (shared/profiles.ts): the profile is off and listed under Archived; [wasOn] is restored. */
   archived?: { at: number; wasOn: boolean }
@@ -206,10 +208,11 @@ export interface PhoneExtras {
   opens?: number
   /**
    * Block after this many Reels and Shorts reach the screen today (0 or missing = no limit). Counted on
-   * the phone: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. "30" allows 30.
+   * the phone (Instagram Reels, YouTube Shorts, Reddit's and X's video feeds) and in browsers (Shorts and
+   * Reels pages, Build 53), each device on its own. "30" allows 30.
    */
   reels?: number
-  /** Block after this many feed posts reach the screen today: Instagram's feed, Reddit, X. */
+  /** Block after this many feed posts reach the screen today: Instagram's feed, Reddit, X; on phones and in browsers. */
   posts?: number
   /**
    * Scrolls a day (Build 50): block the profile's phone apps after this many scrolls today, all its

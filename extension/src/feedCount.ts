@@ -1,64 +1,100 @@
 /**
- * Scrolls a day in browser feeds: each post that reaches the screen (more than half of it, for a
- * moment) counts once. Runs only on X, Reddit and Instagram, and only while the background says a
- * scroll limit applies to the page. Shorts, Reels and opened posts count from their address instead
- * (background.ts), so this only looks at feeds. Nothing about the post is kept but its id.
+ * Reels and posts seen in a browser (Build 53, the phone's rule): an item counts once a day when it
+ * has stayed on screen for 1.5 seconds (at least half of it, or most of the screen for a tall one),
+ * so speed-scrolling past it doesn't count.
+ *
+ * - Feeds (Reddit, X, Instagram): each post in the page, watched with an IntersectionObserver.
+ * - Shorts, Reels and opened posts: from the page's address (shared/limits.ts scrollItemOf), once the
+ *   address has stayed the same for 1.5 s.
+ *
+ * Each one goes to the background with its kind, whose it was (r/name, @handle, the account) and the
+ * post's title when the page shows it. The background keeps the day's counts for the float timer and
+ * the limits, and sends them to the dashboard. Nothing else about the post is read.
  */
+import { scrollItemOf, seenKindOf } from '../../shared/limits'
+
 declare const chrome: any
 
-const SEEN_MS = 800
+export const SEEN_MS = 1500
 
-interface Feed { items: string; id: (el: Element) => string | null }
+interface Feed { items: string; read: (el: Element) => { item: string; whose?: string; title?: string } | null }
+
+const clean = (s: string | null | undefined, n = 300) => (s ?? '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 function feedFor(host: string): Feed | null {
-  const h = host.replace(/^(www|m|mobile|old|new)\./, '')
-  const fromLink = (el: Element, re: RegExp, prefix: string) => {
+  const h = host.replace(/^(www|m|mobile|old|new|sh)\./, '')
+  const fromLink = (el: Element, re: RegExp) => {
     for (const a of el.querySelectorAll('a[href]')) {
       const m = (a.getAttribute('href') ?? '').match(re)
-      if (m) return prefix + m[1]
+      if (m) return m
     }
     return null
   }
-  if (h === 'x.com' || h === 'twitter.com') return { items: 'article', id: (el) => fromLink(el, /\/status\/(\d+)/, 'x:') }
-  if (h === 'reddit.com') return {
-    items: 'shreddit-post, div[data-fullname^="t3_"]',
-    id: (el) => {
-      const own = el.getAttribute('id') || el.getAttribute('data-fullname') || ''
-      const m = own.match(/t3_([a-z0-9]+)/i)
-      return m ? `rd:${m[1]}` : fromLink(el, /\/comments\/([a-z0-9]+)/i, 'rd:')
+  if (h === 'x.com' || h === 'twitter.com') return {
+    items: 'article',
+    read: (el) => {
+      const m = fromLink(el, /^\/(\w{1,15})\/status\/(\d+)/)
+      if (!m) return null
+      return { item: `x:${m[2]}`, whose: `@${m[1]}`, title: clean(el.querySelector('[data-testid="tweetText"]')?.textContent, 200) || undefined }
     },
   }
-  if (h === 'instagram.com') return { items: 'article', id: (el) => fromLink(el, /\/(?:p|reels?)\/([\w-]+)/, 'ig:') }
+  if (h === 'reddit.com') return {
+    items: 'shreddit-post, div.thing[data-fullname^="t3_"]',
+    read: (el) => {
+      const own = el.getAttribute('id') || el.getAttribute('data-fullname') || ''
+      const m = own.match(/t3_([a-z0-9]+)/i) ?? fromLink(el, /\/comments\/([a-z0-9]+)/i)
+      if (!m) return null
+      const sub = el.getAttribute('subreddit-prefixed-name') || (el.getAttribute('data-subreddit') ? `r/${el.getAttribute('data-subreddit')}` : '')
+      const title = el.getAttribute('post-title') || el.querySelector('a.title, [slot="title"]')?.textContent
+      return { item: `rd:${m[1]}`, whose: sub || undefined, title: clean(title) || undefined }
+    },
+  }
+  if (h === 'instagram.com') return {
+    items: 'article',
+    read: (el) => {
+      const m = fromLink(el, /^\/(?:[\w.]+\/)?(?:p|reels?)\/([\w-]+)/)
+      if (!m) return null
+      const who = el.querySelector('header a[href^="/"]')?.getAttribute('href')?.match(/^\/([\w.]{1,30})\/?$/)?.[1]
+      return { item: `ig:${m[1]}`, whose: who || undefined }
+    },
+  }
   return null
 }
 
+/** Counted: the background keeps it, and the float timer on this page shows the new count. */
+const send = (msg: object) => chrome.runtime.sendMessage({ t: 'scrolled', url: location.href, ...msg }).then(() => window.dispatchEvent(new Event('gatekeeper-seen'))).catch(() => {})
+
 let started = false
 
-/** Starts counting this page's feed (once). */
-export function startFeedCount() {
-  if (started) return
+/** Starts counting this page (once): its feed, and the Shorts, Reels or posts its address opens. */
+export function startCounting() {
+  if (started || window !== window.top) return
+  started = true
+  watchAddress()
   const feed = feedFor(location.hostname)
   if (!feed || !('IntersectionObserver' in window)) return
-  started = true
   const timers = new Map<Element, number>()
   const done = new Set<string>()
+  // A post taller than the screen can't be half on it: most of the screen covered counts too.
+  const enough = (e: IntersectionObserverEntry) => e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= 0.6 * innerHeight)
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
-      if (e.isIntersecting && e.intersectionRatio >= 0.5) {
+      if (enough(e)) {
         if (timers.has(e.target)) continue
         timers.set(e.target, window.setTimeout(() => {
           timers.delete(e.target)
-          const item = feed.id(e.target)
-          if (!item || done.has(item) || document.visibilityState === 'hidden') return
-          done.add(item)
-          chrome.runtime.sendMessage({ t: 'scrolled', url: location.href, item }).catch(() => {})
+          if (document.visibilityState === 'hidden') return
+          const r = feed.read(e.target)
+          if (!r || done.has(r.item)) return
+          done.add(r.item)
+          void send({ ...r, kind: 'post' })
         }, SEEN_MS))
       } else {
         clearTimeout(timers.get(e.target))
         timers.delete(e.target)
       }
     }
-  }, { threshold: [0, 0.5] })
+  }, { threshold: [0, 0.25, 0.5, 0.75] })
   const watched = new WeakSet<Element>()
   const scan = () => {
     for (const el of document.querySelectorAll(feed.items)) {
@@ -74,4 +110,36 @@ export function startFeedCount() {
     pending = true
     setTimeout(() => { pending = false; scan() }, 500)
   }).observe(document.body ?? document.documentElement, { childList: true, subtree: true })
+  // Leaving the tab stops every wait: a post counts only while you can see it.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return
+    for (const t of timers.values()) clearTimeout(t)
+    timers.clear()
+  })
+}
+
+/** Shorts, Reels and opened posts: the address names the item; it counts once it has stayed 1.5 s. */
+function watchAddress() {
+  let url = ''
+  let wait: number | undefined
+  const check = () => {
+    if (location.href === url) return
+    url = location.href
+    clearTimeout(wait)
+    const item = scrollItemOf(url)
+    if (!item) return
+    wait = window.setTimeout(() => {
+      if (location.href !== url || document.visibilityState === 'hidden') return
+      void send({ item, kind: seenKindOf(item, url) })
+    }, SEEN_MS)
+  }
+  check()
+  setInterval(check, 300)
+  window.addEventListener('popstate', check)
+}
+
+/** Whether a Reel or Short is on screen now, from the address. */
+export function reelHere(url = location.href): boolean {
+  const item = scrollItemOf(url)
+  return !!item && seenKindOf(item, url) === 'reel'
 }

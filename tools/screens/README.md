@@ -21,10 +21,10 @@ python3 desktop_app_audit.py /tmp/audit   # nav, focus, Esc, hit areas, no sidew
 python3 desktop_contrast.py               # text contrast, every accent, light and dark
 python3 desktop_keys.py /tmp/keys         # Ctrl+K, ?, arrows, menus, right-click
 python3 desktop_dash_flows.py | desktop_blocking_flows.py | desktop_block_forms.py | desktop_limits.py | desktop_quick_blocks.py |
-        desktop_quick_strict.py | desktop_settings_flows.py | desktop_categories.py | desktop_partners_flows.py | desktop_this_computer.py  OUTDIR
+        desktop_quick_strict.py | desktop_settings_flows.py | desktop_categories.py | desktop_partners_flows.py | desktop_this_computer.py | desktop_float_timer.py  OUTDIR
 python3 desktop_windows.py /tmp/w         # the Windows app's own windows (first: cd desktop && node build.mjs)
 python3 extension.py /tmp/e [phone]       # popup and block page (first: cd extension && npm run build)
-python3 ext_popup_quick.py /tmp/e; python3 ext_flow_chip.py /tmp/e
+python3 ext_popup_quick.py /tmp/e; node ext_float_timer.js limits
 ```
 
 Each check prints PASS or FAIL and the script exits 1 when something fails (`desktop_contrast.py` prints a count). "phone" on `extension.py` is Firefox for Android.

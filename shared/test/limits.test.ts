@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { allowOnlyBlocked, countKey, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsLeft, SAME_OPEN_MS } from '../limits'
+import { allowOnlyBlocked, countKey, countLeft, seenKindOf, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsLeft, SAME_OPEN_MS } from '../limits'
 import { DEFAULT_BLOCK_CONFIG, type BlockSet, type PhoneExtras } from '../model'
 import { domainOf } from '../rules'
 
@@ -36,9 +36,32 @@ const later = (ms: number) => new Date(now.getTime() + ms)
   assert.equal(scrollsBlocked(sets, subj('https://reddit.com/'), counts, now)?.kind, 'scrolls')
   assert.equal(registerScroll(sets, subj('https://example.com/'), counts, now), false, 'no limit there')
   assert.equal(scrollsLeft([set('c', { scrolls: 3, counter: false })], subj('https://reddit.com/'), counts, now), null, 'counter off')
-  // An older profile's Reels limit counts as scrolls.
-  assert.equal(scrollsLeft([set('r', { reels: 5 })], subj('https://reddit.com/'), {}, now)?.limit, 5)
+  // A Reels limit is its own, not scrolls.
+  assert.equal(scrollsLeft([set('r', { reels: 5 })], subj('https://reddit.com/'), {}, now), null)
 }
+
+// Reels a day and Posts a day count apart (Build 53); a post never uses up the Reels.
+{
+  const sets = [set('rp', { reels: 2, posts: 3 })]
+  const counts: Record<string, number> = {}
+  const r = subj('https://reddit.com/')
+  assert.ok(registerScroll(sets, r, counts, now, 'post'))
+  assert.ok(registerScroll(sets, r, counts, now, 'post'))
+  assert.equal(countLeft(sets, r, counts, now, 'posts')?.left, 1)
+  assert.equal(countLeft(sets, r, counts, now, 'reels')?.left, 2, 'posts leave the Reels alone')
+  assert.equal(scrollsBlocked(sets, r, counts, now), null)
+  registerScroll(sets, r, counts, now, 'reel')
+  registerScroll(sets, r, counts, now, 'reel')
+  assert.equal(scrollsBlocked(sets, r, counts, now)?.kind, 'reels')
+  assert.equal(countLeft([set('h', { posts: 3, counter: false })], r, counts, now, 'posts'), null, 'counter off: nothing shown')
+  assert.equal(registerScroll([set('n', {})], r, {}, now, 'reel'), false, 'no limit: nothing counted against a profile')
+}
+
+// Which items from an address are Reels.
+assert.equal(seenKindOf('yt:abc', 'https://www.youtube.com/shorts/abc'), 'reel')
+assert.equal(seenKindOf('ig:abc', 'https://www.instagram.com/reels/abc/'), 'reel')
+assert.equal(seenKindOf('ig:abc', 'https://www.instagram.com/p/abc/'), 'post')
+assert.equal(seenKindOf('rd:abc', 'https://www.reddit.com/r/x/comments/abc/'), 'post')
 
 // Only allow this profile's sites.
 {

@@ -7,7 +7,7 @@ import { WEB_APP_URL } from '../../shared/sbrest'
 import { initYouTube, videoMeta } from './youtube'
 import { initReddit, redditPage } from './reddit'
 import { initFlowChip } from './flowChip'
-import { startFeedCount } from './feedCount'
+import { startCounting } from './feedCount'
 
 declare const chrome: any
 
@@ -39,6 +39,8 @@ if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
 // New Reddit (not old.reddit.com): hide blocked communities and users everywhere, ✕ to block.
 const isReddit = /^(www\.|sh\.)?reddit\.com$/.test(location.hostname)
 if (isReddit) initReddit()
+// Reels and posts seen (Build 53): counted on the sites that have them, for the float timer, limits and the dashboard.
+if (/(^|\.)(youtube|reddit|instagram|x|twitter)\.com$/.test(location.hostname) && location.hostname !== 'music.youtube.com') startCounting()
 // Block adult content: while it's on, the page's own signals go with the page info (see shared/adult.ts).
 let adultOn = false
 chrome.storage.local.get('distractions').then((r: any) => {
@@ -213,7 +215,6 @@ async function send() {
   lastSent = key
   try {
     const r = await chrome.runtime.sendMessage({ t: 'page', info: sent })
-    if (r?.countFeed) startFeedCount()
     if (r && r.needYtCategory && !needYtCategory) {
       needYtCategory = true
       lastSent = ''

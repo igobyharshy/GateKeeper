@@ -64,6 +64,8 @@ interface Config {
   window?: { x: number; y: number; width: number; height: number; max: boolean }
   /** The flow timer and the check (this PC only, like the phone's). */
   flow?: Partial<FlowPrefs>
+  /** Today's seconds in each app, for the float timer (flow.ts). */
+  flowToday?: { day: string; apps: Record<string, number> }
   /** Where the timer chip was dragged to (screen coordinates). */
   timerAt?: { x: number; y: number }
 }
@@ -426,14 +428,18 @@ ipcMain.on('gk:win-done', (_e, ok: boolean, minutes?: number) => {
 // typing goes on where it was.
 
 const flow = new Flow({ ...FLOW_DEFAULTS, ...config.flow })
+if (config.flowToday) flow.today = config.flowToday
+let flowSavedAt = 0
 let chip: BrowserWindow | null = null
 let chipView: FlowView | null = null
 let asking: FlowAsk | null = null
-const CHIP = { w: 132, h: 36 }
+const CHIP = { w: 148, h: 44 }
 const ownWindow = (s: InUse) => s.app === 'gatekeeper.exe' || s.app === 'electron.exe'
 
 function flowStep(fg: InUse | null, idle: boolean, full: boolean, now: number) {
   const { view, ask } = flow.step(fg, idle, rules.sets, blocker.usage, new Date(now), full)
+  // Today's time per app survives a restart: saved every few minutes.
+  if (now - flowSavedAt > 5 * 60_000) { flowSavedAt = now; config.flowToday = flow.today; saveConfig() }
   showChip(view)
   if (ask && !asking) showCheck(ask)
 }
@@ -472,6 +478,14 @@ ipcMain.on('gk:timer-move', (_e, dx: number, dy: number) => {
   const [x, y] = chip.getPosition()
   chip.setPosition(Math.round(x + dx), Math.round(y + dy))
 })
+// The pill's size changes with its text: the window follows, its right edge staying put (it sits on the right).
+ipcMain.on('gk:timer-size', (_e, w: number, h: number) => {
+  if (!chip || chip.isDestroyed()) return
+  const W = Math.max(60, Math.min(400, Math.round(w))), H = Math.max(30, Math.min(120, Math.round(h)))
+  const b = chip.getBounds()
+  if (b.width === W && b.height === H) return
+  chip.setBounds({ x: b.x + b.width - W, y: b.y + b.height - H, width: W, height: H })
+})
 ipcMain.on('gk:timer-moved', () => {
   if (!chip || chip.isDestroyed()) return
   const [x, y] = chip.getPosition()
@@ -487,12 +501,12 @@ ipcMain.on('gk:timer-menu', () => {
     { type: 'separator' },
     until ? { label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }
       : strictLocked(strict) ? { label: 'Strict Mode is locked', enabled: false }
-      : { label: `Lock for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
-    { label: 'Block it until tomorrow', enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
-    { label: 'Hide for 15 minutes', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
-    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+      : { label: `Lock Strict Mode for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
+    { label: `Block ${v.appName} until tomorrow`, enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
     { type: 'separator' },
-    { label: 'Timer settings', click: () => openDashboard('/settings/computer') },
+    { label: 'Hide for 15 min', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
+    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+    { label: 'Float timer settings', click: () => openDashboard('/settings/timer') },
   ]).popup()
 })
 
@@ -560,7 +574,7 @@ ipcMain.on('gk:setFlow', (e, json: string) => {
 })
 ipcMain.on('gk:previewTimer', () => {
   flow.hiddenUntil = 0
-  showChip({ app: 'preview', appName: 'Gatekeeper', text: '12m left', frac: 0.6 })
+  showChip({ app: 'preview', appName: 'Gatekeeper', text: '0:21:18 left', frac: 0.55, timer: { text: '0:21:18', word: 'left', frac: 0.55, seconds: 21 * 60 + 18 }, format: flow.prefs.format, spoken: 'Preview: 21 minutes left' })
   setTimeout(() => { if (chipView?.app === 'preview') showChip(null) }, 10_000)
 })
 

@@ -17,7 +17,10 @@ import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/ad
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
 import { forDevice } from '../../shared/profiles'
 import { addQuick, quickMatch, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
-import { allowOnlyBlocked, countWords, pruneCounts, registerOpen, registerScroll, scrollItemOf, scrollsBlocked, scrollsCounted, scrollsLeft, stillIn, type CountHit } from '../../shared/limits'
+import { allowOnlyBlocked, countLeft, countWords, pruneCounts, registerOpen, registerScroll, scrollsBlocked, stillIn, type CountHit, type SeenKind } from '../../shared/limits'
+import { floatPrefs, floatView, type FloatPrefs, type LimitLeft } from '../../shared/floatTimer'
+import { seenPartOf } from '../../shared/seen'
+import { reelHereAt, postsCountedAt } from './seenSites'
 
 declare const chrome: any
 
@@ -60,6 +63,9 @@ interface Ev {
   ch?: string
   cat?: string
 }
+
+/** One Reel or post seen, for the dashboard. */
+interface SeenEv { id: string; at: number; domain: string; kind: SeenKind; part: string; whose?: string; title?: string }
 
 interface PageInfo {
   url: string
@@ -115,8 +121,16 @@ interface State {
   quick?: QuickBlock[]
   /** The account's day start (minutes after midnight), for "Until tomorrow". */
   dayStart?: number
-  /** Sites the flow timer is never shown on ("Hide on this site"). */
+  /** Sites the float timer was hidden on in this browser before Build 53 (now in floatPrefs.hidden, for every browser). */
   flowHidden?: string[]
+  /** The float timer's settings: the account's, the same in every browser (settings.tracking.floatTimer). */
+  floatPrefs?: unknown
+  /** "Hide for a while": hidden on every site until then (this browser). */
+  floatPausedUntil?: number
+  /** Today's Reels and posts seen, per site, for the float timer. */
+  seenToday?: { day: string; sites: Record<string, { reels: number; posts: number }> }
+  /** Reels and posts seen, waiting to go to the dashboard (usage_events rows with seen set). */
+  seenQueue?: Record<string, SeenEv>
   /** Phone: tabs whose page said it's off screen (Firefox in the background, screen off, another tab). */
   hiddenTabs?: Record<string, true>
   /** The last website tab that was in front, for the popup when it opens as a tab of its own. */
@@ -390,17 +404,33 @@ async function blockForCount(st: State, tabId: number, url: string, hit: CountHi
   void reportBlock(st, url, hit.set.name, why)
 }
 
-/** One post, Reel or Short reached the screen: counted once a day, then the tab is checked again. */
-async function countScroll(st: State, tabId: number, url: string, item: string) {
+/**
+ * One Reel or post stayed on screen for 1.5 s (feedCount.ts): counted once a day for the float timer,
+ * toward any Reels, posts or scrolls limit, and for the dashboard; then the tab is checked again.
+ * Private tabs never count.
+ */
+async function countScroll(st: State, tabId: number, url: string, seen: { item: string; kind: SeenKind; whose?: string; title?: string }) {
   const day = localDay()
-  const seen = st.seen?.day === day ? st.seen : { day, ids: [] }
-  if (seen.ids.includes(item)) return
+  const log = st.seen?.day === day ? st.seen : { day, ids: [] }
+  if (log.ids.includes(seen.item)) return
+  log.ids = [...log.ids, seen.item].slice(-5000)
+  st.seen = log
   const page = st.pages?.[tabId]
-  if (!registerScroll(st.sets ?? [], subjectFor(url, page?.title, page), (st.counts ??= {}), new Date())) return
-  seen.ids = [...seen.ids, item].slice(-5000)
-  st.seen = seen
-  await save({ counts: st.counts, seen })
-  await enforceTab(st, tabId, url, page?.title)
+  const subject = subjectFor(url, page?.title, page)
+  const limited = registerScroll(st.sets ?? [], subject, (st.counts ??= {}), new Date(), seen.kind)
+  const domain = domainOf(url)
+  const today = st.seenToday?.day === day ? st.seenToday : { day, sites: {} }
+  const c = (today.sites[domain] ??= { reels: 0, posts: 0 })
+  if (seen.kind === 'reel') c.reels++
+  else c.posts++
+  st.seenToday = today
+  // Whose it was: the post's own (r/name, @handle), else the page's (a Short's channel, a post page's community).
+  const whose = seen.whose || (subject.ytChannel ?? '').split('\n')[0] || (subject.reddit ?? '').split('\n')[0] || undefined
+  const ev: SeenEv = { id: sb.uuid(), at: Date.now(), domain, kind: seen.kind, part: seenPartOf(url), ...(whose ? { whose } : {}), ...(seen.title ? { title: seen.title } : {}) }
+  const queue = { ...(st.seenQueue ?? {}), [ev.id]: ev }
+  st.seenQueue = queue
+  await save({ counts: st.counts, seen: log, seenToday: today, seenQueue: queue })
+  if (limited) await enforceTab(st, tabId, url, page?.title)
 }
 
 /** Each block page shown goes to your account: Blocked on the dashboard, your partners' notices (Build 37). */
@@ -466,6 +496,45 @@ async function register(st: State, s: sb.Session) {
   await sb.patch(s.access_token, 'devices', `id=eq.${st.deviceId}`, { last_seen_at: new Date().toISOString(), app_version: VERSION })
 }
 
+/** The float timer's settings (the account's), put right. */
+const floatOf = (st: State): FloatPrefs => floatPrefs(st.floatPrefs)
+
+/** Saves a change made from the timer to the account, keeping the rest of settings.tracking. */
+async function saveFloat(st: State, next: FloatPrefs) {
+  const s = await session(st)
+  if (!s) return
+  const [cur] = await sb.select<{ tracking: Record<string, unknown> | null }>(s.access_token, 'settings', 'select=tracking')
+  await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { tracking: { ...(cur?.tracking ?? {}), floatTimer: next } })
+}
+
+/** Reels and posts seen go to the dashboard: a usage_events row each, with no time of its own. */
+async function sendSeen(s: sb.Session) {
+  const st = await load()
+  const evs = Object.values(st.seenQueue ?? {})
+  for (let i = 0; i < evs.length; i += 200) {
+    const batch = evs.slice(i, i + 200)
+    await sb.upsert(s.access_token, 'usage_events', batch.map((e) => ({
+      id: e.id,
+      user_id: s.user.id,
+      device_id: st.deviceId,
+      source: 'web',
+      app: BROWSER.app,
+      app_name: BROWSER.name,
+      domain: e.domain,
+      title: e.title ?? '',
+      url: `app:${e.part}`,
+      yt_channel: e.whose ?? null,
+      yt_category: null,
+      seen: e.kind,
+      started_at: new Date(e.at).toISOString(),
+      duration_s: 0,
+    })))
+    const cur = (await load()).seenQueue ?? {}
+    for (const e of batch) delete cur[e.id]
+    await save({ seenQueue: cur })
+  }
+}
+
 async function sync(force = false) {
   const st = await load()
   const s = await session(st)
@@ -476,13 +545,14 @@ async function sync(force = false) {
       // A profile meant for other devices only counts as off in this browser.
       const sets = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
       st.sets = sets
-      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions,quick_blocks,day_start_minute').catch(() => [])
+      const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null; tracking: { floatTimer?: unknown } | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions,quick_blocks,day_start_minute,tracking').catch(() => [])
       const st2: Partial<State> = { sets, setsAt: Date.now() }
       if (prefs) {
         st2.quick = st.quick = prefs.quick_blocks ?? []
         st2.dayStart = prefs.day_start_minute ?? 0
       }
       if (prefs?.appearance) st2.appearance = prefs.appearance as State['appearance']
+      if (prefs) st2.floatPrefs = floatPrefs(prefs.tracking?.floatTimer)
       if (prefs) st2.strict = prefs.strict ?? null
       // Only rewrite when it changed, so YouTube/Instagram tabs don't redo their work every minute.
       if (prefs && JSON.stringify(prefs.distractions ?? {}) !== JSON.stringify(st.distractions ?? {})) st2.distractions = prefs.distractions ?? {}
@@ -520,6 +590,7 @@ async function sync(force = false) {
       for (const e of batch) if (q[e.id] && q[e.id].end === e.end) delete q[e.id]
       await save({ queue: q })
     }
+    await sendSeen(s)
     await save({ syncedAt: Date.now(), syncError: null })
   } catch (e: any) {
     await save({ syncError: String(e?.message ?? e) })
@@ -705,11 +776,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           await retrack(st)
           await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         }
-        const item = scrollItemOf(msg.info.url)
-        if (item) await countScroll(st, tabId, msg.info.url, item)
         await enforceTab(st, tabId, msg.info.url, msg.info.title)
-        const page = st.pages?.[tabId]
-        return { needYtCategory: needsYtCategory(st.sets), countFeed: scrollsCounted(st.sets ?? [], subjectFor(msg.info.url, page?.title, page), new Date()) }
+        return { needYtCategory: needsYtCategory(st.sets) }
       }
       case 'vis': {
         // Phone: the page went off screen or came back (Firefox to the background, screen off, tab switch).
@@ -725,38 +793,83 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return null
       }
       case 'flow': {
-        // The flow timer on a page: what's left of the closest daily allowance that applies to it now
-        // (none: no chip). Hidden on sites you chose; never on the dashboard.
+        // The float timer on a page (flowChip.ts): today's time on the site or what's left of its limit,
+        // and the Reels or posts seen. Never on the dashboard or in private tabs.
         const tabId = sender.tab?.id
         if (tabId == null || sender.tab.incognito) return null
         const st = await load()
         const url: string = msg.url
         let site = ''
         try { site = new URL(url).hostname.replace(/^www\./, '') } catch { return null }
-        if ((st.flowHidden ?? []).includes(site) || url.startsWith(sb.WEB_APP_URL)) return null
+        if (!trackable(url) || url.startsWith(sb.WEB_APP_URL)) return null
+        const prefs = floatOf(st)
+        const t = Date.now(), now = new Date(t)
+        // The time in front right now, not yet credited (the tick credits every 30 s).
+        const seg = st.seg
+        const running = !!seg && seg.tabId === tabId && seg.url === url && !st.idle
+        const liveS = running ? Math.max(0, Math.round((t - seg!.start) / 1000)) : 0
+        const domain = domainOf(url)
         const page = st.pages?.[tabId]
         const subj = subjectFor(url, page?.title, page)
-        const v = evaluate(st.sets ?? [], subj, st.usage ?? {}, new Date()).filter((x) => x.allowS > 0 && !x.blocked)
-        // Scrolls a day: what's left, next to the time (or alone where only scrolls are limited).
-        const sc = scrollsLeft(st.sets ?? [], subj, st.counts ?? {}, new Date())
-        if (!v.length && !sc) return null
+        const v = evaluate(st.sets ?? [], subj, st.usage ?? {}, now).filter((x) => x.allowS > 0 && !x.blocked)
         const x = v.length ? v.reduce((a, b) => (b.allowS - b.usedS < a.allowS - a.usedS ? b : a)) : null
-        const frac = Math.max(x ? x.usedS / x.allowS : 0, sc ? 1 - sc.left / sc.limit : 0)
-        const until = (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null
-        return { site, leftS: x ? Math.max(0, x.allowS - x.usedS) : null, scrollsLeft: sc?.left ?? null, frac: Math.min(1, frac), set: (x?.set ?? sc!.set).name,
+        const left: Partial<Record<'reels' | 'posts' | 'scrolls', LimitLeft>> = {}
+        for (const k of ['reels', 'posts', 'scrolls'] as const) {
+          const l = countLeft(st.sets ?? [], subj, st.counts ?? {}, now, k)
+          if (l) left[k] = { left: l.left, limit: l.limit, set: l.set.name }
+        }
+        const day = localDay()
+        const seen = (st.seenToday?.day === day ? st.seenToday.sites[domain] : null) ?? { reels: 0, posts: 0 }
+        const view = floatView({
+          prefs: { ...prefs, hidden: [...prefs.hidden, ...(st.flowHidden ?? [])] },
+          where: site,
+          todayS: (st.today?.day === day ? st.today.sites[domain] ?? 0 : 0) + liveS,
+          allowance: x ? { allowS: x.allowS, usedS: x.usedS + liveS, set: x.set.name } : null,
+          reelHere: reelHereAt(url),
+          postsHere: postsCountedAt(url),
+          seen,
+          left,
+          paused: (st.floatPausedUntil ?? 0) > t,
+          reelWord: /(^|\.)youtube\.com$/.test(domain) ? { one: 'Short', many: 'Shorts' } : undefined,
+        })
+        if (!view) return null
+        const until = (st.strict?.quickUntil ?? 0) > t ? st.strict!.quickUntil! : null
+        return { site, view, running, prefs: { format: prefs.format, opacity: prefs.opacity, size: prefs.size, corner: prefs.corner, hide: prefs.hide },
           quick: { signedIn: !!st.session, locked: strictLocked(st.strict), until, minutes: st.quickMinutes ?? 15 } }
       }
       case 'scrolled': {
-        // A post in a feed reached the screen (content.ts counts feeds only where a scroll limit applies).
+        // A Reel or post stayed on screen 1.5 s (feedCount.ts).
         const tabId = sender.tab?.id
         if (tabId == null || sender.tab.incognito) return null
-        await countScroll(await load(), tabId, String(msg.url), String(msg.item))
+        const kind: SeenKind = msg.kind === 'reel' ? 'reel' : 'post'
+        const str = (v: unknown, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined)
+        await countScroll(await load(), tabId, String(msg.url), { item: String(msg.item).slice(0, 80), kind, whose: str(msg.whose, 100), title: str(msg.title, 300) })
         return null
       }
-      case 'flowHide': {
+      case 'openDashboard': {
+        // "Float timer settings" from the timer's menu: the dashboard, at that page, in a new tab.
+        const path = typeof msg.path === 'string' && msg.path.startsWith('/') ? msg.path : '/'
+        await chrome.tabs.create({ url: `${sb.WEB_APP_URL}${path}` })
+        return { ok: true }
+      }
+      case 'floatPause': {
+        // "Hide for a while" from the timer's menu: every site, this browser.
         const st = await load()
-        const list = [...new Set([...(st.flowHidden ?? []), String(msg.site)])]
-        await save({ flowHidden: list })
+        await save({ floatPausedUntil: Date.now() + floatOf(st).hide * 60_000 })
+        return { ok: true }
+      }
+      case 'floatSet': {
+        // A change from the timer itself (Never on this site, a new corner): the account's settings.
+        const st = await load()
+        const cur = floatOf(st)
+        const patch: Partial<FloatPrefs> = {}
+        if (typeof msg.hide === 'string') patch.hidden = [...new Set([...cur.hidden, msg.hide])]
+        if (typeof msg.show === 'string') patch.hidden = cur.hidden.filter((x) => x !== msg.show)
+        if (['br', 'bl', 'tr', 'tl'].includes(msg.corner)) patch.corner = msg.corner
+        const next = { ...cur, ...patch }
+        st.floatPrefs = next
+        await save({ floatPrefs: next, ...(typeof msg.show === 'string' ? { flowHidden: (st.flowHidden ?? []).filter((x) => x !== msg.show) } : {}) })
+        await saveFloat(st, next).catch(() => {})
         return { ok: true }
       }
       case 'quickBlock': {
@@ -795,11 +908,6 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           return { error: 'Couldn’t unblock it. Check your connection and try again.' }
         }
       }
-      case 'flowShow': {
-        const st = await load()
-        await save({ flowHidden: (st.flowHidden ?? []).filter((x) => x !== String(msg.site)) })
-        return { ok: true }
-      }
       case 'frontTab': {
         // The popup on a phone can open as a page of its own: it asks which site you were on.
         const web = (t: any) => !!t && trackable(t.url) && !t.incognito
@@ -818,7 +926,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return {
           signedIn: !!st.session,
           email: st.session?.user.email,
-          flowHidden: st.flowHidden ?? [],
+          flowHidden: [...floatOf(st).hidden, ...(st.flowHidden ?? [])],
           browser: BROWSER.name,
           version: VERSION,
           today: st.today?.day === localDay() ? st.today.sites : {},

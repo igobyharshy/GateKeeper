@@ -79,7 +79,7 @@ export function useLens(): Lens {
     seen: async (from, to) => {
       const out: SeenRow[] = []
       for (let n = 0; n < 50; n++) {
-        const { data, error } = await supabase.from('usage_events').select('device_id,app,app_name,url,yt_channel,title,seen,started_at')
+        const { data, error } = await supabase.from('usage_events').select('device_id,source,app,app_name,domain,url,yt_channel,title,seen,started_at')
           .not('seen', 'is', null).gte('started_at', from).lt('started_at', to).order('started_at').order('id').range(n * 1000, n * 1000 + 999)
         if (error) return out
         for (const r of (data ?? []) as (Omit<SeenRow, 'at'> & { started_at: string })[]) out.push({ ...r, at: Date.parse(r.started_at) })
