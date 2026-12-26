@@ -342,7 +342,7 @@ class FloatingTimer(
             timerText = if (over > 0) "+" + TimerLogic.format(over, settings.format) else TimerLogic.format(ms, settings.format)
             val minutes = ms / 60_000
             timerSpoken = when {
-                over > 0 -> "${over / 60_000} minutes over today's limit"
+                over > 0 -> "${over / 60_000} minutes over today’s limit"
                 settings.mode == TimerMode.COUNTDOWN && allowance != null -> "$minutes minutes left today"
                 settings.mode == TimerMode.PHONE -> "$minutes minutes on the phone today"
                 else -> "$minutes minutes in this app today"

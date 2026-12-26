@@ -69,7 +69,7 @@ object PartnerUnlock {
             waitingSince(context, System.currentTimeMillis())
             null
         } catch (e: Exception) {
-            (e.message ?: "Couldn't ask").let { m -> if ("partner first" in m) "Add a partner first" else if ("device key" in m) "Sign in to Gatekeeper on this phone first." else "Couldn't ask. Check the connection." }
+            (e.message ?: "Couldn’t ask").let { m -> if ("partner first" in m) "Add a partner first" else if ("device key" in m) "Sign in to Gatekeeper on this phone first." else "Couldn’t ask. Check the connection." }
         }
     }
 
@@ -154,7 +154,7 @@ object PartnerUnlock {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setAutoCancel(true)
             .apply { open?.let { setContentIntent(it) } }
-            .addAction(0, "Don't allow", action(false))
+            .addAction(0, "Don’t allow", action(false))
             .addAction(0, "Allow", action(true))
             .build()
         runCatching { NotificationManagerCompat.from(context).notify(nid, n) }
@@ -183,7 +183,7 @@ class PartnerAskReceiver : BroadcastReceiver() {
                 if (ok) nm.cancel(nid)
                 else runCatching {
                     nm.notify(nid, NotificationCompat.Builder(context, "partner_asks").setSmallIcon(R.drawable.ic_launcher_foreground)
-                        .setContentTitle("Couldn't answer").setContentText("Already answered, or no connection.").setAutoCancel(true).build())
+                        .setContentTitle("Couldn’t answer").setContentText("Already answered, or no connection.").setAutoCancel(true).build())
                 }
             } finally {
                 done.finish()

@@ -24,7 +24,7 @@ interface Waiting { id: string; action: Action; minutes: number | null }
 const clock = (m: number) => new Date(2000, 0, 1, Math.floor(m / 60) % 24, m % 60).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const DEFAULT_HOURS: StrictSchedule = { on: false, days: [true, true, true, true, true, false, false], from: 9 * 60, to: 18 * 60 }
 export const hoursLine = (s?: StrictSchedule) =>
-  !s?.on ? 'Off: locked whenever it’s on' : `${s.from === s.to ? 'All day' : `${clock(s.from)} to ${clock(s.to)}${s.from > s.to ? ', overnight' : ''}`}, ${dayList(s.days)}`
+  !s?.on ? 'Off: locked all day' : `${s.from === s.to ? 'All day' : `${clock(s.from)} to ${clock(s.to)}${s.from > s.to ? ', overnight' : ''}`}, ${dayList(s.days)}`
 const SYNC_NOTE = 'Phones pick changes up within about 10 minutes, sooner when Gatekeeper is opened.'
 const waitingWord = (w: Waiting) => (w.action === 'on' ? 'Turn on' : w.action === 'lock' ? 'Lock now' : `Lock for ${lengthWords(w.minutes ?? 15)}`)
 
