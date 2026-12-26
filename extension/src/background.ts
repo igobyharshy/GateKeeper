@@ -28,6 +28,8 @@ const VERSION: string = chrome.runtime.getManifest().version_name ?? chrome.runt
 const BLOCK_PAGE = chrome.runtime.getURL('block.html')
 const TICK_MIN = 0.5
 const IDLE_S = 60
+/** How long a playing tab may go quiet and still count while you don't touch anything. */
+const QUIET_GAP_MS = 90_000
 // Block sets refresh every minute; the dashboard and the popup also ask for an immediate refresh.
 const SETS_EVERY_MS = 60_000
 
@@ -80,6 +82,8 @@ interface State {
   last?: Ev | null
   seg?: Seg | null
   idle?: boolean
+  /** The last time a tab was heard playing (Build 28): a quiet moment between videos isn't you leaving. */
+  audibleAt?: { tabId: number; at: number }
   /** Screen locked: nothing counts, not even a playing video. */
   locked?: boolean
   focusedWindow?: number
@@ -230,8 +234,14 @@ async function retrack(st: State, now = Date.now()) {
   if (!tab || tab.incognito || !trackable(tab.url)) return
   // Phone: Firefox isn't on screen (another app, screen off), so nothing in it counts as in front.
   if (PHONE && st.hiddenTabs?.[tab.id]) return
-  // No input for a while: still counts if the tab in front is playing (a video you're watching).
-  if (st.idle && !tab.audible) return
+  // No input for a while: still counts if the tab in front is playing (a video you're watching),
+  // or played moments ago (the gap between two videos, a silent ad).
+  if (tab.audible) {
+    st.audibleAt = { tabId: tab.id, at: now }
+    await save({ audibleAt: st.audibleAt })
+  }
+  const heard = st.audibleAt?.tabId === tab.id && now - st.audibleAt.at < QUIET_GAP_MS
+  if (st.idle && !tab.audible && !heard) return
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
   // Opens a day: coming to one of a profile's sites after more than a minute away is an open.
   if (st.sets?.length) {
