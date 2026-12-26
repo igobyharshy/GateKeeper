@@ -99,7 +99,7 @@ def handle(state):
         headers = {"Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "Content-Range"}
         rng = req.headers.get("range")
         qd = dict(q)
-        if isinstance(rows, list) and "offset" in qd and "limit" in qd and rpc:
+        if isinstance(rows, list) and "offset" in qd and "limit" in qd:
             o, l = int(qd["offset"]), int(qd["limit"])
             rows = rows[o:o + l]
         if isinstance(rows, list):

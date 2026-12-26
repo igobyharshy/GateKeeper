@@ -7,6 +7,7 @@ import { supabase } from './supabase'
 import { useStore } from './store'
 import type { BlockEvent, Category, Device } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
+import type { SeenRow } from '../../shared/seen'
 
 export interface EventRow {
   device_id: string
@@ -46,6 +47,8 @@ export interface Lens {
   page: (from: string, to: string, n: number) => Promise<EventRow[]>
   /** The blocks hit in [from, to), newest first (Build 37). */
   blocks: (from: string, to: string) => Promise<BlockEvent[]>
+  /** The reels and posts counted in [from, to) (Build 53), oldest first; [] where they can't be read. */
+  seen: (from: string, to: string) => Promise<SeenRow[]>
 }
 
 const EV_COLS = 'device_id,source,app,app_name,title,domain,url,yt_channel,yt_category,started_at,duration_s'
@@ -72,6 +75,17 @@ export function useLens(): Lens {
     blocks: async (from, to) => {
       const { data } = await supabase.from('block_events').select('at,kind,what,app_name,device_id').gte('at', from).lt('at', to).order('at', { ascending: false }).limit(1000)
       return (data ?? []) as BlockEvent[]
+    },
+    seen: async (from, to) => {
+      const out: SeenRow[] = []
+      for (let n = 0; n < 50; n++) {
+        const { data, error } = await supabase.from('usage_events').select('device_id,app,app_name,url,yt_channel,title,seen,started_at')
+          .not('seen', 'is', null).gte('started_at', from).lt('started_at', to).order('started_at').order('id').range(n * 1000, n * 1000 + 999)
+        if (error) return out
+        for (const r of (data ?? []) as (Omit<SeenRow, 'at'> & { started_at: string })[]) out.push({ ...r, at: Date.parse(r.started_at) })
+        if ((data ?? []).length < 1000) break
+      }
+      return out
     },
   }), [session?.user.id, settings?.display_name, settings?.day_start_minute, devices, deviceMap, aliases, catIndex])
   return given ?? own
@@ -127,6 +141,8 @@ export function PartnerLens({ id, children, fallback }: { id: string; children: 
         const { data } = await supabase.rpc('share_blocks', { p_id: id, p_from: from, p_to: to })
         return (data ?? []) as BlockEvent[]
       },
+      // Reels and posts aren't part of what a partner can be shown yet.
+      seen: async () => [],
       // One call per day: categorized with their rules, then stripped of what they don't share.
       page: async (from, to, n) => {
         if (n > 0) return []
