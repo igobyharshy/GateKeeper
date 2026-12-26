@@ -357,7 +357,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
 
   const deleteConfirm = askDelete && existing && (
     <Confirm title={`Delete ${existing.name}?`} danger confirm="Delete"
-      body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? '' : 's'} go too, on every device.`}
+      body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? ' goes' : 's go'} too, on every device.`}
       alt={!archived ? { label: 'Archive instead', run: () => void archive(true) } : undefined}
       onConfirm={() => void removeNow()} onClose={() => setAskDelete(false)} />
   )
