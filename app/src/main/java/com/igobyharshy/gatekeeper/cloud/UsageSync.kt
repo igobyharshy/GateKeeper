@@ -90,7 +90,9 @@ object UsageSync {
      * An app is in front while any of its screens is (Build 52). Opening a new screen inside an app
      * (a story, comments, a profile, the app's own start-up screen) resumes the new screen before
      * Android says the old one stopped, so a "stopped" for a screen that's no longer in front never
-     * ends the app's session.
+     * ends the app's session. Only a pause takes a screen out of the front (Android always pauses a
+     * screen before stopping it): the late "stopped" may even be for an older copy of the screen
+     * now in front (Reddit opens MainActivity again on sign-in).
      */
     fun sessionsOf(events: List<Event>, now: Long, counts: (String) -> Boolean): Sessions {
         val raw = mutableListOf<AppSession>()
@@ -100,8 +102,8 @@ object UsageSync {
         var cur: String? = null
         var start = 0L
         var pausedAt = -1L
-        /** The current app's screens in front now. */
-        val inFront = HashSet<String>()
+        /** The current app's screens in front now, and how many copies of each. */
+        val inFront = HashMap<String, Int>()
         fun close(at: Long) {
             val p = cur ?: return
             if (at > start) raw += AppSession(p, start, at)
@@ -121,9 +123,14 @@ object UsageSync {
                         cur = pkg
                         start = t
                     }
-                    inFront += screen
+                    inFront[screen] = (inFront[screen] ?: 0) + 1
                 }
-                PAUSED, STOPPED -> if (cur == pkg && pausedAt < 0 && inFront.remove(screen) && inFront.isEmpty()) pausedAt = t
+                PAUSED -> if (cur == pkg && pausedAt < 0) {
+                    val n = (inFront[screen] ?: 0) - 1
+                    if (n > 0) inFront[screen] = n else inFront.remove(screen)
+                    if (inFront.isEmpty()) pausedAt = t
+                }
+                // STOPPED never ends a session: the next app's resume or the screen going off does.
                 SCREEN_OFF, SHUTDOWN -> { close(if (pausedAt >= 0) pausedAt else t); interactive = false; boundary = t }
                 KEYGUARD_SHOWN -> { close(if (pausedAt >= 0) pausedAt else t); locked = true; boundary = t }
                 SCREEN_ON -> interactive = true

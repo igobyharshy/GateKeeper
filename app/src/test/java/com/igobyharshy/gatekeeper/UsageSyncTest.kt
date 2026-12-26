@@ -98,4 +98,25 @@ class UsageSyncTest {
         assertEquals(listOf(AppSession(yt, 0, 50_000)), r.done)
         assertEquals(AppSession(wa, 50_100, 100_000), r.open)
     }
+
+    @Test fun reddit_as_seen_on_a_pixel() {
+        // Captured order (26 Dec 2026): screens hand over, the old one stops 1–3 s later, MainActivity opens again.
+        val rd = "com.reddit.frontpage"
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, rd, 0L, "MainActivity"), e(PAUSED, rd, 2_000L, "MainActivity"), e(RESUMED, rd, 2_050L, "IntroductionActivity"), e(STOPPED, rd, 2_400L, "MainActivity"),
+            e(PAUSED, rd, 13_000L, "IntroductionActivity"), e(RESUMED, rd, 13_050L, "SessionChangeActivity"), e(STOPPED, rd, 14_000L, "IntroductionActivity"),
+            e(PAUSED, rd, 15_000L, "SessionChangeActivity"), e(RESUMED, rd, 15_050L, "MainActivity"), e(STOPPED, rd, 18_000L, "SessionChangeActivity"),
+            e(PAUSED, rd, 110_000L, "MainActivity"), e(RESUMED, rd, 110_050L, "FbpActivity"), e(STOPPED, rd, 111_000L, "MainActivity"),
+            e(PAUSED, rd, 126_000L, "FbpActivity"), e(RESUMED, rd, 126_050L, "MainActivity"), e(STOPPED, rd, 127_000L, "FbpActivity"),
+            e(PAUSED, rd, 240_000L, "MainActivity"), e(STOPPED, rd, 241_000L, "MainActivity"), e(RESUMED, home, 240_100L, "Launcher"),
+        ), 300_000L) { it == rd }
+        assertEquals(listOf(AppSession(rd, 0, 240_000)), r.done)
+    }
+
+    @Test fun an_older_copy_of_the_same_screen_stopping_late_changes_nothing() {
+        val r = UsageSync.sessionsOf(listOf(
+            e(RESUMED, yt, 0L, "Main"), e(PAUSED, yt, 1_000L, "Main"), e(RESUMED, yt, 1_050L, "Main"), e(STOPPED, yt, 4_000L, "Main"),
+        ), 100_000L) { it in apps }
+        assertEquals(AppSession(yt, 0, 100_000), r.open)
+    }
 }
