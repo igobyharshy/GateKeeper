@@ -1,3 +1,37 @@
+## Gatekeeper Build 53 (phone app, web, browser extension Build 29, Windows app Build 30)
+
+**Float timer**
+- The Flow timer is now the **Float timer**, and its section on the Blocking page is called **Reminders**.
+- Posts get their own count in feeds, like Reddit's home and subreddits, not just Reels. Choose what the timer counts on its own page: Reels and posts, only Reels, or nothing.
+- With a limit, the second pill shows what's left, like "18 Reels left".
+
+**Float timer on computers**
+- Browsers get the phone's float timer: today's time on the site, or what's left of its daily limit, in a corner of the page. Reels and Shorts pop up a second pill while one is on screen, and Reddit, X and Instagram feeds count posts ("37 posts", or "12 posts left" with a limit).
+- A Reel or post counts once a day, after 1.5 seconds on screen, so scrolling fast past it doesn't count. Browser counts show on the dashboard with your phone's, under each site, its communities and accounts.
+- Click the timer to hide it for a while, never show it on a site, block the site for now or lock Strict Mode. Drag it to another corner.
+- The Windows app's timer is the same dark pill, with today's time in each app ticking every second.
+- **Settings → Float timer** on a computer sets both: browsers (the same in every browser) and Windows apps (this computer). Click a corner of the preview to move it.
+
+**Limits for Reels and posts**
+- A profile's Schedule and limits has **Reels a day** and **Posts a day**, each counted on its own, on phones and in browsers. Profiles that already have "Scrolls a day" keep it.
+
+
+**Strict Mode for each computer**
+- Each computer now has its own Strict Mode, like each phone. Blocking shows one list of devices: this one first, then your other computers, then your phones. A browser goes with the computer it's on.
+- A locked computer keeps its blocks: changes made on another device can't loosen it. Quit, sign out and Quick Strict in the Windows app and the extension act on this computer only.
+
+**Reels and posts on the dashboard**
+- The dashboard shows Reels and posts seen for any day, week, month or range, by app and by community or account.
+- The phone counts a Reel or post after 1.5 seconds on screen, tracks time per song in music apps and per subreddit in Reddit, and keeps counting Reddit posts while you scroll.
+
+**Sign in and password reset**
+- Sign in has **Forgot password?**: you get an email with a link and a code you can type in the app. Email links now open the dashboard instead of a broken page.
+- Sign in, create account and the Android welcome and setup checklist are redesigned with plainer words and clear error messages.
+
+**Also**
+- Turning off Hide distractions now waits for the 10-second pause, like profiles.
+- Each YouTube video is named by its own title everywhere, not the one before it.
+
 ## Gatekeeper Build 52 (phone app, browser extension Build 28, Windows app Build 28: install all three)
 
 **A new floating timer on the phone**

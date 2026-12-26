@@ -350,8 +350,39 @@ a.state, button.state { cursor: pointer; }
 textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px solid var(--outline); background: transparent; padding: 10px 12px; font-family: var(--mono); font-size: 14px; resize: none; color: var(--on-surface); }
 
 /* Sign in */
-.signin { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; overflow: auto; }
-.signin-card { width: 420px; max-width: 100%; background: var(--surface-low); border-radius: 24px; padding: 32px; display: flex; flex-direction: column; gap: 18px; --label-bg: var(--surface-low); }
+/* ================= Signing in (Login.tsx, NewPassword.tsx) =================
+   Phones: one full-screen surface; brand, headline and form from the top, the way out pinned to the
+   bottom edge. Computers (pc-pages.css): a small sheet in the middle of the window. */
+.signin { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; overflow: auto; }
+.signin-card { display: flex; flex-direction: column; width: 100%; min-height: 100vh; min-height: 100dvh; background: var(--surface); --label-bg: var(--surface);
+  padding: max(56px, calc(env(safe-area-inset-top) + 40px)) var(--space-6) calc(env(safe-area-inset-bottom) + var(--space-4)); }
+.signin-card > * { width: 100%; max-width: 440px; margin-inline: auto; }
+.auth-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.auth-head > p, .auth-head > h1 { align-self: stretch; }
+.auth-title:focus-visible { outline: none; } /* focused only so a screen reader reads the new view */
+.auth-brand { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-6); font: var(--md-sys-typescale-title-medium); letter-spacing: var(--md-sys-typescale-title-medium-tracking); color: var(--on-surface); }
+.auth-title { margin: 0; font: var(--md-sys-typescale-headline-small); letter-spacing: var(--md-sys-typescale-headline-small-tracking); color: var(--on-surface); text-wrap: balance; }
+.auth-sub { margin: 0; font: var(--md-sys-typescale-body-large); letter-spacing: var(--md-sys-typescale-body-large-tracking); color: var(--on-surface-variant); overflow-wrap: anywhere; text-wrap: balance; }
+.auth-sub b { font-weight: 500; color: var(--on-surface); }
+.auth-body { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-8); }
+.auth-body .field-wrap { display: flex; flex-direction: column; }
+.auth-body .field { padding-right: 4px; }
+.auth-eye { width: 48px; height: 48px; }
+.auth-link { min-height: 48px; }
+.auth-forgot { align-self: flex-end; margin: calc(-1 * var(--space-3)) -12px calc(-1 * var(--space-2)) 0; }
+.btn.auth-go { width: 100%; height: 56px; font: var(--md-sys-typescale-title-medium); margin-top: var(--space-2); }
+.btn.auth-go[aria-disabled] { pointer-events: none; opacity: 0.72; }
+.auth-alt { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 var(--space-2); margin-top: calc(-1 * var(--space-2)); }
+.auth-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 var(--space-1); margin-top: auto; padding-top: var(--space-6);
+  font: var(--md-sys-typescale-body-medium); letter-spacing: var(--md-sys-typescale-body-medium-tracking); color: var(--on-surface-variant); }
+.auth-foot:empty { display: none; }
+.auth-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--md-sys-shape-corner-medium);
+  font: var(--md-sys-typescale-body-medium); letter-spacing: var(--md-sys-typescale-body-medium-tracking); }
+.auth-note > .icon { width: 20px; height: 20px; flex: none; }
+.auth-note-text { flex: 1 1 0; min-width: 160px; }
+.auth-note > .auth-link { margin: calc(-1 * var(--space-2)) -12px calc(-1 * var(--space-2)) auto; color: inherit; font-weight: 500; }
+.auth-note.error { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); }
+.auth-note.info { background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 
 .loading { height: 100vh; display: grid; place-items: center; color: var(--on-surface-variant); }
 .skeleton { background: linear-gradient(90deg, var(--surface-low), var(--surface-container), var(--surface-low)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; border-radius: var(--card-r); }
@@ -447,9 +478,6 @@ textarea.typing { width: 100%; height: 120px; border-radius: 10px; border: 1px s
 }
 
 @media (max-width: 560px) {
-  /* Sign-in: one surface, no card inside a padded page. */
-  .signin { align-items: flex-start; padding: 0; }
-  .signin-card { width: 100%; min-height: 100vh; border-radius: 0; padding: 48px 24px 24px; background: var(--surface); --label-bg: var(--surface); }
   /* Settings sections wrap as chips instead of running off the edge. */
   .set-nav { flex-wrap: wrap; overflow: visible; gap: 8px; }
 }

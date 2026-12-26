@@ -12,7 +12,7 @@ import { parseChannel } from './stats'
  * instagram and pinterest only from their phone apps (Build 36); browser = a phone's browser by
  * site and page, app = any other phone app by screen (Build 37).
  */
-export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest' | 'browser' | 'app'
+export type SocialSite = 'youtube' | 'reddit' | 'twitter' | 'instagram' | 'pinterest' | 'music' | 'browser' | 'app'
 
 export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; items: string; item: string }> = {
   youtube: { groups: 'Channels', group: 'channel', items: 'videos', item: 'video' },
@@ -20,6 +20,7 @@ export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; i
   twitter: { groups: 'Accounts', group: 'account', items: 'posts', item: 'post' },
   instagram: { groups: 'Accounts', group: 'account', items: 'reels and posts', item: 'reel or post' },
   pinterest: { groups: 'People', group: 'person', items: 'pins', item: 'pin' },
+  music: { groups: 'Artists', group: 'artist', items: 'songs', item: 'song' },
   browser: { groups: 'Sites', group: 'site', items: 'pages', item: 'page' },
   app: { groups: 'Screens', group: 'screen', items: 'screens', item: 'screen' },
 }
@@ -37,6 +38,8 @@ export function appSiteOf(pkg: string | null | undefined, browser = false): Soci
     case 'com.reddit.frontpage': return 'reddit'
     case 'com.twitter.android': return 'twitter'
     case 'com.pinterest': return 'pinterest'
+    // YouTube Music (Build 53): each song is its own row, its artist as whose.
+    case 'com.google.android.apps.youtube.music': return 'music'
     default: return pkg ? 'app' : null
   }
 }
@@ -46,7 +49,7 @@ export const APP_PART: Record<string, string> = {
   reels: 'Reels', shorts: 'Shorts', home: 'Home', explore: 'Explore and search', search: 'Search', post: 'Posts',
   video: 'Videos', stories: 'Stories', profile: 'Profiles', community: 'Communities', communities: 'Communities',
   messages: 'Messages', notifications: 'Notifications', subscriptions: 'Subscriptions', library: 'You',
-  answers: 'Answers', grok: 'Grok', pin: 'Pins', channel: 'Channels', other: 'Elsewhere in the app',
+  answers: 'Answers', playing: 'Songs', grok: 'Grok', pin: 'Pins', channel: 'Channels', other: 'Elsewhere in the app',
 }
 
 /** The site behind a domain, if it gets a breakdown. */
@@ -130,10 +133,18 @@ class Bag {
   }
 }
 
+/** Time per label seen for each child, so a video or post is named by what it showed longest. */
+const labelTime = new WeakMap<BNode, Map<string, number>>()
+
 function addChild(parent: BNode, key: string, label: string, seconds: number, extra: Partial<BNode> = {}): BNode {
   let c = parent.children.find((x) => x.key === key)
   if (!c) parent.children.push((c = { key, label, seconds: 0, children: [], ...extra }))
   c.seconds += seconds
+  // A page's first second can still show the previous page's title (the address changes first).
+  let m = labelTime.get(c)
+  if (!m) labelTime.set(c, (m = new Map()))
+  m.set(label, (m.get(label) ?? 0) + seconds)
+  if (label !== c.label && m.get(label)! > (m.get(c.label) ?? 0)) c.label = label
   return c
 }
 
@@ -147,6 +158,26 @@ function note<N extends BNode>(n: N, r: { t?: [number, number] }): N {
 
 const ytTitle = (t: string) => t.replace(/^\(\d+\+?\)\s*/, '').replace(/\s+-\s+YouTube$/, '').trim()
 
+/**
+ * Each YouTube video's own title: the one it showed for the most seconds. YouTube changes the
+ * address a moment before the title, so a video's first second can carry the previous video's
+ * title (or just "YouTube" while it loads); that must never name the video.
+ */
+export function videoTitles(rows: { title?: string | null; url?: string | null; seconds: number }[]): Map<string, string> {
+  const secs = new Map<string, Map<string, number>>()
+  for (const r of rows) {
+    const id = r.url ? youTubeVideoId(r.url) : null
+    const t = (r.title ?? '').trim()
+    if (!id || !ytTitle(t) || /^youtube$/i.test(ytTitle(t))) continue
+    let m = secs.get(id)
+    if (!m) secs.set(id, (m = new Map()))
+    m.set(t, (m.get(t) ?? 0) + (Number(r.seconds) || 0))
+  }
+  const out = new Map<string, string>()
+  for (const [id, m] of secs) out.set(id, [...m.entries()].sort((a, b) => b[1] - a[1])[0][0])
+  return out
+}
+
 const YT_FEEDS: Record<string, string> = {
   '/feed/subscriptions': 'Subscriptions', '/feed/history': 'History', '/feed/you': 'You', '/feed/library': 'You',
   '/feed/playlists': 'Playlists', '/feed/trending': 'Trending', '/feed/explore': 'Explore', '/feed/storefront': 'Explore',
@@ -159,6 +190,7 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
   let unknown: BNode | null = null
   // A channel seen once with its @handle and once by name only is one channel.
   const byName = new Map<string, string>()
+  const titles = videoTitles(rows)
   for (const r of rows) {
     const c = parseChannel(r.ch)
     if (c?.handle && c.name) byName.set(c.name.toLowerCase(), c.handle.toLowerCase())
@@ -178,7 +210,7 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
       const short = path.startsWith('/shorts/')
       const c = parseChannel(r.ch)
       const g = c ? null : guess(vid)
-      const label = ytTitle(r.title) || (short ? 'A Short' : 'A video')
+      const label = ytTitle(titles.get(vid) ?? '') || (short ? 'A Short' : 'A video')
       const extra = { sub: short ? 'Short' : undefined, href: `https://www.youtube.com/${short ? `shorts/${vid}` : `watch?v=${vid}`}` }
       if (c || g) {
         const n = channelNode(c?.name ?? g!.name, c?.handle ?? g!.handle, c?.id ?? '')

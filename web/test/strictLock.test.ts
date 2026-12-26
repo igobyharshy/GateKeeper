@@ -9,6 +9,9 @@ const phone = (id: string, name: string, strict: { on: boolean; locked: boolean 
 const NOW = Date.parse('2026-12-02T10:00:00Z')
 
 const tests: [string, () => void][] = [
+  ['a computer the dashboard knows: its own lock counts', () => assert.equal(lockedBy({ account: false, inPhoneApp: false, computer: true }), 'computer')],
+  ['the old lock for every computer still counts on any computer', () => assert.equal(lockedBy({ account: true, inPhoneApp: false, computer: false }), 'account')],
+  ['a phone is never a computer', () => assert.equal(lockedBy({ account: false, inPhoneApp: true, computer: true, phone: { on: true, locked: false } }), null)],
   ['in the phone app, this phone locked: locked', () => assert.equal(lockedBy({ account: false, inPhoneApp: true, phone: { on: true, locked: true } }), 'phone')],
   ['in the phone app, this phone unlocked or off: free', () => {
     assert.equal(lockedBy({ account: false, inPhoneApp: true, phone: { on: true, locked: false } }), null)
@@ -47,3 +50,4 @@ for (const [name, f] of tests) {
 }
 console.log(`\n${tests.length - failed} passed, ${failed} failed`)
 process.exit(failed ? 1 : 0)
+

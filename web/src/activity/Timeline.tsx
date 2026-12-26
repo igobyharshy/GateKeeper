@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom'
 import type { Device } from '../../../shared/model'
 import { bandOf, fmtDuration, lineOf, makeCategorizer, pathOf, ratingOf, UNCATEGORIZED, type CategoryIndex, type Item } from '../../../shared/stats'
 import { evRow, laneOf, type Activity, type Ev } from '../../../shared/overlap'
+import { socialSite, videoTitles, youTubeVideoId } from '../../../shared/breakdown'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
@@ -45,6 +46,8 @@ interface Block {
   end: number
   label: string
   title: string
+  /** Time per title inside the block (ms), so the block is named by what filled most of it. */
+  titles?: Map<string, number>
   cat: string
   color: string
   /** Its icon, on computers, where the block is wide enough to hold one. */
@@ -103,6 +106,12 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
   const { lanes, from, to, lastAt } = useMemo(() => {
     const cat = makeCategorizer(idx)
     const byLane = new Map<string, Block[]>()
+    // A YouTube video goes by its own title, not the previous video's title it showed for a second.
+    const vt = videoTitles(act.events.filter((e) => socialSite(e.domain) === 'youtube').map((e) => ({ title: e.title, url: e.url, seconds: (e.e - e.s) / 1000 })))
+    const titleOf = (e: Ev) => {
+      const vid = vt.size && e.url && socialSite(e.domain) === 'youtube' ? youTubeVideoId(e.url) : null
+      return ((vid && vt.get(vid)) || e.title || '').trim()
+    }
     let lo = Infinity
     let hi = -Infinity
     // Pieces are already one thing at a time per machine (shared/overlap.ts).
@@ -114,7 +123,8 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
       // Apps counted in the background get a lane of their own under their computer.
       const lane = laneOf(e, act.machine)
       const list = byLane.get(lane) ?? []
-      list.push({ key, start: p.s, end: p.e, label, title: (e.title ?? '').trim(), cat: c, color, mark: scope.apps ? { app: e.app, domain: e.domain ?? null, web: !!e.domain } : undefined })
+      const title = titleOf(e)
+      list.push({ key, start: p.s, end: p.e, label, title, titles: new Map(title ? [[title, p.e - p.s]] : []), cat: c, color, mark: scope.apps ? { app: e.app, domain: e.domain ?? null, web: !!e.domain } : undefined })
       byLane.set(lane, list)
       lo = Math.min(lo, p.s)
       hi = Math.max(hi, p.e)
@@ -127,8 +137,13 @@ export function Timeline({ act, items, idx, devices, dayStartMs, isToday, colorB
         const last = out[out.length - 1]
         if (last && last.key === b.key && b.start - last.end < 90_000) {
           last.end = Math.max(last.end, b.end)
-          if (!last.title && b.title) last.title = b.title
-        } else out.push({ ...b })
+          for (const [t, ms] of b.titles ?? []) last.titles!.set(t, (last.titles!.get(t) ?? 0) + ms)
+        } else out.push({ ...b, titles: new Map(b.titles) })
+      }
+      // Named by the title that filled most of it, and says when other pages were in it too.
+      for (const b of out) {
+        const ts = [...(b.titles ?? [])].sort((x, y) => y[1] - x[1])
+        b.title = ts.length ? (ts.length > 1 ? `${ts[0][0]} and ${ts.length - 1} more` : ts[0][0]) : ''
       }
       byLane.set(lane, out)
     }

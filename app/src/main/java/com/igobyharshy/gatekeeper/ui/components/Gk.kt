@@ -209,8 +209,8 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier)
+fun Hint(text: String, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign: androidx.compose.ui.text.style.TextAlign? = null) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier, textAlign = textAlign)
 }
 
 // Segmented lists ---------------------------------------------------------------------------------

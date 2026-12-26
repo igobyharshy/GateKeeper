@@ -130,8 +130,10 @@ class ScreenshotTest {
     @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f, timer = TimerFace("0:24:10", 0.6f), count = reels))
     @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f, count = reels))
     @Test fun t4_timer_and_reels() = shot("9d_timer_and_reels", timer(menu = false, scale = 1f, timer = TimerFace("0:24:10", 0.6f), count = reels))
-    @Test fun t5_reels_alone_menu() = shot("9e_reels_alone_menu", timer(menu = true, scale = 1f, timer = null, count = CountFace("21/20", "Reels", CountIcon.REELS, 1.05f)))
-    @Test fun t6_over_large() = shot("9f_over_large", timer(menu = false, scale = 1.6f, timer = TimerFace("+0:12:00", 1f, over = true), count = CountFace("21/20", "Reels", CountIcon.REELS, 1.05f)))
+    @Test fun t5_reels_alone_menu() = shot("9e_reels_alone_menu", timer(menu = true, scale = 1f, timer = null, count = CountFace("0", "Reels left", CountIcon.REELS, 1.05f)))
+    @Test fun t6_over_large() = shot("9f_over_large", timer(menu = false, scale = 1.6f, timer = TimerFace("+0:12:00", 1f, over = true), count = CountFace("0", "Reels left", CountIcon.REELS, 1.05f)))
+    @Test fun t7c_posts_in_a_feed() = shot("9k_posts_in_a_feed", timer(menu = false, scale = 1f, timer = TimerFace("0:06:10", 0.2f), count = CountFace("37", "posts", CountIcon.POSTS, null)))
+    @Test fun t7d_reels_left() = shot("9l_reels_left", timer(menu = false, scale = 1f, timer = TimerFace("0:09:40", 0.3f), count = CountFace("18", "Reels left", CountIcon.REELS, 0.4f)))
     @Test fun t7b_scroll_limit() = shot("9j_scroll_limit", timer(menu = false, scale = 1f, timer = TimerFace("0:12:30", 0.35f), count = CountFace("12", "left", CountIcon.POSTS, 0.4f)))
     @Test fun t7_count_warning() = shot("9g_count_warning", timer(menu = false, scale = 1f, timer = TimerFace("0:31:02", 0.8f), count = CountFace("5", "Reels left", CountIcon.REELS, 0.83f, warning = true)))
 

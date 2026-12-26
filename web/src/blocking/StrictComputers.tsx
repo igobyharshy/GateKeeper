@@ -1,4 +1,4 @@
-// Strict Mode for computers and browsers, on a phone. The page follows the decision: where it
+// One computer's Strict Mode, on a phone. The page follows the decision: where it
 // stands → how you unlock → when → what it keeps in place → the one action, last and full width
 // (in thumb reach). Choosing how you unlock comes before turning it on. While it's locked, the
 // choices fold into one line saying how to unlock: nothing greyed out without a reason.
@@ -41,6 +41,12 @@ export interface StrictComputersProps {
   onTurnOff: () => void
   onUnlock: () => void
   onLockNow: () => void
+  /** Who it covers ("For Home PC and its browsers."). */
+  scope?: string
+  /** The computer whose Quick Strict the status offers (its device id; 'account' for the old one). */
+  target?: string
+  /** What it stops (the old one for every computer stops a little more). */
+  keeps?: string[]
 }
 
 export function StrictComputers(p: StrictComputersProps) {
@@ -56,10 +62,10 @@ export function StrictComputers(p: StrictComputersProps) {
         <span className="sx-status-text">
           <span className="sx-status-title">{STATUS_TITLES[words.state]}</span>
           {line && <span className="sx-status-line">{line}</span>}
-          <span className="sx-status-scope">Covers every computer and browser on your account.</span>
+          {p.scope && <span className="sx-status-scope">{p.scope}</span>}
         </span>
         {/* Quick Strict: locked at once for a while, whatever the method; a running one says when it ends. */}
-        {words.state !== 'unknown' && <span className="sx-status-act"><QuickStrictButton computers kind="outlined" /></span>}
+        {words.state !== 'unknown' && p.target && <span className="sx-status-act"><QuickStrictButton target={p.target} kind="outlined" /></span>}
       </section>
 
       <section className="col" aria-labelledby="sx-how">
@@ -125,7 +131,7 @@ export function StrictComputers(p: StrictComputersProps) {
 
       <section className="col" aria-labelledby="sx-keeps">
         <div className="sec-head"><h2 id="sx-keeps">{KEEPS_TITLE}</h2></div>
-        <ul className="sx-keeps">{PC_KEEPS.map((k) => <li key={k}>{k}</li>)}</ul>
+        <ul className="sx-keeps">{(p.keeps ?? PC_KEEPS).map((k) => <li key={k}>{k}</li>)}</ul>
       </section>
 
       <div className="sx-act">

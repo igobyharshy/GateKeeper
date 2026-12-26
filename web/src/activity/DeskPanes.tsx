@@ -18,6 +18,10 @@ import { DashPeriod, type DashPeriodInfo } from './period'
 import { totalWord } from './PeriodList'
 import type { Locate } from './Timeline'
 import { appRules, ItemInside } from './Where'
+import { useSeenIn } from './Seen'
+import { seenSiteOf, wordsFor } from '../../../shared/seen'
+import { appSiteOf } from '../../../shared/breakdown'
+const cap = (w: string) => w[0].toUpperCase() + w.slice(1)
 import { rateColor } from './worth'
 import { deviceIcon, shortDevice } from '../report/parts'
 import { AppMark } from '../ui/AppMark'
@@ -31,7 +35,7 @@ const VIEWS: { value: PaneView; label: string }[] = [{ value: 'week', label: '7 
 const DAY_VIEWS = VIEWS.slice(0, 2)
 export interface ViewState { view: PaneView; setView: (v: PaneView) => void }
 
-function Head({ mark, title, children }: { mark: ReactNode; title: string; children?: ReactNode }) {
+export function Head({ mark, title, children }: { mark: ReactNode; title: string; children?: ReactNode }) {
   return <header className="pane-head">{mark}<div className="pane-title"><h2 className="ellipsis" title={title}>{title}</h2></div>{children && <div className="pane-actions">{children}</div>}</header>
 }
 
@@ -124,6 +128,8 @@ export function ItemPane({ it, total, color, readOnly, latest, onLocate, view, s
   // Leaving the item (or the whole pane) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const lengths = a.sessions.map((x) => (x.e - x.s) / 1000)
+  const seen = useSeenIn(it.source === 'web' ? it.domain?.replace(/^www\./, '') ?? null : it.app)
+  const seenWords = wordsFor(it.source === 'web' ? seenSiteOf(it.domain ?? '') : appSiteOf(it.app))
   const devs = [...byMachine(it, deviceMap)]
   const mixed = !!it.pages?.length
   const days: DaySum[] = a.history.map((h) => ({ key: h.key, s: h.s, tracked: h.tracked, note: h.sessions ? `${h.sessions} ${h.sessions === 1 ? 'session' : 'sessions'}` : undefined }))
@@ -144,7 +150,9 @@ export function ItemPane({ it, total, color, readOnly, latest, onLocate, view, s
             !!usual && [per.start === per.today ? `${usual.weekday}s by now` : `Usual ${usual.weekday}`, fmtDuration(usual.s)],
             ['Average session', lengths.length ? fmtDuration(lengths.reduce((x, y) => x + y, 0) / lengths.length) : '–'],
             ['Longest session', lengths.length ? fmtDuration(Math.max(...lengths)) : '–'],
-            ['Busiest hours', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+            ['Usually busiest', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+            !!seen?.total.reels && [cap(seenWords.reels), seen.total.reels.toLocaleString()],
+            !!seen?.total.posts && [cap(seenWords.posts), seen.total.posts.toLocaleString()],
           ]} />
           {devs.length > 1 && <div className="where-devs">{devs.map(([id, s]) => <span key={id}><Icon name={deviceIcon(deviceMap.get(id)?.kind)} />{shortDevice(deviceMap.get(id))}<b className="t-num">{fmtDuration(s)}</b></span>)}</div>}
           {!readOnly && !a.loading && <Limit it={it} a={a} act={act} add={false} />}

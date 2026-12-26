@@ -165,10 +165,26 @@
   .ppd-join .pp-bottom-actions { position: static; min-height: var(--btn-h); padding: 16px 0 0; background: none; }
 
   /* ================= Signing in ================= */
-  .signin { min-height: 100vh; background: var(--pc-frame); }
-  .signin-card { width: 360px; gap: 12px; padding: 28px; border: 1px solid var(--pc-line); border-radius: 12px; background: var(--pc-sheet); --label-bg: var(--pc-sheet); }
-  .signin-card .seg { width: 100%; margin: 4px 0; }
-  .signin-card .seg > button { flex: 1; }
-  .signin-card .field { height: 36px; }
-  .signin-card > .btn { height: 36px; margin-top: 4px; }
+  /* Anchored from the top, so a message or an error grows the sheet downwards and nothing above it moves. */
+  .signin { background: var(--pc-frame); padding: max(32px, 14vh) 32px 32px; align-items: flex-start; }
+  .signin-card { width: 400px; min-height: 0; padding: 32px; border: 1px solid var(--pc-line); border-radius: 12px; background: var(--pc-sheet); --label-bg: var(--pc-sheet); }
+  .signin-card > * { max-width: none; }
+  .auth-head { gap: 6px; }
+  .auth-brand { gap: 10px; margin-bottom: 20px; font: var(--md-sys-typescale-title-small); }
+  .auth-brand .brand-logo { width: 28px; height: 28px; border-radius: 8px; }
+  .auth-brand .brand-logo .icon { width: 18px; height: 18px; }
+  .auth-title { font: var(--md-sys-typescale-title-large); }
+  .auth-sub { font: var(--t-body-m); }
+  .auth-body { gap: 12px; margin-top: 24px; }
+  .auth-body .field { height: 40px; padding-right: 2px; }
+  .auth-body .field-help { padding: 4px 10px 0; }
+  .auth-eye { width: 32px; height: 32px; }
+  .auth-eye .icon { width: 18px; height: 18px; }
+  .auth-link { min-height: 32px; height: 32px; }
+  .auth-forgot { margin: -6px -12px -4px 0; }
+  .btn.auth-go { height: 40px; font: var(--md-sys-typescale-label-large); margin-top: 4px; }
+  .auth-alt { margin-top: -4px; }
+  .auth-foot { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--pc-line); font: var(--t-body-m); }
+  .auth-note { padding: 10px 12px; font: var(--t-body-m); border-radius: 8px; }
+  .auth-note > .auth-link { margin: -6px -8px -6px auto; }
 }

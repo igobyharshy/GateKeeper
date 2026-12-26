@@ -193,11 +193,15 @@ console.log('background + blocker tests passed')
   // A limit: what's left, coloured by how much is used.
   let r = f.step(er, false, games, {}, new Date(t0))
   assert.ok(r.view && /left$/.test(r.view.text))
+  assert.equal(r.view.timer.text, '1:00:00')
+  assert.equal(r.view.timer.word, 'left')
   // No limit, Apps with a daily limit: nothing; Every app: the time in it.
   assert.equal(f.step(code, false, games, {}, new Date(t0)).view, null)
   f.prefs = { ...FLOW_DEFAULTS, apps: 'all', check: true, checkMinutes: 30 }
   r = f.step(code, false, games, {}, new Date(t0))
-  assert.equal(r.view?.text, '0m')
+  assert.equal(r.view?.text, '0:00:00')
+  // Today's time in the app grows with each look (20 s apart) and the pill says so.
+  assert.equal(f.step(code, false, games, {}, new Date(t0 + 20_000)).view?.timer.seconds, 20)
   // Browsers and Gatekeeper never get a timer.
   assert.equal(f.step({ app: 'chrome.exe', appName: 'Chrome', title: '' }, false, games, {}, new Date(t0)).view, null)
   // 30 minutes in VS Code (polled every 20 s) asks once.

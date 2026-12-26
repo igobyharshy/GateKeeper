@@ -211,15 +211,9 @@ class FloatingTimer(
         val minute = t.hour * 60 + t.minute
         if (here?.kind == CountKind.REELS && counts.counter != Counts.Counter.NEVER) {
             val limit = CountLimits.limitFor(store.current.profiles, p, CountKind.REELS, t.dayOfWeek.value, minute, now)
-            val n = counts.count(p, CountKind.REELS)
             // Reels counted by the swipe are always counted, whatever the app's feed reader managed.
             val unavailable = here.section != Counts.SWIPED && counts.unavailable(p)
-            val word = { k: Int -> Focus.word(CountKind.REELS, p, k) }
-            val number = when { unavailable -> "–"; limit != null -> "$n/${limit.count}"; else -> "$n" }
-            return CountView(
-                CountFace(number, word(n), CountIcon.REELS, limit?.count?.let { n.toFloat() / it }),
-                CountLimits.spoken(CountKind.REELS, here.app, n, limit?.count, unavailable), limit?.count?.let { it - n }, word, reels = true,
-            )
+            return countView(p, CountKind.REELS, here.app, limit, unavailable)
         }
         if (counts.counter != Counts.Counter.NEVER) {
             CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, minute, now)?.takeIf { it.counter }?.let { sl ->
@@ -242,13 +236,25 @@ class FloatingTimer(
             Counts.Counter.NEVER -> false
         }
         if (!show) return null
+        return countView(p, kind, here.app, limit, counts.unavailable(p))
+    }
+
+    /**
+     * The Reels or posts pill: what's left of a profile's limit when its counter is on ("18 Reels
+     * left", turning amber and red as it runs out), otherwise today's count ("23 posts").
+     */
+    private fun countView(p: String, kind: CountKind, app: InApp.App?, limit: CountLimits.Limit?, unavailable: Boolean): CountView {
         val n = counts.count(p, kind)
-        val unavailable = counts.unavailable(p)
         val word = { k: Int -> Focus.word(kind, p, k) }
-        val number = when { unavailable -> "–"; limit != null -> "$n/${limit.count}"; else -> "$n" }
+        val icon = if (kind == CountKind.REELS) CountIcon.REELS else CountIcon.POSTS
+        val reels = kind == CountKind.REELS
+        if (unavailable) return CountView(CountFace("–", word(0), icon, null), CountLimits.spoken(kind, app, n, limit?.count, true), null, word, reels)
+        val shown = limit?.takeIf { it.counter }
+            ?: return CountView(CountFace("$n", word(n), icon, null), CountLimits.spoken(kind, app, n, null, false), null, word, reels)
+        val left = (shown.count - n).coerceAtLeast(0)
         return CountView(
-            CountFace(number, word(n), CountIcon.POSTS, limit?.count?.let { n.toFloat() / it }),
-            CountLimits.spoken(kind, here.app, n, limit?.count, unavailable), limit?.count?.let { it - n }, word, reels = false,
+            CountFace("$left", "${word(left)} left", icon, n.toFloat() / shown.count),
+            "$left ${word(left)} left today", left, word, reels,
         )
     }
 

@@ -138,4 +138,77 @@ class InAppTest {
         assertEquals(1_060_000L, p.last().end)
         assertNull(InAppLog.pieces(ig, 0, 5_000, emptyList()).single().mark)
     }
+
+    // From the screens of Harshy's phone, 26 Dec 2026 (Build 53) ------------------------------------
+
+    @Test fun youtube_21_35_short_by_its_go_to_channel_line_and_the_title_under_it() {
+        val v = listOf(
+            t(null, 0.06f, "reel_recycler"), t(null, 0.06f, "reel_watch_player"),
+            t(null, 0.53f, desc = "like this video along with 505 thousand other people"),
+            t(null, 0.79f, desc = "Remix this Short along with 3 other remixes"),
+            t(null, 0.84f, desc = "Go to channel @TerenceSia"), t(null, 0.84f, desc = "Subscribe to @TerenceSia."),
+            t(null, 0.88f, desc = "You need know this"), t(null, 0.85f, desc = "See more videos using this sound"),
+        )
+        assertEquals(InApp.Moment("shorts", "@TerenceSia", "You need know this"), InApp.read(InApp.App.YOUTUBE, ViewsScreen("com.google.android.youtube", v)))
+    }
+
+    @Test fun youtube_21_35_video_page_names_a_subscribed_channel_and_no_junk_title() {
+        val v = listOf(
+            t(null, 0.06f, "watch_player", desc = "Video player"), t("10,652 views", 0.36f),
+            t(null, 0.50f, desc = "HealthyGamerGG 3.62M subscribers"),
+            t(null, 0.51f, desc = "Current setting is personalized notifications. Tap to change your notification setting for HealthyGamerGG"),
+        )
+        assertEquals(InApp.Moment("video", "HealthyGamerGG", null), InApp.read(InApp.App.YOUTUBE, ViewsScreen("com.google.android.youtube", v)))
+    }
+
+    @Test fun instagram_460_reel_by_its_reel_by_line() {
+        val v = listOf(
+            t(null, 0.06f, "clips_viewer_view_pager"), t(null, 0.06f, "clips_media_component", desc = "Reel by em0n33y. Double tap to play or pause."),
+            t("em0n33y   ", 0.82f, "clips_author_username", desc = "em0n33y, Verified"), t("Follow", 0.82f, "inline_follow_button", desc = "Follow Emonee LaRussa"),
+            t("His reaction when we first met I was ju… more", 0.86f), t("710K", 0.52f, "like_count"),
+        )
+        assertEquals(InApp.Moment("reels", "em0n33y", "His reaction when we first met I was ju"), InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v)))
+    }
+
+    @Test fun newpipe_0_29_channel_is_not_the_subscriber_count() {
+        val v = listOf(
+            t("Why is it So Cold?", 0.31f, "detail_video_title_view"),
+            t("Dooglas Antonio", 0.37f, "detail_sub_channel_text_view"), t("19K subscribers", 0.39f, "detail_uploader_text_view"),
+        )
+        assertEquals(InApp.Moment("video", "Dooglas Antonio", "Why is it So Cold?"), InApp.read(InApp.App.NEWPIPE, ViewsScreen("org.schabi.newpipe", v)))
+    }
+
+    @Test fun facebook_591_reel_by_its_creator_and_x_12_54_home() {
+        val fb = listOf(
+            t(null, 0.06f, desc = "Home, tab 1 of 6"), t(null, 0.06f, desc = "Reels, tab 2 of 6", selected = true),
+            ViewInfo(null, null, "View Gokhul Nadh's reels", 0.85f, 0.88f, 0.05f, false, "Button"),
+            ViewInfo(null, null, "A long day at the temple, more", 0.90f, 0.92f, 0.05f, false, "Button"),
+            ViewInfo(null, null, "View Someone Else's reels", 0.99f, 1f, 0.05f, false, "Button"),
+        )
+        assertEquals(InApp.Moment("reels", "Gokhul Nadh", "A long day at the temple"), InApp.read(InApp.App.FACEBOOK, ViewsScreen("com.facebook.katana", fb)))
+        val x = listOf(t(null, 0f, "scaffold_home_tabbed"), t(null, 0.19f, "timeline_post"), t("@MahiXverse", 0.19f), t("Movie piracy tracking", 0.22f))
+        assertEquals(InApp.Moment("home", "@MahiXverse", "Movie piracy tracking"), InApp.read(InApp.App.X, ViewsScreen("com.twitter.android", x)))
+    }
+
+    @Test fun a_music_app_in_front_is_the_song_it_plays_and_counts_once() {
+        val ytm = "app.revanced.android.apps.youtube.music"
+        val front = listOf(com.igobyharshy.gatekeeper.engine.AppPiece(ytm, 0, 600_000, AppMark(ytm, 0, "screen", null, "Video player")))
+        val media = listOf(
+            com.igobyharshy.gatekeeper.engine.MediaSpan(ytm, 10_000, 300_000, "Without Me", "Eminem", null),
+            com.igobyharshy.gatekeeper.engine.MediaSpan(ytm, 300_000, 900_000, "Superman", "Eminem", null),
+        )
+        val (pieces, left) = com.igobyharshy.gatekeeper.engine.MediaMerge.merge(front, media) { false }
+        assertEquals(listOf("Video player", "Without Me", "Superman"), pieces.map { it.mark?.item })
+        assertEquals(listOf(0L, 10_000L, 300_000L), pieces.map { it.start })
+        assertEquals("Eminem", pieces[1].mark?.who)
+        // Background only once the app left the screen.
+        assertEquals(listOf(600_000L to 900_000L), left.map { it.start to it.end })
+        // YouTube's own page keeps its channel; the player names the title it doesn't show.
+        val yt = "com.google.android.youtube"
+        val (p2, _) = com.igobyharshy.gatekeeper.engine.MediaMerge.merge(
+            listOf(com.igobyharshy.gatekeeper.engine.AppPiece(yt, 0, 60_000, AppMark(yt, 0, "video", "HealthyGamerGG", null))),
+            listOf(com.igobyharshy.gatekeeper.engine.MediaSpan(yt, 0, 60_000, "Why we procrastinate", "HealthyGamerGG", null)),
+        ) { it == yt }
+        assertEquals(AppMark(yt, 0, "video", "HealthyGamerGG", "Why we procrastinate"), p2.single().mark)
+    }
 }

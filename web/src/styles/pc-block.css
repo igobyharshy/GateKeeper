@@ -194,4 +194,27 @@
   .spk-box { order: -1; }
   .spk-name { display: flex; align-items: baseline; gap: 8px; }
   .spk-sub { font: var(--t-body-s); letter-spacing: 0; }
+
+  /* Settings › Float timer (Build 53): a small page with the pills in their corner; each corner is a button. The pills
+     are the phone's dark glass (tokens --pill-*), the same over any page in either theme. */
+  .fp-lab { min-width: 96px; color: var(--on-surface-variant); }
+  .fm-under .fp-lab { min-width: 100px; }
+  .fp-stage { position: relative; width: 360px; height: 136px; margin: 8px 0 0 34px; border: 1px solid var(--pc-line); border-radius: var(--pc-r); background: var(--surface-low); overflow: hidden; }
+  .fp-page { position: absolute; top: 0; bottom: 0; left: 50%; width: 132px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; padding: 16px 12px; background: var(--pc-sheet, var(--surface)); }
+  .fp-page i { height: 8px; border-radius: 3px; background: var(--outline-variant); opacity: .7; }
+  .fp-page i.short { width: 60%; }
+  .fp-cap { margin: 4px 0 6px; font: var(--t-body-s); }
+  .fp-corner { position: absolute; width: 50%; height: 50%; border: 0; background: none; cursor: pointer; }
+  .fp-corner.tl { left: 0; top: 0; } .fp-corner.tr { right: 0; top: 0; } .fp-corner.bl { left: 0; bottom: 0; } .fp-corner.br { right: 0; bottom: 0; }
+  .fp-corner:focus-visible { outline: 2px solid var(--primary); outline-offset: -4px; border-radius: var(--pc-r); }
+  .fp-pills { --fp-s: 1; position: absolute; display: flex; flex-direction: column; gap: calc(5px * var(--fp-s)); align-items: flex-end; pointer-events: none; transition: inset 200ms var(--md-sys-motion-spring-fast-spatial, ease); }
+  .fp-stage[data-c^="t"] .fp-pills { top: 10px; } .fp-stage[data-c^="b"] .fp-pills { bottom: 10px; flex-direction: column-reverse; }
+  .fp-stage[data-c$="r"] .fp-pills { right: 10px; } .fp-stage[data-c$="l"] .fp-pills { left: 10px; align-items: flex-start; }
+  .fp-pill { display: inline-flex; align-items: center; gap: calc(7px * var(--fp-s)); height: calc(28px * var(--fp-s)); padding: 0 calc(10px * var(--fp-s)) 0 calc(3px * var(--fp-s)); border: 1px solid var(--pill-edge); border-radius: var(--r-full); background: var(--pill-bg); color: var(--pill-text); white-space: nowrap; }
+  .fp-dot { position: relative; display: grid; place-items: center; width: calc(22px * var(--fp-s)); height: calc(22px * var(--fp-s)); border-radius: var(--r-full); font-size: calc(14px * var(--fp-s)); }
+  .fp-dot::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: .22; }
+  .fp-dot svg { position: relative; width: 1em; height: 1em; }
+  .fp-num { font: 500 calc(13px * var(--fp-s)) / 1 var(--font, Roboto, sans-serif); letter-spacing: 0; }
+  .fp-word { margin-left: calc(-3px * var(--fp-s)); font: 400 calc(12px * var(--fp-s)) / 1 var(--font, Roboto, sans-serif); color: var(--pill-text-soft); }
+  @media (prefers-reduced-motion: reduce) { .fp-pills { transition: none; } }
 }

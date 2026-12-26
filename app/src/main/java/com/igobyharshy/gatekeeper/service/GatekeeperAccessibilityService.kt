@@ -15,6 +15,7 @@ import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
+import com.igobyharshy.gatekeeper.engine.RedditNav
 import com.igobyharshy.gatekeeper.count.CountKind
 import com.igobyharshy.gatekeeper.count.CountLimits
 import com.igobyharshy.gatekeeper.count.CountReader
@@ -228,6 +229,17 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             }
         }
         if (pkg == packageName) return
+        // A tap (Build 53): only Reddit's, whose community and post pages show nothing of themselves,
+        // so the post or community tapped names the page it opens. Nothing else is done with taps.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (InApp.appOf(pkg) == InApp.App.REDDIT) runCatching {
+                val words = event.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                    ?: event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
+                    ?: event.source?.let { n -> (n.contentDescription ?: n.text)?.toString() ?: (0 until minOf(n.childCount, 4)).firstNotNullOfOrNull { i -> n.getChild(i)?.let { c -> (c.contentDescription ?: c.text)?.toString() } } }
+                words?.let(InApp::redditTap)?.let(RedditNav::tap)
+            }
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) noteScroll(pkg, event)
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val texts = buildList {
@@ -372,11 +384,37 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         // Reels whose author can't be read (Instagram 2026 hides it), or a Reels pager the reader
         // doesn't know: counted by the swipe.
         val unreadReels = reader?.kind == CountKind.REELS && reader.items.isEmpty()
-        if (unreadReels || (reader?.kind != CountKind.REELS && CountReader.swipeReels(pkg, screen.views()))) { counts.reelsAt(pkg, app, now); return }
+        // Reddit's full-screen viewer names each post (Build 53): counted one by one, a picture as a post.
+        val read = app == InApp.App.REDDIT && reader != null && reader.items.isNotEmpty()
+        if (unreadReels || (!read && reader?.kind != CountKind.REELS && CountReader.swipeReels(pkg, screen.views()))) { counts.reelsAt(pkg, app, now); return }
         counts.observe(pkg, app, reader, now)
+        scheduleSettle()
     }
 
     private var countedAt = 0L
+
+    /**
+     * A Reel or post counts once it has stayed on screen a moment (Build 53). When the screen stops
+     * changing no new look comes, so the counter is asked again once that moment has passed.
+     */
+    private val settleNow = Runnable {
+        runCatching {
+            // A fresh look at the screen, so only what is really still there counts (a look skipped at
+            // the end of a scroll left older posts waiting); the look settles what waited long enough.
+            val front = rootInActiveWindow?.packageName?.toString()
+            if (front != null && front != packageName && latest.compareAndSet(null, Pending(front, lastClass[front], emptyList(), false))) {
+                countedAt = 0L
+                checkNow.run()
+            } else Counts.get(this).settle(System.currentTimeMillis())
+            scheduleSettle()
+        }
+    }
+
+    private fun scheduleSettle() {
+        val at = Counts.get(this).nextSettleAt() ?: return
+        worker.removeCallbacks(settleNow)
+        worker.postDelayed(settleNow, (at - System.currentTimeMillis()).coerceIn(50, 5_000))
+    }
 
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {

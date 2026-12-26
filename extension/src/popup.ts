@@ -264,7 +264,7 @@ async function blocking(st: any, box: HTMLElement) {
 }
 
 // ---- Quick Strict ------------------------------------------------------------------------------
-// Lock Strict Mode on every computer and browser for a while, as on the block page and the dashboard.
+// Lock this computer's Strict Mode for a while (this browser's, when it isn't on one), as on the block page and the dashboard.
 // The chevron opens the lengths in place under the button; picking one locks for that long.
 
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
@@ -285,7 +285,7 @@ function quickHtml(st: any): string {
       <div class="qs-lens lens" id="qs-lens" role="group" aria-label="Lock for" hidden>
         ${QUICK_LENGTHS.map((x) => `<button type="button" class="state${x === m ? ' sel' : ''}" data-m="${x}">${lengthWords(x)}</button>`).join('')}
       </div>
-      <p class="small muted qs-line" id="qs-line">Locks every computer and browser right away. Nothing ends it early.</p>
+      <p class="small muted qs-line" id="qs-line">Locks this computer right away. Nothing ends it early.</p>
     </div></div>`
 }
 
@@ -349,9 +349,9 @@ async function flowHiddenLine(hidden: string[]) {
   let site = ''
   try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
   if (!hidden.includes(site)) return
-  box.innerHTML = `<div class="flow-off small"><span class="grow">The flow timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
+  box.innerHTML = `<div class="flow-off small"><span class="grow">The float timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
   document.getElementById('flow-show')!.onclick = async () => {
-    await send({ t: 'flowShow', site })
+    await send({ t: 'floatSet', show: site })
     box.innerHTML = ''
   }
 }

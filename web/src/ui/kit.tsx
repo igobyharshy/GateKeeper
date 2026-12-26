@@ -93,17 +93,37 @@ export function Seg<T extends string>({ items, value, onChange, full, label }: {
   )
 }
 
-export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono, autoComplete, ...aria }: {
-  label?: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; sm?: boolean; error?: boolean
+export function Field({ label, value, onChange, placeholder, type = 'text', sm, error, autoFocus, onKeyDown, onBlur, style, disabled, inputMode, mono, autoComplete, support, trailing, name, autoCapitalize, spellCheck, enterKeyHint, inputRef, ...aria }: {
+  label?: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; sm?: boolean
+  /** true marks the field wrong; a string also says why, under the field (read with it). */
+  error?: boolean | string
   autoFocus?: boolean; onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void; onBlur?: () => void; style?: CSSProperties
   disabled?: boolean; inputMode?: React.HTMLAttributes<HTMLInputElement>['inputMode']; mono?: boolean; autoComplete?: string
+  /** A short line under the field (M3 supporting text); an error string replaces it. */
+  support?: ReactNode
+  /** An icon button at the end of the field (show password). */
+  trailing?: ReactNode
+  name?: string; autoCapitalize?: string; spellCheck?: boolean; enterKeyHint?: React.InputHTMLAttributes<HTMLInputElement>['enterKeyHint']
+  inputRef?: RefObject<HTMLInputElement | null>
   'aria-label'?: string; 'aria-describedby'?: string
 }) {
+  const id = useId()
+  const note = typeof error === 'string' && error ? error : support
+  const field = (
+    <div className={cx('field', sm && 'sm', error && 'err')} style={{ ...(disabled ? { opacity: 0.6 } : {}), ...(note ? {} : style) }}>
+      {label && <label htmlFor={id}>{label}</label>}
+      <input id={id} ref={inputRef} type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} inputMode={inputMode} autoComplete={autoComplete}
+        name={name} autoCapitalize={autoCapitalize} spellCheck={spellCheck} enterKeyHint={enterKeyHint} aria-invalid={error ? true : undefined}
+        className={mono ? 'mono' : undefined} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} {...aria}
+        aria-describedby={[note ? `${id}-note` : '', aria['aria-describedby'] ?? ''].filter(Boolean).join(' ') || undefined} />
+      {trailing}
+    </div>
+  )
+  if (!note) return field
   return (
-    <div className={cx('field', sm && 'sm', error && 'err')} style={{ ...(disabled ? { opacity: 0.6 } : {}), ...style }}>
-      {label && <label>{label}</label>}
-      <input type={type} value={value} placeholder={placeholder} autoFocus={autoFocus} disabled={disabled} inputMode={inputMode} autoComplete={autoComplete}
-        className={mono ? 'mono' : undefined} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onBlur={onBlur} {...aria} />
+    <div className="field-wrap" style={style}>
+      {field}
+      <span id={`${id}-note`} className={cx('field-help', typeof error === 'string' && error && 'err')}>{note}</span>
     </div>
   )
 }

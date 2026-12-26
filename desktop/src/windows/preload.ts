@@ -11,4 +11,5 @@ contextBridge.exposeInMainWorld('GatekeeperWindow', {
   move: (dx: number, dy: number) => ipcRenderer.send('gk:timer-move', Number(dx), Number(dy)),
   moved: () => ipcRenderer.send('gk:timer-moved'),
   menu: () => ipcRenderer.send('gk:timer-menu'),
+  size: (w: number, h: number) => ipcRenderer.send('gk:timer-size', Number(w), Number(h)),
 })

@@ -13,6 +13,7 @@ import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
 import { computeDay, makeCategorizer, scoreDay, starsFor, withTitleSite, type DayStats } from '../../shared/stats'
+import type { SeenRow } from '../../shared/seen'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -291,4 +292,39 @@ export function periodOf(days: ActDay[], key: string, idx: CategoryIndex, device
   const scored = days.filter((d) => d.score)
   const avg = scored.length ? scored.reduce((a, d) => a + d.score!.score, 0) / scored.length : 0
   return { ...p, score: scored.length ? { ...p.score!, score: Math.round(avg), stars: starsFor(avg) } : null }
+}
+
+// Reels and posts (Build 53) ------------------------------------------------------------------
+
+const seenCache = new Map<string, SeenRow[]>()
+
+/** The reels and posts counted in the days [from, to), by day; finished days are fetched once. */
+export function useSeen(from: string, toExclusive: string): { byDay: Map<string, SeenRow[]>; loading: boolean } {
+  const lens = useLens()
+  const { owner, dsm, aliases } = lens
+  const [byDay, setByDay] = useState<Map<string, SeenRow[]> | null>(null)
+  const tick = useLiveTick()
+  const today = todayKey(dsm)
+  useEffect(() => {
+    if (!owner) return
+    let cancelled = false
+    const ck = (k: string) => `${owner}|${dsm}|${k}`
+    const keys = range(from, toExclusive).filter((k) => k <= today)
+    const missing = keys.filter((k) => k >= today || !seenCache.has(ck(k)))
+    // One request for the whole run of missing days, filed by day.
+    const load = async () => {
+      if (!missing.length) return
+      const a = missing[0], b = addKey(missing[missing.length - 1], 1)
+      const rows = await lens.seen(dayStartAt(a, dsm).toISOString(), dayStartAt(b, dsm).toISOString())
+      const by = new Map<string, SeenRow[]>(missing.map((k) => [k, []]))
+      for (const r of rows) {
+        const k = missing.find((m) => r.at >= dayStartAt(m, dsm).getTime() && r.at < dayStartAt(addKey(m, 1), dsm).getTime())
+        if (k) by.get(k)!.push(aliases.has(r.device_id) ? { ...r, device_id: aliases.get(r.device_id)! } : r)
+      }
+      for (const [k, l] of by) seenCache.set(ck(k), l)
+    }
+    load().catch(() => {}).finally(() => { if (!cancelled) setByDay(new Map(keys.map((k) => [k, seenCache.get(ck(k)) ?? []]))) })
+    return () => { cancelled = true }
+  }, [owner, from, toExclusive, today, dsm, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { byDay: byDay ?? new Map(), loading: !byDay }
 }

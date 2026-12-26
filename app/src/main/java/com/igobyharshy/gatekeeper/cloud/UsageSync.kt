@@ -25,6 +25,9 @@ import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.engine.MediaLog
+import com.igobyharshy.gatekeeper.engine.MediaMerge
+import com.igobyharshy.gatekeeper.count.CountKind
+import com.igobyharshy.gatekeeper.count.SeenLog
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
@@ -59,7 +62,7 @@ object UsageSync {
 
     private const val WEEK = 7L * 24 * 3600_000
     /** Bump to recount the last week with new rules. */
-    private const val ALGO = 3
+    private const val ALGO = 4
     private val mutex = Mutex()
 
     // UsageEvents.Event types (as numbers: several constants are newer than minSdk).
@@ -213,13 +216,17 @@ object UsageSync {
                 // session keeps the session's own id.
                 val inApp = if (store.trackInApps) InAppLog.get(context).marks() else emptyList()
                 val pageMarks = PageLog.get(context).marks().map { m -> AppMark(m.pkg, m.t, "page", m.channel, m.title, m.domain, m.url) }
-                val pieces = all.flatMap { a ->
+                val frontPieces = all.flatMap { a ->
                     when {
                         Catalog.isKnownBrowser(a.pkg) || pageMarks.any { it.pkg == a.pkg } -> InAppLog.pieces(a.pkg, a.start, a.end, pageMarks, carryMs = 6 * 3_600_000L)
                         inApp.isNotEmpty() && InApp.appOf(a.pkg) != null -> InAppLog.pieces(a.pkg, a.start, a.end, inApp)
                         else -> listOf(AppPiece(a.pkg, a.start, a.end, null))
                     }
                 }
+                // What played (Build 53): a music app in front is the song it plays, and a song is
+                // "background" only while its app wasn't in front, so every minute counts once.
+                val mediaAll = if (store.trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
+                val (pieces, media) = MediaMerge.merge(frontPieces, mediaAll) { pkg -> InApp.appOf(pkg).let { it != null && it != InApp.App.OTHER && it != InApp.App.CHAT } }
                 val rowsAll = pieces.map { a ->
                     val page = a.mark?.section == "page"
                     buildJsonObject {
@@ -235,6 +242,7 @@ object UsageSync {
                         put("title", a.mark?.item)
                         put("yt_channel", a.mark?.who)
                         put("started_at", Instant.ofEpochMilli(a.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
                     }
                 }
@@ -254,16 +262,15 @@ object UsageSync {
                         put("title", if (c.phone) "Phone call" else "Call")
                         put("yt_channel", null as String?)
                         put("started_at", Instant.ofEpochMilli(c.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((c.end - c.start) / 1000).coerceIn(0, 86400))
                     }
                 }
                 // What played in the background: a browser's under its site (the title is the song or video).
-                val media = if (CloudStore(context).trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
                 val pages = PageLog.get(context)
                 val mediaRows = media.map { span ->
                     // A browser's player that named no site: the site the browser showed when it began.
                     val m = if (span.domain == null && Catalog.isKnownBrowser(span.pkg)) span.copy(domain = pages.siteAt(span.pkg, span.start)) else span
-                    val yt = m.domain == "youtube.com" || m.pkg.contains("youtube")
                     buildJsonObject {
                         put("id", UUID.nameUUIDFromBytes("${store.deviceId}|media|${m.pkg}|${m.start}".toByteArray()).toString())
                         put("user_id", s.user.id)
@@ -273,10 +280,32 @@ object UsageSync {
                         put("app_name", label(m.pkg))
                         put("domain", m.domain)
                         put("url", null as String?)
-                        put("title", listOfNotNull(m.title, m.artist?.takeIf { !yt }).joinToString(" · ").ifEmpty { "Playing" })
-                        put("yt_channel", m.artist?.takeIf { yt })
+                        // The song or video, and whose it is (Build 53: the artist in its own field, as in front).
+                        put("title", m.title ?: m.artist ?: "Playing")
+                        put("yt_channel", m.artist?.takeIf { m.title != null })
                         put("started_at", Instant.ofEpochMilli(m.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((m.end - m.start) / 1000).coerceIn(0, 86400))
+                    }
+                }
+                // Each Reel and post counted (Build 53): a zero-length row with `seen`, whose it was and its title,
+                // so the dashboard totals them by day, app, part and community. Time comes from the rows above only.
+                val seen = if (store.trackInApps) SeenLog.get(context).marks().filter { it.t >= from } else emptyList()
+                val seenRows = seen.map { m ->
+                    buildJsonObject {
+                        put("id", UUID.nameUUIDFromBytes("${store.deviceId}|seen|${m.pkg}|${m.t}|${m.kind.id}|${m.who}|${m.title}".toByteArray()).toString())
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "app")
+                        put("app", m.pkg)
+                        put("app_name", label(m.pkg))
+                        put("domain", null as String?)
+                        put("url", "app:${m.section}")
+                        put("title", m.title)
+                        put("yt_channel", m.who)
+                        put("started_at", Instant.ofEpochMilli(m.t).toString())
+                        put("seen", if (m.kind == CountKind.REELS) "reel" else "post")
+                        put("duration_s", 0)
                     }
                 }
                 // Calls counted wrongly by Build 31's first APK (voice typing): gone.
@@ -286,7 +315,7 @@ object UsageSync {
                 // install's logs, so an earlier install's rows (a reinstall keeps the same device) stay.
                 Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
                 Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(maxOf(from, store.logsSince))}")
-                (rowsAll + callRows + mediaRows).chunked(300).forEach { batch ->
+                (rowsAll + callRows + mediaRows + seenRows).chunked(300).forEach { batch ->
                     val rows = JsonArray(batch)
                     try {
                         Rest.upsert(s.access_token, "usage_events", rows.toString())
@@ -302,7 +331,7 @@ object UsageSync {
                 store.lastSyncAt = now
                 store.lastError = null
                 lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to pieces.count { it.mark?.section == "page" }.toString(),
-                    "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
+                    "calls" to calls.size.toString(), "media" to media.size.toString(), "seen" to seen.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
                 all.size + calls.size + media.size
             } catch (x: Exception) {
                 lastCounts = lastCounts + ("error" to (x.message ?: x.toString()).take(200))
