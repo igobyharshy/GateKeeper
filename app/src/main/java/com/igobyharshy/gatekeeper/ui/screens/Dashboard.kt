@@ -344,7 +344,8 @@ class DashboardWeb(context: Context) {
         fun info(): String {
             val cloud = CloudStore(app)
             val st = com.igobyharshy.gatekeeper.data.Store.get(app).current
-            val left = com.igobyharshy.gatekeeper.util.Permissions.checklist.count { !com.igobyharshy.gatekeeper.util.Permissions.granted(app, it) }
+            // Optional ones (notification access) never make blocking "not fully on" (Build 52).
+            val left = com.igobyharshy.gatekeeper.util.Permissions.let { it.required + it.recommended }.count { !com.igobyharshy.gatekeeper.util.Permissions.granted(app, it) }
             val version = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: ""
             return JSONObject().apply {
                 put("platform", "android")
