@@ -1,7 +1,8 @@
 // A rule's value box. For "YouTube channel" and "Subreddit" it searches every channel or subreddit
 // you've had time in (any day, any rating) or named in a rule: name, handle, time and the category
 // it lands in now. You can still type anything (a handle it hasn't seen, a word for "contains").
-// The other kinds are a plain box. Used by the PC rule list and the phone's rule rows and sheet.
+// For "App" it searches the apps on your phones and PCs, by name, with their icons, and keeps the
+// app's id. The other kinds are a plain box. Used by the PC rule list and the phone's rule rows and sheet.
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { searchIndex, channelIndex, redditIndex, type IndexEntry } from '../../../../shared/valueIndex'
 import type { Field } from '../../../../shared/rules'
@@ -9,6 +10,9 @@ import { categorize, fmtDuration, pathOf, UNCATEGORIZED } from '../../../../shar
 import { useStore } from '../../store'
 import { supabase } from '../../supabase'
 import { cx } from '../../ui/kit'
+import { AppMark } from '../../ui/AppMark'
+import { isPhoneApp } from '../../../../shared/model'
+import { useComputerApps, usePhoneApps, type ComputerApp } from '../../activity/apps'
 
 type Searchable = 'ytChannel' | 'reddit'
 export const searchable = (f: Field): f is Searchable => f === 'ytChannel' || f === 'reddit'
@@ -63,6 +67,7 @@ export function ValueInput({ field, value, onChange, onPick, placeholder, disabl
     <input className={mono ? 'mono' : undefined} value={value} disabled={disabled} placeholder={placeholder} aria-label={ariaLabel} autoFocus={autoFocus}
       autoCapitalize="off" autoCorrect="off" spellCheck={false} onChange={(e) => onChange(e.target.value)} />
   )
+  if (field === 'app') return <AppCombo value={value} onChange={onChange} onPick={onPick} placeholder={placeholder} disabled={disabled} ariaLabel={ariaLabel} className={className} autoFocus={autoFocus} />
   if (!searchable(field)) return <div className={cx('field', className)}>{plain}</div>
   return <Combo field={field} value={value} onChange={onChange} onPick={onPick} placeholder={placeholder} disabled={disabled} ariaLabel={ariaLabel} className={className} mono={mono} autoFocus={autoFocus} />
 }
@@ -132,6 +137,79 @@ function Combo({ field, value, onChange, onPick, placeholder, disabled, ariaLabe
             ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/** An app box: type a name and pick the app (its id is what's kept), or type an id it hasn't seen. */
+function AppCombo({ value, onChange, onPick, placeholder, disabled, ariaLabel, className, autoFocus }: {
+  value: string; onChange: (v: string) => void; onPick?: (value: string, label?: string) => void
+  placeholder?: string; disabled?: boolean; ariaLabel?: string; className?: string; autoFocus?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const [hits, setHits] = useState<ComputerApp[]>([])
+  useEffect(() => setActive(-1), [value])
+  const id = useId()
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('pointerdown', out, true)
+    return () => document.removeEventListener('pointerdown', out, true)
+  }, [open])
+  const pick = (a: ComputerApp) => {
+    setOpen(false)
+    if (onPick) onPick(a.app, a.name !== a.app ? a.name : undefined)
+    else onChange(a.app)
+  }
+  return (
+    <div className={cx('field combo', className)} ref={box}>
+      <input value={value} disabled={disabled} placeholder={placeholder ?? 'Search your apps'} aria-label={ariaLabel}
+        role="combobox" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list"
+        aria-activedescendant={open && active >= 0 ? `${id}-${active}` : undefined}
+        autoCapitalize="off" autoCorrect="off" spellCheck={false} autoFocus={autoFocus}
+        onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
+        onChange={(e) => { onChange(e.target.value); setOpen(true) }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => Math.min(hits.length - 1, a + 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(-1, a - 1)) }
+          else if (e.key === 'Enter' && open && active >= 0 && hits[active]) { e.preventDefault(); pick(hits[active]) }
+          else if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false) }
+          else if (e.key === 'Tab') setOpen(false)
+        }} />
+      {open && !disabled && <AppHits id={id} q={value} active={active} setActive={setActive} onHits={setHits} onPick={pick} />}
+    </div>
+  )
+}
+
+/** The open list (mounted only while open, so the app lists are read only when wanted). */
+function AppHits({ id, q, active, setActive, onHits, onPick }: {
+  id: string; q: string; active: number; setActive: (i: number) => void; onHits: (h: ComputerApp[]) => void; onPick: (a: ComputerApp) => void
+}) {
+  const pc = useComputerApps()
+  const phone = usePhoneApps()
+  const loading = (pc.loading && !pc.apps.length) || (phone.loading && !phone.apps.length)
+  const needle = q.trim().toLowerCase()
+  const hits = useMemo(() => {
+    const all = [...phone.apps, ...pc.apps].sort((a, b) => b.seconds - a.seconds)
+    return all.filter((a) => !needle || a.name.toLowerCase().includes(needle) || a.app.toLowerCase().includes(needle)).slice(0, 8)
+  }, [pc.apps, phone.apps, needle])
+  useEffect(() => onHits(hits), [hits, onHits])
+  return (
+    <div className="combo-list menu" role="listbox" id={`${id}-list`} aria-label="Your apps">
+      {hits.length === 0 ? <span className="combo-note t-bs c-muted">{loading ? 'Looking for your apps…' : needle ? 'No app of yours matches. It’s kept as you typed it.' : 'No apps recorded yet. Type an app’s name, like Photoshop.exe.'}</span>
+        : hits.map((a, i) => (
+          <button key={a.app} type="button" role="option" id={`${id}-${i}`} aria-selected={i === active} tabIndex={-1}
+            className={cx('menu-item two combo-opt', i === active && 'on')}
+            onPointerDown={(ev) => ev.preventDefault()} onMouseEnter={() => setActive(i)} onClick={() => onPick(a)}>
+            <AppMark label={a.name} app={a.app} size={28} />
+            <span className="text grow">
+              <span className="t-bm ellipsis">{a.name}</span>
+              <span className="t-bs c-muted ellipsis">{isPhoneApp(a.app) ? 'Phone' : 'PC'}{a.seconds > 0 ? ` · ${fmtDuration(a.seconds)}` : ''}</span>
+            </span>
+          </button>
+        ))}
     </div>
   )
 }

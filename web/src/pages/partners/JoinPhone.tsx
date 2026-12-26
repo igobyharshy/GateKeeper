@@ -24,7 +24,8 @@ function usePeek(code: string): [Peek, () => void, boolean] {
     let current = true
     setPeek({ status: 'loading' })
     shareApi.peek(code).then(
-      (info) => { if (current) setPeek({ status: 'ok', info }) },
+      // A link the server doesn't know can come back empty: that's a dead link, not a crash.
+      (info) => { if (current) setPeek(info ? { status: 'ok', info } : { status: 'dead' }) },
       (e) => { if (current) setPeek({ status: peekFailure(e) }) },
     )
     return () => { current = false }

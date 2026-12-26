@@ -5,7 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { Link } from 'react-router-dom'
 import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../shared/model'
 import { ACCENTS } from '../accents'
-import { AppPicker, useBackgroundApps } from '../activity/apps'
+import { AppChooser, useBackgroundApps } from '../activity/apps'
 import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { PAUSE_OFF_LINE, PAUSE_TITLE, pauseLine, usePauseLocked, usePauseSetting } from '../blocking/prefs'
@@ -184,9 +184,14 @@ function Tracking() {
               }} />
             </div>
           ))}
-          <Btn kind="outlined" icon="add" onClick={() => setAdding(true)}>Add a PC app</Btn>
-          {adding && <AppPicker title="Add a PC app" exclude={new Set(list.map((b) => b.app))} onClose={() => setAdding(false)}
-            onPick={(a) => { setAdding(false); void saveList([...list, { app: a.app, name: a.name, when: 'visible' }]) }} />}
+          {/* A computer opens the app list right here, under the apps, not in a pop-up. */}
+          {adding ? (
+            <div className="col gap-8 bg-add">
+              <AppChooser height={260} exclude={new Set(list.map((b) => b.app))}
+                lead={<IBtn icon="close" label="Stop adding" onClick={() => setAdding(false)} />}
+                onPick={(a) => void saveList([...list, { app: a.app, name: a.name, when: 'visible' }])} />
+            </div>
+          ) : <Btn kind="outlined" icon="add" onClick={() => setAdding(true)}>Add a PC app</Btn>}
         </FormRow>
       )}
     </div>

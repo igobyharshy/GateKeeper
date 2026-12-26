@@ -232,7 +232,7 @@ export function HideSiteEditor() {
   const on = siteOn(d, site.id)
   const n = hiddenCount(d, site)
   const status = !n ? 'Nothing hidden yet' : on ? `${n} of ${total(site)} hidden` : 'Off'
-  const master = <Switch on={on} label={`Hide distractions on ${site.name}`} disabled={locked && on} why={LOCK_WHY} onChange={(v) => save(site.id, { on: v })} />
+  const master = <Switch on={on} label={`Hide distractions on ${siteName(site)}`} disabled={locked && on} why={LOCK_WHY} onChange={(v) => save(site.id, { on: v })} />
   const optOf = (k?: string) => (k ? optionsOf(site).find((p) => p.key === k) : undefined)
   const the = (o: HideOption) => o.label.replace(/^(Hide|Block) (the )?/, 'the ')
 
@@ -270,7 +270,7 @@ export function HideSiteEditor() {
   // Phones: the groups' own height until the first load says what is on, so no switch shows (or takes) a wrong state.
   if (phoneUi && !loaded) return (
     <>
-      <TopBar back={toBlocking} title={`Hide on ${site.name}`} />
+      <TopBar back={toBlocking} title={`Hide on ${siteName(site)}`} />
       <span className="t-bm c-muted">{'\u00A0'}</span>
       <Skeleton variant="box" height={lastHeight(`hide-${site.id}`) ? `${lastHeight(`hide-${site.id}`)}px` : `calc(${optionsOf(site).length} * var(--skel-hide-option) + ${site.groups.length} * var(--skel-hide-group))`} />
     </>
@@ -305,7 +305,7 @@ export function HideSiteEditor() {
   if (!phoneUi) return inPane(switches)
   return (
     <>
-      <TopBar back={toBlocking} title={`Hide on ${site.name}`}
+      <TopBar back={toBlocking} title={`Hide on ${siteName(site)}`}
         actions={<>{locked && on && n > 0 && <Icon name="lock" size={18} className="c-faint" />}{master}</>} />
       <span className="t-bm c-muted">{status}</span>
       {switches}
