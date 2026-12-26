@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { fmtDuration } from '../../../shared/stats'
 import { isArchived } from '../../../shared/profiles'
-import { addKey, dayData, dayLabel, iso, todayKey, useDays } from '../data'
+import { addKey, dayLabel, iso, periodOf, todayKey, useActivity } from '../data'
 import { useStore } from '../store'
 import { useSettingsGroups } from '../pages/SettingsPhone'
 import { AppMark } from './AppMark'
@@ -125,8 +125,9 @@ function Jump({ onClose, onKeys }: { onClose: () => void; onKeys: () => void }) 
   const { blockSets, settings, catIndex, deviceMap } = useStore()
   const groups = useSettingsGroups()
   const today = todayKey(settings?.day_start_minute ?? 0)
-  const { days } = useDays(addKey(today, -6), addKey(today, 1))
-  const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
+  // The dashboard's own numbers for the last 7 days: every minute counted once (phone and PC at once, a tab and its window).
+  const { days } = useActivity(addKey(today, -6), addKey(today, 1))
+  const week = useMemo(() => periodOf(days, today, catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const list = useRef<HTMLDivElement>(null)

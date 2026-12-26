@@ -144,7 +144,7 @@ export function ItemPane({ it, total, color, readOnly, latest, onLocate, view, s
             !!usual && [per.start === per.today ? `${usual.weekday}s by now` : `Usual ${usual.weekday}`, fmtDuration(usual.s)],
             ['Average session', lengths.length ? fmtDuration(lengths.reduce((x, y) => x + y, 0) / lengths.length) : '–'],
             ['Longest session', lengths.length ? fmtDuration(Math.max(...lengths)) : '–'],
-            ['Busiest hours', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+            ['Usually busiest', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
           ]} />
           {devs.length > 1 && <div className="where-devs">{devs.map(([id, s]) => <span key={id}><Icon name={deviceIcon(deviceMap.get(id)?.kind)} />{shortDevice(deviceMap.get(id))}<b className="t-num">{fmtDuration(s)}</b></span>)}</div>}
           {!readOnly && !a.loading && <Limit it={it} a={a} act={act} add={false} />}

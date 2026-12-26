@@ -41,6 +41,12 @@ interface Seg {
   start: number
   /** Last time this segment was known to be live, for sleep detection. */
   beat: number
+  /**
+   * The address changed but the tab still shows the previous page's title (YouTube and other
+   * single-page sites change the address a moment before the title). When the real title arrives
+   * this segment takes it, so the new page's first seconds aren't filed under the old page's name.
+   */
+  stale?: boolean
 }
 
 interface Ev {
@@ -242,7 +248,11 @@ async function retrack(st: State, now = Date.now()) {
   }
   const heard = st.audibleAt?.tabId === tab.id && now - st.audibleAt.at < QUIET_GAP_MS
   if (st.idle && !tab.audible && !heard) return
-  st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title: tab.title ?? '', start: now, beat: now }
+  const title = tab.title ?? ''
+  // Any address change inside one site: the title shown can still be the previous page's (often
+  // the page before last, so it can't be told by comparing titles).
+  const stale = !!seg && seg.tabId === tab.id && seg.url !== tab.url && seg.domain === domainOf(tab.url)
+  st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title, start: now, beat: now, ...(stale ? { stale } : {}) }
   // Opens a day: coming to one of a profile's sites after more than a minute away is an open.
   if (st.sets?.length) {
     const hit = registerOpen(st.sets, subjectFor(tab.url, tab.title, st.pages?.[tab.id]), (st.counts ??= {}), (st.lastIn ??= {}), new Date(now))
@@ -276,6 +286,18 @@ async function frontTab(): Promise<any | null> {
   } catch {
     return null
   }
+}
+
+const STALE_TITLE_MS = 5000
+
+/** A segment still showing the previous page's title takes the page's own title when it arrives. */
+function takeTitle(seg: Seg, url: string | undefined, title: string | undefined): boolean {
+  if (!seg.stale || url !== seg.url || !title || title === seg.title) return false
+  // Only in the first moments after the address changed; later a new title is a real change.
+  if (Date.now() - seg.start > STALE_TITLE_MS) { delete seg.stale; return false }
+  seg.title = title
+  delete seg.stale
+  return true
 }
 
 async function track(now = Date.now()) {
@@ -558,7 +580,8 @@ chrome.tabs.onUpdated.addListener((tabId: number, change: any, tab: any) => {
   if (!change.url && !change.title && change.status !== 'complete') return
   serial(async () => {
     const st = await load()
-    if (st.seg?.tabId === tabId && (tab.url !== st.seg.url || (tab.title ?? '') !== st.seg.title)) {
+    if (st.seg?.tabId === tabId && takeTitle(st.seg, tab.url, tab.title)) await save({ seg: st.seg })
+    else if (st.seg?.tabId === tabId && (tab.url !== st.seg.url || (tab.title ?? '') !== st.seg.title)) {
       await retrack(st)
       await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
     }
@@ -677,7 +700,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         st.pages = { ...(st.pages ?? {}), [tabId]: { ...kept } }
         await save({ pages: st.pages })
         const seg = st.seg
-        if (seg && seg.tabId === tabId && msg.info.title && msg.info.title !== seg.title && msg.info.url === seg.url) {
+        if (seg && seg.tabId === tabId && takeTitle(seg, msg.info.url, msg.info.title)) await save({ seg })
+        else if (seg && seg.tabId === tabId && msg.info.title && msg.info.title !== seg.title && msg.info.url === seg.url) {
           await retrack(st)
           await save({ seg: st.seg, last: st.last, queue: st.queue, today: st.today, usage: st.usage })
         }

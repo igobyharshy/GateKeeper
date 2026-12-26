@@ -6,7 +6,7 @@
  * Categories carry a personal rating from 0 (pure brain rot) to 10 (great use of time). Time in
  * low-rated categories eats a daily budget; time rated 6+ doesn't count as screen time at all.
  */
-import { socialSite, type PageTime } from './breakdown'
+import { socialSite, videoTitles, youTubeVideoId, type PageTime } from './breakdown'
 import type { Category, Device, UsageRow } from './model'
 import { ruleMatches, specificity, type Subject } from './rules'
 
@@ -353,7 +353,11 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
   const items = new Map<string, Item>()
   const byCat = new Map<string, Map<string, number>>()
   // Rows from shared/overlap.ts are already one-thing-at-a-time per machine.
-  for (const r of opts.resolved ? rows : dedupeBrowsers(rows, devices)) {
+  const list = opts.resolved ? rows : dedupeBrowsers(rows, devices)
+  // A YouTube video goes by its own title everywhere (hover, titles, breakdown), never by the
+  // previous video's title it showed for its first second.
+  const vt = videoTitles(list.filter((r) => socialSite(r.domain) === 'youtube'))
+  for (const r of list) {
     const s = Number(r.seconds) || 0
     if (s <= 0) continue
     const c = cat(r)
@@ -400,7 +404,8 @@ export function computeDay(rows: UsageRow[], idx: CategoryIndex, devices: Map<st
     bc.set(c, (bc.get(c) ?? 0) + s)
     it.devices.set(r.device_id, (it.devices.get(r.device_id) ?? 0) + s)
     // Inside a browser's line, a folded page says which site it was on.
-    const t0 = (r.title ?? '').trim()
+    const vid = vt.size && r.url && socialSite(r.domain) === 'youtube' ? youTubeVideoId(r.url) : null
+    const t0 = ((vid && vt.get(vid)) || r.title || '').trim()
     const t = line.folded ? (t0 && r.domain ? `${t0} · ${r.domain}` : t0 || r.domain || '') : t0
     if (t) it.titles.set(t, (it.titles.get(t) ?? 0) + s)
     if (t && r.s != null && r.e != null) {
