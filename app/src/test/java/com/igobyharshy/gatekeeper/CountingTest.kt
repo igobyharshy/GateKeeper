@@ -89,8 +89,10 @@ class CountingTest {
             v(null, 0.32f, desc = "From some_brand, Promoted post, Buy our thing now, "),
             v(null, 0.76f, desc = "From IndianGaming, Posted 5 hours ago, What happened to gaming, 16 upvotes, 4 comments"),
         )
+        // The ad is across the middle of the screen: home, with nobody named.
         val m = InApp.read(InApp.App.REDDIT, ScreenOf(reddit, screen))!!
-        assertEquals(InApp.Moment("home", "r/TwentiesIndia", "How do people break up after years"), m)
+        assertEquals(InApp.Moment("home"), m)
+        assertEquals(InApp.Moment("home", "r/TwentiesIndia", "How do people break up after years"), InApp.read(InApp.App.REDDIT, ScreenOf(reddit, screen.take(3))))
         val s = CountReader.read(InApp.App.REDDIT, m, screen)!!
         assertEquals(CountKind.POSTS, s.kind)
         assertEquals(2, s.items.size)
