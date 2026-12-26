@@ -334,7 +334,10 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         if (nowUp - countedAt < COUNT_EVERY_MS && counts.here?.pkg == pkg) return
         countedAt = nowUp
         val reader = CountReader.read(app, InApp.read(app, screen), screen.views())
-        if ((reader?.kind != CountKind.REELS || reader.items.isEmpty()) && CountReader.swipeReels(pkg, screen.views())) { counts.reelsAt(pkg, app, now); return }
+        // Reels whose author can't be read (Instagram 2026 hides it), or a Reels pager the reader
+        // doesn't know: counted by the swipe.
+        val unreadReels = reader?.kind == CountKind.REELS && reader.items.isEmpty()
+        if (unreadReels || (reader?.kind != CountKind.REELS && CountReader.swipeReels(pkg, screen.views()))) { counts.reelsAt(pkg, app, now); return }
         counts.observe(pkg, app, reader, now)
     }
 
