@@ -156,6 +156,15 @@ class FloatingTimer(
         evaluate()
     }
 
+    /**
+     * The app whose window is actually active, from every screen check (worker → main). Window-state
+     * events alone missed coming back from a full-screen video viewer (X), so the timer stayed on
+     * whatever app it last heard of, and gone (Build 52). Cheap when nothing changed.
+     */
+    fun onActiveApp(p: String) {
+        if (p != pkg) onForeground(p)
+    }
+
     /** "Show it now" from the settings page: shown for a few seconds, over Gatekeeper too. */
     private fun preview() {
         previewUntil = System.currentTimeMillis() + PREVIEW_MS

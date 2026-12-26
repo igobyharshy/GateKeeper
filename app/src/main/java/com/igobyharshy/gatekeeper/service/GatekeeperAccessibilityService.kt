@@ -299,6 +299,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val rootPkg = root.packageName?.toString() ?: return
         if (rootPkg == packageName) return
+        // The floating timer follows the window really in front, not only window-state events (Build 52).
+        main.post { if (::timer.isInitialized) timer.onActiveApp(rootPkg) }
         // Events from a keyboard or a popup still mean "look at the app on screen".
         val same = rootPkg == p.pkg
         val browser = isBrowser(rootPkg, root)
