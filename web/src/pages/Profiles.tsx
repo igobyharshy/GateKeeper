@@ -134,7 +134,7 @@ function BlockingDesktop() {
                 )}
               </section>
               <AdultCard pauseFor={acts.pauseFor} />
-              <DistractionCards />
+              <DistractionCards pauseFor={acts.pauseFor} />
             </>
           )}
         </div>
