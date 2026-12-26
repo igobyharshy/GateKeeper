@@ -147,6 +147,26 @@ function note<N extends BNode>(n: N, r: { t?: [number, number] }): N {
 
 const ytTitle = (t: string) => t.replace(/^\(\d+\+?\)\s*/, '').replace(/\s+-\s+YouTube$/, '').trim()
 
+/**
+ * Each YouTube video's own title: the one it showed for the most seconds. YouTube changes the
+ * address a moment before the title, so a video's first second can carry the previous video's
+ * title (or just "YouTube" while it loads); that must never name the video.
+ */
+export function videoTitles(rows: { title?: string | null; url?: string | null; seconds: number }[]): Map<string, string> {
+  const secs = new Map<string, Map<string, number>>()
+  for (const r of rows) {
+    const id = r.url ? youTubeVideoId(r.url) : null
+    const t = (r.title ?? '').trim()
+    if (!id || !ytTitle(t) || /^youtube$/i.test(ytTitle(t))) continue
+    let m = secs.get(id)
+    if (!m) secs.set(id, (m = new Map()))
+    m.set(t, (m.get(t) ?? 0) + (Number(r.seconds) || 0))
+  }
+  const out = new Map<string, string>()
+  for (const [id, m] of secs) out.set(id, [...m.entries()].sort((a, b) => b[1] - a[1])[0][0])
+  return out
+}
+
 const YT_FEEDS: Record<string, string> = {
   '/feed/subscriptions': 'Subscriptions', '/feed/history': 'History', '/feed/you': 'You', '/feed/library': 'You',
   '/feed/playlists': 'Playlists', '/feed/trending': 'Trending', '/feed/explore': 'Explore', '/feed/storefront': 'Explore',
@@ -159,6 +179,7 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
   let unknown: BNode | null = null
   // A channel seen once with its @handle and once by name only is one channel.
   const byName = new Map<string, string>()
+  const titles = videoTitles(rows)
   for (const r of rows) {
     const c = parseChannel(r.ch)
     if (c?.handle && c.name) byName.set(c.name.toLowerCase(), c.handle.toLowerCase())
@@ -178,7 +199,7 @@ function youtube(rows: PageTime[], guess: (videoId: string) => ChannelGuess | un
       const short = path.startsWith('/shorts/')
       const c = parseChannel(r.ch)
       const g = c ? null : guess(vid)
-      const label = ytTitle(r.title) || (short ? 'A Short' : 'A video')
+      const label = ytTitle(titles.get(vid) ?? '') || (short ? 'A Short' : 'A video')
       const extra = { sub: short ? 'Short' : undefined, href: `https://www.youtube.com/${short ? `shorts/${vid}` : `watch?v=${vid}`}` }
       if (c || g) {
         const n = channelNode(c?.name ?? g!.name, c?.handle ?? g!.handle, c?.id ?? '')
