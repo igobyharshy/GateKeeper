@@ -51,6 +51,43 @@ object CountReader {
         else -> null
     }
 
+    /** TikTok is nothing but Reels. */
+    private val TIKTOK = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+
+    /**
+     * Whether a Reels-style pager is on screen where its Reels can't be told apart one by one, so
+     * each swipe there is one Reel (Build 52, from the screens of Facebook 591, Reddit 2026.50 and
+     * X 12.54 on a Pixel): Facebook's Reels tab, Reddit's full-screen video pager, X's immersive
+     * video, Instagram's Reels header, and all of TikTok.
+     */
+    fun swipeReels(pkg: String, v: List<ViewInfo>): Boolean {
+        if (pkg in TIKTOK) return true
+        val ids = v.mapNotNull { it.id?.lowercase() }
+        return when (InApp.appOf(pkg)) {
+            InApp.App.REDDIT -> ids.any { "fbp_vertical_pager" in it || "fbp_video" in it || "fbp_screen" in it }
+            InApp.App.X -> ids.any { "immersivevideo" in it || it.endsWith("videotab") }
+            InApp.App.INSTAGRAM -> ids.any { "clips_viewer" in it || "clips_video" in it } ||
+                (ids.none { "profile_header" in it || "profile_tab" in it } &&
+                    v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true })
+            else -> pkg in FACEBOOK && facebookReels(v)
+        }
+    }
+
+    private val FACEBOOK = setOf("com.facebook.katana", "com.facebook.lite")
+
+    /**
+     * Facebook hides its view ids: its Reels are the selected "Reels, tab 2 of 6" (or a Video tab on
+     * older layouts), or the full-screen viewer a reel in the feed opens (no tab bar; an "Add a
+     * comment" bar with "View …'s reels" or the player's rewind and fast-forward; Facebook 591).
+     */
+    internal fun facebookReels(v: List<ViewInfo>): Boolean {
+        val words = v.mapNotNull { it.words?.trim()?.lowercase() }
+        if (v.any { i -> i.selected && i.words?.trim()?.lowercase()?.let { w -> w == "reels" || w.startsWith("reels, tab") || w == "video" || w.startsWith("video, tab") } == true }) return true
+        if (words.any { it.contains(", tab ") }) return false
+        return "add a comment" in words &&
+            (words.any { it.startsWith("view ") && it.endsWith("'s reels") } || words.any { it.startsWith("rewind ") } && words.any { it.startsWith("fast forward ") })
+    }
+
     private fun norm(t: String?) = t?.lowercase()?.replace(Regex("\\s+"), " ")?.trim()?.take(40).orEmpty()
 
     /** A full-screen item: its author and caption, once the author can be read. */
@@ -177,6 +214,14 @@ class CountBook(
     /** One more swipe in [pkg] (an app no reader understands). Returns the new count. */
     fun swipe(pkg: String): Int {
         val k = "$pkg|${CountKind.SCROLLS.id}"
+        val n = (counts[k] ?: 0) + 1
+        counts[k] = n
+        return n
+    }
+
+    /** One more Reel in [pkg], counted by the swipe (Facebook, TikTok). Returns the new count. */
+    fun reel(pkg: String): Int {
+        val k = "$pkg|${CountKind.REELS.id}"
         val n = (counts[k] ?: 0) + 1
         counts[k] = n
         return n

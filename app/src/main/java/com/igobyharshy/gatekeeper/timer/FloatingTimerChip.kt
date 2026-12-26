@@ -1,10 +1,24 @@
 package com.igobyharshy.gatekeeper.timer
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,13 +27,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.SmartDisplay
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -27,9 +43,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -39,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -54,19 +75,43 @@ data class ChipMenu(
     val strict: Boolean,
 )
 
+/** The timer pill: "0:08:42", or "+12m" past the allowance. [fraction]: 0 green, 1 red. */
+data class TimerFace(val text: String, val fraction: Float, val over: Boolean = false)
+
+/** What the counter pill counts: Reels pops up only while Reels are on screen; posts and scrolls only with a limit. */
+enum class CountIcon { REELS, POSTS }
+
 /**
- * The flow timer (Build 47, the Your Hour look): a small rounded tag sliding from green through
- * amber to red by how far along you are (Build 49), white text (dark on amber), with the scroll count after the time
- * ("12m · 14/20"). A count warning ("5 posts left") takes its place for a few seconds. A tap opens
- * a menu in place: block this app for an hour or until tomorrow, hide, Quick Strict. A double tap
- * hides it for a while (the menu says so, so nothing is hidden). Dragging moves it.
+ * The counter pill, apart from the timer: [number] big ("12", "12/30", "–"), [word] beside it
+ * ("Reels", "left"). [warning] ("5 left") turns it amber for a few seconds. [fraction] null: no limit.
+ */
+data class CountFace(val number: String, val word: String, val icon: CountIcon, val fraction: Float?, val warning: Boolean = false)
+
+/** The pills' own dark glass: they sit over any app, in either theme, so they don't follow the theme. */
+private val PillColor = Color(0xFF1E1E23)
+private val PillEdge = Color(0x33FFFFFF)
+private val PillText = Color(0xFFF4F2F7)
+private val PillTextSoft = Color(0xFFB9B6C2)
+/** Past the allowance: a red light enough to read on the dark pill (5.6:1). */
+private val OverText = Color(0xFFFF8A80)
+
+/**
+ * The flow timer (redesigned Build 52): two separate dark pills stacked at the same spot.
+ *
+ * - The **timer**: a clock icon in the flow colour (green → amber → red, how far along the day's
+ *   allowance or the 30-minute check you are) and the time in big tabular figures.
+ * - The **Reels counter**: pops up under it only while Reels or short videos are on screen
+ *   (Instagram, Facebook, YouTube, Reddit, X, TikTok), and goes when you leave them. Each new Reel
+ *   rolls the number up. With a posts or scrolls limit it shows what's left instead.
+ *
+ * Either can show alone. A tap opens the menu in place (block this app, hide, Quick Strict); a
+ * double tap hides them for a while (the menu says so); dragging moves them.
  */
 @Composable
 fun FloatingTimerChip(
-    text: String,
+    timer: TimerFace?,
+    count: CountFace?,
     spoken: String,
-    /** How far along, 0 (green) to 1 (red); slides through amber in between. */
-    fraction: Float,
     opacity: Float,
     textScale: Float,
     menuOpen: Boolean,
@@ -80,15 +125,11 @@ fun FloatingTimerChip(
     onDrag: (Float, Float) -> Unit,
     onDragEnd: () -> Unit,
 ) {
-    val bg by animateColorAsState(FlowColors.at(fraction), tween(600), label = "flow")
-    val fg = FlowColors.textOn(FlowColors.at(fraction))
     val hideLabel = "Hide for ${menu.hideMinutes} min"
     Column(horizontalAlignment = Alignment.Start) {
-        // A 44 dp touch area around the small tag.
-        Box(
+        Column(
             Modifier
-                .heightIn(min = 44.dp)
-                .widthIn(min = 48.dp)
+                .padding(4.dp)
                 .alpha(opacity)
                 .pointerInput(Unit) { detectDragGestures(onDragEnd = onDragEnd) { change, drag -> change.consume(); onDrag(drag.x, drag.y) } }
                 .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onHideForAWhile() }) }
@@ -103,30 +144,24 @@ fun FloatingTimerChip(
                         if (menu.canHideInApp) CustomAccessibilityAction("Hide in this app") { onHideInApp(); true } else null,
                     )
                 },
-            contentAlignment = Alignment.CenterStart,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                Modifier
-                    .padding(4.dp)
-                    .background(bg, RoundedCornerShape(7.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            if (timer != null) TimerPill(timer, textScale)
+            AnimatedVisibility(
+                visible = count != null,
+                enter = fadeIn(tween(180)) + scaleIn(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium), initialScale = 0.6f, transformOrigin = TransformOrigin(0f, 0f)),
+                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.8f, transformOrigin = TransformOrigin(0f, 0f)),
             ) {
-                Text(
-                    text,
-                    color = fg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Clip,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = (12 * textScale).sp, lineHeight = (16 * textScale).sp,
-                        fontWeight = FontWeight.Normal, fontFeatureSettings = "tnum",
-                    ),
-                )
+                // Kept while it leaves, so it doesn't go blank on the way out.
+                val last = remember { arrayOfNulls<CountFace>(1) }
+                if (count != null) last[0] = count
+                last[0]?.let { CountPill(it, textScale) }
             }
         }
         if (menuOpen) {
             Surface(
-                shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceContainer,
-                tonalElevation = 0.dp, shadowElevation = 3.dp, modifier = Modifier.width(232.dp),
+                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 0.dp, shadowElevation = 3.dp, modifier = Modifier.padding(start = 4.dp).width(240.dp),
             ) {
                 Column(Modifier.padding(vertical = 4.dp)) {
                     if (menu.app != null) {
@@ -141,6 +176,72 @@ fun FloatingTimerChip(
         }
     }
 }
+
+/** One dark pill: 40 dp tall at 100% (a 44 dp target with the stack's padding), its icon in a tinted dot. */
+@Composable
+private fun Pill(icon: ImageVector, tint: Color, scale: Float, content: @Composable () -> Unit) {
+    val h = (40 * scale.coerceAtLeast(1f)).dp
+    Row(
+        Modifier
+            .heightIn(min = h)
+            .clip(CircleShape)
+            .background(PillColor)
+            // A light hairline keeps the pill apart from dark Reels and dark apps (a shadow vanishes there).
+            .border(1.dp, PillEdge, CircleShape)
+            .padding(start = 6.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size((28 * scale.coerceAtLeast(1f)).dp).clip(CircleShape).background(tint.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, Modifier.size((18 * scale.coerceAtLeast(1f)).dp), tint = tint) }
+        Spacer(Modifier.width(8.dp))
+        content()
+    }
+}
+
+private fun figures(scale: Float) = TextStyle(
+    fontSize = (16 * scale).sp, lineHeight = (20 * scale).sp, fontWeight = FontWeight.Medium,
+    fontFeatureSettings = "tnum", letterSpacing = 0.sp,
+)
+
+@Composable
+private fun TimerPill(t: TimerFace, scale: Float) {
+    // Past the end, a light red: full red on the dark pill is too dim to read.
+    val tint by animateColorAsState(if (t.over || t.fraction >= 1f) OverText else FlowColors.at(t.fraction), tween(600), label = "flow")
+    Pill(Icons.Rounded.Timer, tint, scale) {
+        Text(t.text, color = if (t.over) OverText else PillText, maxLines = 1, overflow = TextOverflow.Clip, style = figures(scale))
+    }
+}
+
+@Composable
+private fun CountPill(c: CountFace, scale: Float) {
+    val target = when {
+        c.warning -> FlowColors.amber
+        c.fraction != null && c.fraction >= 1f -> OverText
+        c.fraction != null -> FlowColors.at(c.fraction)
+        // No limit: the Reels colour, the same blue-violet as Gatekeeper's own accent, readable on the dark pill.
+        else -> ReelsTint
+    }
+    val tint by animateColorAsState(target, tween(400), label = "count")
+    Pill(if (c.icon == CountIcon.REELS) Icons.Rounded.SmartDisplay else Icons.Rounded.ViewAgenda, tint, scale) {
+        // Each new Reel rolls the number up.
+        AnimatedContent(
+            targetState = c.number,
+            transitionSpec = {
+                (slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(220))) togetherWith (slideOutVertically(tween(180)) { -it / 2 } + fadeOut(tween(180)))
+            },
+            label = "count",
+        ) { n -> Text(n, color = PillText, maxLines = 1, style = figures(scale)) }
+        Spacer(Modifier.width(5.dp))
+        Text(
+            c.word, color = if (c.warning) FlowColors.amber else PillTextSoft, maxLines = 1,
+            style = TextStyle(fontSize = (14 * scale).sp, lineHeight = (20 * scale).sp, fontWeight = FontWeight.Normal, letterSpacing = 0.sp),
+        )
+    }
+}
+
+private val ReelsTint = Color(0xFFC6B5FF)
 
 @Composable
 private fun MenuRow(icon: ImageVector?, label: String, onClick: () -> Unit, sub: String? = null) {
@@ -157,3 +258,4 @@ private fun MenuRow(icon: ImageVector?, label: String, onClick: () -> Unit, sub:
         }
     }
 }
+

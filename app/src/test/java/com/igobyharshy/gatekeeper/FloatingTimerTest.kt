@@ -120,12 +120,10 @@ class FloatingTimerTest {
     }
 
     @Test fun the_count_shows_where_the_timer_could_whatever_the_timer_settings() {
-        assertTrue(TimerLogic.countVisible(sit(), "12/30 Reels"))
-        assertFalse(TimerLogic.countVisible(sit(), null))
-        assertFalse(TimerLogic.countVisible(sit().copy(keyboardOpen = true), "12 posts"))
-        assertFalse(TimerLogic.countVisible(sit().copy(notAnApp = true), "12 posts"))
-        assertEquals("0:08:42 · 12/30 Reels", TimerLogic.chipText("0:08:42", "12/30 Reels"))
-        assertEquals("12 posts", TimerLogic.chipText(null, "12 posts"))
+        assertTrue(TimerLogic.countVisible(sit(), true))
+        assertFalse(TimerLogic.countVisible(sit(), false))
+        assertFalse(TimerLogic.countVisible(sit().copy(keyboardOpen = true), true))
+        assertFalse(TimerLogic.countVisible(sit().copy(notAnApp = true), true))
     }
 
     @Test fun hides_for_every_reason() {

@@ -1,3 +1,19 @@
+## Gatekeeper Build 52 (phone app, browser extension Build 28, Windows app Build 28: install all three)
+
+**A new floating timer on the phone**
+- Two pills instead of one tag: the timer, and a separate **Reels** counter that pops up only while Reels are on screen and goes when you leave them.
+- Reels are counted in Instagram, Facebook, Reddit and X videos, YouTube Shorts and TikTok. The pills stay over full-screen Reels.
+- The timer no longer drops back toward 0, and it comes back after a full-screen video.
+- No more "0 scrolls" or "not counted" labels where nothing is counted.
+
+**Time that adds up**
+- Moving between screens inside an app no longer ends its session, so the timeline and limits count the whole time.
+- Video or music playing in the background counts toward the app's limit, and pauses once the limit is passed.
+- On the computer, video watching is counted too.
+
+**Fixed**
+- Instagram Reels and profiles were listed as Messages. Sign-in pages no longer show in an app's Inside list.
+
 ## Gatekeeper Build 51 (phone app, web, browser extension Build 27, Windows app Build 27: install all three)
 
 **A desktop app on the computer**

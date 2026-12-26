@@ -215,4 +215,34 @@ class CountingTest {
         assertEquals("community · 7 posts", CountLimits.text(CountKind.POSTS, InApp.App.REDDIT, 7, null, false, "community"))
         assertEquals("12 of 30 Reels today", CountLimits.spoken(CountKind.REELS, InApp.App.INSTAGRAM, 12, 30, false))
     }
+
+    /** Build 52, from the real screens (Facebook 591, Reddit 2026.50, X 12.54): the Reels pill pops up in each app's Reels, not in its feed. */
+    @Test fun reels_pagers_are_seen_in_each_app() {
+        fun tab(desc: String, selected: Boolean) = ViewInfo(null, null, desc, 0.06f, 0.1f, 0.2f, selected, "ActionBar\$Tab")
+        val fbFeed = listOf(tab("Home, tab 1 of 6", true), tab("Reels, tab 2 of 6", false), ViewInfo(null, null, "Reel", 0.5f, 0.55f, 0.1f, false, "Button"))
+        val fbReels = listOf(tab("Home, tab 1 of 6", false), tab("Reels, tab 2 of 6, 3 new", true), ViewInfo(null, null, "Mute sound", 0.8f, 0.85f, 0.8f, false, "Button"))
+        assertFalse(CountReader.swipeReels("com.facebook.katana", fbFeed))
+        assertTrue(CountReader.swipeReels("com.facebook.katana", fbReels))
+        fun label(d: String) = ViewInfo(null, null, d, 0.9f, 0.95f, 0.1f, false, "Button")
+        val fbViewer = listOf(label("Back"), label("Video"), label("Add a comment"), label("View Sam's reels"), label("Mute sound"))
+        assertTrue(CountReader.swipeReels("com.facebook.katana", fbViewer))
+        assertFalse(CountReader.swipeReels("com.facebook.katana", fbFeed + label("Add a comment")))
+
+        val redditFeed = listOf(v(null, 0.1f, id = "feed_lazy_column"), v("A title", 0.3f, id = "post_unit"))
+        val redditVideo = listOf(v(null, 0f, id = "fbp_screen"), v(null, 0f, id = "fbp_vertical_pager"), v(null, 0.1f, id = "fbp_video"))
+        assertFalse(CountReader.swipeReels("com.reddit.frontpage", redditFeed))
+        assertTrue(CountReader.swipeReels("com.reddit.frontpage", redditVideo))
+
+        assertFalse(CountReader.swipeReels("com.twitter.android", listOf(v("hello there", 0.3f, id = "timeline_post"))))
+        assertTrue(CountReader.swipeReels("com.twitter.android", listOf(v(null, 0f, id = "ImmersiveVideo"))))
+
+        assertTrue(CountReader.swipeReels("com.zhiliaoapp.musically", emptyList()))
+        assertFalse(CountReader.swipeReels("com.whatsapp", fbReels))
+    }
+
+    @Test fun a_swiped_reel_counts_one() {
+        val b = CountBook("2026-12-26", 1L)
+        b.reel("com.facebook.katana"); b.reel("com.facebook.katana")
+        assertEquals(2, b.count("com.facebook.katana", CountKind.REELS))
+    }
 }

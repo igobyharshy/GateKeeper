@@ -299,6 +299,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val rootPkg = root.packageName?.toString() ?: return
         if (rootPkg == packageName) return
+        // The floating timer follows the window really in front, not only window-state events (Build 52).
+        main.post { if (::timer.isInitialized) timer.onActiveApp(rootPkg) }
         // Events from a keyboard or a popup still mean "look at the app on screen".
         val same = rootPkg == p.pkg
         val browser = isBrowser(rootPkg, root)
@@ -356,12 +358,22 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val app = InApp.appOf(pkg)
         val now = System.currentTimeMillis()
         if (app == null) { counts.away(now); return }
-        // Any other app counts its scrolls (noteScroll); the chip shows them where a limit is set.
-        if (!CountReader.counts(app)) { counts.at(pkg, app, now); return }
+        // A Reels pager whose Reels can't be told apart (Facebook, TikTok, Reddit's and X's full-screen
+        // video, Instagram where its Reels can't be read): the Reels pill shows, each swipe is one (Build 52).
+        // Any other app counts its scrolls (noteScroll); the pill shows them where a limit is set.
+        if (!CountReader.counts(app)) {
+            if (CountReader.swipeReels(pkg, screen.views())) counts.reelsAt(pkg, app, now) else counts.at(pkg, app, now)
+            return
+        }
         val nowUp = SystemClock.uptimeMillis()
         if (nowUp - countedAt < COUNT_EVERY_MS && counts.here?.pkg == pkg) return
         countedAt = nowUp
-        counts.observe(pkg, app, CountReader.read(app, InApp.read(app, screen), screen.views()), now)
+        val reader = CountReader.read(app, InApp.read(app, screen), screen.views())
+        // Reels whose author can't be read (Instagram 2026 hides it), or a Reels pager the reader
+        // doesn't know: counted by the swipe.
+        val unreadReels = reader?.kind == CountKind.REELS && reader.items.isEmpty()
+        if (unreadReels || (reader?.kind != CountKind.REELS && CountReader.swipeReels(pkg, screen.views()))) { counts.reelsAt(pkg, app, now); return }
+        counts.observe(pkg, app, reader, now)
     }
 
     private var countedAt = 0L
@@ -369,17 +381,24 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
         val app = InApp.appOf(pkg) ?: return
+        val counts = Counts.get(this)
+        // Reels that can't be told apart are counted by the swipe, each one a Reel (Build 52).
+        // Not in the first second back in Reels: the pager settling on the Reel already there (coming back
+        // from a profile) sends a scroll too, and counted that Reel again.
+        val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED && System.currentTimeMillis() - it.at > REELS_SETTLE_MS } == true
         // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
         // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
-        if (pkg !in CountLimits.scrollApps(store.current.profiles)) return
-        if (CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS) return
+        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && !(CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS)
+        if (!reels && !scrolls) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0
         // -1 means "not known" on API 28+; treat it as no delta.
         val deltaY = if (dy == -1) 0 else dy
         val deltaX = if (dx == -1) 0 else dx
         if (swipes.scrolled(pkg, SystemClock.uptimeMillis(), deltaY, event.fromIndex, deltaX)) {
-            Counts.get(this).swipe(pkg, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            if (reels) counts.reel(pkg, now)
+            if (scrolls) counts.swipe(pkg, now)
         }
     }
 
@@ -666,6 +685,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             private set
         private const val CONTENT_DELAY_MS = 250L
         private const val COUNT_EVERY_MS = 300L
+        private const val REELS_SETTLE_MS = 1_000L
         private const val REPEAT_MS = 2000L
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L

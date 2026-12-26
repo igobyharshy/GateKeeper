@@ -64,7 +64,9 @@ object InApp {
             App.OTHER -> Moment("screen", null, screenTitle(v, s))
         }
         // Somewhere a reader doesn't know: the screen's own title instead of nothing.
-        val m = if (m0.section == "other") screenTitle(v, s)?.let { Moment("screen", null, it) } ?: m0 else m0
+        // Not in Instagram, Reddit and X: their unknown screens are sign-in and set-up pages
+        // whose titles ("What's your name?", "Save your login info?") are junk in the list (Build 52).
+        val m = if (m0.section == "other" && app != App.INSTAGRAM && app != App.REDDIT && app != App.X) screenTitle(v, s)?.let { Moment("screen", null, it) } ?: m0 else m0
         return if (m.section in PRIVATE) Moment(m.section) else m.copy(who = m.who?.let(::clip), item = m.item?.let(::clip))
     }
 
@@ -137,11 +139,17 @@ object InApp {
         val ids = ids(v)
         val tab = selectedTab(v)
         val section = when {
-            ids.anyHas("direct_", "thread_", "inbox") || tab?.startsWith("message") == true -> "messages"
+            // Only a chat or the inbox itself: every Instagram screen has an inbox button and a "send to"
+            // (direct_share) button, which made Reels and profiles read as Messages (Build 52).
+            ids.anyHas("direct_thread", "direct_text_message", "direct_inbox", "inbox_refreshable", "row_inbox", "thread_title") ||
+                tab?.startsWith("message") == true -> "messages"
             ids.anyHas("reel_viewer") -> "stories"
-            ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") || tab == "reels" -> "reels"
+            ids.anyHas("clips_viewer", "clips_video", "clips_author", "clips_media") -> "reels"
+            // A profile's own Reels tab is selected on a profile: still the profile, not the Reels feed (Build 52).
+            ids.anyHas("profile_header", "profile_tab") -> "profile"
+            tab == "reels" -> "reels"
             ids.anyHas("explore_grid", "action_bar_search_edit_text", "search_row") || tab?.startsWith("search") == true -> "explore"
-            ids.anyHas("profile_header", "profile_tab") || tab == "profile" -> "profile"
+            tab == "profile" -> "profile"
             ids.anyHas("row_feed") || tab == "home" -> "home"
             else -> "other"
         }

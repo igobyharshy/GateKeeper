@@ -176,11 +176,11 @@ object TimerLogic {
     fun visible(s: TimerSettings, now: Situation): Boolean = why(s, now).let { it == Why.SHOWN || it == Why.PREVIEW }
 
     /**
-     * Whether the Reels and posts counter may be on screen ([countText] is what it would say, null
-     * where nothing counts). Same places as the timer, whatever the timer's own settings.
+     * Whether the counter pill may be on screen ([counting]: something counts here now). Same places
+     * as the timer, whatever the timer's own settings.
      */
-    fun countVisible(now: Situation, countText: String?): Boolean =
-        countText != null && now.screenOn && !now.locked && now.pkg != null && !now.notAnApp &&
+    fun countVisible(now: Situation, counting: Boolean): Boolean =
+        counting && now.screenOn && !now.locked && now.pkg != null && !now.notAnApp &&
             now.now >= now.hiddenUntil && !now.keyboardOpen && !now.fullscreen
 
     /**
@@ -194,9 +194,6 @@ object TimerLogic {
      * overlays (the timer's own window, the check) send these too; only the window actually in use counts.
      */
     fun ownInFront(eventPkg: String, ownPkg: String, activePkg: String?): Boolean = eventPkg != ownPkg || activePkg == ownPkg
-
-    /** What the chip says: the timer, the count, or both ("0:08:42 · 12/30"). */
-    fun chipText(timer: String?, count: String?): String = listOfNotNull(timer, count).joinToString(" · ")
 }
 
 /**
