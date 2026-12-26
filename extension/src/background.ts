@@ -14,7 +14,8 @@ import type { Distractions } from '../../shared/declutter'
 import { describeRule, domainOf, ruleMatches, sameRule, type Rule, type Subject } from '../../shared/rules'
 import { evaluate, pruneUsage, setMatches, setStatus, usageKey } from './engine'
 import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/adult'
-import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig, strictLocked } from '../../shared/model'
+import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig } from '../../shared/model'
+import { computerLocked, nextHeld, type Held, type StrictComputerRow } from '../../shared/strictHold'
 import { forDevice } from '../../shared/profiles'
 import { addQuick, quickMatch, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 import { allowOnlyBlocked, countLeft, countWords, pruneCounts, registerOpen, registerScroll, scrollsBlocked, stillIn, type CountHit, type SeenKind } from '../../shared/limits'
@@ -105,8 +106,12 @@ interface State {
   syncedAt?: number
   syncError?: string | null
   appearance?: { theme?: string; accent?: string } | null
-  /** The account's Strict Mode; while locked, this extension can't be signed out. */
+  /** The old account-wide Strict Mode: it still counts wherever it is on. */
   strict?: StrictSettings | null
+  /** Each computer's own Strict Mode (strict_computers). This browser follows its computer's, or its own when it isn't on one. */
+  strictPcs?: StrictComputerRow[]
+  /** Locked: what this browser blocks with, taking only stricter changes from the account (shared/strictHold.ts). Null while it isn't. */
+  held?: Held | null
   /** Hide distractions on YouTube/Instagram (from the dashboard); declutter.ts reads it. */
   distractions?: Distractions
   /** Quick Strict on the block page: the last length picked, in minutes. */
@@ -138,6 +143,17 @@ interface State {
 }
 
 // ---- helpers ---------------------------------------------------------------------------------
+
+/** The computer whose Strict Mode this browser follows: the one it is on, or itself. */
+const machineOf = (st: State) => st.parentId ?? st.deviceId ?? null
+/** Locked here: while it is, this extension can't be signed out and its blocks only get stricter. */
+const isLocked = (st: State) => computerLocked(st.strictPcs, machineOf(st), st.strict)
+/** A running Quick Strict's end on this computer (or the old one for every computer). */
+function quickUntilOf(st: State, now = Date.now()): number | null {
+  const own = (st.strictPcs ?? []).find((r) => r.device_id === machineOf(st))?.strict
+  const u = Math.max(st.strict?.quickUntil ?? 0, own?.quickUntil ?? 0)
+  return u > now ? u : null
+}
 
 /**
  * Which browser this is. Chromium browsers share one extension build, so ask the browser's brand
@@ -543,19 +559,28 @@ async function sync(force = false) {
     await register(st, s)
     if (force || !st.setsAt || Date.now() - st.setsAt > SETS_EVERY_MS) {
       // A profile meant for other devices only counts as off in this browser.
-      const sets = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
-      st.sets = sets
+      const fresh = forDevice(await sb.select<BlockSet>(s.access_token, 'block_sets', 'select=id,name,enabled,position,config,updated_at&order=position'), [st.deviceId, st.parentId])
       const [prefs] = await sb.select<{ appearance: unknown; strict: StrictSettings | null; distractions: Distractions | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null; tracking: { floatTimer?: unknown } | null }>(s.access_token, 'settings', 'select=appearance,strict,distractions,quick_blocks,day_start_minute,tracking').catch(() => [])
-      const st2: Partial<State> = { sets, setsAt: Date.now() }
+      // This computer's own Strict Mode; the last copy when it can't be read.
+      const pcs = await sb.select<StrictComputerRow>(s.access_token, 'strict_computers', 'select=device_id,strict').catch(() => st.strictPcs ?? [])
+      if (prefs) st.strict = prefs.strict ?? null
+      st.strictPcs = pcs
+      // Locked: every block it had stays and only stricter changes come in, so another device can't loosen it.
+      const before: Held = { sets: st.sets ?? [], quick: st.quick ?? [], distractions: st.distractions ?? {} }
+      const held = nextHeld(isLocked(st), st.held, before, { sets: fresh, quick: prefs ? prefs.quick_blocks ?? [] : st.quick ?? [], distractions: prefs ? prefs.distractions ?? {} : st.distractions ?? {} })
+      const sets = held?.sets ?? fresh
+      st.sets = sets
+      const st2: Partial<State> = { sets, setsAt: Date.now(), strictPcs: pcs, held }
       if (prefs) {
-        st2.quick = st.quick = prefs.quick_blocks ?? []
+        st2.quick = st.quick = held?.quick ?? prefs.quick_blocks ?? []
         st2.dayStart = prefs.day_start_minute ?? 0
       }
       if (prefs?.appearance) st2.appearance = prefs.appearance as State['appearance']
       if (prefs) st2.floatPrefs = floatPrefs(prefs.tracking?.floatTimer)
       if (prefs) st2.strict = prefs.strict ?? null
       // Only rewrite when it changed, so YouTube/Instagram tabs don't redo their work every minute.
-      if (prefs && JSON.stringify(prefs.distractions ?? {}) !== JSON.stringify(st.distractions ?? {})) st2.distractions = prefs.distractions ?? {}
+      const distractions = held?.distractions ?? prefs?.distractions ?? {}
+      if (prefs && JSON.stringify(distractions) !== JSON.stringify(st.distractions ?? {})) st2.distractions = distractions
       await save(st2)
       await enforceAll(st)
     }
@@ -833,9 +858,9 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           reelWord: /(^|\.)youtube\.com$/.test(domain) ? { one: 'Short', many: 'Shorts' } : undefined,
         })
         if (!view) return null
-        const until = (st.strict?.quickUntil ?? 0) > t ? st.strict!.quickUntil! : null
+        const until = quickUntilOf(st)
         return { site, view, running, prefs: { format: prefs.format, opacity: prefs.opacity, size: prefs.size, corner: prefs.corner, hide: prefs.hide },
-          quick: { signedIn: !!st.session, locked: strictLocked(st.strict), until, minutes: st.quickMinutes ?? 15 } }
+          quick: { signedIn: !!st.session, locked: isLocked(st), until, minutes: st.quickMinutes ?? 15 } }
       }
       case 'scrolled': {
         // A Reel or post stayed on screen 1.5 s (feedCount.ts).
@@ -896,7 +921,7 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         const st = await load()
         const s = await session(st)
         if (!s) return { error: 'Sign in first.' }
-        if (strictLocked(st.strict)) return { error: 'Strict Mode keeps it blocked.' }
+        if (isLocked(st)) return { error: 'Strict Mode keeps it blocked.' }
         try {
           const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
           const quick = removeQuick(cur?.quick_blocks, 'site', String(msg.site))
@@ -938,9 +963,9 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           syncedAt: st.syncedAt ?? null,
           syncError: st.syncError ?? null,
           appearance: st.appearance ?? null,
-          strictLocked: strictLocked(st.strict),
+          strictLocked: isLocked(st),
           // Quick Strict in the popup: a running one's end, and the last length used.
-          quickUntil: (st.strict?.quickUntil ?? 0) > Date.now() ? st.strict!.quickUntil! : null,
+          quickUntil: quickUntilOf(st),
           quickMinutes: st.quickMinutes ?? 15,
           web: sb.WEB_APP_URL,
         }
@@ -953,8 +978,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
       }
       case 'signOut': {
         await sync(true)
-        if (strictLocked((await load()).strict)) return { ok: false, error: 'Strict Mode is on' }
-        await save({ session: null, sets: [], setsAt: 0, registered: false, distractions: {} })
+        if (isLocked(await load())) return { ok: false, error: 'Strict Mode is on' }
+        await save({ session: null, sets: [], setsAt: 0, registered: false, distractions: {}, held: null, strictPcs: [] })
         return { ok: true }
       }
       case 'sync':
@@ -992,15 +1017,22 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         return { hide }
       }
       case 'quickStrict': {
-        // Quick Strict from the block page: lock Strict Mode on every computer and browser for a while.
+        // Quick Strict from the block page or the popup: lock this computer's Strict Mode for a while.
         const st = await load()
         const s = await session(st)
-        if (!s) return { error: 'Sign in to Gatekeeper first' }
+        const machine = machineOf(st)
+        if (!s || !machine) return { error: 'Sign in to Gatekeeper first' }
         const minutes = Math.min(1440, Math.max(1, Math.round(Number(msg.minutes) || 15)))
-        const strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
-        await save({ strict, quickMinutes: minutes })
-        return { until: strict?.quickUntil ?? Date.now() + minutes * 60_000 }
+        const own = await sb.rpc<StrictSettings>(s.access_token, 'pc_strict_quick', { p_device: machine, p_minutes: minutes })
+        // Hold what it blocks right now, before the next sync.
+        const now: Held = { sets: st.sets ?? [], quick: st.quick ?? [], distractions: st.distractions ?? {} }
+        const strictPcs = [...(st.strictPcs ?? []).filter((r) => r.device_id !== machine), { device_id: machine, strict: own }]
+        await save({ strictPcs, held: nextHeld(true, st.held, now, now), quickMinutes: minutes })
+        return { until: own?.quickUntil ?? Date.now() + minutes * 60_000 }
       }
+      case 'whoami':
+        // The dashboard (content.ts) asks which computer this browser is on.
+        return { machine: machineOf(await load()) }
       case 'quickPick':
         await save({ quickMinutes: Math.min(1440, Math.max(1, Math.round(Number(msg.minutes) || 15))) })
         return { ok: true }
@@ -1010,8 +1042,8 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
         // Quick Strict is offered while signed in and not already locked; a running one shows its end.
         const quick = {
           signedIn: !!st.session,
-          locked: strictLocked(st.strict),
-          until: (st.strict?.quickUntil ?? 0) > now ? st.strict!.quickUntil! : null,
+          locked: isLocked(st),
+          until: quickUntilOf(st, now),
           minutes: st.quickMinutes ?? 15,
         }
         const set = (st.sets ?? []).find((s) => s.id === msg.setId)

@@ -41,7 +41,7 @@ export function unlockLine(st: StrictSettings): string {
   }
 }
 
-/** Your computers and browsers (one Strict Mode for all of them). */
+/** A computer (with its browsers), or the old Strict Mode for every computer. */
 export function pcWords(st: StrictSettings, now = Date.now()): StrictWords {
   const state: StrictState = strictLocked(st, new Date(now)) ? 'locked' : !st.enabled ? 'off' : (st.unlockedUntil ?? 0) > now ? 'unlocked' : 'on'
   const line = quickOn(st, now) ? `Locked until ${clockAt(st.quickUntil!)}` : state === 'locked' ? unlockLine(st)
@@ -112,8 +112,18 @@ export const TYPING_CHOICES = [15, 30, 50, 100]
 export const AFTER_UNLOCK = 'After that, you can unlock for 15 or 30 minutes, or turn Strict Mode off.'
 export const PARTNER_LINE = 'You ask to unlock for 15 or 30 minutes, or to turn it off. They say yes in Gatekeeper or from their phone.'
 
-/** What your computers' Strict Mode stops, said like the phone app's "When it's on, you can't". */
-export const PC_KEEPS = [
+/**
+ * What a computer's Strict Mode stops, said like the phone app's "When it's on, you can't". Like a phone, it keeps
+ * every block it has: a change made on another device can add blocks here, never take them away.
+ */
+export const pcKeeps = (name = 'this computer') => [
+  `Let ${name} drop a rule or a profile`,
+  `Quit Gatekeeper, sign out or remove ${name}`,
+  'Change these settings',
+]
+export const PC_KEEPS = pcKeeps()
+/** What the old Strict Mode for every computer stops (the database refuses these from any device). */
+export const LEGACY_KEEPS = [
   'Turn off a profile or loosen its rules',
   'Change your categories',
   'Remove a device or sign out',
@@ -135,4 +145,4 @@ export function confirmLine(d: StrictSettings): string {
 }
 
 /** The device list's one line on what Strict Mode is. */
-export const STRICT_INTRO = 'Strict Mode keeps your blocks in place. Turning one off takes a step you choose, like a cooldown. Each phone has its own; computers and browsers share one.'
+export const STRICT_INTRO = 'Strict Mode keeps your blocks in place. Turning it off takes a step you choose, like a cooldown. Each device has its own, and a browser goes with the computer it\u2019s on.'

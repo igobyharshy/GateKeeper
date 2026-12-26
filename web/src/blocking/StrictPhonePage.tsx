@@ -3,11 +3,11 @@
 // unlocks and what it stops, and that unlocking happens on that phone. Never a dead end.
 import type { ReactNode } from 'react'
 import { Icon } from '../ui/Icon'
-import { Btn, cx } from '../ui/kit'
+import { cx } from '../ui/kit'
 import { KEEPS_TITLE, METHOD_ICONS, METHOD_NAMES, PHONE_KEEPS, STATUS_TITLES, statusLine, type StrictWords } from './strictWords'
 
-export function StrictPhonePage({ name, words, method, seen, onComputers, actions }: {
-  name: string; words: StrictWords; method?: string; seen: string; onComputers?: () => void; actions?: ReactNode
+export function StrictPhonePage({ name, words, method, seen, actions }: {
+  name: string; words: StrictWords; method?: string; seen: string; actions?: ReactNode
 }) {
   const m = method && method in METHOD_NAMES ? (method as keyof typeof METHOD_NAMES) : null
   const on = words.state === 'locked' || words.state === 'unlocked' || words.state === 'on'
@@ -49,11 +49,6 @@ export function StrictPhonePage({ name, words, method, seen, onComputers, action
 
       {actions}
 
-      {onComputers && (
-        <div className="sx-act">
-          <Btn kind="tonal" icon="pc" onClick={onComputers}>Strict Mode for computers and browsers</Btn>
-        </div>
-      )}
     </div>
   )
 }
