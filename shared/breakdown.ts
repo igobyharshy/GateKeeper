@@ -130,10 +130,18 @@ class Bag {
   }
 }
 
+/** Time per label seen for each child, so a video or post is named by what it showed longest. */
+const labelTime = new WeakMap<BNode, Map<string, number>>()
+
 function addChild(parent: BNode, key: string, label: string, seconds: number, extra: Partial<BNode> = {}): BNode {
   let c = parent.children.find((x) => x.key === key)
   if (!c) parent.children.push((c = { key, label, seconds: 0, children: [], ...extra }))
   c.seconds += seconds
+  // A page's first second can still show the previous page's title (the address changes first).
+  let m = labelTime.get(c)
+  if (!m) labelTime.set(c, (m = new Map()))
+  m.set(label, (m.get(label) ?? 0) + seconds)
+  if (label !== c.label && m.get(label)! > (m.get(c.label) ?? 0)) c.label = label
   return c
 }
 

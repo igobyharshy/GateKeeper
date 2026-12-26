@@ -249,7 +249,9 @@ async function retrack(st: State, now = Date.now()) {
   const heard = st.audibleAt?.tabId === tab.id && now - st.audibleAt.at < QUIET_GAP_MS
   if (st.idle && !tab.audible && !heard) return
   const title = tab.title ?? ''
-  const stale = !!seg && seg.tabId === tab.id && seg.url !== tab.url && seg.domain === domainOf(tab.url) && !!title && seg.title === title
+  // Any address change inside one site: the title shown can still be the previous page's (often
+  // the page before last, so it can't be told by comparing titles).
+  const stale = !!seg && seg.tabId === tab.id && seg.url !== tab.url && seg.domain === domainOf(tab.url)
   st.seg = { tabId: tab.id, url: tab.url, domain: domainOf(tab.url), title, start: now, beat: now, ...(stale ? { stale } : {}) }
   // Opens a day: coming to one of a profile's sites after more than a minute away is an open.
   if (st.sets?.length) {
@@ -286,9 +288,13 @@ async function frontTab(): Promise<any | null> {
   }
 }
 
+const STALE_TITLE_MS = 5000
+
 /** A segment still showing the previous page's title takes the page's own title when it arrives. */
 function takeTitle(seg: Seg, url: string | undefined, title: string | undefined): boolean {
   if (!seg.stale || url !== seg.url || !title || title === seg.title) return false
+  // Only in the first moments after the address changed; later a new title is a real change.
+  if (Date.now() - seg.start > STALE_TITLE_MS) { delete seg.stale; return false }
   seg.title = title
   delete seg.stale
   return true

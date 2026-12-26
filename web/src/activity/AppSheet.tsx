@@ -141,14 +141,14 @@ function Headline({ it, a }: { it: Item; a: AppData }) {
   )
 }
 
-/** Three filled tiles: an average session, the longest, and when you mostly use it. */
+/** Three filled tiles: an average session, the longest (this period), and when you usually use it most (last 30 days). */
 export function Tiles({ a }: { a: AppData }) {
   const lengths = a.sessions.map((x) => (x.e - x.s) / 1000)
   const n = lengths.length
   const tiles: [string, string][] = [
     ['Average session', n ? fmtDuration(lengths.reduce((x, y) => x + y, 0) / n) : '–'],
     ['Longest session', n ? fmtDuration(Math.max(...lengths)) : '–'],
-    ['Peak hours', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+    ['Usually busiest', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
   ]
   return <dl className="apd-tiles">{tiles.map(([k, v]) => <div key={k} className="apd-tile"><dt>{k}</dt><dd className="t-num">{v}</dd></div>)}</dl>
 }

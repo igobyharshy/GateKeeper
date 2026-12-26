@@ -6,7 +6,7 @@ import { SaveError } from '../settings/parts'
 import { useStore } from '../store'
 import { StrictBanner, useLock } from '../strict'
 import { supabase } from '../supabase'
-import { addKey, dayData, todayKey, useDays } from '../data'
+import { addKey, periodOf, todayKey, useActivity } from '../data'
 import type { Category } from '../../../shared/model'
 import { sameRule, type Rule } from '../../../shared/rules'
 import { bandOf, categorize, fmtDuration, indexCategories, isPhoneBrowser, pathOf, ratingOf, subjectOf, UNCATEGORIZED, type ChannelTime, type Item } from '../../../shared/stats'
@@ -34,10 +34,11 @@ export default function Categories() {
   const editorKey = (useLocation().state as { editorKey?: string } | null)?.editorKey
   const { categories, catIndex, settings, deviceMap, loaded } = useStore()
   const today = todayKey(settings?.day_start_minute ?? 0)
-  const { days, loading: usageLoading } = useDays(addKey(today, -6), addKey(today, 1))
+  // The dashboard's own numbers for the last 7 days: every minute counted once (phone and PC at once, a tab and its window).
+  const { days, loading: usageLoading } = useActivity(addKey(today, -6), addKey(today, 1))
   const usagePending = !loaded || (usageLoading && !days.length)
   // Last 7 days of apps and sites, to preview what a category catches.
-  const week = useMemo(() => dayData(today, days.flatMap((d) => d.rows), catIndex, deviceMap), [days, catIndex, deviceMap, today])
+  const week = useMemo(() => periodOf(days, today, catIndex, deviceMap), [days, catIndex, deviceMap, today])
   const selected = id ?? (categories[0]?.id || UNCATEGORIZED)
   const { locked } = useLock()
   const whereTest = useWhereTest()
