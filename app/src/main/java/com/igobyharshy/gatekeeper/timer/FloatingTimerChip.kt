@@ -14,6 +14,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -47,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -88,7 +88,8 @@ enum class CountIcon { REELS, POSTS }
 data class CountFace(val number: String, val word: String, val icon: CountIcon, val fraction: Float?, val warning: Boolean = false)
 
 /** The pills' own dark glass: they sit over any app, in either theme, so they don't follow the theme. */
-private val PillColor = Color(0xFF16161A)
+private val PillColor = Color(0xFF1E1E23)
+private val PillEdge = Color(0x33FFFFFF)
 private val PillText = Color(0xFFF4F2F7)
 private val PillTextSoft = Color(0xFFB9B6C2)
 /** Past the allowance: a red light enough to read on the dark pill (5.6:1). */
@@ -183,9 +184,10 @@ private fun Pill(icon: ImageVector, tint: Color, scale: Float, content: @Composa
     Row(
         Modifier
             .heightIn(min = h)
-            .shadow(6.dp, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(CircleShape)
             .background(PillColor)
+            // A light hairline keeps the pill apart from dark Reels and dark apps (a shadow vanishes there).
+            .border(1.dp, PillEdge, CircleShape)
             .padding(start = 6.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -205,7 +207,8 @@ private fun figures(scale: Float) = TextStyle(
 
 @Composable
 private fun TimerPill(t: TimerFace, scale: Float) {
-    val tint by animateColorAsState(FlowColors.at(t.fraction), tween(600), label = "flow")
+    // Past the end, a light red: full red on the dark pill is too dim to read.
+    val tint by animateColorAsState(if (t.over || t.fraction >= 1f) OverText else FlowColors.at(t.fraction), tween(600), label = "flow")
     Pill(Icons.Rounded.Timer, tint, scale) {
         Text(t.text, color = if (t.over) OverText else PillText, maxLines = 1, overflow = TextOverflow.Clip, style = figures(scale))
     }
@@ -215,6 +218,7 @@ private fun TimerPill(t: TimerFace, scale: Float) {
 private fun CountPill(c: CountFace, scale: Float) {
     val target = when {
         c.warning -> FlowColors.amber
+        c.fraction != null && c.fraction >= 1f -> OverText
         c.fraction != null -> FlowColors.at(c.fraction)
         // No limit: the Reels colour, the same blue-violet as Gatekeeper's own accent, readable on the dark pill.
         else -> ReelsTint
