@@ -63,13 +63,41 @@ class Counts private constructor(private val context: Context) {
 
     /** One look at [pkg]'s screen ([s] null: nothing counts there). Worker thread. */
     fun observe(pkg: String, app: InApp.App, s: Sighting?, now: Long) {
-        val added = synchronized(this) { s?.let { current().observe(pkg, it) } ?: 0 }
+        val got = synchronized(this) { s?.let { current().observe(pkg, it, now) } ?: emptyList() }
+        log(pkg, now, got)
+        val added = got.size
         val next = Here(pkg, app, s?.kind, s?.section, now)
         val prev = here
         here = next
         if (added > 0) synchronized(this) { dirty = true; if (now - savedAt > SAVE_MS) save(now) }
         if (added > 0 || prev == null || prev.pkg != next.pkg || prev.kind != next.kind || prev.section != next.section) onChange?.invoke()
     }
+
+    /**
+     * What has now stayed on screen long enough counts (Build 53). Worker thread, a moment after a
+     * look; returns when to settle again, or null.
+     */
+    fun settle(now: Long): Long? {
+        val pkg: String?
+        val got: List<Counted>
+        val next: Long?
+        synchronized(this) { val b = current(); pkg = b.pendingPkg(); got = b.settle(now); next = b.nextSettle() }
+        log(pkg ?: return next, now, got)
+        if (got.isNotEmpty()) { synchronized(this) { dirty = true; if (now - savedAt > SAVE_MS) save(now) }; onChange?.invoke() }
+        return next
+    }
+
+    /** When something on screen will have stayed long enough to count, or null. */
+    @Synchronized fun nextSettleAt(): Long? = book.nextSettle()
+
+    /** Kept for the dashboard, while "Inside apps" tracking is on. */
+    private fun log(pkg: String, now: Long, got: List<Counted>) {
+        if (got.isEmpty() || !trackInApps()) return
+        val l = SeenLog.get(context)
+        got.forEach { l.add(pkg, now, it) }
+    }
+
+    private fun trackInApps() = runCatching { com.igobyharshy.gatekeeper.cloud.CloudStore(context).trackInApps }.getOrDefault(false)
 
     /**
      * An app no reader understands is in front (Build 47): its scrolls count ([swipe]); the chip
@@ -96,6 +124,8 @@ class Counts private constructor(private val context: Context) {
     /** One Reel swiped to in [pkg]. Main thread. */
     fun reel(pkg: String, now: Long) {
         synchronized(this) { current().reel(pkg); dirty = true; if (now - savedAt > SAVE_MS) save(now) }
+        // A Reel counted by the swipe: nothing on screen names it.
+        log(pkg, now, listOf(Counted(CountKind.REELS, "reels", null, null)))
         onChange?.invoke()
     }
 
@@ -113,6 +143,7 @@ class Counts private constructor(private val context: Context) {
 
     /** An app that isn't counted is in front: the chip stops showing a count. */
     fun away(now: Long) {
+        synchronized(this) { book.leave() }
         if (here == null) return
         here = null
         onChange?.invoke()
@@ -128,7 +159,7 @@ class Counts private constructor(private val context: Context) {
         dirty = false; savedAt = now
     }
 
-    @Synchronized fun flush() { if (dirty) save(System.currentTimeMillis()) }
+    @Synchronized fun flush() { if (dirty) save(System.currentTimeMillis()); runCatching { SeenLog.get(context).flush() } }
 
     /** For Settings → This phone → Reels and posts: today's counts per app, and the settings. */
     @Synchronized fun toJson(labels: (String) -> String): String {

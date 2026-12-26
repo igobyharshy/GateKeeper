@@ -24,6 +24,19 @@ import org.robolectric.annotation.Config
 private fun v(text: String?, top: Float, id: String? = null, desc: String? = null) =
     ViewInfo(id, text, desc, top, top + 0.03f, 0.05f, false, "TextView")
 
+private class ScreenOf(override val pkg: String, private val v: List<ViewInfo>) : com.igobyharshy.gatekeeper.engine.Screen {
+    override val className: String? = null
+    override val eventTexts: List<String> = emptyList()
+    override val windowChange = false
+    override fun url(): String? = null
+    override fun title(): String? = null
+    override fun containsText(phrase: String) = false
+    override fun hasViewId(fullId: String) = false
+    override fun isTabSelected(label: String) = false
+    override fun entityHeader(): String? = null
+    override fun views() = v
+}
+
 /** Reels and posts (17 Dec 2026): what counts on a screen, the day's book, and the limits. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -64,8 +77,48 @@ class CountingTest {
         val s = CountReader.read(InApp.App.REDDIT, InApp.Moment("home"), screen)!!
         assertEquals(CountKind.POSTS, s.kind)
         assertEquals(2, s.items.size)
-        // An opened post's own page counts nothing.
-        assertNull(CountReader.read(InApp.App.REDDIT, InApp.Moment("post"), screen))
+        // An opened post is the same post the feed counted (by its title), so it counts once.
+        val opened = CountReader.read(InApp.App.REDDIT, InApp.Moment("post", "r/x", "A first post title here"), emptyList())!!
+        assertEquals(listOf(s.items.first()), opened.items)
+    }
+
+    @Test fun reddit_2026_feed_counts_described_posts_with_their_communities_but_not_ads() {
+        val screen = listOf(
+            v(null, 0.06f, "home_screen_surface"), v(null, 0.06f, "feed_lazy_column"),
+            v(null, 0.06f, desc = "From TwentiesIndia, Posted 7 hours ago, How do people break up after years, 240 upvotes, 465 comments"),
+            v(null, 0.32f, desc = "From some_brand, Promoted post, Buy our thing now, "),
+            v(null, 0.76f, desc = "From IndianGaming, Posted 5 hours ago, What happened to gaming, 16 upvotes, 4 comments"),
+        )
+        val m = InApp.read(InApp.App.REDDIT, ScreenOf(reddit, screen))!!
+        assertEquals(InApp.Moment("home", "r/TwentiesIndia", "How do people break up after years"), m)
+        val s = CountReader.read(InApp.App.REDDIT, m, screen)!!
+        assertEquals(CountKind.POSTS, s.kind)
+        assertEquals(2, s.items.size)
+        assertEquals("r/IndianGaming", s.about[s.items[1]]?.who)
+        assertEquals("What happened to gaming", s.about[s.items[1]]?.title)
+    }
+
+    @Test fun reddit_full_screen_viewer_counts_a_picture_as_a_post_and_names_its_community() {
+        val screen = listOf(
+            v(null, 0f, "fbp_screen"), v(null, 0f, "content_video_view", desc = "Image, overlays visible"),
+            v(null, 0.07f, desc = "r slash KollyGossips"), v(null, 0.82f, desc = "Post title, A thing happened to a friend"),
+        )
+        val m = InApp.read(InApp.App.REDDIT, ScreenOf(reddit, screen))!!
+        assertEquals(InApp.Moment("post", "r/KollyGossips", "A thing happened to a friend"), m)
+        assertEquals(CountKind.POSTS, CountReader.read(InApp.App.REDDIT, m, screen)!!.kind)
+    }
+
+    @Test fun reddit_pages_that_show_nothing_are_named_by_what_was_tapped() {
+        com.igobyharshy.gatekeeper.engine.RedditNav.home()
+        val community = listOf(v(null, 0.92f, "bottom_nav"), v("Home", 0.96f, "bottom_nav_button_label"))
+        assertEquals("other", InApp.read(InApp.App.REDDIT, ScreenOf(reddit, community))!!.section)
+        com.igobyharshy.gatekeeper.engine.RedditNav.tap(InApp.redditTap("r/GTA")!!)
+        assertEquals(InApp.Moment("community", "r/GTA"), InApp.read(InApp.App.REDDIT, ScreenOf(reddit, community)))
+        com.igobyharshy.gatekeeper.engine.RedditNav.tap(InApp.redditTap("From GTA, Posted 2 hours ago, Trailer 3 is out, 5 upvotes, 1 comment")!!)
+        assertEquals(InApp.Moment("post", "r/GTA", "Trailer 3 is out"), InApp.read(InApp.App.REDDIT, ScreenOf(reddit, listOf(v(null, 0f, "box_content")))))
+        // From search results.
+        assertEquals("r/GTA6PCRecomp", InApp.redditTap("WHEN SHOULD I INSTALL GTA 6, Posted in r/GTA6PCRecomp 4 days ago, 5 upvotes")!!.community)
+        com.igobyharshy.gatekeeper.engine.RedditNav.home()
     }
 
     @Test fun reddit_without_ids_falls_back_to_names_and_titles() {
@@ -111,60 +164,94 @@ class CountingTest {
 
     // The book ------------------------------------------------------------------------------------
 
+    private var clock = 1_000_000L
+
+    /** A look at the screen that stays long enough to count (Build 53: [CountBook.DWELL_MS]). */
+    private fun CountBook.see(pkg: String, s: Sighting): Int {
+        clock += 60_000
+        return observe(pkg, s, clock).size + observe(pkg, s, clock + CountBook.DWELL_MS).size
+    }
+
     private fun posts(vararg items: String, exact: Boolean = true) = Sighting(CountKind.POSTS, items.toList(), exact, "home")
 
     @Test fun each_post_counts_once_even_when_scrolled_back_to() {
         val b = book()
-        assertEquals(2, b.observe(reddit, posts("t3_a", "t3_b")))
-        assertEquals(1, b.observe(reddit, posts("t3_b", "t3_c")))
-        assertEquals(0, b.observe(reddit, posts("t3_a")))
+        assertEquals(2, b.see(reddit, posts("t3_a", "t3_b")))
+        assertEquals(1, b.see(reddit, posts("t3_b", "t3_c")))
+        assertEquals(0, b.see(reddit, posts("t3_a")))
         assertEquals(3, b.count(reddit, CountKind.POSTS))
         assertEquals(0, b.count(reddit, CountKind.REELS))
     }
 
     @Test fun a_post_seen_before_its_text_is_one_post() {
         val b = book()
-        b.observe(x, posts("@a|", exact = false))
-        b.observe(x, posts("@a|hello there", exact = false))
-        b.observe(x, posts("@a|hello there", "@b|", exact = false))
+        b.see(x, posts("@a|", exact = false))
+        b.see(x, posts("@a|hello there", exact = false))
+        b.see(x, posts("@a|hello there", "@b|", exact = false))
         assertEquals(2, b.count(x, CountKind.POSTS))
     }
 
     @Test fun apps_and_kinds_are_counted_apart_and_together() {
         val b = book()
-        b.observe(ig, Sighting(CountKind.REELS, listOf("a|1", "b|2"), false, "reels"))
-        b.observe(reddit, Sighting(CountKind.REELS, listOf("t3_v"), true, "video"))
+        b.see(ig, Sighting(CountKind.REELS, listOf("a|1", "b|2"), false, "reels"))
+        b.see(reddit, Sighting(CountKind.REELS, listOf("t3_v"), true, "video"))
         assertEquals(3, b.count(listOf(ig, reddit), CountKind.REELS))
         assertEquals(2, b.count(listOf(ig, ig), CountKind.REELS))
     }
 
     @Test fun a_new_day_starts_from_zero() {
         val b = book()
-        b.observe(reddit, posts("t3_a"))
+        b.see(reddit, posts("t3_a"))
         b.rollTo("2026-12-18", 7L)
         assertEquals(0, b.count(reddit, CountKind.POSTS))
-        assertEquals(1, b.observe(reddit, posts("t3_a")))
+        assertEquals(1, b.see(reddit, posts("t3_a")))
     }
 
     @Test fun feeds_that_never_read_anything_are_not_counted_and_say_so() {
         val b = book()
-        repeat(CountBook.MISSES_BEFORE_UNAVAILABLE) { b.observe(reddit, posts()) }
+        repeat(CountBook.MISSES_BEFORE_UNAVAILABLE) { b.see(reddit, posts()) }
         assertTrue(b.unavailable(reddit))
-        b.observe(reddit, posts("t3_a"))
+        b.see(reddit, posts("t3_a"))
         assertFalse(b.unavailable(reddit))
     }
 
     @Test fun the_book_is_kept_without_any_text_and_read_back() {
         val b = book()
-        b.observe(x, posts("@a|secret words", exact = false))
+        b.see(x, posts("@a|secret words", exact = false))
         val json = b.toJson()
         assertFalse(json.contains("secret"))
         assertFalse(json.contains("@a"))
         val back = CountBook.fromJson(json, "2026-12-17", 1L)
         assertEquals(1, back.count(x, CountKind.POSTS))
-        assertEquals(0, back.observe(x, posts("@a|secret words", exact = false)))
+        assertEquals(0, back.see(x, posts("@a|secret words", exact = false)))
         // Yesterday's book is not today's.
         assertEquals(0, CountBook.fromJson(json, "2026-12-18", 1L).count(x, CountKind.POSTS))
+    }
+
+    @Test fun a_post_counts_only_once_it_has_stayed_on_screen() {
+        val b = book()
+        // Scrolled past fast: a and b leave the screen before 1.5 s.
+        assertEquals(0, b.observe(reddit, posts("t3_a", "t3_b"), 0).size)
+        assertEquals(0, b.observe(reddit, posts("t3_b", "t3_c"), 600).size)
+        assertEquals(0, b.observe(reddit, posts("t3_c", "t3_d"), 1_200).size)
+        // Stopped there: nothing changes on screen, so the counter is asked again.
+        assertEquals(2_100L, b.nextSettle())
+        assertEquals(1, b.settle(2_100).size) // t3_c, on screen since 600 ms
+        assertEquals(1, b.settle(2_700).size) // t3_d
+        assertEquals(2, b.count(reddit, CountKind.POSTS))
+        assertNull(b.nextSettle())
+        // Leaving the app drops what hadn't stayed.
+        b.observe(reddit, posts("t3_e"), 3_000)
+        b.leave()
+        assertEquals(0, b.settle(9_000).size)
+    }
+
+    @Test fun what_counted_says_whose_it_was() {
+        val b = book()
+        val s = Sighting(CountKind.REELS, listOf("a|1"), false, "reels", mapOf("a|1" to com.igobyharshy.gatekeeper.count.About("Ana", "One")))
+        b.observe(ig, s, 0)
+        val got = b.observe(ig, s, 1_500)
+        assertEquals(listOf(com.igobyharshy.gatekeeper.count.Counted(CountKind.REELS, "reels", "Ana", "One")), got)
     }
 
     // Limits and the counter's words --------------------------------------------------------------
