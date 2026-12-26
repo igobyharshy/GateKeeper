@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
@@ -133,7 +134,22 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         syncer.post(syncNow)
         // Strict Mode a partner unlocks (Build 35).
         syncer.postDelayed(partnerTick, 20_000)
+        syncer.postDelayed(usageTick, USAGE_SYNC_MS)
         worker.postDelayed(limitTick, LIMIT_TICK_MS)
+    }
+
+    /**
+     * Every 2 minutes while the screen is on, and once when it goes off (Build 54): this phone's time,
+     * Reels and posts reach the dashboard on every device without opening Gatekeeper.
+     */
+    private var screenWasOn = true
+    private val usageTick: Runnable = object : Runnable {
+        override fun run() {
+            val on = runCatching { getSystemService(android.os.PowerManager::class.java)?.isInteractive != false }.getOrDefault(true)
+            if (on || screenWasOn) runCatching { kotlinx.coroutines.runBlocking { UsageSync.sync(this@GatekeeperAccessibilityService) } }
+            screenWasOn = on
+            syncer.postDelayed(this, USAGE_SYNC_MS)
+        }
     }
 
     /**
@@ -281,6 +297,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
+        syncer.removeCallbacks(usageTick)
         worker.removeCallbacks(limitTick)
         syncThread.quitSafely()
         thread.quitSafely()
@@ -728,6 +745,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L
         private const val SYNC_MS = 10 * 60_000L
+        private const val USAGE_SYNC_MS = 2 * 60_000L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MAX_TEXTS = 40
         /** The "profile" of this phone's quick blocks and scroll limits, in block stats. */
