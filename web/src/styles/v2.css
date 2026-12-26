@@ -300,6 +300,8 @@ html.tree-dragging, html.tree-dragging * { cursor: grabbing !important; user-sel
 .pop-wrap > .range-pop { right: auto; left: 0; min-width: 300px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
 .range-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .range-dates .time-input { width: 100%; }
+/* Build 52: the hours of each day a custom range counts. */
+.range-hours { display: flex; flex-direction: column; gap: var(--space-2); }
 .daynav { gap: 0; }
 
 .tl2-zoom { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 12px; align-items: center; margin-top: 2px; }
