@@ -1,16 +1,19 @@
-// Strict Mode for computers and browsers: the banner on protected pages, the unlock flow, and its settings.
-// The database enforces it (strict_* functions and guards), so this UI only explains and asks.
+// Strict Mode on computers: the banner on protected pages, the unlock flow, each computer's settings, and the
+// one list of every device. Each computer has its own (strict_computers, pc_strict_* functions; a browser goes
+// with the computer it is on), like each phone. The old account-wide one (settings.strict, strict_* functions)
+// still shows and unlocks here while it is on. The database checks every change, so this UI only explains and asks.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { DEFAULT_STRICT, strictLine, strictLocked, type Device, type StrictMethod, type StrictSettings } from '../../shared/model'
 import { useStore } from './store'
+import { useThisComputer } from './thisComputer'
 import { supabase } from './supabase'
 import { Icon, type IconName } from './ui/Icon'
 import { Btn, Dialog, Field, Pane, Select, Skeleton, TopBar, cx, lastCount, rememberCount, tabKeys, useBack, useNarrow } from './ui/kit'
 import { inPhoneApp, openPhone, usePhoneInfo } from './phone'
 import { LOCK_WHY, lockedBy, otherLockLine, otherLockedPhones, type LockedBy } from './strictLock'
 import { AskStep } from './asks'
-import { AFTER_UNLOCK, METHODS, PARTNER_LINE, PC_KEEPS, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO } from './blocking/strictWords'
+import { AFTER_UNLOCK, LEGACY_KEEPS, METHODS, PARTNER_LINE, pcKeeps, TYPING_CHOICES, WAIT_CHOICES, confirmLine, pcWords, phoneWords, quickOn, statusLine, unlockLine, STRICT_INTRO, type StrictWords } from './blocking/strictWords'
 import { PhoneStrictActions, PhoneStrictPane } from './blocking/PhoneStrictControls'
 import { StrictComputers, dayList } from './blocking/StrictComputers'
 import { FormRow, RadioRow, RadioRows } from './blocking/DeskForm'
@@ -31,17 +34,21 @@ export function clock12(minutes: number): string {
 }
 
 
-/** Current Strict Mode, re-checked every 15 s so "Unlocked · 3 min left" stays true. */
-export function useStrict() {
-  const { settings, patchSettings, reload } = useStore()
+/** Whose Strict Mode: one computer (its device id), or 'account', the old one for every computer. */
+export type StrictTarget = 'account' | string
+
+/** A Strict Mode, re-checked every 15 s so "Unlocked · 3 min left" stays true. Default: the old one for every computer. */
+export function useStrict(target: StrictTarget = 'account') {
+  const { settings, strictPcs, patchSettings, patchStrictPc, reload } = useStore()
   const [, tick] = useState(0)
   useEffect(() => {
     const t = window.setInterval(() => tick((x) => x + 1), 15_000)
     return () => window.clearInterval(t)
   }, [])
-  const st: StrictSettings = { ...DEFAULT_STRICT, ...(settings?.strict ?? {}) }
+  const raw = target === 'account' ? settings?.strict : strictPcs.find((r) => r.device_id === target)?.strict
+  const st: StrictSettings = { ...DEFAULT_STRICT, ...(raw ?? {}) }
   const locked = strictLocked(st)
-  const apply = useCallback((s: StrictSettings) => patchSettings({ strict: s }), [patchSettings])
+  const apply = useCallback((s: StrictSettings) => (target === 'account' ? patchSettings({ strict: s }) : patchStrictPc({ device_id: target, strict: s })), [target, patchSettings, patchStrictPc])
   return { st, locked, line: strictLine(st), apply, reload }
 }
 
@@ -51,23 +58,44 @@ async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   return data as T
 }
 
+/** The server functions for one Strict Mode: a computer's (pc_strict_*) or the old account-wide one (strict_*). */
+export function strictCalls(target: StrictTarget) {
+  const pc = target !== 'account'
+  const call = <T,>(fn: string, args: Record<string, unknown> = {}) => (pc ? rpc<T>(`pc_${fn}`, { p_device: target, ...args }) : rpc<T>(fn, args))
+  return {
+    set: (p: Record<string, unknown>) => call<StrictSettings>('strict_set', { p }),
+    quick: (minutes: number) => call<StrictSettings>('strict_quick', { p_minutes: minutes }),
+    begin: () => call<number>('strict_begin_unlock', { p_action: 'unlock' }),
+    verify: (pin?: string) => call<number>('strict_unlock_verify', pin != null ? { p_pin: pin } : {}),
+    choose: (choice: 'unlock' | 'off', minutes?: number) => call<StrictSettings>('strict_unlock_choose', { p_choice: choice, ...(minutes ? { p_minutes: minutes } : {}) }),
+    cancel: () => call<void>('strict_cancel_unlock'),
+    lockNow: () => call<void>('strict_lock_now'),
+    /** What a partner is asked to unlock. */
+    askTarget: pc ? target : 'computers',
+  }
+}
+
 /**
- * Is Strict Mode locked on the device I'm using right now? Every control that loosens protection asks this
- * (never useStrict().locked, which only knows the computers' lock). In the phone app: this phone's own lock
- * (from the app, refreshed every 15 s, when the app comes to the front and after an unlock) or the
- * computers' (the database refuses those writes anyway). On a computer or in a browser: the computers' lock.
+ * Is Strict Mode locked on the device I'm using right now? Every control that loosens protection asks this.
+ * In the phone app: this phone's own lock (from the app, refreshed every 15 s, when the app comes to the front
+ * and after an unlock). In the Windows app, or a browser with the extension: this computer's own lock. And
+ * anywhere, the old one for every computer while it is on (the database refuses those writes anyway).
  */
 export function useLock() {
   const { locked: account } = useStrict()
+  const here = useThisComputer()
+  const { locked: computer } = useStrict(here ?? 'account')
   const info = usePhoneInfo()
-  const by: LockedBy = lockedBy({ account, inPhoneApp: inPhoneApp(), phone: info?.strict })
-  return { locked: by !== null, by, why: LOCK_WHY }
+  const by: LockedBy = lockedBy({ account, inPhoneApp: inPhoneApp(), phone: info?.strict, computer: !!here && computer })
+  return { locked: by !== null, by, why: LOCK_WHY, computer: here }
 }
 
 /** Shown on pages Strict Mode protects. [lockedLine] says what's allowed here while locked (default: adding, not removing). */
 export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lockedLine?: string } = {}) {
-  const { st, locked, line, apply } = useStrict()
-  const { by } = useLock()
+  const { by, computer } = useLock()
+  // This computer's own lock first; otherwise the old one for every computer.
+  const target: StrictTarget = by === 'computer' && computer ? computer : 'account'
+  const { st, locked, line, apply } = useStrict(target)
   const [open, setOpen] = useState(false)
   const nav = useNavigate()
   const temp = !locked && (st.unlockedUntil ?? 0) > Date.now()
@@ -96,9 +124,9 @@ export function StrictBanner({ lockedLine = 'You can add, not remove.' }: { lock
         </div>
         {locked && st.method !== 'timer' && !quickOn(st) && <Btn icon="lockOpen" onClick={() => setOpen(true)}>Unlock</Btn>}
         {locked && (st.method === 'timer' || quickOn(st)) && <Btn kind="text" onClick={() => nav(STRICT_PATH)}>Details</Btn>}
-        {temp && <Btn kind="text" onClick={async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
+        {temp && <Btn kind="text" onClick={async () => { await strictCalls(target).lockNow(); apply({ ...st, unlockedUntil: undefined }) }}>Lock now</Btn>}
       </div>
-      {open && <UnlockFlow st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
+      {open && <UnlockFlow target={target} st={st} onClose={() => setOpen(false)} onDone={(s) => { apply(s); setOpen(false) }} />}
     </>
   )
 }
@@ -122,33 +150,34 @@ export const STRICT_PATH = '/blocking/strict'
  * Unlocking: pass the method first (wait, PIN or typing), then choose what to do with it:
  * unlock for 15 or 30 minutes, or turn Strict Mode off. Nothing is decided before the wait.
  */
-export function UnlockFlow({ st, onClose, onDone }: { st: StrictSettings; onClose: () => void; onDone: (s: StrictSettings) => void }) {
+export function UnlockFlow({ target = 'account', name, st, onClose, onDone }: { target?: StrictTarget; name?: string; st: StrictSettings; onClose: () => void; onDone: (s: StrictSettings) => void }) {
   const { reload } = useStore()
   const [passed, setPassed] = useState(false)
-  const cancel = useCallback(() => { rpc('strict_cancel_unlock').catch(() => {}); onClose() }, [onClose])
+  const calls = useMemo(() => strictCalls(target), [target])
+  const cancel = useCallback(() => { calls.cancel().catch(() => {}); onClose() }, [calls, onClose])
   const verify = async (pin?: string) => {
-    await rpc('strict_unlock_verify', pin != null ? { p_pin: pin } : {})
+    await calls.verify(pin)
     setPassed(true)
   }
   // A partner decides (Build 35): ask, then it unlocks when they allow it.
-  if (st.method === 'partner') return <AskStep target="computers" onClose={onClose} onDone={async () => { await reload(); onClose() }} />
-  if (passed) return <ChooseStep onDone={onDone} onClose={cancel} />
-  const title = 'Unlock Strict Mode'
-  if (st.method === 'pin') return <PinStep title={title} onPass={verify} onClose={cancel} />
-  if (st.method === 'typing') return <TypingStep title={title} count={st.typingWords ?? 30} onPass={verify} onClose={cancel} />
-  return <CooldownStep title={title} minutes={st.cooldownMinutes ?? 15} onPass={verify} onClose={cancel} />
+  if (st.method === 'partner') return <AskStep target={calls.askTarget} onClose={onClose} onDone={async () => { await reload(); onClose() }} />
+  if (passed) return <ChooseStep choose={calls.choose} onDone={onDone} onClose={cancel} />
+  const title = name ? `Unlock ${name}` : 'Unlock Strict Mode'
+  if (st.method === 'pin') return <PinStep title={title} begin={calls.begin} onPass={verify} onClose={cancel} />
+  if (st.method === 'typing') return <TypingStep title={title} begin={calls.begin} count={st.typingWords ?? 30} onPass={verify} onClose={cancel} />
+  return <CooldownStep title={title} begin={calls.begin} minutes={st.cooldownMinutes ?? 15} onPass={verify} onClose={cancel} />
 }
 
 const UNLOCK_CHOICES = [15, 30]
 
 /** After the wait: how long to unlock, or off for good. */
-function ChooseStep({ onDone, onClose }: { onDone: (s: StrictSettings) => void; onClose: () => void }) {
+function ChooseStep({ choose: send, onDone, onClose }: { choose: ReturnType<typeof strictCalls>['choose']; onDone: (s: StrictSettings) => void; onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const choose = async (choice: 'unlock' | 'off', minutes?: number) => {
     setBusy(true)
     try {
-      onDone(await rpc<StrictSettings>('strict_unlock_choose', { p_choice: choice, ...(minutes ? { p_minutes: minutes } : {}) }))
+      onDone(await send(choice, minutes))
     } catch (e: any) {
       setErr(String(e.message ?? e))
       setBusy(false)
@@ -189,13 +218,13 @@ function ChooseStep({ onDone, onClose }: { onDone: (s: StrictSettings) => void; 
   )
 }
 
-function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minutes: number; onPass: () => Promise<void>; onClose: () => void }) {
+function CooldownStep({ title, begin, minutes, onPass, onClose }: { title: string; begin: () => Promise<number>; minutes: number; onPass: () => Promise<void>; onClose: () => void }) {
   const [readyAt, setReadyAt] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
-    rpc<number>('strict_begin_unlock', { p_action: 'unlock' }).then((r) => setReadyAt(Number(r)), (e) => setErr(String(e.message ?? e)))
-  }, [])
+    begin().then((r) => setReadyAt(Number(r)), (e) => setErr(String(e.message ?? e)))
+  }, [begin])
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 250)
     // Leaving the page cancels, like the phone's cooldown.
@@ -249,12 +278,12 @@ function CooldownStep({ title, minutes, onPass, onClose }: { title: string; minu
   )
 }
 
-function PinStep({ title, onPass, onClose }: { title: string; onPass: (pin: string) => Promise<void>; onClose: () => void }) {
+function PinStep({ title, begin, onPass, onClose }: { title: string; begin: () => Promise<number>; onPass: (pin: string) => Promise<void>; onClose: () => void }) {
   const [pin, setPin] = useState('')
   const [bad, setBad] = useState(false)
   const check = async () => {
     try {
-      await rpc('strict_begin_unlock', { p_action: 'unlock' })
+      await begin()
       await onPass(pin)
     } catch {
       setBad(true)
@@ -278,12 +307,12 @@ const WORDS = (
   'jungle kitten little market narrow object pepper rescue sudden throne useful valley wonder steady'
 ).split(' ')
 
-function TypingStep({ title, count, onPass, onClose }: { title: string; count: number; onPass: () => Promise<void>; onClose: () => void }) {
+function TypingStep({ title, begin, count, onPass, onClose }: { title: string; begin: () => Promise<number>; count: number; onPass: () => Promise<void>; onClose: () => void }) {
   const words = useMemo(() => Array.from({ length: count }, () => WORDS[Math.floor(Math.random() * WORDS.length)]), [count])
   const target = words.join(' ')
   const [text, setText] = useState('')
   const [error, setError] = useState<string | null>(null)
-  useEffect(() => { rpc('strict_begin_unlock', { p_action: 'unlock' }).catch(() => {}) }, [])
+  useEffect(() => { begin().catch(() => {}) }, [begin])
   let okUpTo = 0
   while (okUpTo < text.length && text[okUpTo] === target[okUpTo]) okUpTo++
   const done = text === target
@@ -303,12 +332,13 @@ function TypingStep({ title, count, onPass, onClose }: { title: string; count: n
 
 
 /**
- * Strict Mode for computers and browsers, as an editable draft: every choice saves by itself
- * (there is no Save button to forget, and nothing to unlock with the wrong value). Shared by the
- * desktop's settings pane and the phone's page.
+ * One computer's Strict Mode (or the old one for every computer), as an editable draft: every choice saves
+ * by itself (there is no Save button to forget, and nothing to unlock with the wrong value). Shared by the
+ * desktop's pane and the phone's page.
  */
-export function useStrictDraft() {
-  const { st, locked, line, apply } = useStrict()
+export function useStrictDraft(target: StrictTarget = 'account') {
+  const { st, locked, line, apply } = useStrict(target)
+  const calls = useMemo(() => strictCalls(target), [target])
   const { toast } = useStore()
   const [draft, setDraft] = useState<StrictSettings>(st)
   const [pin, setPin] = useState('')
@@ -329,7 +359,7 @@ export function useStrictDraft() {
     }
     if (pin) body.pin = pin
     try {
-      apply(await rpc<StrictSettings>('strict_set', { p: body }))
+      apply(await calls.set(body))
       setPin('')
       toast(next.enabled && !st.enabled ? 'Strict Mode is on' : !next.enabled && st.enabled ? 'Strict Mode is off' : 'Saved')
     } catch (e: any) {
@@ -346,15 +376,15 @@ export function useStrictDraft() {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => { pending.current = false; void save(next) }, delay)
   }
-  const lockNow = async () => { await rpc('strict_lock_now'); apply({ ...st, unlockedUntil: undefined }) }
-  return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow }
+  const lockNow = async () => { await calls.lockNow(); apply({ ...st, unlockedUntil: undefined }) }
+  return { st, locked, line, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow, target }
 }
 
-/** The computers' Strict Mode on a computer: the state and its one action, then a form. The phone's decisions and
- *  words (StrictComputers.tsx), each choice with its own setting on the same row. Locked, the choices fold into
- *  how you unlock and when. */
-export function StrictSection() {
-  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow } = useStrictDraft()
+/** One computer's Strict Mode on a computer (or the old one for every computer): the state and its one action,
+ *  then a form. The phone's decisions and words (StrictComputers.tsx), each choice with its own setting on the
+ *  same row. Locked, the choices fold into how you unlock and when. */
+export function StrictSection({ target, name, about }: { target: StrictTarget; name?: string; about: string }) {
+  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, sch, save, set, lockNow } = useStrictDraft(target)
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   const words = pcWords(st)
@@ -382,7 +412,7 @@ export function StrictSection() {
   const after = draft.method === 'partner' ? PARTNER_LINE : draft.method === 'timer' ? 'It can\u2019t end early.' : AFTER_UNLOCK
   return (
     <div className="fm">
-      <StrictStatus words={words} line={statusLine(words, st)} about="Covers every computer and browser on your account. Each phone has its own."
+      <StrictStatus words={words} line={statusLine(words, st)} about={about}
         note={words.state === 'off' ? (needsPin ? 'Choose a PIN first' : needsTime ? 'Pick when the timer ends first' : undefined) : undefined}
         actions={<>
           {words.state === 'off' && <Btn icon="lock" disabled={needsPin || needsTime} onClick={() => setConfirmOn(true)}>Turn on</Btn>}
@@ -390,7 +420,7 @@ export function StrictSection() {
           {words.state === 'unlocked' && <><Btn kind="outlined" onClick={turnOff}>Turn off</Btn><Btn icon="lock" onClick={() => void lockNow()}>Lock now</Btn></>}
           {words.state === 'on' && <Btn kind="outlined" onClick={turnOff}>Turn off</Btn>}
         </>} />
-      <QuickStrictRow />
+      <QuickStrictRow target={target} />
       <FormRow label="Unlock method">
         {!editable ? <><span>{unlockLine(st)}</span><span className="t-bs c-muted">You can change this after you unlock.</span></> : (
           <>
@@ -407,7 +437,7 @@ export function StrictSection() {
           </>
         )}
       </FormRow>
-      <StrictKeeps list={PC_KEEPS} />
+      <StrictKeeps list={target === 'account' ? LEGACY_KEEPS : pcKeeps(name)} />
       {draft.method !== 'timer' && (editable
         ? <StrictHours sch={sch} onChange={(schedule, delay) => set({ schedule }, delay)} />
         : <FormRow label="Locked"><span>{!sch.on ? 'Whenever it\u2019s on' : `${sch.from === sch.to ? 'All day' : `${clock12(sch.from)} to ${clock12(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span></FormRow>)}
@@ -417,28 +447,28 @@ export function StrictSection() {
           <span className="t-bm">{confirmLine(draft)}</span>
         </Dialog>
       )}
-      {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
+      {unlock && <UnlockFlow target={target} name={name} st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
     </div>
   )
 }
 
-/** The computers' Strict Mode as a phone page, wired to the account (the confirm sheet and unlock flow included). */
-function StrictComputersPhone() {
-  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, save, set, lockNow } = useStrictDraft()
+/** One computer's Strict Mode as a phone page, wired to the account (the confirm sheet and unlock flow included). */
+function StrictComputersPhone({ target, name, about }: { target: StrictTarget; name?: string; about: string }) {
+  const { st, apply, draft, draftRef, pin, setPin, editable, partners, partnerList, save, set, lockNow } = useStrictDraft(target)
   const [unlock, setUnlock] = useState(false)
   const [confirmOn, setConfirmOn] = useState(false)
   return (
     <>
       <StrictComputers st={st} draft={draft} words={pcWords(st)} editable={editable} partners={partners} partnerList={partnerList} pin={pin} onPin={setPin}
         onSavePin={() => void save()} onSet={set} onTurnOn={() => setConfirmOn(true)} onTurnOff={() => void save({ ...draftRef.current, enabled: false })}
-        onUnlock={() => setUnlock(true)} onLockNow={() => void lockNow()} />
+        onUnlock={() => setUnlock(true)} onLockNow={() => void lockNow()} scope={about} target={target} keeps={target === 'account' ? LEGACY_KEEPS : pcKeeps(name)} />
       {confirmOn && (
         <Dialog title="Turn on Strict Mode?" onClose={() => setConfirmOn(false)}
           actions={<><Btn kind="text" onClick={() => setConfirmOn(false)}>Not yet</Btn><Btn icon="lock" onClick={async () => { setConfirmOn(false); await save({ ...draftRef.current, enabled: true }) }}>Turn on</Btn></>}>
           <span className="t-bm">{confirmLine(draft)}</span>
         </Dialog>
       )}
-      {unlock && <UnlockFlow st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
+      {unlock && <UnlockFlow target={target} name={name} st={st} onClose={() => setUnlock(false)} onDone={(s) => { apply(s); setUnlock(false) }} />}
     </>
   )
 }
@@ -457,81 +487,120 @@ function seen(iso?: string | null) {
   return s < 600 ? 'Active now' : s < 3600 ? `Seen ${Math.round(s / 60)} min ago` : s < 86400 ? `Seen ${Math.round(s / 3600)} h ago` : `Seen ${Math.round(s / 86400)} d ago`
 }
 
-interface StrictDev { id: string; name: string; icon: IconName; state: string; locked: boolean; on: boolean; sub: string; phone?: Device; here?: boolean }
+/** One device in Strict Mode's list: a phone, a computer (with its browsers), or the old one for every computer. */
+export interface StrictEntry {
+  /** A phone's or a computer's device id; 'account' for the old one for every computer. */
+  id: string
+  /** As listed: "This phone", "This computer", or the device's own name. */
+  name: string
+  /** The device's own name, for its page's title. */
+  title: string
+  kind: 'phone' | 'pc'
+  icon: IconName
+  words: StrictWords
+  /** Its own line: "With Chrome, Firefox", "Seen 2 h ago". */
+  sub: string
+  /** here: the device you're on; pcs: computers; phones: other phones. */
+  group: 'here' | 'pcs' | 'phones'
+  phone?: Device
+  /** A computer's (or the old one's) Strict Mode. */
+  target?: StrictTarget
+}
 
 /**
- * /blocking/strict: every device and its Strict Mode, as one list (Build 29). Your computers and
- * browsers share one; each phone has its own. On a computer the one you pick shows beside the list;
- * on a phone it opens as its own page (and this phone's opens the app's Strict Mode screen).
+ * Every device and its own Strict Mode, in one order everywhere: the device you're on, then your computers,
+ * then your phones. The old one for every computer is listed only while it is on.
  */
-export function StrictPage() {
-  const nav = useNavigate()
-  const { devices, loaded } = useStore()
-  const { st, locked } = useStrict()
+export function useStrictDevices(): StrictEntry[] {
+  const { devices, settings, strictPcs } = useStore()
   const info = usePhoneInfo()
-  const narrow = useNarrow()
-  const toBlocking = useBack('/blocking')
-  const [params, setParams] = useSearchParams()
+  const here = useThisComputer()
+  const now = Date.now()
   const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
-  const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
   const thisPhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
-  const pcNames = choosable(devices).filter((m) => m.machine.kind !== 'android').map((m) => shortDevice(m.machine))
-  const phoneRow = (p: Device): StrictDev => {
-    const here = p === thisPhone
-    const s = here && info?.strict ? info.strict : p.meta?.strict
+  const phoneEntry = (p: Device): StrictEntry => {
+    const isHere = p === thisPhone
     // Two phones with the same name: the one seen most recently is the phone; say which is which.
     const twin = phones.some((q) => q !== p && q.name === p.name)
     const older = twin && phones.find((q) => q.name === p.name) !== p
     return {
-      id: p.id, name: here ? 'This phone' : p.name, icon: 'phone', phone: p, here,
-      on: !!s?.on, locked: !!s?.on && !!s?.locked,
-      state: phoneWords(s).word,
-      sub: here ? p.name : older ? `Older install · ${seen(p.last_seen_at).toLowerCase()}` : seen(p.last_seen_at),
+      id: p.id, name: isHere ? 'This phone' : p.name, title: p.name, kind: 'phone', icon: 'phone', phone: p, group: isHere ? 'here' : 'phones',
+      words: phoneWords(isHere && info?.strict ? info.strict : p.meta?.strict),
+      sub: isHere ? p.name : older ? `Older install · ${seen(p.last_seen_at).toLowerCase()}` : seen(p.last_seen_at),
     }
   }
-  const rows: StrictDev[] = [
-    ...(thisPhone ? [phoneRow(thisPhone)] : []),
-    ...(hasPc ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc' as IconName, on: st.enabled, locked, state: pcWords(st).word, sub: pcNames.length ? (pcNames.length > 2 ? `${pcNames.length} computers and browsers` : pcNames.join(', ')) : 'Every computer and browser you add' }] : []),
-    ...phones.filter((p) => p !== thisPhone).map(phoneRow),
+  const pcs: StrictEntry[] = choosable(devices).filter((m) => m.machine.kind !== 'android').map(({ machine, browsers }) => {
+    const own = strictPcs.find((r) => r.device_id === machine.id)?.strict
+    const isHere = !inPhoneApp() && machine.id === here
+    const name = shortDevice(machine)
+    return {
+      id: machine.id, name: isHere ? 'This computer' : name, title: name, kind: 'pc', icon: deviceIcon(machine.kind), target: machine.id, group: isHere ? 'here' : 'pcs',
+      words: pcWords({ ...DEFAULT_STRICT, ...(own ?? {}) }, now),
+      sub: browsers.length ? `With ${browsers.map(shortDevice).join(', ')}` : deviceIcon(machine.kind) === 'web' ? 'Browser' : 'Computer',
+    }
+  })
+  const legacy: StrictSettings = { ...DEFAULT_STRICT, ...(settings?.strict ?? {}) }
+  const legacyOn = legacy.enabled || quickOn(legacy, now)
+  const all: StrictEntry[] = [
+    ...(thisPhone ? [phoneEntry(thisPhone)] : []),
+    ...pcs.filter((e) => e.group === 'here'),
+    ...pcs.filter((e) => e.group !== 'here'),
+    ...(legacyOn ? [{ id: 'account', name: 'Every computer', title: 'Every computer', kind: 'pc' as const, icon: 'pc' as IconName, target: 'account', group: 'pcs' as const, words: pcWords(legacy, now), sub: 'Older setting for all your computers and browsers' }] : []),
+    ...phones.filter((p) => p !== thisPhone).map(phoneEntry),
   ]
-  useEffect(() => { if (loaded) rememberCount('strict', rows.length) }, [loaded, rows.length])
+  return all
+}
+
+/** Who a computer's Strict Mode covers, said once under its state. */
+function aboutLine(e: StrictEntry): string {
+  if (e.id === 'account') return 'The older Strict Mode for all your computers and browsers. Once it\u2019s off, each computer has its own.'
+  const subject = e.group === 'here' ? 'this computer' : e.title
+  return e.sub.startsWith('With ') ? `For ${subject} and its browsers. Your other devices have their own.` : `For ${subject}. Your other devices have their own.`
+}
+
+/**
+ * /blocking/strict: every device and its own Strict Mode, as one list. On a computer the one you pick shows
+ * beside the list; on a phone it opens as its own page (and this phone's opens the app's Strict Mode screen).
+ */
+export function StrictPage() {
+  const nav = useNavigate()
+  const { loaded } = useStore()
+  const narrow = useNarrow()
+  const toBlocking = useBack('/blocking')
+  const [params, setParams] = useSearchParams()
+  const entries = useStrictDevices()
+  useEffect(() => { if (loaded) rememberCount('strict', entries.length) }, [loaded, entries.length])
   const asked = params.get('d')
-  const pick = narrow ? (rows.find((r) => r.id === asked) ?? null) : (rows.find((r) => r.id === asked) ?? rows[0])
-  const choose = (r: StrictDev) => {
-    if (r.here) { openPhone('/phone/strict'); return }
+  const pick = narrow ? (entries.find((r) => r.id === asked) ?? null) : (entries.find((r) => r.id === asked) ?? entries[0] ?? null)
+  const choose = (r: StrictEntry) => {
+    if (r.phone && r.group === 'here') { openPhone('/phone/strict'); return }
     // On a phone the pick is a page of its own, so Back returns to the list.
     setParams({ d: r.id }, { replace: !narrow })
   }
-  const pane = (r: StrictDev) => (r.phone ? (r.here ? <ThisPhonePane phone={r.phone} /> : <PhoneStrictPane key={r.phone.id} phone={r.phone} />) : <StrictSection />)
-  // Phones get their own pages: the computers' page in decision order, and another phone's page with a next step.
-  const phonePane = (r: StrictDev) => (r.phone
-    ? <StrictPhonePage name={r.phone.name} words={phoneWords(r.phone.meta?.strict)} method={r.phone.meta?.strict?.method}
-        seen={seen(r.phone.last_seen_at)} onComputers={hasPc ? () => setParams({ d: 'pc' }, { replace: true }) : undefined}
-        actions={<PhoneStrictActions phone={r.phone} />} />
-    : <StrictComputersPhone />)
-  // Every device by name: this phone, each computer and browser (one Strict Mode for them all), the other phones.
-  const machines = choosable(devices).filter((m) => m.machine.kind !== 'android')
-  const listRows: StrictListRow[] = rows.flatMap((r): StrictListRow[] => {
-    if (r.phone) return [{ id: r.id, name: r.name, icon: r.icon, group: r.here ? 'here' : 'phones', words: phoneWords(r.here && info?.strict ? info.strict : r.phone.meta?.strict) }]
-    if (!machines.length) return [{ id: 'pc', name: r.name, icon: r.icon, group: 'pc', words: pcWords(st), sub: 'Every computer and browser you add' }]
-    return machines.map(({ machine, browsers }) => ({
-      id: machine.id, opens: 'pc', name: shortDevice(machine), icon: deviceIcon(machine.kind), group: 'pc' as const, words: pcWords(st),
-      sub: browsers.length ? `With ${browsers.map(shortDevice).join(', ')}` : deviceIcon(machine.kind) === 'web' ? 'Browser' : 'Computer',
-    }))
-  })
-  const phoneList = <StrictDeviceList onOpen={(id) => { const r = rows.find((x) => x.id === id); if (r) choose(r) }} rows={listRows} />
+  const pane = (r: StrictEntry) => (r.phone
+    ? (r.group === 'here' ? <ThisPhonePane phone={r.phone} /> : <PhoneStrictPane key={r.phone.id} phone={r.phone} />)
+    : <StrictSection key={r.id} target={r.target!} name={r.group === 'here' ? 'this computer' : r.title} about={aboutLine(r)} />)
+  const phonePane = (r: StrictEntry) => (r.phone
+    ? <StrictPhonePage name={r.phone.name} words={r.words} method={r.phone.meta?.strict?.method} seen={seen(r.phone.last_seen_at)} actions={<PhoneStrictActions phone={r.phone} />} />
+    : <StrictComputersPhone key={r.id} target={r.target!} name={r.title} about={aboutLine(r)} />)
+  const listRows: StrictListRow[] = entries.map((r) => ({ id: r.id, name: r.name, icon: r.icon, group: r.group === 'here' ? 'here' : r.kind === 'pc' ? 'pc' : 'phones', words: r.words }))
+  const phoneList = <StrictDeviceList onOpen={(id) => { const r = entries.find((x) => x.id === id); if (r) choose(r) }} rows={listRows} />
   // A computer: one tab per device on the pane's head, each with its state, so the pane says who it's about.
-  const tabs = rows.length > 1 && (
+  const tabs = entries.length > 1 && (
     <div className="pane-tabs" role="tablist" aria-label="Device" onKeyDown={tabKeys}>
-      {rows.map((r) => (
-        <button key={r.id} type="button" role="tab" className={cx('ptab state', pick?.id === r.id && 'on')} tabIndex={pick?.id === r.id ? 0 : -1} onClick={() => choose(r)} aria-selected={pick?.id === r.id} data-tip={r.sub}>
-          <Icon name={r.icon} size={16} />
-          <span className="ellipsis">{r.name}</span>
-          <span className={cx('sd-state', r.on && 'on', r.locked && 'locked')}>{r.locked && <Icon name="lock" size={12} />}{r.state}</span>
-        </button>
-      ))}
+      {entries.map((r) => {
+        const on = r.words.state === 'locked' || r.words.state === 'unlocked' || r.words.state === 'on'
+        return (
+          <button key={r.id} type="button" role="tab" className={cx('ptab state', pick?.id === r.id && 'on')} tabIndex={pick?.id === r.id ? 0 : -1} onClick={() => choose(r)} aria-selected={pick?.id === r.id} data-tip={r.sub}>
+            <Icon name={r.icon} size={16} />
+            <span className="ellipsis">{r.name}</span>
+            <span className={cx('sd-state', on && 'on', r.words.state === 'locked' && 'locked')}>{r.words.state === 'locked' && <Icon name="lock" size={12} />}{r.words.word}</span>
+          </button>
+        )
+      })}
     </div>
   )
+  const none = <p className="sx-intro">Each device has its own Strict Mode. Install Gatekeeper on a computer or a phone, and it shows up here.</p>
   // Phones: the list's own height until the first load says which devices there are; Strict Mode must not claim "off" before it knows.
   if (narrow && !loaded) {
     const n = lastCount('strict', 2)
@@ -546,20 +615,19 @@ export function StrictPage() {
   }
   if (narrow && pick) return (
     <>
-      <TopBar title={pick.phone ? pick.name : 'Computers and browsers'}
-        back={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
+      <TopBar title={pick.title} back={() => ((window.history.state?.idx ?? 0) > 0 ? nav(-1) : setParams({}, { replace: true }))} />
       {phonePane(pick)}
     </>
   )
   if (narrow) return (
     <>
       <TopBar title="Strict Mode" back={toBlocking} />
-      {rows.length === 1 && !rows[0].here ? phonePane(rows[0]) : phoneList}
+      {entries.length ? phoneList : none}
     </>
   )
   return (
     <Pane title="Strict Mode" className="strict" sub="Keeps your blocks in place when it counts" tabs={loaded && tabs}>
-      {!loaded ? <Skeleton variant="box" height="var(--skel-profile-page)" /> : pick && pane(pick)}
+      {!loaded ? <Skeleton variant="box" height="var(--skel-profile-page)" /> : pick ? pane(pick) : none}
     </Pane>
   )
 }
@@ -576,30 +644,34 @@ function ThisPhonePane({ phone }: { phone: Device }) {
   )
 }
 
-/** Small status line for the sidebar. */
 /**
- * The sidebar's Strict Mode chip (computers only). Locked: it says until when and opens the details.
- * Otherwise it opens a menu right above it: lock every computer and browser for a length (Quick Strict),
- * or the Strict Mode page. Shown when Strict Mode is off too, so Quick Strict is always one click away.
+ * The sidebar's Strict Mode chip (computers only): this computer's Strict Mode, when the dashboard knows which
+ * computer it is on. Locked: it says until when and opens the details. Otherwise it opens a menu right above it:
+ * lock this computer for a length (Quick Strict), or the Strict Mode page. Elsewhere it opens the page.
  */
 export function StrictChip() {
-  const { st, locked } = useStrict()
-  const q = useQuickLock(true)
+  const here = useThisComputer()
+  const { st: legacy, locked: legacyLocked } = useStrict()
+  const { st: own, locked: ownLocked } = useStrict(here ?? 'account')
+  const q = useQuickLock(here ?? undefined)
   const nav = useNavigate()
+  const locked = legacyLocked || (!!here && ownLocked)
+  const st = legacyLocked || !here ? legacy : own
+  const enabled = st.enabled || (!!here && own.enabled)
   // One word beside the name; the whole line is in the tooltip and on the Strict Mode page.
-  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : st.enabled ? 'On' : 'Off'
-  const tip = `Strict Mode: ${q.until ? `locked until ${clock12FromMs(q.until)}` : locked ? 'locked' : st.enabled ? strictLine(st).replace(/^On · l/, 'on, l') : 'off'}`
+  const sub = q.until ? `Until ${clock12FromMs(q.until)}` : locked ? 'Locked' : enabled ? 'On' : here ? 'Off' : ''
+  const tip = here ? `Strict Mode on this computer: ${q.until ? `locked until ${clock12FromMs(q.until)}` : locked ? 'locked' : enabled ? strictLine(st).replace(/^On · l/, 'on, l') : 'off'}` : 'Strict Mode for each of your devices'
   const chip = (p: { onClick: () => void; expanded?: boolean }) => (
     <button type="button" className={cx('strict-chip state', (locked || !!q.until) && 'locked')} onClick={p.onClick}
-      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={`Strict Mode: ${sub}`} data-tip={p.expanded ? undefined : tip}>
+      aria-haspopup={p.expanded === undefined ? undefined : 'menu'} aria-expanded={p.expanded} aria-label={sub ? `Strict Mode: ${sub}` : 'Strict Mode'} data-tip={p.expanded ? undefined : tip}>
       <Icon name={locked || q.until ? 'lock' : 'lockOpen'} size={18} />
       <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
         <span className="ellipsis">Strict Mode</span>
-        <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{sub}</span>
+        {sub && <span className="ellipsis t-bs" style={{ opacity: 0.85 }}>{sub}</span>}
       </span>
     </button>
   )
-  if (!q.offered) return chip({ onClick: () => nav(STRICT_PATH) })
+  if (!q.offered) return chip({ onClick: () => nav(here ? `${STRICT_PATH}?d=${here}` : STRICT_PATH) })
   return (
     <div className="strict-chip-wrap">
       <MoreMenu label="Strict Mode" trigger={({ onClick, expanded }) => chip({ onClick, expanded })}>

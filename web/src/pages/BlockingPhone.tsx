@@ -7,15 +7,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { STRICT_PATH, useLock, useStrict } from '../strict'
-import { inPhoneApp, usePhoneInfo } from '../phone'
+import { STRICT_PATH, useLock, useStrictDevices } from '../strict'
 import { isArchived, profileLine } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { HideCardsPhone, useDistractions } from './Distractions'
 import { ProfileList, type Scope } from '../blocking/ProfileList'
 import { StrictCard, type StrictDevice } from '../blocking/StrictCard'
-import { pcWords, phoneWords } from '../blocking/strictWords'
 import { AdultGroup } from '../blocking/AdultGroup'
 import { ScrollSection } from '../blocking/Scrolling'
 import { QuickBlocksSection } from '../blocking/QuickBlocks'
@@ -28,10 +26,9 @@ import { MoreMenu } from '../ui/Menu'
 interface Sel { scope: Scope; ids: Set<string> }
 
 export default function BlockingPhone() {
-  const { blockSets, loaded, devices } = useStore()
-  const { st } = useStrict()
+  const { blockSets, loaded } = useStore()
+  const strictEntries = useStrictDevices()
   const { locked } = useLock()
-  const info = usePhoneInfo()
   const nav = useNavigate()
   const [sel, setSel] = useState<Sel | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -88,15 +85,8 @@ export default function BlockingPhone() {
     </>
   ))
 
-  // Strict Mode, per device: this phone (in the app), then your computers and browsers, then your other phones.
-  const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
-  const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
-  const herePhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
-  const strictDevices: StrictDevice[] = [
-    ...(herePhone ? [{ name: 'This phone', kind: 'phone' as const, words: phoneWords(info?.strict ?? herePhone.meta?.strict) }] : []),
-    ...(hasPc ? [{ name: 'Computers and browsers', kind: 'pc' as const, words: pcWords(st) }] : []),
-    ...phones.filter((p) => p !== herePhone).map((p) => ({ name: p.name, kind: 'phone' as const, words: phoneWords(p.meta?.strict) })),
-  ]
+  // Strict Mode, per device: this phone (in the app), then your computers, then your other phones.
+  const strictDevices: StrictDevice[] = strictEntries.map((e) => ({ name: e.name, kind: e.kind, words: e.words }))
 
   const transfer = canTransfer() && (
     <MoreMenu>

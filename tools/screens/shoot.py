@@ -72,6 +72,16 @@ def handle(state):
                 cur["quickUntil"] = max(cur.get("quickUntil") or 0, NOW_MS + int(body.get("p_minutes", 15)) * 60000)
                 if state.get("settings"): state["settings"][0]["strict"] = cur
                 rows = cur
+            elif name == "pc_strict_quick":
+                # A computer's Quick Strict (strict_computers): the same, on that computer's row.
+                body = json.loads(req.post_data or "{}")
+                pcs = state.setdefault("strict_computers", [])
+                row = next((r for r in pcs if r["device_id"] == body.get("p_device")), None)
+                if not row: row = {"device_id": body.get("p_device"), "strict": {"enabled": False}}; pcs.append(row)
+                cur = dict(row["strict"] or {})
+                cur["quickUntil"] = max(cur.get("quickUntil") or 0, NOW_MS + int(body.get("p_minutes", 15)) * 60000)
+                row["strict"] = cur
+                rows = cur
             elif name in RPC_DEFAULTS: rows = RPC_DEFAULTS[name]
             else: rows = None
         elif req.method == "POST":
@@ -135,7 +145,7 @@ PAGES = [("today", "/"), ("day", "/day/2026-11-29"), ("week", "/week"), ("month"
          ("set-devices", "/settings/devices"), ("set-account", "/settings/account"), ("login", "/")]
 WIDTHS = [1600, 1280, 1100, 820, 400]
 
-def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None, strict=False, phone_locked=False, phone_id=None, wait=1800):
+def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_override=None, height=None, strict=False, phone_locked=False, phone_id=None, wait=1800, desktop_id=None, suffix=""):
     state = {k: FX[k] for k in ("devices", "categories", "block_sets", "phone_profiles")}
     state["settings"] = [dict(FX["settings"], appearance={"theme": "dark" if dark else "light", "accent": "purple"})]
     state["usage_events"] = FX["events"]
@@ -146,10 +156,12 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     ctx.route(re.compile(r"https://.*supabase\.co/.*"), handle(state))
     theme = json.dumps("dark" if dark else "light")
     ctx.add_init_script(INIT % (NOW_MS, "true" if signed else "false", json.dumps(SESSION), theme, "true" if embed else "false", json.dumps(phone_id or "00000000-0000-0000-0000-00000000000f"), "true" if phone_locked else "false", "true" if phone_locked else "false", "true" if embed else "false"))
+    # The Windows app's bridge: the dashboard knows which computer it is on (Strict Mode's "This computer").
+    if desktop_id: ctx.add_init_script("window.GatekeeperDesktop = { setSession() {}, setTitleBar() {}, info() { return JSON.stringify({ version: 'Build 30', deviceId: %s, pending: 0, tracking: true }) } };" % json.dumps(desktop_id))
     page = ctx.new_page()
     errs = []
     page.on("pageerror", lambda e: errs.append(str(e)))
-    page.goto(BASE + path + ("?embed=android" if embed else ""))
+    page.goto(BASE + path + ((("&" if "?" in path else "?") + "embed=android") if embed else ""))
     page.wait_for_timeout(wait)
     try: page.wait_for_function("!document.querySelector('.skeleton')", timeout=12000)  # a month is sixty days of requests here
     except Exception: print("STILL LOADING", name, width)
@@ -159,7 +171,7 @@ def shoot(p, name, path, width, dark=False, embed=False, signed=True, fx_overrid
     if full and full > 0 and not height:
         page.set_viewport_size({"width": width, "height": min(h + full, 6000)})
         page.wait_for_timeout(500)
-    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}{'_strict' if strict else ''}{'_phonelocked' if phone_locked else ''}.png"
+    fn = f"{OUT}/{name}_{width}{'_dark' if dark else ''}{'_embed' if embed else ''}{'_strict' if strict else ''}{'_phonelocked' if phone_locked else ''}{suffix}.png"
     page.screenshot(path=fn)
     ctx.close()
     if errs: print("ERRORS", fn, errs[:3])

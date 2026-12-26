@@ -9,7 +9,7 @@ installRipple()
 
 /**
  * The block page: the phone's block screen shaped for a computer. It says why (profile, what matched,
- * when), lets you go back, and offers Quick Strict: lock Strict Mode on every computer and browser for
+ * when), lets you go back, and offers Quick Strict: lock this computer's Strict Mode (this browser's, when it isn't on one) for
  * a while, in one click. It never offers to change the profile.
  */
 

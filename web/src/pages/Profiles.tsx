@@ -8,14 +8,13 @@
 import { useEffect, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
-import { StrictPage, useLock, useStrict } from '../strict'
+import { StrictPage, useLock, useStrictDevices } from '../strict'
 import { LOCK_WHY } from '../strictLock'
 import { ImportButton, canTransfer, downloadProfiles } from '../components/ProfileTransfer'
 import { AdultCard, DistractionCards } from './Distractions'
-import { inPhoneApp, usePhoneInfo } from '../phone'
 import { isArchived, profileLine } from '../../../shared/profiles'
 import type { BlockSet } from '../../../shared/model'
-import { pcWords, phoneWords, type StrictWords } from '../blocking/strictWords'
+import type { StrictWords } from '../blocking/strictWords'
 import { useProfileActions } from '../blocking/useProfileActions'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, PageBody, Skeleton, Switch, cx, lastCount, rememberCount, useNarrow } from '../ui/kit'
@@ -148,17 +147,8 @@ function BlockingDesktop() {
 /** Strict Mode in the list: one line per device in the shared words (Off · Locked · Unlocked · On). */
 function StrictRow({ on }: { on: boolean }) {
   const nav = useNavigate()
-  const { devices } = useStore()
-  const { st } = useStrict()
-  const info = usePhoneInfo()
-  const phones = devices.filter((d) => d.kind === 'android').sort((a, b) => (b.last_seen_at ?? '').localeCompare(a.last_seen_at ?? ''))
-  const hasPc = devices.some((d) => d.kind !== 'android') || !phones.length
-  const herePhone = inPhoneApp() ? phones.find((p) => p.id === info?.deviceId) : undefined
-  const cells: { name: string; kind: IconName; words: StrictWords }[] = [
-    ...(herePhone ? [{ name: 'This phone', kind: 'phone' as IconName, words: phoneWords(info?.strict ?? herePhone.meta?.strict) }] : []),
-    ...(hasPc ? [{ name: 'Computers and browsers', kind: 'pc' as IconName, words: pcWords(st) }] : []),
-    ...phones.filter((p) => p !== herePhone).map((p) => ({ name: p.name, kind: 'phone' as IconName, words: phoneWords(p.meta?.strict) })),
-  ]
+  // The same devices, in the same order, as the Strict Mode page.
+  const cells: { id: string; name: string; kind: IconName; words: StrictWords }[] = useStrictDevices().map((e) => ({ id: e.id, name: e.name, kind: e.icon, words: e.words }))
   const live = (w: StrictWords) => w.state === 'locked' || w.state === 'unlocked' || w.state === 'on'
   const anyOn = cells.some((c) => live(c.words))
   const anyLocked = cells.some((c) => c.words.state === 'locked')
@@ -173,13 +163,13 @@ function StrictRow({ on }: { on: boolean }) {
         <span className="t-tm">Strict Mode</span>
         <span className="sr-devs" aria-hidden>
           {shown.map((c) => (
-            <span key={c.name} className={cx('sr-dev', c.words.state)}>
+            <span key={c.id} className={cx('sr-dev', c.words.state)}>
               <Icon name={c.kind} size={14} />
               <span className="sr-name ellipsis">{c.name}</span>
               <span className="sr-state">{c.words.word}</span>
             </span>
           ))}
-          {more > 0 && <span className="sr-dev more">{more} more {more === 1 ? 'phone' : 'phones'}</span>}
+          {more > 0 && <span className="sr-dev more">{more} more {more === 1 ? 'device' : 'devices'}</span>}
         </span>
       </span>
     </button>

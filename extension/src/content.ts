@@ -16,9 +16,16 @@ if (location.origin === new URL(WEB_APP_URL).origin || location.hostname === '12
   window.addEventListener('message', (e) => {
     if (e.source === window && e.data?.type === 'gatekeeper:block-sets-changed') chrome.runtime.sendMessage({ t: 'sync' }).catch(() => {})
     // The dashboard asks whether this browser has Gatekeeper (its health card): say so.
-    if (e.source === window && e.data?.type === 'gatekeeper:extension-ping') window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
+    if (e.source === window && e.data?.type === 'gatekeeper:extension-ping') here()
   })
-  window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin)
+  here()
+}
+
+/** "This browser has Gatekeeper", and which computer it is on, so the dashboard can show that computer's Strict Mode first. */
+function here() {
+  chrome.runtime.sendMessage({ t: 'whoami' }).then(
+    (r: { machine?: string | null } | null) => window.postMessage({ type: 'gatekeeper:extension-here', machine: r?.machine ?? null }, location.origin),
+    () => window.postMessage({ type: 'gatekeeper:extension-here' }, location.origin))
 }
 
 // Firefox for Android: say when this page leaves the screen (another app, screen off, another tab)

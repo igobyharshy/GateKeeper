@@ -276,15 +276,15 @@ function StrictDev() {
 function StrictListDev({ state }: { state: string }) {
   const snack = useSnack()
   const rows: StrictListRow[] = state === 'browser'
-    ? [{ id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcOff }, { id: 'p1', name: 'Pixel', icon: 'phone', words: W.locked }]
+    ? [{ id: 'pc', name: 'Home PC', icon: 'pc', words: W.pcOff }, { id: 'p1', name: 'Pixel', icon: 'phone', words: W.locked }]
     : state === 'several'
       ? [{ id: 'here', name: 'This phone', icon: 'phone', words: W.locked, group: 'here' },
-        { id: 'c1', opens: 'pc', name: 'Home PC', icon: 'pc', words: W.pcUnlocked, group: 'pc', sub: 'With Chrome, Firefox' },
-        { id: 'c2', opens: 'pc', name: 'Work laptop', icon: 'pc', words: W.pcUnlocked, group: 'pc', sub: 'With Edge' },
-        { id: 'c3', opens: 'pc', name: 'Chrome', icon: 'web', words: W.pcUnlocked, group: 'pc', sub: 'Browser' },
+        { id: 'c1', name: 'Home PC', icon: 'pc', words: W.pcUnlocked, group: 'pc' },
+        { id: 'c2', name: 'Work laptop', icon: 'pc', words: W.pcLocked, group: 'pc' },
+        { id: 'c3', name: 'Chrome', icon: 'web', words: W.pcOff, group: 'pc' },
         { id: 'p1', name: 'Work phone', icon: 'phone', words: W.off, group: 'phones' }, { id: 'p2', name: LONG_NAME, icon: 'phone', words: W.unknown, group: 'phones' },
         { id: 'p3', name: 'Old tablet', icon: 'phone', words: W.unlocked, group: 'phones' }]
-      : [{ id: 'here', name: 'This phone', icon: 'phone', words: W.off }, { id: 'pc', name: 'Computers and browsers', icon: 'pc', words: W.pcLocked }]
+      : [{ id: 'here', name: 'This phone', icon: 'phone', words: W.off }, { id: 'pc', name: 'Home PC', icon: 'pc', words: W.pcLocked }]
   return (
     <>
       <TopBar title="Strict Mode" back={() => history.back()} />
@@ -338,8 +338,7 @@ function StrictPhoneDev({ state }: { state: string }) {
   return (
     <>
       <TopBar title={name} back={() => history.back()} />
-      <StrictPhonePage name={name} words={words} method={state === 'unknown' || state === 'off' ? undefined : 'cooldown'} seen={state === 'unknown' ? 'Never seen' : 'Seen 5 min ago'}
-        onComputers={() => snack.show('Opens Computers and browsers')} />
+      <StrictPhonePage name={name} words={words} method={state === 'unknown' || state === 'off' ? undefined : 'cooldown'} seen={state === 'unknown' ? 'Never seen' : 'Seen 5 min ago'} />
       {snack.host}
     </>
   )
