@@ -22,19 +22,20 @@ import { Icon, type IconName } from '../ui/Icon'
 import { TimeField } from '../ui/TimeField'
 import { Btn, Confirm, IBtn, PageBody, Seg, Select, Skeleton, cx, radioKeys, rememberCount } from '../ui/kit'
 import { ThisComputerDesk } from './ThisComputer'
+import { FloatTimerDesk } from './FloatTimerDesk'
 import { AutoField, SaveError } from './parts'
 
 /** How far under the top of the pane a section counts as the one you're reading. */
 const READING_LINE = 96
 
 export function SettingsDesktop({ section }: { section: string }) {
-  const groups = useSettingsGroups()
+  const groups = useSettingsGroups(true)
   const pane = useRef<HTMLDivElement>(null)
   const [here, setHere] = useState(section)
   // Picked from the list: it stays marked, even when the last sections can't scroll to the top, until you scroll yourself.
   const picked = useRef(true)
   const content: Record<string, ReactNode> = {
-    phone: <ThisPhone />, computer: <ThisComputerDesk />, general: <YourDay />, tracking: <Tracking />, blocking: <Blocking />,
+    phone: <ThisPhone />, computer: <ThisComputerDesk />, general: <YourDay />, tracking: <Tracking />, blocking: <Blocking />, timer: <FloatTimerDesk />,
     devices: <Devices />, notifications: <Notifications />, appearance: <Appearance />, account: <Account />,
   }
   const sections = groups.flatMap((g) => g.rows).filter((r) => content[r.id])

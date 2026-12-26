@@ -19,7 +19,7 @@ import { totalWord } from './PeriodList'
 import type { Locate } from './Timeline'
 import { appRules, ItemInside } from './Where'
 import { useSeenIn } from './Seen'
-import { wordsFor } from '../../../shared/seen'
+import { seenSiteOf, wordsFor } from '../../../shared/seen'
 import { appSiteOf } from '../../../shared/breakdown'
 const cap = (w: string) => w[0].toUpperCase() + w.slice(1)
 import { rateColor } from './worth'
@@ -128,8 +128,8 @@ export function ItemPane({ it, total, color, readOnly, latest, onLocate, view, s
   // Leaving the item (or the whole pane) stops showing where something was.
   useEffect(() => () => onLocate?.(null), [it.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const lengths = a.sessions.map((x) => (x.e - x.s) / 1000)
-  const seen = useSeenIn(it.source === 'app' ? it.app : null)
-  const seenWords = wordsFor(appSiteOf(it.app))
+  const seen = useSeenIn(it.source === 'web' ? it.domain?.replace(/^www\./, '') ?? null : it.app)
+  const seenWords = wordsFor(it.source === 'web' ? seenSiteOf(it.domain ?? '') : appSiteOf(it.app))
   const devs = [...byMachine(it, deviceMap)]
   const mixed = !!it.pages?.length
   const days: DaySum[] = a.history.map((h) => ({ key: h.key, s: h.s, tracked: h.tracked, note: h.sessions ? `${h.sessions} ${h.sessions === 1 ? 'session' : 'sessions'}` : undefined }))

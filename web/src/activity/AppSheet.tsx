@@ -24,7 +24,7 @@ import { Timeline } from './Timeline'
 import { BackgroundChoice } from './apps'
 import { ItemInside, appRules } from './Where'
 import { useSeenIn } from './Seen'
-import { countsLabel, wordsFor } from '../../../shared/seen'
+import { countsLabel, seenSiteOf, wordsFor } from '../../../shared/seen'
 import { appSiteOf } from '../../../shared/breakdown'
 import { totalWord } from './PeriodList'
 import { DashPeriod } from './period'
@@ -136,11 +136,11 @@ function Headline({ it, a }: { it: Item; a: AppData }) {
   const per = useContext(DashPeriod)!
   const phrase = usePeriodPhrase()
   const usual = usualLine(a, per.start === per.today)
-  const seen = useSeenIn(it.source === 'app' ? it.app : null)
+  const seen = useSeenIn(it.source === 'web' ? it.domain?.replace(/^www\./, '') ?? null : it.app)
   return (
     <div className="apd-numbers">
       <div className="apd-total"><span className="apd-big t-num">{fmtDuration(it.seconds)}</span><span className="apd-sub">{phrase}</span></div>
-      {seen && <span className="apd-seen t-num"><Icon name="swipe" size={16} />{countsLabel(seen.total, wordsFor(appSiteOf(it.app)))}</span>}
+      {seen && <span className="apd-seen t-num"><Icon name="swipe" size={16} />{countsLabel(seen.total, wordsFor(it.source === 'web' ? seenSiteOf(it.domain ?? '') : appSiteOf(it.app)))}</span>}
       {per.span === 'day' && usual && <span className="apd-usual">{usual}</span>}
     </div>
   )

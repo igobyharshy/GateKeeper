@@ -114,7 +114,7 @@ function dayFrom(q: string, today: string): string | null {
 
 /** What's in each settings section, so typing the setting itself finds it. */
 const IN_SECTION: Record<string, string> = {
-  computer: 'float timer flow timer check keep going', general: 'day starts at midnight', tracking: 'calls music background private incognito tabs reels shorts pc app',
+  computer: 'check keep going', timer: 'float timer flow timer reels posts counter corner', general: 'day starts at midnight', tracking: 'calls music background private incognito tabs reels shorts pc app',
   blocking: '10-second pause before changes', devices: 'add download install android windows chrome firefox extension rename remove', notifications: 'partner asks blocked',
   appearance: 'theme dark light system colour color accent', account: 'name email sign out log out', categories: 'rating rules not sorted',
 }
@@ -123,7 +123,7 @@ const IN_SECTION: Record<string, string> = {
 function Jump({ onClose, onKeys }: { onClose: () => void; onKeys: () => void }) {
   const nav = useNavigate()
   const { blockSets, settings, catIndex, deviceMap } = useStore()
-  const groups = useSettingsGroups()
+  const groups = useSettingsGroups(true)
   const today = todayKey(settings?.day_start_minute ?? 0)
   // The dashboard's own numbers for the last 7 days: every minute counted once (phone and PC at once, a tab and its window).
   const { days } = useActivity(addKey(today, -6), addKey(today, 1))

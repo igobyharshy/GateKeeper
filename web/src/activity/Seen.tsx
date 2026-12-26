@@ -3,8 +3,8 @@
 // with every app's parts and whose reels and posts they were on the right. Counted on the phone:
 // each one stayed on screen 1.5 s, once a day each (shared/seen.ts).
 import { createContext, useContext, useMemo, useState } from 'react'
-import { appSiteOf, APP_PART, SOCIAL_LABEL } from '../../../shared/breakdown'
-import { countOf, countsLabel, seenInside, seenSlots, seenSummary, wordsFor, type Counts, type SeenRow, type SeenSummary } from '../../../shared/seen'
+import { APP_PART, SOCIAL_LABEL } from '../../../shared/breakdown'
+import { countOf, countsLabel, seenInside, seenSlots, seenSummary, wordsFor, seenAppOf, seenSiteOf, isSiteKey, type Counts, type SeenRow, type SeenSummary } from '../../../shared/seen'
 import { AppMark } from '../ui/AppMark'
 import { Icon } from '../ui/Icon'
 import { cx } from '../ui/kit'
@@ -13,6 +13,9 @@ import { Head } from './DeskPanes'
 
 /** The period's reels and posts (on the chosen device), for the breakdowns inside each app. */
 export const SeenCtx = createContext<SeenRow[] | null>(null)
+/** A browser's site shows its own mark, not an app's. */
+const siteMark = (key: string) => (isSiteKey(key) ? { domain: key, web: true } : {})
+
 export const useSeenRows = () => useContext(SeenCtx)
 
 /** This app's reels and posts in the period, or null when none were counted. */
@@ -60,10 +63,10 @@ export function SeenCard({ s, before, perDay, periodWord, emptyWord, onApp }: {
       </p>
       <div className="seen-apps">
         {shown.map((a) => {
-          const w = wordsFor(appSiteOf(a.app))
+          const w = wordsFor(seenSiteOf(a.app))
           const inner = (
             <>
-              <AppMark label={a.label} app={a.app} size={32} />
+              <AppMark label={a.label} app={a.app} {...siteMark(a.app)} size={32} />
               <span className="seen-app-text">
                 <span className="t-bl ellipsis">{a.label}</span>
                 <span className="t-bs c-muted t-num ellipsis">{countsLabel(a, w)}</span>
@@ -113,18 +116,18 @@ export function SeenLine({ s, onOpen }: { s: SeenSummary; onOpen: () => void }) 
 
 /** Computers: the right-hand pane: the counts, when they happened, and (one app) its parts and whose. */
 export function SeenPane({ rows, app, scale, onApp }: { rows: SeenRow[]; app: string | null; scale: SeenScale; onApp: (app: string | null) => void }) {
-  const mine = useMemo(() => (app ? rows.filter((r) => r.app === app) : rows), [rows, app])
+  const mine = useMemo(() => (app ? rows.filter((r) => seenAppOf(r) === app) : rows), [rows, app])
   const s = useMemo(() => seenSummary(mine), [mine])
   const inside = useMemo(() => (app ? seenInside(rows, app) : null), [rows, app])
   const slots = useMemo(() => seenSlots(mine, scale.from, 0, scale.labels.length, scale.edges), [mine, scale])
-  const site = app ? appSiteOf(app) : null
+  const site = app ? seenSiteOf(app) : null
   const w = wordsFor(site)
   const label = app ? s.apps[0]?.label ?? app : 'All apps'
   const parts = inside ? [...inside.parts.entries()].sort((a, b) => countOf(b[1]) - countOf(a[1])) : []
   const groups = inside ? [...inside.groups.entries()].sort((a, b) => countOf(b[1]) - countOf(a[1])).slice(0, 30) : []
   return (
     <div className="where-pane seen-pane">
-      <Head mark={app ? <AppMark label={label} app={app} size={24} /> : <span className="seen-all"><Icon name="reels" size={20} /></span>} title={app ? `${label}: reels and posts` : 'Reels and posts'}>
+      <Head mark={app ? <AppMark label={label} app={app} {...siteMark(app)} size={24} /> : <span className="seen-all"><Icon name="reels" size={20} /></span>} title={app ? `${label}: reels and posts` : 'Reels and posts'}>
         {app && <button type="button" className="btn text" onClick={() => onApp(null)}>All apps</button>}
       </Head>
       <div className="pane-body">
@@ -138,9 +141,9 @@ export function SeenPane({ rows, app, scale, onApp }: { rows: SeenRow[]; app: st
             <div className="where-h"><h3>Apps</h3></div>
             {s.apps.map((a) => (
               <button key={a.app} type="button" className="seen-tr state" onClick={() => onApp(a.app)}>
-                <AppMark label={a.label} app={a.app} size={20} />
+                <AppMark label={a.label} app={a.app} {...siteMark(a.app)} size={20} />
                 <span className="ellipsis">{a.label}</span>
-                <span className="t-bs c-muted t-num">{countsLabel(a, wordsFor(appSiteOf(a.app)))}</span>
+                <span className="t-bs c-muted t-num">{countsLabel(a, wordsFor(seenSiteOf(a.app)))}</span>
               </button>
             ))}
           </section>

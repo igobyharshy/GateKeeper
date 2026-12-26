@@ -312,7 +312,7 @@ export function ItemInside({ it, latest, onLocate, onOpen, head, limit = 10 }: {
   const locate = (spans?: [number, number][]) => (spans?.length ? { onMouseEnter: () => onLocate?.({ key: it.key, spans }), onMouseLeave: () => onLocate?.(null) } : {})
   return (
     <>
-      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} app={it.source === 'app' ? it.app : undefined} limit={limit} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
+      {!scope.titles ? null : site ? <SiteBreakdown site={site} pages={it.pages!} app={it.source === 'app' ? it.app : it.source === 'web' ? it.domain?.replace(/^www\./, '') : undefined} limit={limit} latest={latest} onOpen={onOpen} onLocate={(spans) => onLocate?.(spans ? { key: it.key, spans } : null)} /> : titles.length > 0 ? (
         <div className="titles">
           {head && <div className="where-h"><h3>{head}</h3></div>}
           {(allTitles ? titles.slice(0, 200) : titles.slice(0, limit)).map(([t, s]) => (

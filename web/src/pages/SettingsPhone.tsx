@@ -23,12 +23,15 @@ import { FloatingTimerPage, useFloatingTimer } from '../settings/FloatingTimer'
 import { CountingPage, countsRowLine, useCounts } from '../settings/Counting'
 import { usePauseLocked, usePauseSetting } from '../blocking/prefs'
 import { pauseOn } from '../../../shared/profiles'
+import { floatPrefs } from '../../../shared/floatTimer'
+import { floatLine } from '../settings/FloatTimerDesk'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app', phone: 'notification' }
 
 /** The sections in their groups, each with what's set in it: the phone's Settings list and the computer's section list. */
-export function useSettingsGroups(): HomeGroup[] {
+/** [desk]: the computer's list, which has the float timer as a section of its own. */
+export function useSettingsGroups(desk = false): HomeGroup[] {
   const { settings, devices, categories, appearance, session } = useStore()
   const info = usePhoneInfo()
   const t = settings?.tracking ?? {}
@@ -42,12 +45,13 @@ export function useSettingsGroups(): HomeGroup[] {
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
       sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
-    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: 'Float timer, check' }] }] : []),
+    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: desk ? 'Check' : 'Float timer, check' }] }] : []),
     { title: 'Tracking and blocking', rows: [
       { id: 'general', label: 'Your day', icon: 'today', sub: `Starts at ${clock12(settings?.day_start_minute ?? 0)}` },
       { id: 'categories', label: 'Categories', icon: 'category', sub: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}` },
       { id: 'tracking', label: 'Tracking', icon: 'apps', sub: [counted.length ? cap(counted.join(', ')) : 'Only the app in front', bg ? `${bg} PC app${bg === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ') },
       { id: 'blocking', label: 'Blocking', icon: 'block', sub: blockingSub },
+      ...(desk && !inPhoneApp() ? [{ id: 'timer', label: 'Float timer', icon: 'timer' as const, sub: floatLine(floatPrefs(t.floatTimer)) }] : []),
     ] },
     { title: 'Devices and partners', rows: [
       { id: 'devices', label: 'Devices', icon: 'devices', sub: `${devices.length} device${devices.length === 1 ? '' : 's'}` },

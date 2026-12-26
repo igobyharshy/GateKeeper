@@ -5,8 +5,15 @@
 - Posts get their own count in feeds, like Reddit's home and subreddits, not just Reels. Choose what the timer counts on its own page: Reels and posts, only Reels, or nothing.
 - With a limit, the second pill shows what's left, like "18 Reels left".
 
+**Float timer on computers**
+- Browsers get the phone's float timer: today's time on the site, or what's left of its daily limit, in a corner of the page. Reels and Shorts pop up a second pill while one is on screen, and Reddit, X and Instagram feeds count posts ("37 posts", or "12 posts left" with a limit).
+- A Reel or post counts once a day, after 1.5 seconds on screen, so scrolling fast past it doesn't count. Browser counts show on the dashboard with your phone's, under each site, its communities and accounts.
+- Click the timer to hide it for a while, never show it on a site, block the site for now or lock Strict Mode. Drag it to another corner.
+- The Windows app's timer is the same dark pill, with today's time in each app ticking every second.
+- **Settings → Float timer** on a computer sets both: browsers (the same in every browser) and Windows apps (this computer). Click a corner of the preview to move it.
+
 **Limits for Reels and posts**
-- A profile's Schedule and limits has **Reels a day** and **Posts a day**, each counted on its own. Profiles that already have "Scrolls a day" keep it.
+- A profile's Schedule and limits has **Reels a day** and **Posts a day**, each counted on its own, on phones and in browsers. Profiles that already have "Scrolls a day" keep it.
 
 ## Gatekeeper Build 52 (phone app, browser extension Build 28, Windows app Build 28: install all three)
 
