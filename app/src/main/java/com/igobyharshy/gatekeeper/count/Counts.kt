@@ -17,14 +17,14 @@ class Counts private constructor(private val context: Context) {
 
     /** Where the floating counter shows for apps no profile limits. */
     enum class Counter(val id: String) {
-        /** Only in apps you added to While you scroll, and where a profile's limit has its counter on. The default (Build 49). */
+        /** Reels everywhere; posts only where a profile's limit has its counter on ("Only Reels"). */
         LIMIT("limit"),
-        /** Reels and posts in every counted app, with or without a limit. */
+        /** Reels and posts in every counted app, with or without a limit. The default (Build 53): posts show in feeds. */
         ALWAYS("always"),
         /** Never, whatever the profiles say. */
         NEVER("never");
 
-        companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: LIMIT }
+        companion object { fun of(id: String?) = entries.firstOrNull { it.id == id } ?: ALWAYS }
     }
 
     /** What the screen in front shows, for the chip: the app, the kind that counts there, the part of the app. */

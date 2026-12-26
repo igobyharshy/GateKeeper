@@ -51,7 +51,7 @@ export function ThisComputerDesk() {
   const { locked } = useLock()
   return (
     <div className="fm">
-      <FormRow label="Flow timer" hint="What’s left of an app’s daily limit, over the app you’re in">
+      <FormRow label="Float timer" hint="What’s left of an app’s daily limit, over the app you’re in">
         <div className="fm-line">
           <SwitchLine on={v.timer} label="Show the timer" disabled={locked && v.timer} why={LOCKED} onChange={(timer) => set({ timer })} />
           {v.timer && <Btn kind="outlined" className="xs" onClick={() => bridge()?.previewTimer?.()} data-tip="Drag it anywhere. Click it to hide it or lock Strict Mode.">Show it now</Btn>}
@@ -96,7 +96,7 @@ function ThisComputer() {
   return (
     <>
       <div className="set-card">
-        <h3 className="t-tm">Flow timer</h3>
+        <h3 className="t-tm">Float timer</h3>
         <div className="rows flat">
           <label className={cx('r scope-r', locked && v.timer && 'off')}>
             <Icon name="timer" className="c-muted" />

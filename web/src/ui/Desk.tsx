@@ -114,7 +114,7 @@ function dayFrom(q: string, today: string): string | null {
 
 /** What's in each settings section, so typing the setting itself finds it. */
 const IN_SECTION: Record<string, string> = {
-  computer: 'flow timer check keep going', general: 'day starts at midnight', tracking: 'calls music background private incognito tabs reels shorts pc app',
+  computer: 'float timer flow timer check keep going', general: 'day starts at midnight', tracking: 'calls music background private incognito tabs reels shorts pc app',
   blocking: '10-second pause before changes', devices: 'add download install android windows chrome firefox extension rename remove', notifications: 'partner asks blocked',
   appearance: 'theme dark light system colour color accent', account: 'name email sign out log out', categories: 'rating rules not sorted',
 }
