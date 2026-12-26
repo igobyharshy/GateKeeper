@@ -469,7 +469,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
                 val closes = Focus.closesApp(pkg, stop.kind)
                 Decision.Block(
                     FOCUS_ID, "limit|$pkg",
-                    BlockReason("Scroll limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
+                    BlockReason("Daily limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
                     if (closes) Decision.Action.HOME else Decision.Action.BACK,
                 )
             }

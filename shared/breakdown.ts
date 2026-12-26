@@ -18,7 +18,7 @@ export const SOCIAL_LABEL: Record<SocialSite, { groups: string; group: string; i
   youtube: { groups: 'Channels', group: 'channel', items: 'videos', item: 'video' },
   reddit: { groups: 'Communities and people', group: 'community', items: 'posts', item: 'post' },
   twitter: { groups: 'Accounts', group: 'account', items: 'posts', item: 'post' },
-  instagram: { groups: 'Accounts', group: 'account', items: 'reels and posts', item: 'reel or post' },
+  instagram: { groups: 'Accounts', group: 'account', items: 'Reels and posts', item: 'Reel or post' },
   pinterest: { groups: 'People', group: 'person', items: 'pins', item: 'pin' },
   music: { groups: 'Artists', group: 'artist', items: 'songs', item: 'song' },
   browser: { groups: 'Sites', group: 'site', items: 'pages', item: 'page' },
@@ -419,7 +419,7 @@ function appBreakdown(site: SocialSite, rows: PageTime[]): Breakdown {
   }
   for (const [part, s] of seen) {
     const n = pages.map.get(part)
-    if (n && s.size > 1) n.sub = `${s.size} ${part === 'reels' ? 'reels' : part === 'shorts' ? 'Shorts' : part === 'stories' ? 'stories' : item.items}`
+    if (n && s.size > 1) n.sub = `${s.size} ${part === 'reels' ? 'Reels' : part === 'shorts' ? 'Shorts' : part === 'stories' ? 'stories' : item.items}`
   }
   return finish(site, pages, groups, null)
 }

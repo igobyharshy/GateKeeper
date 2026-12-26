@@ -113,7 +113,7 @@ const MODES: { value: TimerMode; label: string; sub?: string; short: string }[] 
   { value: 'countdown', label: 'Time left today', sub: 'For apps with a daily limit. Others show their time.', short: 'Time left' },
 ]
 const COUNTS: { value: CounterMode; label: string; sub: string }[] = [
-  { value: 'always', label: 'Reels and posts', sub: 'Each one counts once, when it reaches the screen' },
+  { value: 'always', label: 'Reels and posts', sub: 'Each one counts once a day, after 1.5 seconds on screen' },
   { value: 'limit', label: 'Only Reels', sub: 'Posts too, where a profile limits them' },
   { value: 'never', label: 'Off', sub: 'Limits still count and block' },
 ]

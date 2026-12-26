@@ -250,9 +250,9 @@ async function blocking(st: any, box: HTMLElement) {
             chrome.storage.local.set({ [OPEN_KEY]: open })
           }
           const name = sets.find((x) => x.id === open)?.name ?? 'the profile'
-          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won't block it.`
+          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won’t block it.`
         } else {
-          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can't change. Unlock it on the dashboard first." : `!Couldn't save: ${r?.error ?? 'no connection'}`
+          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can’t change. Unlock it on the dashboard first." : `!Couldn’t save: ${r?.error ?? 'no connection'}`
         }
         draw()
       }

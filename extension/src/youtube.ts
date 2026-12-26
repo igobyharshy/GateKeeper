@@ -413,7 +413,7 @@ async function block(c: Channel) {
         const u = await chrome.runtime.sendMessage({ t: 'addRule', setId: r.id, list: 'block', rule: r.rule, remove: true }).catch(() => null)
         verdicts.clear()
         schedule(0)
-        toast(u?.ok ? `${who} is back` : "Couldn't undo. Remove it on the Gatekeeper dashboard.")
+        toast(u?.ok ? `${who} is back` : "Couldn’t undo. Remove it on the Gatekeeper dashboard.")
       },
     } : undefined)
   } else {
@@ -422,7 +422,7 @@ async function block(c: Channel) {
       : r.error === 'strict' ? 'Strict Mode is locked.'
       : /fetch|network|offline/i.test(String(r.error)) ? 'no connection. Try again in a moment.'
       : String(r.error)
-    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block channels.` : `Couldn't block ${who}: ${why}`)
+    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block channels.` : `Couldn’t block ${who}: ${why}`)
   }
 }
 

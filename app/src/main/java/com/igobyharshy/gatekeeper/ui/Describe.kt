@@ -109,10 +109,10 @@ object Describe {
 
     fun conditionTitle(c: Condition) = when (c) {
         is Condition.Time -> "Time"
-        is Condition.UsageLimit -> "Usage limit"
-        is Condition.LaunchCount -> "Launch count"
+        is Condition.UsageLimit -> "Time limit"
+        is Condition.LaunchCount -> "Opens"
         is Condition.Wifi -> "Wi‑Fi"
-        is Condition.Scrolled -> if (c.scrolls > 0 && c.reels == 0 && c.posts == 0) "Scrolls a day" else "Reels and posts"
+        is Condition.Scrolled -> "Reels and posts"
     }
 
     fun conditionIcon(c: Condition): ImageVector = when (c) {
@@ -131,10 +131,10 @@ object Describe {
         is Condition.Scrolled -> scrolled(c) + daysSuffix(c.days)
     }
 
-    /** "50 scrolls, 30 Reels a day". */
+    /** "50 Reels and posts, 30 Reels a day". */
     fun scrolled(c: Condition.Scrolled): String =
         listOfNotNull(
-            c.scrolls.takeIf { it > 0 }?.let { "$it scrolls" }, c.reels.takeIf { it > 0 }?.let { "$it Reels" }, c.posts.takeIf { it > 0 }?.let { "$it posts" },
+            c.scrolls.takeIf { it > 0 }?.let { "$it Reels and posts" }, c.reels.takeIf { it > 0 }?.let { "$it Reels" }, c.posts.takeIf { it > 0 }?.let { "$it posts" },
         ).joinToString(", ") + " a day"
 
 

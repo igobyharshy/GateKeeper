@@ -67,7 +67,7 @@ object Focus {
         val one = n == 1
         return when (kind) {
             CountKind.POSTS -> if (one) "post" else "posts"
-            CountKind.SCROLLS -> if (one) "scroll" else "scrolls"
+            CountKind.SCROLLS -> if (one) "Reel or post" else "Reels and posts"
             CountKind.REELS -> when {
                 pkg != null && InApp.appOf(pkg) == InApp.App.YOUTUBE -> if (one) "Short" else "Shorts"
                 pkg == "com.zhiliaoapp.musically" || pkg == "com.ss.android.ugc.trill" -> if (one) "video" else "videos"

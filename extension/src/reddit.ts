@@ -15,7 +15,7 @@ interface Unit {
   el: Element
   /** What hides: the feed's <article> round a post, or the element itself. */
   box: Element
-  sub: string // "r/x" or "u/x" (a profile's own posts), or ""
+  sub: string // "r/x" or "u/x" (a profile’s own posts), or ""
   user: string // "u/x" or ""
   url: string
   title: string
@@ -200,7 +200,7 @@ async function block(name: string) {
         const u = await chrome.runtime.sendMessage({ t: 'addRule', setId: r.id, list: 'block', rule: r.rule, remove: true }).catch(() => null)
         verdicts.clear()
         schedule(0)
-        toast(u?.ok ? `${name} is back` : "Couldn't undo. Remove it on the Gatekeeper dashboard.")
+        toast(u?.ok ? `${name} is back` : "Couldn’t undo. Remove it on the Gatekeeper dashboard.")
       },
     } : undefined)
   } else {
@@ -209,7 +209,7 @@ async function block(name: string) {
       : r.error === 'strict' ? 'Strict Mode is locked.'
       : /fetch|network|offline/i.test(String(r.error)) ? 'no connection. Try again in a moment.'
       : String(r.error)
-    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block communities and users.` : `Couldn't block ${name}: ${why}`)
+    toast(why === null ? `Sign in to Gatekeeper (${WHERE}) to block communities and users.` : `Couldn’t block ${name}: ${why}`)
   }
 }
 

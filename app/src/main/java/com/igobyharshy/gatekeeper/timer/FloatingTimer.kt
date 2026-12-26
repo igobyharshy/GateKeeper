@@ -219,7 +219,7 @@ class FloatingTimer(
             CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, minute, now)?.takeIf { it.counter }?.let { sl ->
                 val used = counts.count(sl.apps, CountKind.SCROLLS)
                 val left = (sl.count - used).coerceAtLeast(0)
-                val word = { n: Int -> if (n == 1) "scroll" else "scrolls" }
+                val word = { n: Int -> if (n == 1) "Reel or post" else "Reels and posts" }
                 // Full red at 90% of the limit (Build 49).
                 return CountView(CountFace("$left", "left", CountIcon.POSTS, used.toFloat() / (sl.count * Flow.COUNT_RED_AT)),
                     "$left ${word(left)} left today", left, word, reels = false)

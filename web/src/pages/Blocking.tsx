@@ -9,7 +9,7 @@ import { Btn, Dialog, Field, cx, useEsc } from '../ui/kit'
 export function scrolledLine(c: BlockSetConfig): string | null {
   const s = c.phone?.scrolls ?? 0, r = c.phone?.reels ?? 0, p = c.phone?.posts ?? 0
   if (!s && !r && !p) return null
-  return `${[s ? `${s} scrolls` : null, r ? `${r} Reels` : null, p ? `${p} posts` : null].filter(Boolean).join(', ')} a day`
+  return `${[s ? `${s} Reels and posts` : null, r ? `${r} Reels` : null, p ? `${p} posts` : null].filter(Boolean).join(', ')} a day`
 }
 
 export function summary(c: BlockSetConfig): string {

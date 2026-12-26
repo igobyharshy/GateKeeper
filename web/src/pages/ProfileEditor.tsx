@@ -623,7 +623,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
   if (def.id === 'advanced') {
     return (
       <div className="col gap-12">
-        <span className="t-bm c-muted">For what the other groups can't say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
+        <span className="t-bm c-muted">For what the other groups can’t say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
         <RuleList rules={rules} disabled={locked} fields={ALL_FIELDS} emptyText="No advanced rules." onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
         {newDialog}
       </div>
@@ -884,7 +884,7 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
           <div className="row gap-16 wrap">
             <span className="row gap-8 t-bl">Resets at<TimeField label="Resets at" disabled={locked} value={cfg.resetMinute} onChange={(resetMinute) => onChange({ ...cfg, resetMinute })} /></span>
             <span className="row gap-8 grow">
-              <span className="t-bl grow" data-tip="Only while the tab is in front and you're using the computer">Count only active time</span>
+              <span className="t-bl grow" data-tip="Only while the tab is in front and you’re using the computer">Count only active time</span>
               <Switch on={cfg.activeOnly} disabled={locked} label="Count only active time" onChange={(activeOnly) => onChange({ ...cfg, activeOnly })} />
             </span>
           </div>
@@ -901,19 +901,19 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
               the profile's apps. "Scrolls a day" (Build 50, both together) stays on profiles that have it. */}
           <CountRow label="Reels a day" sub="Reels and Shorts, in any app" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />
           <CountRow label="Posts a day" sub="Posts in feeds" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />
-          {(phone.scrolls ?? 0) > 0 && <CountRow label="Scrolls a day" sub="Reels and posts together" value={phone.scrolls ?? 0} step={5} max={9999} locked={locked} onChange={(scrolls) => setPhone({ ...phone, scrolls })} />}
+          {(phone.scrolls ?? 0) > 0 && <CountRow label="Reels and posts a day" sub="Both counted together" value={phone.scrolls ?? 0} step={5} max={9999} locked={locked} onChange={(scrolls) => setPhone({ ...phone, scrolls })} />}
           {((phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
             <div className="row gap-12">
-              <span className="col grow"><span className="t-bl">Show what's left</span><span className="t-bs c-muted">On the float timer, like “12 Reels left”</span></span>
-              <Switch on={phone.counter !== false} label="Show what's left" onChange={(counter) => setPhone({ ...phone, counter })} />
+              <span className="col grow"><span className="t-bl">Show what’s left</span><span className="t-bs c-muted">On the float timer, like “12 Reels left”</span></span>
+              <Switch on={phone.counter !== false} label="Show what’s left" onChange={(counter) => setPhone({ ...phone, counter })} />
             </div>
           )}
           <div className="row gap-12">
             <span className="col grow">
-              <span className="t-bl">Only allow this profile's apps and sites</span>
+              <span className="t-bl">Only allow this profile’s apps and sites</span>
               <span className="t-bs c-muted">On phones and in browsers, while this profile is on</span>
             </span>
-            <Switch on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} label="Only allow this profile's apps and sites" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
+            <Switch on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} label="Only allow this profile’s apps and sites" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
           </div>
           {hasPhone && <div className="col gap-8">
             <span className="t-bl">Only on Wi-Fi<PhoneTag /></span>
@@ -962,15 +962,15 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
         {/* Kept while there's no allowance, so the rows under it stay where they are. */}
         <div className={cx('fm-line', !allowance && 'fm-off')}>
           <span>Starts again at</span><TimeField label="Starts again at" disabled={locked || !allowance} value={cfg.resetMinute} onChange={(resetMinute) => onChange({ ...cfg, resetMinute })} />
-          <SwitchLine on={cfg.activeOnly} disabled={locked || !allowance} label="Count only active time" tip="Only while the tab is in front and you're using the computer" onChange={(activeOnly) => onChange({ ...cfg, activeOnly })} />
+          <SwitchLine on={cfg.activeOnly} disabled={locked || !allowance} label="Count only active time" tip="Only while the tab is in front and you’re using the computer" onChange={(activeOnly) => onChange({ ...cfg, activeOnly })} />
         </div>
       </FormRow>
       <FormRow label="Opens"><div className="fm-line">{limit('opens', 1, 200)}<span className="c-muted">a day</span></div></FormRow>
       <FormRow label="Reels"><div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">a day: Reels and Shorts, in any app</span></div></FormRow>
       <FormRow label="Posts">
         <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">a day, in feeds</span></div>
-        {(phone.scrolls ?? 0) > 0 && <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">Reels and posts together a day</span></div>}
-        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show what's left" line="On the float timer, like “12 Reels left”" onChange={(counter) => setPhone({ ...phone, counter })} />
+        {(phone.scrolls ?? 0) > 0 && <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">a day, Reels and posts counted together</span></div>}
+        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show what’s left" line="On the float timer, like “12 Reels left”" onChange={(counter) => setPhone({ ...phone, counter })} />
       </FormRow>
       <FormRow label="Everything else">
         <SwitchLine on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} why={LOCK_WHY} label="Only allow this profile’s apps and sites" line="On phones and in browsers" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />

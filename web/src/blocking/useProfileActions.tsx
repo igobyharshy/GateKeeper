@@ -14,7 +14,7 @@ import { Confirm } from '../ui/kit'
 
 /** Plain words for a failed write. */
 export function saveError(message: string): string {
-  return /strict/i.test(message) ? "Strict Mode is locked, so that can't change until you unlock it." : "Couldn't save. Check your connection."
+  return /strict/i.test(message) ? 'Strict Mode is locked, so that can’t change until you unlock it.' : 'Couldn’t save. Check your connection and try again.'
 }
 
 export const nameOf = (list: BlockSet[]) => (list.length === 1 ? list[0].name : `${list.length} profiles`)
@@ -85,7 +85,7 @@ export function useProfileActions() {
     const r = await supabase.from('block_sets').insert(rows)
     if (r.error) { toast(saveError(r.error.message)); return }
     await blockSetsChanged()
-    toast(list.length === 1 ? `Made ${rows[0].name}. It's off for now.` : `Made ${rows.length} copies. They're off for now.`)
+    toast(list.length === 1 ? `Made ${rows[0].name}. It’s off for now.` : `Made ${rows.length} copies. They’re off for now.`)
   }
 
   /** Turning off waits; turning on never does. */

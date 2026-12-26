@@ -3,6 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { saveError } from '../blocking/useProfileActions'
 import { supabase } from '../supabase'
 import { addKey, todayKey, useDays } from '../data'
 import { DEFAULT_BLOCK_CONFIG, type BackgroundApp, type BackgroundWhen, type BlockSet, type BlockSetConfig } from '../../../shared/model'
@@ -184,7 +185,7 @@ export function BlockItems({ rule, label }: { rule: Rule; label: string }) {
     if (id === 'new') {
       const config: BlockSetConfig = { ...DEFAULT_BLOCK_CONFIG, block: [rule], allow: [] }
       const res = await supabase.from('block_sets').insert({ name: label, config, position: blockSets.length }).select('id').single()
-      if (res.error) { toast(res.error.message); return }
+      if (res.error) { toast(saveError(res.error.message)); return }
       await blockSetsChanged()
       // Straight to its days, hours and daily allowance.
       nav(`/blocking/browser/${(res.data as { id: string }).id}`)
@@ -194,9 +195,9 @@ export function BlockItems({ rule, label }: { rule: Rule; label: string }) {
     const fresh = await supabase.from('block_sets').select('config').eq('id', id).single()
     const cfg = (fresh.data as { config: BlockSetConfig } | null)?.config ?? b.config
     const res = await supabase.from('block_sets').update({ config: { ...cfg, block: [...(cfg.block ?? []), rule] } }).eq('id', id)
-    if (res.error) { toast(res.error.message); return }
+    if (res.error) { toast(saveError(res.error.message)); return }
     await blockSetsChanged()
-    toast(`${label} → ${b.name}`)
+    toast(`Added ${label} to ${b.name}`)
   }
   return (
     <>
