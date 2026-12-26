@@ -100,7 +100,7 @@ export function useProfileActions() {
       {pause && <PauseScreen title={pause.title} line={pause.line} onCancel={() => setPause(null)} onContinue={() => { const p = pause; setPause(null); p.run() }} />}
       {confirmDel && (
         <Confirm title={`Delete ${nameOf(confirmDel)}?`} danger confirm="Delete"
-          body={confirmDel.length === 1 ? `Its ${confirmDel[0].config.block.length} rule${confirmDel[0].config.block.length === 1 ? '' : 's'} go too, on every device.` : 'Their rules go too, on every device.'}
+          body={confirmDel.length === 1 ? `Its ${confirmDel[0].config.block.length} rule${confirmDel[0].config.block.length === 1 ? ' goes' : 's go'} too, on every device.` : 'Their rules go too, on every device.'}
           alt={confirmDel.some((b) => !isArchived(b)) ? { label: 'Archive instead', run: () => void archive(confirmDel.filter((b) => !isArchived(b))) } : undefined}
           onConfirm={() => void remove(confirmDel)} onClose={() => setConfirmDel(null)} />
       )}

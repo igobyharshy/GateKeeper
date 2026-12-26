@@ -104,7 +104,8 @@ fun BlockScreen(
                         ListGroup {
                             item { GkListItem(reason.profileName, "Profile") }
                             item { GkListItem(reason.matched, kindLabel(reason.kind)) }
-                            item { GkListItem(reason.where, "Where") }
+                            // "Reddit · Where" under "Reddit · Usage limit" says nothing: only a different place shows.
+                            if (reason.where != reason.matched) item { GkListItem(reason.where, "Where") }
                         }
                     }
                 }
@@ -125,8 +126,9 @@ fun BlockScreen(
             // A block you started yourself (timer or check), outside Strict Mode: undo it right here.
             if (onUnblock != null) TextButton(onClick = onUnblock, modifier = Modifier.heightIn(min = 48.dp)) { Text("Unblock it") }
             if (ui != null) QuickStrictSlot(ui)
-            // Close fills up during the countdown, like Continue on the pause.
-            CountdownButton("Close", seconds, tonal = ui != null, onClick = onClose)
+            // Close fills up during the countdown, like Continue on the pause. Always the filled
+            // button: going back is the main way out, locking the outlined one above it.
+            CountdownButton("Close", seconds, tonal = false, onClick = onClose)
         }
     }
     // The lengths open above the button, over the middle of the screen: nothing underneath moves.

@@ -1,9 +1,14 @@
 package com.igobyharshy.gatekeeper.engine
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Handler
+import com.igobyharshy.gatekeeper.service.GatekeeperNotificationListener
 import java.io.File
 
 /**
@@ -87,16 +92,38 @@ class MediaLog private constructor(private val file: File) {
         save(l)
     }
 
+    /** The app playing right now, if anything is. */
+    @Synchronized fun playing(): String? = open?.first?.pkg
+
     /** What played in the last week, what plays now included (up to now). */
     @Synchronized fun spans(now: Long = System.currentTimeMillis()): List<MediaSpan> =
         load().toList() + listOfNotNull(open?.let { (c, s) -> MediaSpan(c.pkg, s, now, c.title, c.artist, c.domain).takeIf { now - s >= MIN_MS } })
+
+    /**
+     * Something already playing when Gatekeeper started posted its notification before we could see
+     * it (Build 52): with notification access, ask Android which player is playing now.
+     */
+    @Synchronized fun playingNow(context: Context) {
+        if (current != null) return
+        val c = runCatching {
+            val msm = context.getSystemService(MediaSessionManager::class.java) ?: return
+            msm.getActiveSessions(ComponentName(context, GatekeeperNotificationListener::class.java))
+                .firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+        }.getOrNull() ?: return
+        val md = c.metadata
+        val title = md?.getString(MediaMetadata.METADATA_KEY_TITLE)?.trim()?.ifEmpty { null }
+        val artist = (md?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: md?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST))?.trim()?.ifEmpty { null }
+        current = Now(c.packageName, title, artist, null)
+    }
 
     /** Checks every 10 seconds whether audio is playing. */
     fun start(context: Context, handler: Handler, enabled: () -> Boolean) {
         val audio = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         handler.postDelayed(object : Runnable {
             override fun run() {
-                tick(enabled() && audio.isMusicActive)
+                val playing = enabled() && audio.isMusicActive
+                if (playing) playingNow(context)
+                tick(playing)
                 handler.postDelayed(this, 10_000)
             }
         }, 10_000)

@@ -22,6 +22,7 @@ import { forDevice } from '../../shared/profiles'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
+import { soundPlaying } from './audio'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -105,6 +106,7 @@ const tracker = new Tracker({ pollMs: POLL_MS, afkMs: AFK_MS })
 const background = new BackgroundTracker({ pollMs: POLL_MS, idleMs: BG_IDLE_MS })
 let locked = false
 let lastTick = 0
+let lastSoundAt = 0
 
 function enqueue(evs: Ev[]) {
   if (!evs.length) return
@@ -119,7 +121,9 @@ function poll() {
   const sample = locked ? null : foreground()
   const systemIdle = powerMonitor.getSystemIdleTime() * 1000
   const full = !!sample && fullScreen()
-  const idleMs = full ? 0 : systemIdle
+  // Sound playing (a video, music) is you watching or listening: away starts after the last input or sound (Build 28).
+  if (sample && soundPlaying(now)) lastSoundAt = now
+  const idleMs = full ? 0 : Math.min(systemIdle, lastSoundAt ? now - lastSoundAt : Infinity)
   if (!config.paused) enqueue(tracker.beat(sample, now, idleMs))
   flowStep(sample && !ownWindow(sample) ? sample : null, idleMs >= AFK_MS, full, now)
 
