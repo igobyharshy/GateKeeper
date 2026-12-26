@@ -21,7 +21,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { ValueInput } from '../settings/categories/ValueInput'
-import { Btn, Confirm, Dialog, Field as TextField, IBtn, Pane as DetailPane, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Dialog, Field as TextField, IBtn, Select, Pane as DetailPane, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
 import { usePauseSetting } from '../blocking/prefs'
@@ -322,8 +322,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     ? (phoneUi ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
       : <WhenDesk cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />)
     : p === 'allow'
-      ? <RuleList rules={cfg.allow} disabled={locked} touch={phoneUi} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS}
-          emptyText={phoneUi ? 'Nothing yet. What you add here is never blocked, even when a rule matches it.' : 'Nothing is excepted.'} />
+      ? <AllowBody cfg={cfg} locked={locked} hasPhone={hasPhone} hasPc={hasPc} save={save} touch={phoneUi} />
       : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} touch={phoneUi} />
   const paneTitle = (p: Pane) => (p === 'devices' ? 'Devices' : p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
@@ -658,6 +657,94 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
       <RuleList rules={rules} plain hideAdd noun={def.noun} disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
       {def.id === 'keywords' && hasPhone && <KeywordWhere cfg={cfg} locked={locked} save={save} />}
       {newDialog}
+    </div>
+  )
+}
+
+type AllowKind = 'sites' | 'apps' | 'channels' | 'reddit' | 'keywords' | 'advanced'
+const ALLOW_KINDS: { id: AllowKind; label: string; add?: string }[] = [
+  { id: 'sites', label: 'Websites', add: 'Site or page, like wikipedia.org' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'channels', label: 'Channels', add: 'YouTube channel name or @handle' },
+  { id: 'reddit', label: 'Subreddits', add: 'Subreddit, like r/AskHistorians' },
+  { id: 'keywords', label: 'Keywords', add: 'A word or phrase' },
+  { id: 'advanced', label: 'Advanced' },
+]
+
+/**
+ * Never block: added the same way things are blocked (a site box, the app list, channel and subreddit
+ * search), then one list of every exception. "Advanced" is the full rule form, for anything else.
+ */
+function AllowBody({ cfg, locked, hasPhone, hasPc, save, touch }: {
+  cfg: BlockSetConfig; locked: boolean; hasPhone: boolean; hasPc: boolean
+  save: (c: BlockSetConfig, removed?: Rule[]) => void; touch?: boolean
+}) {
+  const [kind, setKind] = useState<AllowKind>('sites')
+  const [text, setText] = useState('')
+  const [note, setNote] = useState('')
+  const def = ALLOW_KINDS.find((k) => k.id === kind)!
+  const allow = cfg.allow
+  const put = (plus: Rule[]) => save({ ...cfg, allow: [...allow, ...plus] })
+  const add = () => {
+    const parts = text.split(kind === 'sites' || kind === 'reddit' ? /[\s,]+/ : /[,\n]+/)
+    const plus: Rule[] = []
+    let dupes = 0
+    for (const part of parts) {
+      const r = ruleFor(kind as GroupId, part)
+      if (!r) continue
+      if ([...allow, ...plus].some((x) => sameRule(x, r))) dupes++
+      else plus.push(r)
+    }
+    if (!plus.length) { if (dupes) setNote(dupes === 1 ? 'Already here.' : 'All of those are already here.'); return }
+    put(plus)
+    setText('')
+    setNote(plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '')
+  }
+  const addPicked = (value: string, name?: string) => {
+    const r = ruleFor(kind as GroupId, value)
+    if (!r) return
+    setText('')
+    if (allow.some((x) => sameRule(x, r))) { setNote('Already here.'); return }
+    put([name ? { ...r, label: name } : r])
+    setNote('')
+  }
+  const kinds = appKinds(hasPc, hasPhone)
+  const pickKind = (k: AllowKind) => { setKind(k); setText(''); setNote('') }
+  // A computer picks the kind from a menu at the start of the line; a phone has chips above it.
+  const kindPick = !touch && <Select<AllowKind> value={kind} ariaLabel="What to never block" onChange={pickKind} options={ALLOW_KINDS.map((k) => ({ value: k.id, label: k.label }))} />
+  return (
+    <div className="col gap-12 allow-body">
+      {!locked && (
+        <>
+          {touch && (
+            <div className="row gap-8 wrap allow-kinds" role="radiogroup" aria-label="What to never block">
+              {ALLOW_KINDS.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={cx('opt-chip state', kind === k.id && 'on')} onClick={() => pickKind(k.id)}>
+                  {kind === k.id && <Icon name="check" size={16} />}{k.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {kind === 'apps' ? (kinds.length > 0
+            ? <AppChooser kinds={kinds} height={touch ? 240 : 280} lead={kindPick} exclude={new Set(allow.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
+                onPick={(a) => put([{ field: 'app', op: 'equals', value: a.app, label: a.name }])} />
+            : <><span className="row gap-8">{kindPick}</span><span className="t-bm c-muted">Install Gatekeeper on your PC or phone to pick its apps.</span></>)
+          : kind === 'advanced' ? kindPick && <span className="row gap-8">{kindPick}</span> : (
+            <form className="add-line" onSubmit={(e) => { e.preventDefault(); add() }}>
+              {kindPick}
+              {kind === 'reddit' || kind === 'channels'
+                ? <ValueInput key={kind} field={kind === 'reddit' ? 'reddit' : 'ytChannel'} value={text} mono={false} placeholder={def.add} ariaLabel={def.add}
+                    onChange={(v) => { setText(v); setNote('') }} onPick={(v, name) => addPicked(v, name)} />
+                : <TextField value={text} onChange={(v) => { setText(v); setNote('') }} placeholder={def.add} />}
+              <Btn type="submit" icon="add" disabled={!text.trim()}>Add</Btn>
+            </form>
+          )}
+          {note && <span className="field-help">{note}</span>}
+        </>
+      )}
+      <RuleList rules={allow} disabled={locked} touch={touch} hideAdd={kind !== 'advanced'} fields={ALL_FIELDS} noun="exceptions"
+        onChange={(next) => save({ ...cfg, allow: next }, allow.filter((r) => !next.includes(r)))}
+        emptyText="Nothing yet. What you add here is never blocked, even when a rule matches it." />
     </div>
   )
 }

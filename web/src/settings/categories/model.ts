@@ -60,7 +60,7 @@ export function placeholder(f: Field): string {
   switch (f) {
     case 'domain': return 'example.com'
     case 'url': return 'youtube.com/shorts'
-    case 'app': return 'com.example.app or Example.exe'
+    case 'app': return 'Search your apps'
     case 'title': return 'podcast'
     case 'ytChannel': return '@handle'
     case 'ytCategory': return 'Gaming'

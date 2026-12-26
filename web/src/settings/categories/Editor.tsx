@@ -4,7 +4,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { ADULT_RULE, FIELD_LABELS, OP_LABELS, isValidRegex, sameRule, type Cond, type Field, type Op, type Rule } from '../../../../shared/rules'
 import { bandOf, fmtDuration } from '../../../../shared/stats'
 import { STEPS } from '../../activity/worth'
-import { Icon } from '../../ui/Icon'
+import { Icon, type IconName } from '../../ui/Icon'
 import { Btn, Confirm, Dialog, Empty, IBtn, ListGroup, ListRow, SectionHeader, Select, Skeleton, TopBar, cx, useBackCloses } from '../../ui/kit'
 import { SelAction, SelectionBar } from '../../blocking/SelectionBar'
 import { useLongPressFor } from '../../blocking/longPress'
@@ -12,6 +12,8 @@ import { haptic } from '../../ui/haptic'
 import { AutoField, Dot, Note, PickSheet, SaveError } from '../parts'
 import type { SaveState } from '../You'
 import { ValueInput } from './ValueInput'
+import { AppMark } from '../../ui/AppMark'
+import { useAppName } from '../../activity/apps'
 import { ADULT_HELP, AdultRuleInfo, adultLine } from './AdultRule'
 import { KINDS, OPS, defaultOp, placeholder, type CatDraft, type CatOption, type ItemRow } from './model'
 import type { MoveTarget } from './tree'
@@ -160,8 +162,19 @@ export function Feelings({ value, inherit, disabled, onChange }: { value: number
   )
 }
 
-const ruleTitle = (r: Rule) => (r.field === 'adult' ? FIELD_LABELS.adult : r.label || r.value)
+const ruleTitle = (r: Rule, appName?: (app: string) => string | undefined) => (r.field === 'adult' ? FIELD_LABELS.adult : r.label || (r.field === 'app' && appName?.(r.value)) || r.value)
 const ruleKind = (r: Rule) => [r.field === 'adult' ? adultLine(r) : `${FIELD_LABELS[r.field]} ${OP_LABELS[r.op]}`, ...(r.and ?? []).map((a) => `and ${FIELD_LABELS[a.field].toLowerCase()} ${OP_LABELS[a.op]} “${a.value}”`)].join(' ')
+
+/** A rule's mark, like the rows under "Last 7 days": the app's or site's own icon, else what kind of rule it is. */
+function RuleLead({ rule: r, name }: { rule: Rule; name: string }) {
+  const host = r.field === 'domain' || r.field === 'url' ? r.value.replace(/^https?:\/\//, '').split('/')[0] : ''
+  const mark = r.op === 'regex' ? null
+    : r.field === 'app' ? <AppMark label={name} app={r.value} size={32} />
+    : host.includes('.') ? <AppMark label={host} domain={host} size={32} /> : null
+  const icon: IconName = r.field === 'app' ? 'apps' : r.field === 'domain' || r.field === 'url' ? 'globe' : r.field === 'ytChannel' || r.field === 'ytCategory' ? 'video'
+    : r.field === 'reddit' ? 'forum' : r.field === 'adult' ? 'shield' : 'label'
+  return <span className="lrow-lead cat-rule-lead">{mark ?? <Icon name={icon} />}</span>
+}
 
 /** While rules are picked, the system Back button stops picking (not the page). */
 function BackExits({ onExit }: { onExit: () => void }) {
@@ -198,6 +211,7 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
   const count = rules.length
   useEffect(() => { onSel(null) }, [count]) // eslint-disable-line react-hooks/exhaustive-deps
   const press = useLongPressFor<number>(!locked && !selecting ? (i) => { setOpen(null); onSel(new Set([i])) } : null)
+  const appName = useAppName()
   const toggle = (i: number) => {
     const next = new Set(sel)
     if (next.has(i)) next.delete(i)
@@ -241,14 +255,15 @@ function Rules({ rules, locked, others, alsoIn, sel, onSel, onAdd, onChange, onR
                 <div key={i} className={cx('lrow two cat-rule', on && 'sel')}>
                   <button type="button" className="lrow-main" {...press(i)} aria-pressed={selecting ? on : undefined}
                     onClick={() => (selecting ? toggle(i) : setOpen(i))}>
+                    <RuleLead rule={r} name={ruleTitle(r, appName)} />
                     <span className="lrow-text">
-                      <span className="lrow-title">{ruleTitle(r)}</span>
+                      <span className="lrow-title">{ruleTitle(r, appName)}</span>
                       <span className="lrow-sub">{ruleKind(r)}{also.length > 0 && <span className="cat-also"> · also in {also.map((a) => a.name).join(', ')}</span>}</span>
                     </span>
                   </button>
                   {selecting ? <span className="lrow-trail cat-rule-tick" aria-hidden><Icon name={on ? 'checkCircle' : 'radioOff'} /></span>
                     : locked ? <Icon name="chevRight" className="lrow-chev" />
-                    : <span className="lrow-trail"><IBtn icon="close" label={`Remove ${ruleTitle(r)}`} onClick={() => onRemove(r)} /></span>}
+                    : <span className="lrow-trail"><IBtn icon="close" label={`Remove ${ruleTitle(r, appName)}`} onClick={() => onRemove(r)} /></span>}
                 </div>
               )
             })}

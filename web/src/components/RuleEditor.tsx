@@ -5,6 +5,7 @@ import { ADULT_RULE, FIELD_LABELS, OP_LABELS, isValidRegex, sameRule } from '../
 import { ADULT_HELP, AdultRuleInfo, adultLine } from '../settings/categories/AdultRule'
 import { YT_CATEGORIES } from '../../../shared/ytCategories'
 import { AppMark } from '../ui/AppMark'
+import { useAppName } from '../activity/apps'
 import { Icon } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { Btn, IBtn, Select, SheetHeadSlot, cx, useBackCloses } from '../ui/kit'
@@ -92,6 +93,9 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
   const press = useLongPressFor<number>(touch && canSelect && !selecting ? (i) => { setEditing(null); anchor.current = i; setSel(new Set([i])) } : null)
   const allShown = shown.length > 0 && shown.every(({ i }) => sel.has(i))
   const headSlot = useContext(SheetHeadSlot)
+  // An app rule shows the app's name, not its id (com.instagram.android).
+  const appName = useAppName()
+  const shownName = (r: Rule) => r.label || (r.field === 'app' ? appName(r.value) : undefined)
 
   /** Ctrl toggles one, Shift picks the run from the last one picked (Ctrl+Shift adds the run). */
   const pick = (i: number, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }, toggle = false) => {
@@ -168,7 +172,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
                   onChange={(v) => { setDraft({ ...draft, value: v }); setNote('') }} />
               </div>
             ) : (
-              <ValueInput field={draft.field} className={bad ? 'err' : undefined} value={draft.value} placeholder={`e.g. ${placeholder(draft.field, draft.op)}`} ariaLabel="What to match"
+              <ValueInput field={draft.field} className={bad ? 'err' : undefined} value={draft.value} placeholder={draft.field === 'app' && draft.op !== 'regex' ? 'Search your apps' : `e.g. ${placeholder(draft.field, draft.op)}`} ariaLabel="What to match"
                 onChange={(v) => { setDraft({ ...draft, value: v, label: undefined }); setNote('') }}
                 onPick={(value, label) => { setDraft({ ...draft, value, label }); setNote('') }} />
             )}
@@ -271,9 +275,9 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
               )}
               {!plain && <span className="k">{FIELD_LABELS[r.field]}{r.field === 'adult' ? '' : ` ${OP_LABELS[r.op]}`}</span>}
               <span className="v">
-                {!touch && <RuleMark rule={r} />}
-                <span className="val">{r.field === 'adult' ? adultLine(r) : r.label || r.value || <i className="c-muted">empty</i>}</span>
-                {r.label && r.label !== r.value && r.field !== 'adult' && <span className="sub mono">{r.value}</span>}
+                {(!touch || r.field === 'app') && <RuleMark rule={r} name={shownName(r)} />}
+                <span className="val">{r.field === 'adult' ? adultLine(r) : shownName(r) || r.value || <i className="c-muted">empty</i>}</span>
+                {shownName(r) && shownName(r) !== r.value && r.field !== 'adult' && <span className="sub mono">{r.value}</span>}
                 {(r.and ?? []).map((a, k) => <span key={k} className="and"><b>and</b> {FIELD_LABELS[a.field]} {OP_LABELS[a.op]} <span className="mono">{a.value}</span></span>)}
               </span>
               {!disabled ? <IBtn icon="close" label="Remove" onClick={(e) => { e.stopPropagation(); onChange(rules.filter((_, j) => j !== i)) }} /> : <span />}
@@ -300,9 +304,9 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
 }
 
 /** A computer's lines carry the site's or app's own icon, so a long list is scanned by shape too. */
-function RuleMark({ rule: r }: { rule: Rule }) {
+function RuleMark({ rule: r, name }: { rule: Rule; name?: string }) {
   if (r.op === 'regex') return null
-  if (r.field === 'app') return <AppMark label={r.label || r.value} app={r.value} size={18} />
+  if (r.field === 'app') return <AppMark label={name || r.value} app={r.value} size={18} />
   if (r.field !== 'domain' && r.field !== 'url') return null
   const host = r.value.replace(/^https?:\/\//, '').split('/')[0]
   return host.includes('.') ? <AppMark label={host} domain={host} size={18} /> : null
@@ -341,7 +345,7 @@ function placeholder(f: Field, op: Op): string {
   switch (f) {
     case 'domain': return 'example.com'
     case 'url': return 'youtube.com/shorts'
-    case 'app': return 'Photoshop.exe or com.instagram.android'
+    case 'app': return op === 'equals' ? 'Search your apps' : 'Photoshop'
     case 'title': return 'podcast'
     case 'page': return 'spoiler'
     case 'ytChannel': return '@handle'
