@@ -75,9 +75,17 @@ object CountReader {
 
     private val FACEBOOK = setOf("com.facebook.katana", "com.facebook.lite")
 
-    /** Facebook hides its view ids: its Reels are the selected "Reels, tab 2 of 6" (or a Video tab on older layouts). */
-    internal fun facebookReels(v: List<ViewInfo>): Boolean = v.any { i ->
-        i.selected && i.words?.trim()?.lowercase()?.let { w -> w == "reels" || w.startsWith("reels, tab") || w == "video" || w.startsWith("video, tab") } == true
+    /**
+     * Facebook hides its view ids: its Reels are the selected "Reels, tab 2 of 6" (or a Video tab on
+     * older layouts), or the full-screen viewer a reel in the feed opens (no tab bar; an "Add a
+     * comment" bar with "View …'s reels" or the player's rewind and fast-forward; Facebook 591).
+     */
+    internal fun facebookReels(v: List<ViewInfo>): Boolean {
+        val words = v.mapNotNull { it.words?.trim()?.lowercase() }
+        if (v.any { i -> i.selected && i.words?.trim()?.lowercase()?.let { w -> w == "reels" || w.startsWith("reels, tab") || w == "video" || w.startsWith("video, tab") } == true }) return true
+        if (words.any { it.contains(", tab ") }) return false
+        return "add a comment" in words &&
+            (words.any { it.startsWith("view ") && it.endsWith("'s reels") } || words.any { it.startsWith("rewind ") } && words.any { it.startsWith("fast forward ") })
     }
 
     private fun norm(t: String?) = t?.lowercase()?.replace(Regex("\\s+"), " ")?.trim()?.take(40).orEmpty()

@@ -223,6 +223,10 @@ class CountingTest {
         val fbReels = listOf(tab("Home, tab 1 of 6", false), tab("Reels, tab 2 of 6, 3 new", true), ViewInfo(null, null, "Mute sound", 0.8f, 0.85f, 0.8f, false, "Button"))
         assertFalse(CountReader.swipeReels("com.facebook.katana", fbFeed))
         assertTrue(CountReader.swipeReels("com.facebook.katana", fbReels))
+        fun label(d: String) = ViewInfo(null, null, d, 0.9f, 0.95f, 0.1f, false, "Button")
+        val fbViewer = listOf(label("Back"), label("Video"), label("Add a comment"), label("View Sam's reels"), label("Mute sound"))
+        assertTrue(CountReader.swipeReels("com.facebook.katana", fbViewer))
+        assertFalse(CountReader.swipeReels("com.facebook.katana", fbFeed + label("Add a comment")))
 
         val redditFeed = listOf(v(null, 0.1f, id = "feed_lazy_column"), v("A title", 0.3f, id = "post_unit"))
         val redditVideo = listOf(v(null, 0f, id = "fbp_screen"), v(null, 0f, id = "fbp_vertical_pager"), v(null, 0.1f, id = "fbp_video"))
