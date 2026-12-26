@@ -15,6 +15,23 @@
 **Limits for Reels and posts**
 - A profile's Schedule and limits has **Reels a day** and **Posts a day**, each counted on its own, on phones and in browsers. Profiles that already have "Scrolls a day" keep it.
 
+
+**Strict Mode for each computer**
+- Each computer now has its own Strict Mode, like each phone. Blocking shows one list of devices: this one first, then your other computers, then your phones. A browser goes with the computer it's on.
+- A locked computer keeps its blocks: changes made on another device can't loosen it. Quit, sign out and Quick Strict in the Windows app and the extension act on this computer only.
+
+**Reels and posts on the dashboard**
+- The dashboard shows Reels and posts seen for any day, week, month or range, by app and by community or account.
+- The phone counts a Reel or post after 1.5 seconds on screen, tracks time per song in music apps and per subreddit in Reddit, and keeps counting Reddit posts while you scroll.
+
+**Sign in and password reset**
+- Sign in has **Forgot password?**: you get an email with a link and a code you can type in the app. Email links now open the dashboard instead of a broken page.
+- Sign in, create account and the Android welcome and setup checklist are redesigned with plainer words and clear error messages.
+
+**Also**
+- Turning off Hide distractions now waits for the 10-second pause, like profiles.
+- Each YouTube video is named by its own title everywhere, not the one before it.
+
 ## Gatekeeper Build 52 (phone app, browser extension Build 28, Windows app Build 28: install all three)
 
 **A new floating timer on the phone**
