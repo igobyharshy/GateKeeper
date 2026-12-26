@@ -57,8 +57,33 @@ URLS = {"Corridor Crew reacts to VFX - YouTube": "https://www.youtube.com/watch?
         "Material Design on X: \"M3 Expressive is here https://t.co/abc\" / X": "https://x.com/materialdesign/status/1001",
         "Figma on X: \"Config 2026 keynote recap\" / X": "https://x.com/figma/status/1002", "Material Design (@materialdesign) / X": "https://x.com/materialdesign"}
 events = []
-def add(dev, source, start, secs, app=None, app_name=None, title=None, domain=None, url=None):
-    events.append(dict(id=str(uuid.uuid4()), user_id=UID, device_id=dev, source=source, app=app, app_name=app_name, title=title, domain=domain, url=url, started_at=iso(start), duration_s=int(secs), yt_channel=YT_CHANNELS.get(title) if source == "web" else None))
+def add(dev, source, start, secs, app=None, app_name=None, title=None, domain=None, url=None, yt_channel=None, seen=None):
+    events.append(dict(id=str(uuid.uuid4()), user_id=UID, device_id=dev, source=source, app=app, app_name=app_name, title=title, domain=domain, url=url, started_at=iso(start), duration_s=int(secs),
+                       yt_channel=yt_channel or (YT_CHANNELS.get(title) if source == "web" else None), seen=seen))
+
+# Inside a phone app (Build 36) and its reels and posts counted (Build 53): pieces by part, whose, and one
+# zero-length row per reel or post that stayed on screen. A separate random stream, so the rest stays as it was.
+rin = random.Random(53)
+INSIDE = {
+    "com.instagram.android": [("reels", "reel", ["@cookingwithmo", "@studio.ghibli.fans", "@formula1", "@natgeo", "@kurzgesagt"], 6), ("home", "post", ["@natgeo", "@nasa", "@sam.hikes"], 3), ("messages", None, [], 1)],
+    "com.reddit.frontpage": [("home", "post", ["r/GTA6", "r/androiddev", "r/UXDesign", "r/Eldenring", "r/interestingasfuck"], 5), ("community", "post", ["r/GTA6", "r/androiddev"], 3), ("post", None, ["r/GTA6", "r/UXDesign"], 2)],
+    "com.google.android.youtube": [("shorts", "reel", ["MrBeast\n@MrBeast", "Kurzgesagt\n@kurzgesagt", "Mark Rober\n@MarkRober"], 4), ("home", "post", ["Corridor Crew\n@CorridorCrew", "3Blue1Brown\n@3blue1brown"], 2), ("video", None, ["Corridor Crew\n@CorridorCrew", "3Blue1Brown\n@3blue1brown"], 3)],
+}
+def add_inside(dev, start, secs, pkg, name):
+    t, left = start, secs
+    while left > 5:
+        part, kind, whos, _ = rin.choices(INSIDE[pkg], weights=[x[3] for x in INSIDE[pkg]])[0]
+        piece = min(left, rin.randint(30, 240))
+        who = rin.choice(whos) if whos else None
+        add(dev, "app", t, piece, app=pkg, app_name=name, url=f"app:{part}", title=None, yt_channel=who)
+        if kind:
+            # Reels go by every 8 to 20 s, posts every 5 to 15 s; each is counted at the moment it had been seen.
+            at = t + dt.timedelta(seconds=rin.uniform(1.5, 6))
+            while at < t + dt.timedelta(seconds=piece):
+                add(dev, "app", at, 0, app=pkg, app_name=name, url=f"app:{part}", yt_channel=rin.choice(whos), seen=kind)
+                at += dt.timedelta(seconds=rin.uniform(8, 20) if kind == "reel" else rin.uniform(5, 15))
+        t += dt.timedelta(seconds=piece)
+        left -= piece
 
 for d in range(30, -1, -1):
     day = (NOW - dt.timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
@@ -86,7 +111,8 @@ for d in range(30, -1, -1):
         for _ in range(random.randint(1, 4)):
             pkg, name, w = random.choices(PHONE_APPS, weights=[a[2] for a in PHONE_APPS])[0]
             secs = random.randint(40, 1100) * scale
-            add(PHONE, "app", t, secs, app=pkg, app_name=name)
+            if pkg in INSIDE: add_inside(PHONE, t, secs, pkg, name)
+            else: add(PHONE, "app", t, secs, app=pkg, app_name=name)
             t += dt.timedelta(seconds=secs + random.randint(5, 60))
     if d in (12, 11, 3):
         add(FF, "web", day + dt.timedelta(hours=18), 600, app="firefox.exe", app_name="Firefox", title="MDN Web Docs", domain="developer.mozilla.org", url="https://developer.mozilla.org/")

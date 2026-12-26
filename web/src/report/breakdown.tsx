@@ -6,6 +6,8 @@ import { fmtDuration } from '../../../shared/stats'
 import { Icon, type IconName } from '../ui/Icon'
 import { IBtn, cx } from '../ui/kit'
 import type { InsideOpen } from '../activity/InsideWhen'
+import { useSeenIn } from '../activity/Seen'
+import { countOf, countsLabel, wordsFor } from '../../../shared/seen'
 
 // YouTube channels for videos recorded without one (extension builds that missed it), from
 // YouTube's public oEmbed (it allows this page to ask). Remembered in this browser.
@@ -82,11 +84,23 @@ const PAGE_ICON: Record<string, IconName> = { home: 'dashboard', search: 'search
 /** When a node last happened (its own moments and its children's), ms; 0 when not known. */
 const lastOf = (n: BNode): number => Math.max(0, ...(n.spans ?? []).map((x) => x[1]), ...n.children.map(lastOf))
 
-export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest, onOpen }: { site: SocialSite; pages: PageTime[]; limit?: number; onLocate?: (spans: [number, number][] | null) => void; latest?: (ms?: number) => string
+export function SiteBreakdown({ site, pages, app, limit = 8, onLocate, latest, onOpen }: { site: SocialSite; pages: PageTime[]; limit?: number
+  /** A phone app's package: its reels and posts counted (activity/Seen.tsx) show on its parts and accounts. */
+  app?: string; onLocate?: (spans: [number, number][] | null) => void; latest?: (ms?: number) => string
   /** Every row opens when it was used (activity/InsideWhen.tsx); a row's videos or posts open from its own button. */
   onOpen?: (o: InsideOpen) => void }) {
   const guess = useYtGuesses(pages, site === 'youtube')
-  const b0 = siteBreakdown(site, pages, guess)
+  const seen = useSeenIn(app)
+  const words = wordsFor(site)
+  const b1 = siteBreakdown(site, pages, guess)
+  // Whose reels and posts were counted without time of their own (a feed shows several at once): listed too, after those with time.
+  const b0 = useMemo(() => {
+    if (!seen) return b1
+    const have = new Set(b1.groups.map((g) => g.key))
+    const extra = [...seen.groups.entries()].filter(([k]) => !have.has(k)).sort((a, b) => countOf(b[1]) - countOf(a[1]))
+      .map(([key, g]): BNode => ({ key, label: g.label, seconds: 0, children: [] }))
+    return extra.length ? { ...b1, groups: [...b1.groups, ...extra] } : b1
+  }, [b1, seen])
   // "Latest first": channels, feeds and videos by when they were last watched.
   const byLast = (l: BNode[]): BNode[] => [...l].map((n) => ({ ...n, children: byLast(n.children) })).sort((x, y) => lastOf(y) - lastOf(x))
   const b = latest ? { ...b0, pages: byLast(b0.pages), groups: byLast(b0.groups), unknown: b0.unknown && { ...b0.unknown, children: byLast(b0.unknown.children) } } : b0
@@ -100,17 +114,21 @@ export function SiteBreakdown({ site, pages, limit = 8, onLocate, latest, onOpen
     const id = `${kind}:${n.key}`
     const kids = n.children.filter((c) => !(n.children.length === 1 && c.key === 'page'))
     const isOpen = open === id
-    const count = kind !== 'page' ? n.children.filter((c) => c.key !== 'page').length : 0
-    const sub = [n.sub, count ? `${count} ${count === 1 ? L.item : L.items}` : ''].filter(Boolean).join(' · ')
+    // Counted reels and posts when the phone counts them (Build 53); otherwise how many were opened.
+    const counted = seen && (kind === 'page' ? seen.parts.get(n.key) : seen.groups.get(n.key))
+    const count = !seen && kind !== 'page' ? n.children.filter((c) => c.key !== 'page').length : 0
+    const sub = [seen && kind === 'page' ? '' : n.sub, counted ? countsLabel(counted, words) : count ? `${count} ${count === 1 ? L.item : L.items}` : ''].filter(Boolean).join(' · ')
     const toggle = () => kids.length && setOpen(isOpen ? null : id)
     const inner = (
       <>
         <Icon name={icon} size={18} className="c-muted" />
         <span className="text"><span className="t-bm ellipsis">{n.label}</span>{sub && <span className="t-bs c-muted ellipsis">{sub}</span>}</span>
-        <span className="bar"><i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} /></span>
-        <span className="t-bs t-num c-muted time">{latest && lastOf(n) > 0 && <span className="c-faint last-in">{latest(lastOf(n))}</span>}{fmtDuration(n.seconds)}</span>
+        <span className="bar">{n.seconds > 0 && <i style={{ width: `${Math.max(2, (n.seconds / max) * 100)}%` }} />}</span>
+        <span className="t-bs t-num c-muted time">{latest && lastOf(n) > 0 && <span className="c-faint last-in">{latest(lastOf(n))}</span>}{n.seconds > 0 ? fmtDuration(n.seconds) : ''}</span>
       </>
     )
+    // Counted only, no time of its own: nothing to open.
+    if (n.seconds === 0) return <div key={id} className="bd-node"><div className="bd-row">{inner}<span style={{ width: 18 }} /></div></div>
     if (onOpen) {
       const where = kind === 'page' ? 'pages' : kind === 'unknown' ? 'unknown' : 'groups'
       return (
