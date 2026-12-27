@@ -151,3 +151,16 @@
   @keyframes bt-turn { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .sum-num, .sum-split, .hero-score, .dash-chart, .where-list, .where-detail, .sum-num::after, .score-big::before { animation: none; } }
 }
+@media (min-width: 861px) {
+  /* The rating tile fills its space: a fatter bar, and each device's time as chips at the end of the row. */
+  .sum-split { gap: 16px; padding: 22px 22px; }
+  .sum .hero-bar { height: 52px; gap: 5px; }
+  .sum .hero-legend { margin: 0; row-gap: 6px; }
+  .sum .hero-devs, .sum-split .hero-devs { display: flex !important; gap: 4px; padding: 0; margin-left: auto; color: var(--on-surface); }
+  .sum .hero-devs > span { height: 32px; padding: 0 12px 0 10px; gap: 6px; border-radius: 999px; background: var(--bt-chip); font: 700 14px/20px var(--disp); }
+  .sum .hero-devs .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
+}
+@media (min-width: 861px) {
+  /* A long value (3 PM – 6 PM) stays inside its tile: a touch narrower, and it may take a second line. */
+  .facts dd { font-size: 20px; line-height: 24px; font-stretch: 75%; white-space: normal; overflow-wrap: normal; text-wrap: balance; }
+}
