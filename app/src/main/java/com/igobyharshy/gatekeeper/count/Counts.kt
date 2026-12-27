@@ -53,11 +53,11 @@ class Counts private constructor(private val context: Context) {
     }
 
     @Synchronized fun count(pkg: String, kind: CountKind): Int = current().count(pkg, kind)
-    /** For [CountKind.SCROLLS]: a profile's "Scrolls a day", every post, Reel and swipe together (Focus.scrolls). */
+    /** For [CountKind.SCROLLS]: a profile's Reels and posts together (Focus.scrolls). */
     @Synchronized fun count(pkgs: Collection<String>, kind: CountKind): Int =
         if (kind == CountKind.SCROLLS) pkgs.distinct().sumOf { scrollsIn(it) } else current().count(pkgs, kind)
 
-    /** Today's scrolls in [pkg], as "Scrolls a day" counts them. */
+    /** Today's Reels and posts in [pkg], as "Reels and posts together" counts them. */
     @Synchronized fun scrollsIn(pkg: String): Int = todayOf(pkg).let { (r, p, s) -> com.igobyharshy.gatekeeper.focus.Focus.scrolls(pkg, r, p, s) }
     @Synchronized fun unavailable(pkg: String): Boolean = current().unavailable(pkg)
 

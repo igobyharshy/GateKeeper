@@ -40,6 +40,20 @@ const later = (ms: number) => new Date(now.getTime() + ms)
   assert.equal(scrollsLeft([set('r', { reels: 5 })], subj('https://reddit.com/'), {}, now), null)
 }
 
+// Reels and posts together (Build 54, stored as scrolls): the separate limits are kept but don't apply.
+{
+  const sets = [set('t', { reels: 2, posts: 2, scrolls: 4 })]
+  const counts: Record<string, number> = {}
+  const r = subj('https://reddit.com/r/x')
+  for (let i = 0; i < 3; i++) registerScroll(sets, r, counts, now, 'reel')
+  assert.equal(scrollsBlocked(sets, r, counts, now), null, '3 Reels: within 4 together, though the kept Reels limit is 2')
+  assert.equal(countLeft(sets, r, counts, now, 'reels'), null, 'no separate Reels left while together')
+  assert.equal(scrollsLeft(sets, r, counts, now)?.left, 1)
+  registerScroll(sets, subj('https://reddit.com/'), counts, now, 'post')
+  registerScroll(sets, subj('https://reddit.com/'), counts, now, 'post')
+  assert.equal(scrollsBlocked(sets, subj('https://reddit.com/'), counts, now)?.kind, 'scrolls')
+}
+
 // Reels a day and Posts a day count apart (Build 53); a post never uses up the Reels.
 {
   const sets = [set('rp', { reels: 2, posts: 3 })]

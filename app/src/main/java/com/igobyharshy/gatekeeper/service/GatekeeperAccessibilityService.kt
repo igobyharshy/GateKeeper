@@ -435,15 +435,15 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
-        val app = InApp.appOf(pkg) ?: return
+        if (InApp.appOf(pkg) == null) return
         val counts = Counts.get(this)
         // Reels that can't be told apart are counted by the swipe, each one a Reel (Build 52).
         // Not in the first second back in Reels: the pager settling on the Reel already there (coming back
         // from a profile) sends a scroll too, and counted that Reel again.
         val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED && System.currentTimeMillis() - it.at > REELS_SETTLE_MS } == true
-        // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
-        // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
-        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && !(CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS)
+        // Only Reddit and X, in a profile with Reels and posts together: their swipes are a floor for
+        // their posts. Other apps' swipes don't count (Build 54): the limit is Reels and posts, not scrolls.
+        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && Focus.kindFor(pkg) == CountKind.POSTS
         if (!reels && !scrolls) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0

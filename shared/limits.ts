@@ -29,10 +29,14 @@ export function countKey(setId: string, kind: CountKind, resetMinute: number, no
   return `${setId}#${kind}@${periodStart(resetMinute, now)}`
 }
 
-/** The profile's limit of this kind (0 = none). Reels, posts and scrolls are each their own limit. */
+/**
+ * The profile's limit of this kind (0 = none). 'scrolls' is Reels and posts counted together: while it's
+ * set, the separate Reels and posts limits are kept (turning it off brings them back) but don't apply.
+ */
 export function countLimit(c: BlockSetConfig, kind: CountKind): number {
   const p = c.phone
   if (!p) return 0
+  if ((kind === 'reels' || kind === 'posts') && (p.scrolls ?? 0) > 0) return 0
   return Math.max(0, p[kind] ?? 0)
 }
 
@@ -48,7 +52,7 @@ export interface CountHit {
 /** The block page's "What matched" line. */
 export function countWords(h: CountHit): string {
   if (h.kind === 'opens') return `${h.limit} ${h.limit === 1 ? 'open' : 'opens'} a day, all used`
-  if (h.kind === 'scrolls') return `${h.limit} ${h.limit === 1 ? 'scroll' : 'scrolls'} a day, all used`
+  if (h.kind === 'scrolls') return `${h.limit} Reels and posts a day, all used`
   if (h.kind === 'reels') return `${h.limit} ${h.limit === 1 ? 'Reel' : 'Reels'} a day, all used`
   if (h.kind === 'posts') return `${h.limit} ${h.limit === 1 ? 'post' : 'posts'} a day, all used`
   return 'Only this profile’s sites and apps are allowed'

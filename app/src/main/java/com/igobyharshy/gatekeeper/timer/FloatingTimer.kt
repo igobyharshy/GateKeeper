@@ -202,7 +202,7 @@ class FloatingTimer(
     /**
      * The counter pill for the app in front, or null where it shouldn't show. Reels and short videos
      * pop it up whenever they're on screen (unless the counter is set to Never); a profile's
-     * "Scrolls a day" shows what's left of it; posts show only with a limit (or "Always").
+     * Reels and posts together show what's left of it; posts show only with a limit (or "Always").
      */
     private fun countLine(now: Long): CountView? {
         val p = pkg ?: return null
@@ -219,7 +219,7 @@ class FloatingTimer(
             CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, minute, now)?.takeIf { it.counter }?.let { sl ->
                 val used = counts.count(sl.apps, CountKind.SCROLLS)
                 val left = (sl.count - used).coerceAtLeast(0)
-                val word = { n: Int -> if (n == 1) "scroll" else "scrolls" }
+                val word = { _: Int -> "Reels and posts" }
                 // Full red at 90% of the limit (Build 49).
                 return CountView(CountFace("$left", "left", CountIcon.POSTS, used.toFloat() / (sl.count * Flow.COUNT_RED_AT)),
                     "$left ${word(left)} left today", left, word, reels = false)
