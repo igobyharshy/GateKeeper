@@ -1,4 +1,4 @@
-## Gatekeeper Windows app Build 36 (web)
+## Gatekeeper Windows app Build 37 (web)
 
 **Gatekeeper stays in your browsers**
 - Settings › This computer › Browsers: **Keep Gatekeeper in your browsers**. Windows asks for your OK once, and then Chrome, Edge, Brave and Firefox won't let Gatekeeper be turned off or removed.
