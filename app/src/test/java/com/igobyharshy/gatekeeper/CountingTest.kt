@@ -183,6 +183,16 @@ class CountingTest {
         assertFalse(CountReader.swipeReels("com.instagram.android", home))
     }
 
+    /** Build 54, Instagram on a Pixel 9a: captions have no id, so each post is told apart by its header. */
+    @Test fun instagram_posts_by_their_header() {
+        val feed = CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("home"), listOf(
+            v(null, 0.2f, "row_feed_profile_header", desc = "evolving.ai posted a carousel December 6"), v("evolving.ai\u00a0\u00a0", 0.2f, "row_feed_photo_profile_name"),
+            v(null, 0.7f, "row_feed_profile_header", desc = "evolving.ai posted a video December 18"), v("evolving.ai\u00a0\u00a0", 0.7f, "row_feed_photo_profile_name"),
+        ))!!
+        assertEquals(2, feed.items.size)
+        assertEquals("evolving.ai", feed.about[feed.items[0]]!!.who)
+    }
+
     @Test fun youtube_counts_shorts_only() {
         assertEquals(CountKind.REELS, CountReader.read(InApp.App.YOUTUBE, InApp.Moment("shorts", "@chan", "Title"), emptyList())!!.kind)
         assertNull(CountReader.read(InApp.App.YOUTUBE, InApp.Moment("home"), emptyList()))

@@ -99,6 +99,26 @@ class InAppTest {
         assertEquals(InApp.Moment("home", "someone.else", "Anyone else up this early"), InApp.read(InApp.App.THREADS, ViewsScreen("com.instagram.barcelona", feed)))
     }
 
+    /** Build 54, from the real screens on a Pixel 9a (Facebook, Threads): what is and isn't a post. */
+    @Test fun facebook_and_threads_as_they_really_show() {
+        val fb = listOf(
+            t("Home, tab 1 of 6", 0.11f, selected = true),
+            t(null, 0.3f, desc = "See more options for this post"), t("People you may know", 0.3f),
+            t(null, 0.5f, desc = "More options for Broadcast English’s post"), t(null, 0.5f, desc = "Hide post"),
+            t("Broadcast English", 0.51f), t("Meta Verified account", 0.52f), t("Recommended post•Dec 11", 0.53f),
+            t("5 important English sentences that are sp… more", 0.58f), t("Photo", 0.62f),
+        )
+        assertEquals(listOf(InApp.FacebookPost("Broadcast English", "5 important English sentences that are sp", 0.5f)), InApp.facebookPosts(fb))
+        val th = listOf(
+            t(null, 0.2f, "feed_post_header", desc = "stanleywangg posted"), t("stanleywangg · 20h", 0.2f), t("stanleywangg ", 0.2f), t("20h", 0.2f),
+            t("Shipping a small thing every day this month", 0.24f, "feed_post_text"), t(null, 0.3f, "feed_post_ufi_like_button", desc = "Like 98"),
+            t(null, 0.45f, desc = "salman423152 profile photo"), t("salman423152 ·AI 1d", 0.45f),
+        )
+        assertEquals(listOf(InApp.ThreadsPost("stanleywangg", "Shipping a small thing every day this month", 0.2f)), InApp.threadsPosts(th))
+        // After one swipe the tab bar leaves the screen: still the feed.
+        assertEquals("home", InApp.read(InApp.App.THREADS, ViewsScreen("com.instagram.barcelona", th))!!.section)
+    }
+
     @Test fun instagram_sign_in_pages_are_not_listed() {
         val v = listOf(t("What's your name?", 0.12f, null), t("Next", 0.5f, null))
         assertEquals("other", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!.section)

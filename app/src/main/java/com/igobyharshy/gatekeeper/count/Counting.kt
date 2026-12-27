@@ -121,13 +121,16 @@ object CountReader {
     private fun instagram(m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (m?.section) {
         "reels" -> one(CountKind.REELS, m)
         "home" -> {
-            // Each post's author line (row_feed_photo_profile_name), with the caption below it when it's on screen.
+            // Each post's author line (row_feed_photo_profile_name), told apart by its header ("name posted
+            // a carousel December 6", Instagram on a Pixel 9a, Build 54), else by the caption below it when it has an id.
             val authors = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_photo_profile_name" in it || ("profile_name" in it && "tray" !in it) } == true }
+            val headers = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_profile_header" in it } == true }
             val captions = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "comment_textview" in it || "caption" in it } == true }
             val about = LinkedHashMap<String, About>()
             authors.sortedBy { it.top }.forEach { a ->
+                val head = headers.filter { kotlin.math.abs(it.top - a.top) < 0.04f }.minByOrNull { kotlin.math.abs(it.top - a.top) }?.words
                 val cap = captions.filter { it.top > a.top && it.top < a.top + 0.75f }.minByOrNull { it.top }
-                about.putIfAbsent("${norm(a.words)}|${norm(cap?.words)}", About(a.words?.trim(), cap?.words?.let(::caption)))
+                about.putIfAbsent("${norm(a.words)}|${norm(head ?: cap?.words)}", About(a.words?.trim(), cap?.words?.let(::caption)))
             }
             Sighting(CountKind.POSTS, about.keys.toList(), false, "home", about)
         }

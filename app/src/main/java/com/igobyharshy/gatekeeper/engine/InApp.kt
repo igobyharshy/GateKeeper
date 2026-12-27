@@ -417,7 +417,7 @@ object InApp {
 
     /** Every feed post has a "More options for Name's post" button in its header (Facebook 591, Android 17). */
     private val FB_POST_OF = Regex("^More options for (.+?)['’]s post$", RegexOption.IGNORE_CASE)
-    private val FB_NOT_TEXT = Regex("^(rate this translation|see translation|hide post|photo|video|reel|like|comment|share|send|follow|subscribe|join|see all|more|sponsored|suggested for you|write a comment.*|.*profile picture|go to .*|.*•.*)$", RegexOption.IGNORE_CASE)
+    private val FB_NOT_TEXT = Regex("^(rate this translation|see translation|hide post|photo|video|reel|like|comment|share|send|follow|subscribe|join|see all|more|sponsored|suggested for you|write a comment.*|.*profile picture|go to .*|meta verified.*|recommended post.*|.*•.*)$", RegexOption.IGNORE_CASE)
 
     /**
      * The posts on a Facebook feed screen (Build 54), top to bottom: the author from the post's
@@ -430,7 +430,7 @@ object InApp {
             val next = heads.getOrNull(n + 1)?.first?.top ?: 2f
             val text = v.filter { it.top > h.top + 0.01f && it.top < minOf(next, h.top + 0.45f) }.sortedBy { it.top }
                 .mapNotNull { (it.text ?: it.desc)?.trim() }
-                .firstOrNull { t -> t.length >= 12 && ' ' in t && !FB_NOT_TEXT.matches(t) && !isChrome(t) && !t.equals(who, true) && !FB_POST_OF.matches(t) }
+                .firstOrNull { t -> t.length >= 12 && ' ' in t && !FB_NOT_TEXT.matches(t) && !isChrome(t) && !t.startsWith(who, true) && !FB_POST_OF.matches(t) }
             FacebookPost(who, text?.let { uncut(it) }?.let(::clip), h.top)
         }
     }
@@ -441,7 +441,8 @@ object InApp {
     data class ThreadsPost(val who: String, val text: String?, val top: Float)
 
     private val TH_TIME = Regex("^(\\d{1,2}[smhdw]|now|just now|\\d{1,2}/\\d{1,2}/\\d{2,4}|\\d+ (sec|min|minute|hour|day|week)s? ago)$", RegexOption.IGNORE_CASE)
-    private val TH_NOT_TEXT = Regex("^(like|reply|repost|quote|share|follow|following|more|translate|see translation|liked by .*|.*replies|.*likes?|.*reposts?)$", RegexOption.IGNORE_CASE)
+    private val TH_POSTED = Regex("^([A-Za-z0-9._]{2,30}) posted$")
+    private val TH_NOT_TEXT = Regex("^(like|reply|repost|quote|share|follow|following|more|translate|see translation|liked by .*|.*replies|.*likes?|.*reposts?|(like|reply|repost|share|quote) [\\d.,]+[kmb]?)$", RegexOption.IGNORE_CASE)
 
     /**
      * Threads (com.instagram.barcelona, Build 54): each post's header is the author's username with
@@ -449,6 +450,16 @@ object InApp {
      * a sample of its screens yet; the phone now reports one (devices.meta.inApps) to tune it.
      */
     fun threadsPosts(v: List<ViewInfo>): List<ThreadsPost> {
+        // Threads on a Pixel 9a (Build 54): each post's header says "name posted" (feed_post_header), its words are feed_post_text.
+        val posted = v.mapNotNull { i -> i.desc?.trim()?.let { TH_POSTED.find(it) }?.let { ThreadsPost(it.groupValues[1], null, i.top) } }
+        if (posted.isNotEmpty()) {
+            val heads = posted.sortedBy { it.top }.distinctBy { it.who.lowercase() to (it.top * 50).toInt() }
+            val bodies = v.filter { i -> i.words != null && i.id?.lowercase()?.contains("feed_post_text") == true }
+            return heads.mapIndexed { n, h ->
+                val next = heads.getOrNull(n + 1)?.top ?: 2f
+                h.copy(text = bodies.filter { it.top > h.top && it.top < minOf(next, h.top + 0.4f) }.minByOrNull { it.top }?.words?.let { uncut(it) }?.let(::clip))
+            }
+        }
         val times = v.filter { it.words?.trim()?.let(TH_TIME::matches) == true }
         val heads = v.filter { i ->
             val t = i.text?.trim() ?: return@filter false
