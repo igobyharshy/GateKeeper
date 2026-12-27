@@ -1,5 +1,9 @@
-## Browser extension Build 31
+## Gatekeeper Build 55 (phone app, web, browser extension Build 31)
 
+**Float timer**
+- Hold the float timer to open its menu (block this app for 1 hour or until tomorrow, hide, Strict Mode). A tap no longer opens it, so a stray tap does nothing. A tap still closes an open menu, a double tap still hides the timer, and dragging still moves it.
+
+**Browser extension Build 31**
 - The float timer now shows on Reddit too. Reddit's page pushed it off the bottom of the screen; it now sits above every page, and comes back if a page removes it.
 
 ## Gatekeeper Build 54 (phone app, web, browser extension Build 30, Windows app Build 31)
