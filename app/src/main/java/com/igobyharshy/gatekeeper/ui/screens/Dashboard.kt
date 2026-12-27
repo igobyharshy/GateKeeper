@@ -227,6 +227,10 @@ class DashboardWeb(context: Context) {
     }
 
     init {
+        // The update card follows the check and the download as they happen.
+        com.igobyharshy.gatekeeper.update.AppUpdate.onChange = {
+            view.post { view.evaluateJavascript("window.dispatchEvent(new Event('gatekeeper:update'))", null) }
+        }
         runCatching {
             app.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES), false, watcher)
             app.contentResolver.registerContentObserver(android.provider.Settings.Secure.getUriFor(android.provider.Settings.Secure.ACCESSIBILITY_ENABLED), false, watcher)
@@ -234,6 +238,7 @@ class DashboardWeb(context: Context) {
     }
 
     fun destroy() {
+        com.igobyharshy.gatekeeper.update.AppUpdate.onChange = null
         runCatching { app.contentResolver.unregisterContentObserver(watcher) }
         view.destroy()
     }
@@ -401,6 +406,22 @@ class DashboardWeb(context: Context) {
         fun setPause(on: Boolean) {
             CloudStore(app).pauseOn = on
         }
+
+        /** Updates from inside the app (update/AppUpdate.kt): {state, current, latest?, progress?, error?}. */
+        @JavascriptInterface
+        fun update(): String = com.igobyharshy.gatekeeper.update.AppUpdate.toJson(app)
+
+        /** Look for a newer build now (Settings › Version). */
+        @JavascriptInterface
+        fun checkUpdate() = com.igobyharshy.gatekeeper.update.AppUpdate.check(app, force = true)
+
+        /** Update: download the newer build and install it. */
+        @JavascriptInterface
+        fun installUpdate() = com.igobyharshy.gatekeeper.update.AppUpdate.install(app)
+
+        /** Cancel the download. */
+        @JavascriptInterface
+        fun cancelUpdate() = com.igobyharshy.gatekeeper.update.AppUpdate.cancel()
 
         /** A profile or setting changed on the web: pick it up now. */
         @JavascriptInterface

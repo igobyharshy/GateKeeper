@@ -1,10 +1,17 @@
-## Gatekeeper Build 55 (phone app, web, browser extension Build 32)
+## Gatekeeper Build 56 (phone app, web, Windows app Build 32, browser extension Build 32)
 
-**Float timer**
-- Hold the float timer to open its menu (block this app for 1 hour or until tomorrow, hide, Strict Mode). A tap no longer opens it, so a stray tap does nothing. A tap still closes an open menu, a double tap still hides the timer, and dragging still moves it.
+**Updates from inside the app**
+- When a newer build is out, Gatekeeper says so ("Build 57 is ready") and Update downloads and installs it: no more APKs or installers to fetch. Settings › This phone or This computer › Version shows your build and checks for a newer one.
+- On the phone, Android asks once to allow installs from Gatekeeper; after an update Gatekeeper reopens by itself and says "Updated to Build N". Strict Mode doesn't block the update screen.
+- This is the last build to install by hand.
 
 **Browser extension Build 32**
 - The float timer now shows on Reddit too. Reddit's page styles hid it; now no page can hide it, it sits above everything on the page, and it comes back if a page removes it.
+
+## Gatekeeper Build 55 (phone app, web)
+
+**Float timer**
+- Hold the float timer to open its menu (block this app for 1 hour or until tomorrow, hide, Strict Mode). A tap no longer opens it, so a stray tap does nothing. A tap still closes an open menu, a double tap still hides the timer, and dragging still moves it.
 
 ## Gatekeeper Build 54 (phone app, web, browser extension Build 30, Windows app Build 31)
 

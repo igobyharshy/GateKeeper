@@ -650,3 +650,27 @@ div.seen-tr { grid-template-columns: minmax(0, 1fr) auto; }
 @media (hover: hover) { button.seen-tr:hover { background: var(--pc-hover, var(--surface-container)); } }
 .apd-seen { display: inline-flex; align-items: center; gap: 6px; font: var(--t-body-m); color: var(--on-surface-variant); }
 .apd-seen .icon { color: inherit; }
+
+/* Updates from inside the app (update.tsx): a snackbar that stays until you choose (M3: one action and a close),
+   two lines when it has more to say, and the download as an M3 linear progress indicator along its foot. */
+.update-snack { overflow: hidden; }
+.update-snack .snack-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.update-snack .snack-title { font: inherit; }
+.update-snack .snack-sub { font: var(--md-sys-typescale-body-small); letter-spacing: var(--md-sys-typescale-body-small-tracking); color: var(--md-sys-color-inverse-on-surface); opacity: 0.8; }
+.update-snack .lead { flex: none; margin-right: 4px; }
+.update-snack.failed .lead { color: var(--md-sys-color-inverse-primary); }
+.update-snack.done { padding-right: 16px; }
+.update-snack .update-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; overflow: hidden;
+  background: color-mix(in srgb, var(--md-sys-color-inverse-primary) 24%, transparent); }
+.update-snack .update-bar > span { display: block; height: 100%; background: var(--md-sys-color-inverse-primary); transform-origin: left;
+  transform: scaleX(0); transition: transform var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard); }
+.update-snack .update-bar.indeterminate > span { width: 40%; transform: none; animation: update-sweep 1.4s var(--md-sys-motion-easing-standard) infinite; }
+@keyframes update-sweep { from { translate: -100% 0; } to { translate: 250% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .update-snack .update-bar.indeterminate > span { animation: none; width: 100%; opacity: 0.6; }
+  .update-snack .update-bar > span { transition: none; }
+}
+/* An ordinary snackbar (Undo…) goes over it for its few seconds. */
+body:has(.snack-region .snackbar) .update-snack { visibility: hidden; }
+/* A sheet or a question is open (the phone's one-time sheet among them): the offer waits behind it. */
+body:has(.confirm-scrim) .update-snack, body:has(.sheet-scrim) .update-snack, body:has(.scrim) .update-snack { visibility: hidden; }

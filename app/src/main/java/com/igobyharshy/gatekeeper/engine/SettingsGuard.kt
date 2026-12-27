@@ -14,12 +14,17 @@ import com.igobyharshy.gatekeeper.util.Permission
  * for device admin right after it turns on. Once granted, the same screen is closed again, since
  * from then on it could only take the permission away. [granted] answers for this phone.
  */
-class SettingsGuard(private val ownAppName: String, private val granted: (Permission) -> Boolean = { true }) {
+class SettingsGuard(
+    private val ownAppName: String,
+    /** Just tapped Update in Gatekeeper (update/AppUpdate.kt): the installer is updating it, not removing it. */
+    private val updating: () -> Boolean = { com.igobyharshy.gatekeeper.update.AppUpdate.installing() },
+    private val granted: (Permission) -> Boolean = { true },
+) {
 
     fun check(s: Screen, strict: StrictMode): Decision? {
         if (!strict.isLocked()) return null
 
-        if (s.pkg in INSTALLERS && strict.preventUninstall && s.containsText(ownAppName)) {
+        if (s.pkg in INSTALLERS && strict.preventUninstall && s.containsText(ownAppName) && !isOwnUpdate(s, updating)) {
             return block("Uninstall", "Package installer")
         }
         if (s.pkg !in SETTINGS) return null
@@ -65,6 +70,9 @@ class SettingsGuard(private val ownAppName: String, private val granted: (Permis
         const val PROFILE_ID = "strict"
         val SETTINGS = setOf("com.android.settings", "com.samsung.android.settings", "com.miui.securitycenter", "com.coloros.safecenter")
         val INSTALLERS = setOf("com.google.android.packageinstaller", "com.android.packageinstaller")
+
+        /** Android's "Update Gatekeeper?" right after you tapped Update: never the uninstall dialog. */
+        fun isOwnUpdate(s: Screen, updating: () -> Boolean) = updating() && !s.containsText("uninstall")
 
         private val BYPASS_TITLES_ALWAYS = listOf("device admin", "date & time", "date and time", "reset options")
         private val BYPASS_TITLES_IF_LISTED = listOf(

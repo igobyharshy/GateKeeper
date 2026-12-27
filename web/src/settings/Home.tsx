@@ -1,7 +1,8 @@
 // Settings on a phone: the list of sections, grouped, each row saying what's set in it; and This
 // phone, whose rows open the Android app's own screens.
 import { Icon, type IconName } from '../ui/Icon'
-import { Banner, ListGroup, ListRow, SectionHeader, TopBar } from '../ui/kit'
+import { Btn, Banner, ListGroup, ListRow, SectionHeader, TopBar } from '../ui/kit'
+import { useUpdate, versionAction, versionLine } from '../update'
 
 export interface HomeRow {
   id: string
@@ -71,9 +72,18 @@ export function ThisPhone({ status, onBack, onOpen }: {
           <ListRow box lead={<Icon name="block" />} title="Block screen"
             sub={status.blockSeconds > 0 ? `Closes after ${status.blockSeconds} s` : 'What you see when something is blocked'} trail="chev" onClick={() => onOpen('/phone/block-screen')} />
           <ListRow box lead={<Icon name="globe" />} title="Browsers" sub={`${status.browsers} supported`} trail="chev" onClick={() => onOpen('/phone/browsers')} />
-          <ListRow box lead={<Icon name="info" />} title="Version" meta={status.version ?? 'Unknown'} />
+          <VersionRow version={status.version} />
         </ListGroup>
       </div>
     </>
   )
+}
+
+/** This phone's build, and Update when a newer one is ready (update.tsx). */
+function VersionRow({ version }: { version: string | null }) {
+  const u = useUpdate()
+  const act = versionAction(u)
+  return <ListRow box className={u?.state === 'failed' ? 'alert' : undefined} lead={<Icon name={u?.latest ? 'download' : 'info'} />} title="Version"
+    sub={u ? <span aria-live="polite">{versionLine(u, version)}</span> : undefined} meta={u ? undefined : version ?? 'Unknown'}
+    trail={act ? <Btn kind={act.primary ? 'filled' : 'text'} disabled={act.disabled} onClick={act.run}>{act.label}</Btn> : undefined} />
 }

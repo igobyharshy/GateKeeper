@@ -11,12 +11,16 @@ import com.igobyharshy.gatekeeper.util.Permission
  * outright and this never runs. A screen that grants Gatekeeper something it doesn't have yet (setup)
  * gets no pause. [granted] answers for this phone.
  */
-class OwnAppPause(private val ownAppName: String, private val granted: (Permission) -> Boolean = { true }) {
+class OwnAppPause(
+    private val ownAppName: String,
+    private val updating: () -> Boolean = { com.igobyharshy.gatekeeper.update.AppUpdate.installing() },
+    private val granted: (Permission) -> Boolean = { true },
+) {
 
     enum class Kind { APP_INFO, UNINSTALL }
 
     fun check(s: Screen): Kind? {
-        if (s.pkg in SettingsGuard.INSTALLERS && s.containsText(ownAppName)) return Kind.UNINSTALL
+        if (s.pkg in SettingsGuard.INSTALLERS && s.containsText(ownAppName)) return if (SettingsGuard.isOwnUpdate(s, updating)) null else Kind.UNINSTALL
         if (s.pkg !in SettingsGuard.SETTINGS) return null
         // App info: the app's name in the page's header.
         if (AppInfoPage.isFor(s, ownAppName)) return Kind.APP_INFO
