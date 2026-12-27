@@ -1,3 +1,10 @@
+## Gatekeeper Windows app Build 37 (web)
+
+**Playful fixes**
+- Menus opened from a list (a profile's ⋮) open right under their button again and are never cut off by the panel.
+- "Their days" on a partner's row sits inside the row instead of under its rounded end.
+- No more flicker when you switch between Blocking, Partners, Settings and the other pages: pages appear at once, as in Standard.
+
 ## Gatekeeper Windows app Build 36 (web)
 
 **Fits any window, clear of the window buttons**
