@@ -375,3 +375,33 @@
   .bento-compact .sum .hero-bar { grid-column: 1 / -1; }
   .bento-compact .sum-split > .hero-legend > *, .bento-compact .sum-chips, .bento-compact .sum .hero-devs { grid-column: 1; max-width: none; }
 }
+
+/* ---------- Compact, review 6: the level joins the stars; a reward shape grows in the corner ----------
+   The shape behind the total's top-right corner is the day's reward: a plain disc with no stars, then more
+   petals and more presence with each star (4 → 12 petals), and at 4 and 5 stars it turns, slowly. */
+.num-level { display: none; }
+@media (min-width: 861px) {
+  .bento-compact .sum-num { position: relative; overflow: hidden; isolation: isolate; grid-template-columns: auto auto; column-gap: 36px; }
+  .bento-compact .num-level { display: inline-flex; grid-column: 2; grid-row: 1; align-self: end; justify-self: end; align-items: center; gap: 6px; padding-bottom: 6px; font: 700 13px/18px var(--disp); color: inherit; }
+  .bento-compact .num-level .icon { width: 16px; height: 16px; }
+  .bento-compact .hero-score > .level-chip { display: none; }
+  .bento-compact .hero-score > .seen-line { grid-row: 2 !important; }
+
+  .bento-compact .sum-num::after { content: ''; display: block; position: absolute; z-index: -1; top: -58px; right: -52px; width: 156px; height: 156px; bottom: auto; left: auto;
+    background: var(--on-primary-container); opacity: var(--rw-o, 0.07); transform: rotate(var(--rw-a, 0deg)) scale(var(--rw-s, 0.8));
+    -webkit-mask: var(--rw) center / 100% 100% no-repeat; mask: var(--rw) center / 100% 100% no-repeat; animation: none; transition: opacity 600ms var(--ease), transform 600ms var(--ease); }
+  .bento-compact .sum-num[data-stars="0"] { --rw: url(../assets/reward-0.svg); --rw-o: 0.06; --rw-s: 0.72; }
+  .bento-compact .sum-num[data-stars="1"] { --rw: url(../assets/reward-1.svg); --rw-o: 0.08; --rw-s: 0.8; }
+  .bento-compact .sum-num[data-stars="2"] { --rw: url(../assets/reward-2.svg); --rw-o: 0.10; --rw-s: 0.86; }
+  .bento-compact .sum-num[data-stars="3"] { --rw: url(../assets/reward-3.svg); --rw-o: 0.12; --rw-s: 0.92; }
+  .bento-compact .sum-num[data-stars="4"] { --rw: url(../assets/reward-4.svg); --rw-o: 0.15; --rw-s: 1; }
+  .bento-compact .sum-num[data-stars="5"] { --rw: url(../assets/reward-5.svg); --rw-o: 0.2; --rw-s: 1.08; }
+  .bento-compact .sum-num[data-stars="4"]::after, .bento-compact .sum-num[data-stars="5"]::after { animation: bt-turn 40s linear infinite; }
+  .bento-compact .sum-num[data-stars="5"]::after { animation-duration: 24s; }
+  @media (prefers-reduced-motion: reduce) { .bento-compact .sum-num::after { animation: none !important; } }
+}
+@media (min-width: 861px) {
+  .bento-compact .hero-score > .level-chip { display: none !important; }
+  .bento-compact .sum-num::after { top: -30px; right: -30px; width: 104px; height: 104px; }
+  .bento-compact .num-level { position: relative; }
+}
