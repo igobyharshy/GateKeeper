@@ -84,7 +84,7 @@ export function useSheetActions() {
           if (r.error) throw new Error(r.error.message)
         }
         await reload()
-        toast(`${it.label} → ${typeof to === 'object' ? to.name : categories.find((x) => x.id === to)?.name}`)
+        toast(`${it.label} is now in ${typeof to === 'object' ? to.name : categories.find((x) => x.id === to)?.name}`)
       } catch (e) {
         fail((e as Error).message)
       }

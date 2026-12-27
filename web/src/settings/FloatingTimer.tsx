@@ -113,8 +113,8 @@ const MODES: { value: TimerMode; label: string; sub?: string; short: string }[] 
   { value: 'countdown', label: 'Time left today', sub: 'For apps with a daily limit. Others show their time.', short: 'Time left' },
 ]
 const COUNTS: { value: CounterMode; label: string; sub: string }[] = [
-  { value: 'always', label: 'Reels and posts', sub: 'Each one counts once, when it reaches the screen' },
-  { value: 'limit', label: 'Only Reels', sub: 'Posts too, where a profile limits them' },
+  { value: 'always', label: 'Reels and posts', sub: 'Each one counts once a day, after 1.5 seconds on screen' },
+  { value: 'limit', label: 'Only Reels', sub: 'Posts show only where a profile limits them' },
   { value: 'never', label: 'Off', sub: 'Limits still count and block' },
 ]
 const WHICH: { value: TimerApps; label: string; sub?: string }[] = [
@@ -194,7 +194,7 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
         </div>
         <p className={cx('t-bm ft-preview-line', previewed === 'failed' ? 'c-error' : 'c-muted')} aria-live="polite">
           {previewed === 'failed' ? 'Can’t show it: Gatekeeper’s blocking service is off. Turn it on in Permissions.'
-            : previewed === 'shown' ? 'It’s on screen for 10 seconds. Drag it to where you want it.' : 'Shows it on this screen for 10 seconds, where it will sit.'}
+            : previewed === 'shown' ? 'It’s on screen for 10 seconds. Drag it to where you want it.' : 'Shows it for 10 seconds, in the spot where it will sit.'}
         </p>
 
         <p className="t-bm c-muted ft-colors">The dot turns from green to amber, then red after 30 minutes in an app or at the end of a daily limit.</p>

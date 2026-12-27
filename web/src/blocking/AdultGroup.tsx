@@ -34,7 +34,7 @@ export function AdultGroup({ on, safeSearch, redditNsfw, locked, onChange }: {
         <div className="adult-more" inert={!on}>
           <div className="adult-more-in">
             {row('safeSearch', 'search', 'Safe search', 'On Google, Bing, DuckDuckGo and more', safeSearch)}
-            {row('redditNsfw', 'visibilityOff', 'Hide NSFW on Reddit', "Not in feeds or search, and won't open", redditNsfw)}
+            {row('redditNsfw', 'visibilityOff', 'Hide NSFW on Reddit', "Not in feeds or search, and won’t open", redditNsfw)}
           </div>
         </div>
       </div>

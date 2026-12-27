@@ -122,7 +122,7 @@ export function countsLabel(c: Counts, words: { reel: string; reels: string; pos
   return [c.reels ? `${c.reels.toLocaleString()} ${c.reels === 1 ? words.reel : words.reels}` : '', c.posts ? `${c.posts.toLocaleString()} ${c.posts === 1 ? words.post : words.posts}` : '']
     .filter(Boolean).join(' · ')
 }
-export const WORDS = { reel: 'reel', reels: 'reels', post: 'post', posts: 'posts' }
+export const WORDS = { reel: 'Reel', reels: 'Reels', post: 'post', posts: 'posts' }
 /** YouTube calls its reels Shorts. */
 export const wordsFor = (site: SocialSite | null) => (site === 'youtube' ? { ...WORDS, reel: 'Short', reels: 'Shorts', post: 'video', posts: 'videos' } : site === 'pinterest' ? { ...WORDS, post: 'pin', posts: 'pins' } : WORDS)
 

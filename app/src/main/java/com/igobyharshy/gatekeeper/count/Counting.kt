@@ -22,7 +22,7 @@ import org.json.JSONObject
 enum class CountKind(val id: String) {
     /** Full-screen short videos you swipe through: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. */
     REELS("reels"),
-    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines. */
+    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines, Facebook's and Threads' feeds. */
     POSTS("posts"),
     /** Any other app (Build 47): one full swipe of the screen (focus/Focus.kt, SwipeCounter). */
     SCROLLS("scrolls");
@@ -53,7 +53,7 @@ data class Counted(val kind: CountKind, val section: String, val who: String?, v
 object CountReader {
 
     /** The apps whose Reels or posts are counted. */
-    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X || app == InApp.App.FACEBOOK
+    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X || app == InApp.App.FACEBOOK || app == InApp.App.THREADS
 
     /** What counts on this screen of [app]; null where nothing does (messages, a profile, search…). */
     fun read(app: InApp.App, m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (app) {
@@ -62,7 +62,8 @@ object CountReader {
         InApp.App.REDDIT -> reddit(m, v)
         InApp.App.X -> x(m, v)
         // Facebook's reels by their creator and caption; where they can't be read, by the swipe.
-        InApp.App.FACEBOOK -> if (m?.section == "reels") one(CountKind.REELS, m) else null
+        InApp.App.FACEBOOK -> if (m?.section == "reels") one(CountKind.REELS, m) else facebook(m, v)
+        InApp.App.THREADS -> threads(m, v)
         else -> null
     }
 
@@ -82,7 +83,7 @@ object CountReader {
             InApp.App.REDDIT -> ids.any { "fbp_vertical_pager" in it || "fbp_video" in it || "fbp_screen" in it }
             InApp.App.X -> ids.any { "immersivevideo" in it || it.endsWith("videotab") }
             InApp.App.INSTAGRAM -> ids.any { "clips_viewer" in it || "clips_video" in it } ||
-                (ids.none { "profile_header" in it || "profile_tab" in it } &&
+                (!InApp.instagramProfile(ids) &&
                     v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true })
             else -> pkg in FACEBOOK && facebookReels(v)
         }
@@ -120,17 +121,49 @@ object CountReader {
     private fun instagram(m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (m?.section) {
         "reels" -> one(CountKind.REELS, m)
         "home" -> {
-            // Each post's author line (row_feed_photo_profile_name), with the caption below it when it's on screen.
+            // Each post's author line (row_feed_photo_profile_name), told apart by its header ("name posted
+            // a carousel December 6", Instagram on a Pixel 9a, Build 54), else by the caption below it when it has an id.
             val authors = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_photo_profile_name" in it || ("profile_name" in it && "tray" !in it) } == true }
+            val headers = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_profile_header" in it } == true }
             val captions = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "comment_textview" in it || "caption" in it } == true }
             val about = LinkedHashMap<String, About>()
             authors.sortedBy { it.top }.forEach { a ->
+                val head = headers.filter { kotlin.math.abs(it.top - a.top) < 0.04f }.minByOrNull { kotlin.math.abs(it.top - a.top) }?.words
                 val cap = captions.filter { it.top > a.top && it.top < a.top + 0.75f }.minByOrNull { it.top }
-                about.putIfAbsent("${norm(a.words)}|${norm(cap?.words)}", About(a.words?.trim(), cap?.words?.let(::caption)))
+                about.putIfAbsent("${norm(a.words)}|${norm(head ?: cap?.words)}", About(a.words?.trim(), cap?.words?.let(::caption)))
             }
             Sighting(CountKind.POSTS, about.keys.toList(), false, "home", about)
         }
         else -> null
+    }
+
+    // Facebook and Threads (Build 54) --------------------------------------------------------------
+
+    /** Where a feed's posts never count: what's in them isn't a feed you scroll. */
+    private val NOT_A_FEED = setOf("messages", "notifications", "search", "marketplace", "reels")
+
+    /** Each post by its author and the start of its text; a post whose text isn't on screen yet waits for it (CountBook.same). */
+    private fun posts(section: String, list: List<Pair<String, String?>>): Sighting {
+        val about = LinkedHashMap<String, About>()
+        list.forEach { (who, text) -> about.putIfAbsent("${norm(who)}|${norm(text)}", About(who, text)) }
+        return Sighting(CountKind.POSTS, about.keys.toList(), false, section, about)
+    }
+
+    private fun facebook(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.facebookPosts(v)
+        // Not a feed at all (a profile's About, settings): nothing to count, and no miss either.
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
+    }
+
+    private fun threads(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.threadsPosts(v)
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
     }
 
     // Reddit --------------------------------------------------------------------------------------
@@ -430,14 +463,14 @@ object CountLimits {
             val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
             if (dayOfWeek !in c.days) continue
             if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
-            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> c.scrolls }
+            val n = when (kind) { CountKind.REELS -> c.reelsLimit; CountKind.POSTS -> c.postsLimit; CountKind.SCROLLS -> c.scrolls }
             if (n <= 0) continue
             if (best == null || n < best.count) best = Limit(n, c.counter)
         }
         return best
     }
 
-    /** The lowest "Scrolls a day" that applies to [pkg] now, and the apps it counts together (its profile's). */
+    /** The lowest "Reels and posts together" that applies to [pkg] now, and the apps it counts together (its profile's). */
     data class ScrollLimit(val count: Int, val counter: Boolean, val apps: Set<String>)
 
     fun scrollLimitFor(profiles: List<Profile>, pkg: String, dayOfWeek: Int, minuteOfDay: Int, now: Long): ScrollLimit? {
@@ -454,7 +487,7 @@ object CountLimits {
         return best
     }
 
-    /** Apps whose swipes are counted: the apps of every profile with "Scrolls a day". */
+    /** Apps whose swipes are counted (Reddit's and X's floor for posts): the apps of every profile with Reels and posts together. */
     fun scrollApps(profiles: List<Profile>): Set<String> = profiles.filter { p -> p.conditions.any { it is Condition.Scrolled && it.scrolls > 0 } }
         .flatMap { p -> p.items.filterIsInstance<Item.Apps>().flatMap { it.packages } }.toSet()
 
@@ -470,7 +503,7 @@ object CountLimits {
     /** The word for [kind] in [app]: YouTube calls them Shorts. */
     fun word(kind: CountKind, app: InApp.App?): String = when {
         kind == CountKind.POSTS -> "posts"
-        kind == CountKind.SCROLLS -> "scrolls"
+        kind == CountKind.SCROLLS -> "Reels and posts"
         app == InApp.App.YOUTUBE -> "Shorts"
         else -> "Reels"
     }
@@ -487,7 +520,7 @@ object CountLimits {
 
     /** For TalkBack: "12 of 30 Reels today". */
     fun spoken(kind: CountKind, app: InApp.App?, count: Int, limit: Int?, unavailable: Boolean): String = when {
-        unavailable -> "${word(kind, app)} can't be counted in this version of the app"
+        unavailable -> "${word(kind, app)} can’t be counted in this version of the app"
         limit != null -> "$count of $limit ${word(kind, app)} today"
         else -> "$count ${word(kind, app)} today"
     }

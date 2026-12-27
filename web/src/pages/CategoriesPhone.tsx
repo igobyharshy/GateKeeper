@@ -218,7 +218,7 @@ function NotSortedPhone({ usage }: { usage: Usage }) {
         if (res.error) { fail(res.error.message); return }
         fail(null)
         await reload()
-        toast(`${it.label} → ${cat.name}`, { action: { label: 'Undo', run: async () => {
+        toast(`${it.label} is now in ${cat.name}`, { action: { label: 'Undo', run: async () => {
           const now = catIndex.byId.get(cat.id)?.rules ?? cat.rules
           await supabase.from('categories').update({ rules: now.filter((r) => !sameRule(r, rule)) }).eq('id', cat.id)
           await reload()

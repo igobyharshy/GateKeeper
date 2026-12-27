@@ -158,6 +158,41 @@ class CountingTest {
         assertNull(CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("messages"), emptyList()))
     }
 
+    /** Build 54: Facebook's and Threads' feeds count their posts, one by one, by author and text. */
+    @Test fun facebook_and_threads_posts() {
+        val fb = listOf(
+            v(null, 0.2f, desc = "More options for Sam Lee’s post"), v("Finally finished the garden fence today", 0.25f),
+            v(null, 0.7f, desc = "More options for Ana’s post"),
+        )
+        val s = CountReader.read(InApp.App.FACEBOOK, InApp.Moment("home"), fb)!!
+        assertEquals(CountKind.POSTS, s.kind)
+        assertEquals(listOf("sam lee|finally finished the garden fence today", "ana|"), s.items)
+        assertNull(CountReader.read(InApp.App.FACEBOOK, InApp.Moment("notifications"), fb))
+        // Facebook's Reels still count as Reels.
+        assertEquals(CountKind.REELS, CountReader.read(InApp.App.FACEBOOK, InApp.Moment("reels", "Sam", "A reel"), emptyList())!!.kind)
+
+        val th = listOf(v("zuck", 0.2f), v("2h", 0.2f), v("Threads now has 400 million people on it", 0.23f), v("someone.else", 0.6f), v("5m", 0.6f))
+        val t = CountReader.read(InApp.App.THREADS, InApp.Moment("home"), th)!!
+        assertEquals(listOf("zuck|threads now has 400 million people on it", "someone.else|"), t.items)
+        assertTrue(CountReader.counts(InApp.App.THREADS))
+    }
+
+    /** Build 54: the Home feed (with the bottom bar's Profile tab) can hold the Reels pill only where Reels are. */
+    @Test fun instagram_home_is_not_a_reels_pager() {
+        val home = listOf(v(null, 0.06f, "main_feed_action_bar"), v("sqintvizion", 0.28f, "row_feed_photo_profile_name"), v("Reels", 0.92f, "clips_tab"), v("Profile", 0.92f, "profile_tab"))
+        assertFalse(CountReader.swipeReels("com.instagram.android", home))
+    }
+
+    /** Build 54, Instagram on a Pixel 9a: captions have no id, so each post is told apart by its header. */
+    @Test fun instagram_posts_by_their_header() {
+        val feed = CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("home"), listOf(
+            v(null, 0.2f, "row_feed_profile_header", desc = "evolving.ai posted a carousel December 6"), v("evolving.ai\u00a0\u00a0", 0.2f, "row_feed_photo_profile_name"),
+            v(null, 0.7f, "row_feed_profile_header", desc = "evolving.ai posted a video December 18"), v("evolving.ai\u00a0\u00a0", 0.7f, "row_feed_photo_profile_name"),
+        ))!!
+        assertEquals(2, feed.items.size)
+        assertEquals("evolving.ai", feed.about[feed.items[0]]!!.who)
+    }
+
     @Test fun youtube_counts_shorts_only() {
         assertEquals(CountKind.REELS, CountReader.read(InApp.App.YOUTUBE, InApp.Moment("shorts", "@chan", "Title"), emptyList())!!.kind)
         assertNull(CountReader.read(InApp.App.YOUTUBE, InApp.Moment("home"), emptyList()))
@@ -270,13 +305,19 @@ class CountingTest {
         assertNull(CountLimits.limitFor(listOf(a), reddit, CountKind.REELS, 1, 600, 0L))
     }
 
-    // Build 50: "Scrolls a day" in a profile, across its apps together.
-    @Test fun scrolls_a_day_counts_posts_reels_and_swipes_across_the_profiles_apps() {
+    // Reels and posts together (stored as "scrolls"), across the profile's apps.
+    @Test fun reels_and_posts_together_count_reels_and_posts_across_the_profiles_apps() {
         val amazon = "com.amazon.mShop.android.shopping"
         assertEquals(12, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 2, posts = 10, swipes = 4))
         assertEquals(9, com.igobyharshy.gatekeeper.focus.Focus.scrolls(reddit, reels = 0, posts = 3, swipes = 9))
         assertEquals(7, com.igobyharshy.gatekeeper.focus.Focus.scrolls(ig, reels = 5, posts = 2, swipes = 40))
-        assertEquals(20, com.igobyharshy.gatekeeper.focus.Focus.scrolls(amazon, reels = 0, posts = 0, swipes = 20))
+        // Build 54: swipes in other apps don't count; only Reels and posts do.
+        assertEquals(0, com.igobyharshy.gatekeeper.focus.Focus.scrolls(amazon, reels = 0, posts = 0, swipes = 20))
+        // While counted together, the separate Reels and posts limits are kept but don't apply.
+        val both = Profile(name = "B", items = listOf(Item.Apps(listOf(ig))), conditions = listOf(Condition.Scrolled(reels = 5, posts = 10, scrolls = 40)))
+        assertNull(CountLimits.limitFor(listOf(both), ig, CountKind.REELS, 3, 600, 0L))
+        assertNull(CountLimits.limitFor(listOf(both), ig, CountKind.POSTS, 3, 600, 0L))
+        assertEquals(40, CountLimits.limitFor(listOf(both), ig, CountKind.SCROLLS, 3, 600, 0L)?.count)
         val p = Profile(name = "Scroll", items = listOf(Item.Apps(listOf(reddit, amazon))), conditions = listOf(Condition.Scrolled(scrolls = 30)))
         val l = CountLimits.scrollLimitFor(listOf(p), amazon, 3, 600, 0L)!!
         assertEquals(30, l.count)

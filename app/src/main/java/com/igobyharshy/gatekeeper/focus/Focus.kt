@@ -12,7 +12,7 @@ import java.time.ZoneId
  * (focus/FocusPrefs.kt); set from the top of the phone's Blocking page and from the floating timer.
  *
  * - A **scroll limit** is per app: "Reddit, 20 posts a day". Instagram, YouTube, TikTok, Facebook
- *   and Snapchat count Reels (Shorts, videos); Reddit and X count posts (their video feeds too);
+ *   and Snapchat count Reels (Shorts, videos); Reddit, X, Facebook and Threads count posts (their video feeds too);
  *   any other app counts scrolls (one full swipe of the screen). Past it, the app (for Reels: its
  *   Reels) is blocked until tomorrow, and the block screen says so.
  * - A **quick block** is an app blocked from now until a time: one tap on the floating timer or the
@@ -49,13 +49,14 @@ object Focus {
 
     /** Apps whose screens Gatekeeper reads item by item (count/Counting.kt); the rest count scrolls. */
     fun reads(pkg: String): Boolean = InApp.appOf(pkg).let {
-        it == InApp.App.INSTAGRAM || it == InApp.App.YOUTUBE || it == InApp.App.REDDIT || it == InApp.App.X
+        it == InApp.App.INSTAGRAM || it == InApp.App.YOUTUBE || it == InApp.App.REDDIT || it == InApp.App.X ||
+            it == InApp.App.FACEBOOK || it == InApp.App.THREADS
     }
 
     /** What a limit counts in [pkg]. */
     fun kindFor(pkg: String): CountKind = when {
         pkg in TIKTOK || InApp.appOf(pkg) == InApp.App.INSTAGRAM || InApp.appOf(pkg) == InApp.App.YOUTUBE -> CountKind.REELS
-        InApp.appOf(pkg) == InApp.App.REDDIT || InApp.appOf(pkg) == InApp.App.X -> CountKind.POSTS
+        InApp.appOf(pkg).let { it == InApp.App.REDDIT || it == InApp.App.X || it == InApp.App.FACEBOOK || it == InApp.App.THREADS } -> CountKind.POSTS
         else -> CountKind.SCROLLS
     }
 
@@ -67,7 +68,7 @@ object Focus {
         val one = n == 1
         return when (kind) {
             CountKind.POSTS -> if (one) "post" else "posts"
-            CountKind.SCROLLS -> if (one) "scroll" else "scrolls"
+            CountKind.SCROLLS -> if (one) "Reel or post" else "Reels and posts"
             CountKind.REELS -> when {
                 pkg != null && InApp.appOf(pkg) == InApp.App.YOUTUBE -> if (one) "Short" else "Shorts"
                 pkg == "com.zhiliaoapp.musically" || pkg == "com.ss.android.ugc.trill" -> if (one) "video" else "videos"
@@ -78,7 +79,7 @@ object Focus {
 
     /**
      * What counts toward [pkg]'s limit, from today's counts: Reels for Instagram and YouTube; posts
-     * and their video feeds together for Reddit and X; scrolls for every other app. For posts, a
+     * and their video feeds together for Reddit, X, Facebook and Threads; scrolls for every other app. For posts, a
      * full swipe counts at least one post too, so a limit still works when a new version of the app
      * can't be read post by post (Reddit 2026.50 dropped the post ids, Build 49).
      */
@@ -89,11 +90,11 @@ object Focus {
     }
 
     /**
-     * What a profile's "Scrolls a day" counts in [pkg] (Build 50): every Reel, Short and post that
-     * reaches the screen in the apps Gatekeeper reads (Reddit and X: at least one per swipe), and
-     * every full swipe in any other app.
+     * What a profile's "Reels and posts together" counts in [pkg]: every Reel, Short and post that
+     * reaches the screen (Reddit and X: at least one per swipe). Since Build 54 swipes in other apps
+     * no longer count: it's Reels and posts, nothing else.
      */
-    fun scrolls(pkg: String, reels: Int, posts: Int, swipes: Int): Int = if (!reads(pkg)) swipes else when (kindFor(pkg)) {
+    fun scrolls(pkg: String, reels: Int, posts: Int, swipes: Int): Int = if (!reads(pkg)) reels + posts else when (kindFor(pkg)) {
         CountKind.POSTS -> maxOf(posts + reels, swipes)
         else -> reels + posts
     }

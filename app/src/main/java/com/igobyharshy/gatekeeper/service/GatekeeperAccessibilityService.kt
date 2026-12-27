@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
@@ -133,7 +134,22 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         syncer.post(syncNow)
         // Strict Mode a partner unlocks (Build 35).
         syncer.postDelayed(partnerTick, 20_000)
+        syncer.postDelayed(usageTick, USAGE_SYNC_MS)
         worker.postDelayed(limitTick, LIMIT_TICK_MS)
+    }
+
+    /**
+     * Every 2 minutes while the screen is on, and once when it goes off (Build 54): this phone's time,
+     * Reels and posts reach the dashboard on every device without opening Gatekeeper.
+     */
+    private var screenWasOn = true
+    private val usageTick: Runnable = object : Runnable {
+        override fun run() {
+            val on = runCatching { getSystemService(android.os.PowerManager::class.java)?.isInteractive != false }.getOrDefault(true)
+            if (on || screenWasOn) runCatching { kotlinx.coroutines.runBlocking { UsageSync.sync(this@GatekeeperAccessibilityService) } }
+            screenWasOn = on
+            syncer.postDelayed(this, USAGE_SYNC_MS)
+        }
     }
 
     /**
@@ -281,6 +297,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
+        syncer.removeCallbacks(usageTick)
         worker.removeCallbacks(limitTick)
         syncThread.quitSafely()
         thread.quitSafely()
@@ -418,15 +435,15 @@ class GatekeeperAccessibilityService : AccessibilityService() {
 
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
-        val app = InApp.appOf(pkg) ?: return
+        if (InApp.appOf(pkg) == null) return
         val counts = Counts.get(this)
         // Reels that can't be told apart are counted by the swipe, each one a Reel (Build 52).
         // Not in the first second back in Reels: the pager settling on the Reel already there (coming back
         // from a profile) sends a scroll too, and counted that Reel again.
         val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED && System.currentTimeMillis() - it.at > REELS_SETTLE_MS } == true
-        // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
-        // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
-        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && !(CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS)
+        // Only Reddit and X, in a profile with Reels and posts together: their swipes are a floor for
+        // their posts. Other apps' swipes don't count (Build 54): the limit is Reels and posts, not scrolls.
+        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && Focus.kindFor(pkg) == CountKind.POSTS
         if (!reels && !scrolls) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0
@@ -469,7 +486,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
                 val closes = Focus.closesApp(pkg, stop.kind)
                 Decision.Block(
                     FOCUS_ID, "limit|$pkg",
-                    BlockReason("Scroll limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
+                    BlockReason("Daily limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
                     if (closes) Decision.Action.HOME else Decision.Action.BACK,
                 )
             }
@@ -728,6 +745,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L
         private const val SYNC_MS = 10 * 60_000L
+        private const val USAGE_SYNC_MS = 2 * 60_000L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MAX_TEXTS = 40
         /** The "profile" of this phone's quick blocks and scroll limits, in block stats. */

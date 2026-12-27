@@ -717,7 +717,7 @@ function updateTray() {
     : !session
       ? 'Sign in to sync'
       : lastSync && !lastSync.ok
-        ? `Offline · ${pending} waiting`
+        ? `Offline · ${pending} waiting to sync`
         : lastSync
           ? `Synced ${new Date(lastSync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
           : 'Tracking'

@@ -76,7 +76,7 @@ export function CountingPage({ value: v, onBack, native }: { value: CountState; 
           })}
         </ListGroup>
 
-        <p className="t-bm c-muted ft-foot">Each Reel, Short or post counts once a day, when it reaches the screen. Counts stay on this phone.</p>
+        <p className="t-bm c-muted ft-foot">Each Reel, Short or post counts once a day, after 1.5 seconds on screen. Counts stay on this phone.</p>
       </div>
     </>
   )

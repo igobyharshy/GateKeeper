@@ -1,3 +1,18 @@
+## Gatekeeper Build 54 (phone app, web, browser extension Build 30, Windows app Build 31)
+
+**Phone usage reaches the dashboard again**
+- The phone uploads its usage every 2 minutes in the background, and when the screen goes off. Uploads that failed since Build 53 (two Reels or posts counted at once) work again, and a failed upload no longer loses newer time.
+- The dashboard refreshes when you come back to its tab or window.
+
+**Posts counted in more apps**
+- Posts now count in Instagram's Home feed, Facebook's feed and Threads, on the phone and in browsers.
+
+**Reels and posts limits**
+- Schedule and limits has Reels a day and Posts a day, with a switch to **Count Reels and posts together** under one number. "Scrolls" is gone everywhere.
+
+**Wording**
+- Plainer words across the phone, dashboard, extension and Windows app: no raw server errors, "Time limit reached" on the block screen, and every explanation of counting says the real rule (once a day, after 1.5 seconds on screen).
+
 ## Gatekeeper Build 53 (phone app, web, browser extension Build 29, Windows app Build 30)
 
 **Float timer**

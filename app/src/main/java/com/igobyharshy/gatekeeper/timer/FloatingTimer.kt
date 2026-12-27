@@ -202,7 +202,7 @@ class FloatingTimer(
     /**
      * The counter pill for the app in front, or null where it shouldn't show. Reels and short videos
      * pop it up whenever they're on screen (unless the counter is set to Never); a profile's
-     * "Scrolls a day" shows what's left of it; posts show only with a limit (or "Always").
+     * Reels and posts together show what's left of it; posts show only with a limit (or "Always").
      */
     private fun countLine(now: Long): CountView? {
         val p = pkg ?: return null
@@ -219,7 +219,7 @@ class FloatingTimer(
             CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, minute, now)?.takeIf { it.counter }?.let { sl ->
                 val used = counts.count(sl.apps, CountKind.SCROLLS)
                 val left = (sl.count - used).coerceAtLeast(0)
-                val word = { n: Int -> if (n == 1) "scroll" else "scrolls" }
+                val word = { n: Int -> if (n == 1) "Reel or post" else "Reels and posts" }
                 // Full red at 90% of the limit (Build 49).
                 return CountView(CountFace("$left", "left", CountIcon.POSTS, used.toFloat() / (sl.count * Flow.COUNT_RED_AT)),
                     "$left ${word(left)} left today", left, word, reels = false)
@@ -342,7 +342,7 @@ class FloatingTimer(
             timerText = if (over > 0) "+" + TimerLogic.format(over, settings.format) else TimerLogic.format(ms, settings.format)
             val minutes = ms / 60_000
             timerSpoken = when {
-                over > 0 -> "${over / 60_000} minutes over today's limit"
+                over > 0 -> "${over / 60_000} minutes over today’s limit"
                 settings.mode == TimerMode.COUNTDOWN && allowance != null -> "$minutes minutes left today"
                 settings.mode == TimerMode.PHONE -> "$minutes minutes on the phone today"
                 else -> "$minutes minutes in this app today"

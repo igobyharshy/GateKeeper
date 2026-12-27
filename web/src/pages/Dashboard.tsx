@@ -697,7 +697,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
           </span>
         )}
         {device === 'all' && same >= 60 && (
-          <span className={cx('same t-bs c-faint', !(rated && machines.length > 1) && 'push')} data-tip="On more than one device at the same time. Counted once in the total.">{fmtDuration(same)} at the same time</span>
+          <span className={cx('same t-bs c-faint', !(rated && machines.length > 1) && 'push')} data-tip="On more than one device at the same time. Counted once in the total.">{fmtDuration(same)} overlapping, counted once</span>
         )}
       </div>
     </section>

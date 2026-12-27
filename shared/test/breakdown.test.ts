@@ -99,7 +99,7 @@ eq('site other', socialSite('example.com'), null)
     row('', 'app:messages', 60),
     row('', 'app:home', 10, 'friend.one'),
   ])
-  eq('ig parts', b.pages.map((n) => [n.label, n.seconds, n.sub ?? '']), [['Reels', 65, '3 reels'], ['Messages', 60, ''], ['Home', 10, '']])
+  eq('ig parts', b.pages.map((n) => [n.label, n.seconds, n.sub ?? '']), [['Reels', 65, '3 Reels'], ['Messages', 60, ''], ['Home', 10, '']])
   eq('ig reels by account', b.pages[0].children.map((n) => [n.label, n.seconds]), [['chef.anna', 50], ['cats.daily', 15]])
   eq('ig accounts', b.groups.map((n) => [n.label, n.seconds, n.children.length]), [['chef.anna', 50, 2], ['cats.daily', 15, 1], ['friend.one', 10, 1]])
   const y = siteBreakdown('youtube', [row('Folds three times', 'app:shorts', 12, '@mkbhd'), row('How rockets land', 'app:video', 300, 'Real Engineering')])

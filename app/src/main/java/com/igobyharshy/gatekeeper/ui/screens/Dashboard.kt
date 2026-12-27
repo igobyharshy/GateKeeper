@@ -468,10 +468,10 @@ private fun OfflinePane(onRetry: () -> Unit) {
     ) {
         IconTile(Icons.Rounded.CloudOff, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, 72.dp)
         Spacer(Modifier.height(20.dp))
-        Text("You're offline", style = MaterialTheme.typography.titleLarge)
+        Text("You’re offline", style = MaterialTheme.typography.titleLarge)
         Spacer(Modifier.height(6.dp))
         Text(
-            "Your phone keeps counting. Stats from all your devices show up here when you're back online.",
+            "Your phone keeps counting. Stats from all your devices show up here when you’re back online.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

@@ -96,7 +96,7 @@ export function FloatTimerDesk() {
             </div>
             <div className="fm-line fm-under"><span className="fp-lab">Counts</span>
               <Seg label="Counts" items={[{ value: 'always', label: 'Reels and posts' }, { value: 'limit', label: 'Only Reels' }, { value: 'never', label: 'Off' }]} value={v.counts} onChange={(counts) => set({ counts })} />
-              <span className="c-muted">{v.counts === 'limit' ? 'Posts too, where a profile limits them' : v.counts === 'never' ? 'Limits still count and block' : 'Each one counts once a day, after 1.5 seconds on screen'}</span>
+              <span className="c-muted">{v.counts === 'limit' ? 'Posts show only where a profile limits them' : v.counts === 'never' ? 'Limits still count and block' : 'Each one counts once a day, after 1.5 seconds on screen'}</span>
             </div>
             <div className="fm-line fm-under"><span className="fp-lab">Format</span>
               <Seg label="Format" items={[{ value: 'clock', label: '0:08:42' }, { value: 'words', label: '8m 42s' }]} value={v.format} onChange={(format) => set({ format })} />

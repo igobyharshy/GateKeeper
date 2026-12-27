@@ -38,9 +38,9 @@ const whenText = opensAgain
 
 const ADULT_WHY: Record<string, string> = {
   site: 'This is an adult site.',
-  name: 'This site’s name is an adult one.',
+  name: 'This site’s name has adult words in it.',
   address: 'The address asks for adult content.',
-  title: 'This page’s title is adult content.',
+  title: 'This page’s title has adult words in it.',
   label: 'This page marks itself as adult content.',
   page: 'This page is full of adult content.',
   reddit: 'This Reddit post is marked NSFW.',

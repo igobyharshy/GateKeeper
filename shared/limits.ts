@@ -29,10 +29,14 @@ export function countKey(setId: string, kind: CountKind, resetMinute: number, no
   return `${setId}#${kind}@${periodStart(resetMinute, now)}`
 }
 
-/** The profile's limit of this kind (0 = none). Reels, posts and scrolls are each their own limit. */
+/**
+ * The profile's limit of this kind (0 = none). 'scrolls' is Reels and posts counted together: while it's
+ * set, the separate Reels and posts limits are kept (turning it off brings them back) but don't apply.
+ */
 export function countLimit(c: BlockSetConfig, kind: CountKind): number {
   const p = c.phone
   if (!p) return 0
+  if ((kind === 'reels' || kind === 'posts') && (p.scrolls ?? 0) > 0) return 0
   return Math.max(0, p[kind] ?? 0)
 }
 
@@ -48,7 +52,7 @@ export interface CountHit {
 /** The block page's "What matched" line. */
 export function countWords(h: CountHit): string {
   if (h.kind === 'opens') return `${h.limit} ${h.limit === 1 ? 'open' : 'opens'} a day, all used`
-  if (h.kind === 'scrolls') return `${h.limit} ${h.limit === 1 ? 'scroll' : 'scrolls'} a day, all used`
+  if (h.kind === 'scrolls') return `${h.limit} Reels and posts a day, all used`
   if (h.kind === 'reels') return `${h.limit} ${h.limit === 1 ? 'Reel' : 'Reels'} a day, all used`
   if (h.kind === 'posts') return `${h.limit} ${h.limit === 1 ? 'post' : 'posts'} a day, all used`
   return 'Only this profile’s sites and apps are allowed'
@@ -163,7 +167,7 @@ export function pruneCounts(counts: Record<string, number>, now: number): Record
 
 /**
  * What counts as one scroll, from a page's address: a Short, a Reel, an Instagram post, an X post,
- * a Reddit post. Null for anything else (feeds count from the page, see the extension's content script).
+ * a Reddit post, a Threads post, a Facebook post or reel. Null for anything else (feeds count from the page, see the extension's content script).
  */
 export function scrollItemOf(url: string): string | null {
   let u: URL
@@ -175,6 +179,13 @@ export function scrollItemOf(url: string): string | null {
   if (host === 'instagram.com' && (m = p.match(/^\/(?:reels?|p)\/([\w-]+)/))) return `ig:${m[1]}`
   if ((host === 'x.com' || host === 'twitter.com') && (m = p.match(/^\/[\w]+\/status\/(\d+)/))) return `x:${m[1]}`
   if (host === 'reddit.com' && (m = p.match(/\/comments\/([a-z0-9]+)/i))) return `rd:${m[1]}`
+  if ((host === 'threads.com' || host === 'threads.net') && (m = p.match(/^\/@[\w.]+\/post\/([\w-]+)/))) return `th:${m[1]}`
+  if (host === 'facebook.com') {
+    if ((m = p.match(/^\/reel\/(\d+)/))) return `fb:reel:${m[1]}`
+    if ((m = p.match(/^\/[\w.]+\/posts\/([\w-]+)/))) return `fb:${m[1]}`
+    const story = u.searchParams.get('story_fbid')
+    if (p.startsWith('/permalink.php') && story) return `fb:${story}`
+  }
   return null
 }
 
@@ -206,5 +217,6 @@ export function scrollsLeft(sets: BlockSet[], s: Subject, counts: Record<string,
 export function seenKindOf(item: string, url: string): SeenKind {
   if (item.startsWith('yt:')) return 'reel'
   if (item.startsWith('ig:') && /\/reels?\//.test(url)) return 'reel'
+  if (item.startsWith('fb:reel:')) return 'reel'
   return 'post'
 }

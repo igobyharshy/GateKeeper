@@ -56,8 +56,8 @@ class ConditionEvaluator(
     /** Which of a Reels-and-posts limit is past (Reels first), or null while both are within it. */
     private fun scrolledOver(c: Condition.Scrolled, pkgs: Collection<String>): Trigger? = when {
         c.scrolls > 0 && counted(pkgs, CountKind.SCROLLS) > c.scrolls -> Trigger.SCROLLS
-        c.reels > 0 && counted(pkgs, CountKind.REELS) > c.reels -> Trigger.REELS
-        c.posts > 0 && counted(pkgs, CountKind.POSTS) > c.posts -> Trigger.POSTS
+        c.reelsLimit > 0 && counted(pkgs, CountKind.REELS) > c.reelsLimit -> Trigger.REELS
+        c.postsLimit > 0 && counted(pkgs, CountKind.POSTS) > c.postsLimit -> Trigger.POSTS
         else -> null
     }
 

@@ -19,7 +19,7 @@ export interface StrictWords {
 export const METHOD_NAMES: Record<StrictMethod | 'charger', string> = { cooldown: 'Cooldown', timer: 'Timer', pin: 'PIN', typing: 'Typing test', charger: 'Charger', partner: 'A partner' }
 export const METHOD_ICONS: Record<StrictMethod | 'charger', IconName> = { cooldown: 'hourglass', timer: 'timer', pin: 'dialpad', typing: 'keyboard', charger: 'charging', partner: 'group' }
 /** How a phone unlocks, as the end of "Unlocks with …" (the phone reports its method, not its numbers). */
-const METHOD_WITH: Record<string, string> = { cooldown: 'a cooldown', pin: 'a PIN', typing: 'a typing test', timer: 'a timer', charger: 'the charger', partner: "a partner's OK" }
+const METHOD_WITH: Record<string, string> = { cooldown: 'a cooldown', pin: 'a PIN', typing: 'a typing test', timer: 'a timer', charger: 'the charger', partner: "a partner’s OK" }
 
 const ICON: Record<StrictState, IconName> = { off: 'shield', locked: 'lock', unlocked: 'lockOpen', on: 'lockOpen', unknown: 'shield' }
 const WORD: Record<StrictState, string> = { off: 'Off', locked: 'Locked', unlocked: 'Unlocked', on: 'On', unknown: 'Not set up' }
@@ -139,7 +139,7 @@ export const KEEPS_TITLE = 'When it\u2019s on, you can\u2019t'
 
 /** What turning it on means, in one sentence ("To unlock, you'll wait 15 minutes."). */
 export function confirmLine(d: StrictSettings): string {
-  if (d.method === 'timer') return `It stays locked until ${d.lockedUntil ? new Date(d.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, and it can't end early.`
+  if (d.method === 'timer') return `It stays locked until ${d.lockedUntil ? new Date(d.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, and it can’t end early.`
   return d.method === 'partner' ? 'Unlocking will need a partner\u2019s OK.' : d.method === 'pin' ? 'Unlocking will need the PIN.'
     : d.method === 'typing' ? `Unlocking will take typing ${d.typingWords ?? 30} random words.` : `Unlocking will take a wait of ${d.cooldownMinutes ?? 15} minutes.`
 }

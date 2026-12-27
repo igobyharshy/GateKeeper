@@ -230,7 +230,7 @@ private fun ChecklistScreen(
             title = "Android blocked this setting",
             subtitle = "This happens with apps installed outside the Play Store.",
         ) {
-            listOf("Open Gatekeeper's App info", "Tap ⋮ › Allow restricted settings", "Come back and turn on Accessibility").forEachIndexed { i, s ->
+            listOf("Open Gatekeeper’s App info", "Tap ⋮ › Allow restricted settings", "Come back and turn on Accessibility").forEachIndexed { i, s ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                         Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -247,7 +247,7 @@ private fun ChecklistScreen(
                     Permissions.settingsIntent(context, Permission.ACCESSIBILITY)?.let { runCatching { context.startActivity(it) } }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("I've done this") }
+            ) { Text("I’ve done this") }
         }
     }
 }

@@ -178,7 +178,7 @@ export function RuleList({ rules, onChange, fields, disabled, emptyText, addLabe
             )}
             <Btn kind="tonal" icon="add" type="submit" disabled={!draft.value.trim() || bad}>{addLabel}</Btn>
           </form>
-          {bad && <span className="field-help err">That regex isn't valid.</span>}
+          {bad && <span className="field-help err">That pattern isn’t valid.</span>}
           {note && <span className="field-help">{note}</span>}
           {draft.field === 'adult' && <span className="field-help adult-rule-help">{ADULT_HELP}</span>}
         </div>
@@ -334,7 +334,7 @@ function CondRow({ cond, fields, onChange, onPick, onRemove, disabled }: { cond:
         )}
         {!disabled ? <IBtn icon="close" label="Remove" onClick={onRemove} /> : <span />}
       </div>
-      {bad && <span className="field-help err">That regex isn't valid.</span>}
+      {bad && <span className="field-help err">That pattern isn’t valid.</span>}
       {!bad && spaces && <span className="field-help"><Icon name="info" size={14} style={{ verticalAlign: -2 }} /> Spaces at the start or end are ignored.</span>}
     </div>
   )
