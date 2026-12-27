@@ -674,3 +674,26 @@ div.seen-tr { grid-template-columns: minmax(0, 1fr) auto; }
 body:has(.snack-region .snackbar) .update-snack { visibility: hidden; }
 /* A sheet or a question is open (the phone's one-time sheet among them): the offer waits behind it. */
 body:has(.confirm-scrim) .update-snack, body:has(.sheet-scrim) .update-snack, body:has(.scrim) .update-snack { visibility: hidden; }
+
+/* "Update available" in the computer's navigation panel, above Strict Mode (update.tsx UpdateEntry): Strict Mode's
+   row, in the primary colour, with the download as a thin line along its foot. */
+.update-chip { position: relative; overflow: hidden; color: var(--md-sys-color-primary); }
+.update-chip > .icon, .update-chip .t-bs { color: var(--md-sys-color-primary) !important; }
+.update-chip > .col > .ellipsis:first-child { font-weight: 500; }
+.update-chip.failed, .update-chip.failed > .icon, .update-chip.failed .t-bs { color: var(--md-sys-color-error) !important; }
+.update-chip[aria-disabled] { cursor: default; }
+.update-chip .update-line { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 2px; border-radius: 1px; overflow: hidden;
+  background: color-mix(in srgb, var(--md-sys-color-primary) 20%, transparent); }
+.update-chip .update-line > span { display: block; height: 100%; background: var(--md-sys-color-primary); transform-origin: left;
+  transition: transform var(--md-sys-motion-duration-medium2) var(--md-sys-motion-easing-standard); }
+@media (prefers-reduced-motion: reduce) { .update-chip .update-line > span { transition: none; } }
+
+/* The phone's dashboard, once the snackbar is put away: one line in the permission card's family. */
+.update-card { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-radius: var(--r-md); background: var(--surface-high); color: var(--on-surface); }
+.update-card .uc-icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: var(--r-full);
+  background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); }
+.update-card .uc-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.update-card .uc-title { font: var(--t-title-s, var(--md-sys-typescale-title-small)); letter-spacing: 0.1px; }
+.update-card .uc-line { font: var(--t-body-m, var(--md-sys-typescale-body-medium)); letter-spacing: 0.25px; color: var(--on-surface-variant); }
+.update-card .btn { flex: none; height: var(--target, 44px); }

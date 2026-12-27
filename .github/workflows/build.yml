@@ -151,7 +151,7 @@ jobs:
           SIZE=$(stat -c %s dist/Gatekeeper.apk)
           SUM=$(sha256sum dist/Gatekeeper.apk | cut -c1-64)
           printf '{"versionCode":%s,"versionName":"%s","apk":"Gatekeeper.apk","size":%s,"sha256":"%s"}\n' "$BUILD" "$NAME" "$SIZE" "$SUM" > dist/android.json
-          gh release view android -R "$R" >/dev/null 2>&1 || gh release create android -R "$R" --title "Gatekeeper for Android" --notes "The newest Android build. Gatekeeper updates itself from here."
+          bash .github/scripts/updates-release.sh android "Gatekeeper for Android" "The newest Android build. Gatekeeper updates itself from here."
           gh release upload android dist/Gatekeeper.apk -R "$R" --clobber
           gh release upload android dist/android.json -R "$R" --clobber
           gh release edit android -R "$R" --title "Gatekeeper for Android ($NAME)"

@@ -5,6 +5,14 @@
 - Firefox gets the copy inside the Windows app, updates with the app and runs in private windows. Chrome, Edge and Brave install it from their stores and update from there; their private windows open once you allow Gatekeeper in them.
 - Turning it off waits for the short pause and isn't possible while Strict Mode is locked. Removing the Windows app takes it out of the browsers too.
 
+## Gatekeeper Build 57 (phone app, web, Windows app Build 34)
+
+**Update available, where you can find it**
+- On a computer, "Update available" sits in the navigation panel right above Strict Mode until the update is installed. Click it to update, and it shows the download.
+- On the phone, once you put the "Build N is ready" message away, "Update available" waits at the top of the dashboard.
+- Putting the message away now keeps it away until a newer build.
+- The first build that arrives through the app's own Update button.
+
 ## Gatekeeper Build 56 (phone app, web, Windows app Build 32)
 
 **Updates from inside the app**
