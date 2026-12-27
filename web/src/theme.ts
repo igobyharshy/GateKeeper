@@ -7,7 +7,8 @@ export function effectiveDark(theme: Appearance['theme']): boolean {
   return theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
 }
 
-export function useApplyAppearance(a: Appearance) {
+// Signed out there is no account yet, so the style stays as this device last had it.
+export function useApplyAppearance(a: Appearance, signedOut = false) {
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
@@ -15,9 +16,11 @@ export function useApplyAppearance(a: Appearance) {
       el.dataset.theme = effectiveDark(a.theme) ? 'dark' : 'light'
       if (!a.accent || a.accent === 'purple') delete el.dataset.accent
       else el.dataset.accent = a.accent
+      if (!signedOut) el.classList.toggle('style-playful', a.style === 'playful')
       try {
         localStorage.setItem('gk-theme', a.theme)
         localStorage.setItem('gk-accent', a.accent || 'purple')
+        if (!signedOut) localStorage.setItem('gk-style', a.style || 'default')
       } catch {
         /* private mode */
       }
@@ -40,7 +43,7 @@ export function useApplyAppearance(a: Appearance) {
     apply()
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
-  }, [a.theme, a.accent])
+  }, [a.theme, a.accent, a.style, signedOut])
 }
 
 /** Re-renders when the effective light/dark changes (for swatch previews). */
