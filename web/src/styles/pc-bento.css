@@ -303,3 +303,36 @@
   .bento-compact .hero-score .level-chip .icon, .bento-compact .hero-score .seen-line .icon { width: 15px; height: 15px; color: var(--on-surface-variant); }
   .bento-compact .hero-score .stars .icon, .bento-compact .hero-score .seal-star, .bento-compact .hero-score .seal-star .icon { width: 22px !important; height: 22px !important; }
 }
+
+/* ---------- Compact, review 4: the rating cell and the star stack share one three-row grid ----------
+   Row 1: the bar | the stars.  Row 2: the rating chips | the level.  Row 3: time on each device | Reels and posts.
+   The middle starts every row at the bar's left edge (chip dots and device icons on one line inside it);
+   the right column ends every row at the tile's right edge. Same row heights, same gaps, so each row reads across. */
+@media (min-width: 861px) {
+  .bento-compact .hero.sum { --row1: 22px; --row2: 28px; --row3: 24px; --row-gap: 8px; align-items: center; }
+  .bento-compact .sum-split, .bento-compact .hero-score { display: grid; grid-template-rows: var(--row1) var(--row2) var(--row3); row-gap: var(--row-gap); align-content: center; padding-top: 8px; padding-bottom: 8px; }
+  .bento-compact .sum-split { grid-template-columns: minmax(0, 1fr); padding-left: 18px; padding-right: 24px; }
+  .bento-compact .sum .hero-bar { grid-row: 1; align-self: center; height: 16px; }
+  .bento-compact .sum .hero-legend { display: contents; }
+  .bento-compact .sum-chips { grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+  .bento-compact .sum .hero-legend .cell { height: var(--row2); margin: 0; }
+  .bento-compact .sum .hero-devs { grid-row: 3; height: var(--row3); align-items: center; justify-self: start; margin: 0; padding: 0 0 0 8px; gap: 16px; }
+  .bento-compact .sum .hero-devs > span { height: var(--row3); }
+  .bento-compact .hero-score { justify-items: end; grid-template-columns: auto; padding-right: 18px; padding-left: 8px; gap: 0; row-gap: var(--row-gap); }
+  .bento-compact .hero-score > span[role="img"], .bento-compact .hero-score > .seal { grid-row: 1; align-self: center; margin: 0; }
+  .bento-compact .hero-score > .level-chip { grid-row: 2; align-self: center; height: var(--row2); }
+  .bento-compact .hero-score > .seen-line { grid-row: 3; align-self: center; height: var(--row3); }
+  .bento-compact .hero-score:not(:has(.level-chip)) > .seen-line { grid-row: 2; }
+  .bento-compact .hero-score .stars .icon, .bento-compact .hero-score .seal-star, .bento-compact .hero-score .seal-star .icon { width: 22px !important; height: 22px !important; }
+  .bento-compact .hero-score .level-chip, .bento-compact .hero-score .seen-line { font: 600 13px/18px var(--disp); gap: 6px; }
+}
+/* Outside compact the chips wrapper is just part of the legend's row */
+.sum-chips { display: contents; }
+@media (min-width: 861px) { .bento-compact .sum-split .sum-chips { display: flex; } }
+@media (min-width: 861px) {
+  .bento-compact .sum .hero-bar { justify-self: stretch; width: 100%; }
+  .bento-compact .hero-score > * { justify-self: end; width: auto; margin: 0; }
+}
+@media (min-width: 861px) {
+  .bento-compact .hero-score > * { grid-column: 1 !important; }
+}

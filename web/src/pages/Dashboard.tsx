@@ -619,14 +619,14 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
           {bar.filter((b) => b.s > 0).map((b) => <i key={b.key} className={cx(worth && worth !== b.key && 'dim')} style={{ flexGrow: b.s / barTotal, background: b.color }} data-tip={`${b.label} ${fmtDuration(b.s)} · ${Math.round((b.s / barTotal) * 100)}%`} />)}
         </div>
         <div className="hero-legend">
-          {bar.map((b) => {
+          <span className="sum-chips">{bar.map((b) => {
             const w = rated ? (b.key as BandId) : null
             const inner = <><i style={{ background: b.color }} /><span className="c-muted">{b.label}</span><b className="t-num">{fmtDuration(b.s)}</b></>
             return w ? (
               <button key={b.key} type="button" className={cx('cell state', worth === w && 'on')} aria-pressed={worth === w} onClick={() => onWorth(worth === w ? null : w)}
                 data-tip={worth === w ? 'Show everything' : `Show only what’s ${b.label.toLowerCase()}`}>{inner}</button>
             ) : <span key={b.key} className="cell">{inner}</span>
-          })}
+          })}</span>
           {device === 'all' && (rated ? machines.length > 1 : false) && (
             <span className="hero-devs">
               {machines.slice(0, 3).map((m) => <span key={m.d.id} className="t-num" data-tip={shortDevice(m.d)}><Icon name={deviceIcon(m.d.kind)} size={16} />{fmtDuration(m.s)}</span>)}
