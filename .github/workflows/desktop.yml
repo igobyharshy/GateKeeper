@@ -17,6 +17,15 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
+      # Reads only: can CI reach the public updates repository with UPDATES_TOKEN, and may it publish there?
+      - name: Check the updates repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning title=Updates repository::UPDATES_TOKEN secret missing"; exit 0; fi
+          info=$(gh api repos/igobyharshy/gatekeeper-updates --jq '"\(.visibility) push=\(.permissions.push)"' 2>&1) || { echo "::warning title=Updates repository::Can't read it with UPDATES_TOKEN: $info"; exit 0; }
+          echo "::notice title=Updates repository::$info"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -49,8 +58,13 @@ jobs:
           $p = Start-Process -FilePath 'out\win-unpacked\Gatekeeper.exe' -ArgumentList "--self-test=$out" -Wait -PassThru
           Get-Content $out
           if ($p.ExitCode -ne 0) { exit 1 }
+      # The installer and latest.yml (electron-builder writes it from "publish" in package.json) for
+      # updates from inside the app (desktop/src/update.ts).
+      - name: Show update files
+        shell: bash
+        run: cat desktop/out/latest.yml
       - name: Publish
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -61,3 +75,23 @@ jobs:
           gh release create desktop-latest desktop/out/Gatekeeper-Setup.exe \
             --prerelease --target "$GITHUB_SHA" --title "Windows app (Build $BUILD)" \
             --notes "Gatekeeper for Windows 10 and 11. Run Gatekeeper-Setup.exe; it installs for your user, starts with Windows and lives in the tray. Built from ${GITHUB_SHA::7}."
+
+      # Updates from inside the app: the installer and latest.yml go to the public repository
+      # igobyharshy/gatekeeper-updates, release "windows". Only installers live there: no source, no
+      # release notes. Needs the UPDATES_TOKEN secret (fine-grained, Contents: read and write on that
+      # repository only). The installer goes up before latest.yml, so latest.yml never points at a
+      # file that isn't there yet.
+      - name: Publish in-app update
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning title=In-app update::UPDATES_TOKEN secret missing: no in-app update published"; exit 0; fi
+          R=igobyharshy/gatekeeper-updates
+          BUILD=$(node -p "require('./desktop/package.json').version.split('.')[0]")
+          gh release view windows -R "$R" >/dev/null 2>&1 || gh release create windows -R "$R" --title "Gatekeeper for Windows" --notes "The newest Windows build. Gatekeeper updates itself from here."
+          gh release upload windows desktop/out/Gatekeeper-Setup.exe -R "$R" --clobber
+          gh release upload windows desktop/out/latest.yml -R "$R" --clobber
+          gh release edit windows -R "$R" --title "Gatekeeper for Windows (Build $BUILD)"
+          echo "::notice title=In-app update::Windows Build $BUILD is offered in the app"

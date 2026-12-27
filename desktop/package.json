@@ -13,6 +13,7 @@
     "dist": "npm run build && electron-builder --win nsis --publish never"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.3.8"
   },
   "devDependencies": {
@@ -40,7 +41,9 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Gatekeeper",
-      "include": "build/installer.nsh"
-    }
+      "include": "build/installer.nsh",
+      "differentialPackage": false
+    },
+    "publish": [{ "provider": "generic", "url": "https://github.com/igobyharshy/gatekeeper-updates/releases/download/windows" }]
   }
 }

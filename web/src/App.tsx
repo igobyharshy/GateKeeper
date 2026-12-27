@@ -5,6 +5,7 @@ import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { SnackbarHost, TooltipLayer, cx, useNarrow } from './ui/kit'
+import { UpdateHost, updateReady, useUpdate } from './update'
 import { DeskLayer, JumpButton } from './ui/Desk'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
@@ -48,6 +49,7 @@ function Sidebar() {
   const { pathname } = useLocation()
   // The same dot as the phone's: an ask to answer, or a block on someone's row you haven't seen.
   const asking = usePartnersNeedYouPhone()
+  const update = updateReady(useUpdate())
   return (
     <aside className="side" aria-label="Sidebar">
       <div className="side-top">
@@ -67,7 +69,7 @@ function Sidebar() {
       <PcHealth />
       <StrictChip />
       <nav className="nav">
-        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined} data-tip-rail="Settings"><span className="nav-ico"><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} /></span><span className="nav-lab">Settings</span></NavLink>
+        <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined} data-tip-rail="Settings" aria-label={update ? 'Settings, update ready' : undefined}><span className="nav-ico"><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />{update && <i className="nav-dot" />}</span><span className="nav-lab">Settings</span></NavLink>
       </nav>
     </aside>
   )
@@ -79,13 +81,15 @@ function NavBar() {
   const partners = usePartnersNeedYouPhone()
   // The phone reports blocking off when Android took a permission back (S7; older apps don't say).
   const blockingOff = usePhoneInfo()?.blockingOff === true
+  // A newer build is ready (update.tsx).
+  const update = updateReady(useUpdate())
   return (
     <nav className="navbar" aria-label="Pages">
       {TABS.map((n) => {
         const on = n.match.test(pathname)
-        const dot = (n === SETTINGS && blockingOff) || (n.to === '/partners' && partners)
+        const dot = (n === SETTINGS && (blockingOff || update)) || (n.to === '/partners' && partners)
         return (
-          <Link key={n.to} to={n.to} replace className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, needs attention` : undefined}>
+          <Link key={n.to} to={n.to} replace className={cx(on && 'on')} aria-current={on ? 'page' : undefined} aria-label={dot ? `${n.label}, ${n === SETTINGS && update && !blockingOff ? 'update ready' : 'needs attention'}` : undefined}>
             <span className="ind"><Icon name={on ? n.on : n.icon} />{dot && <i className="nav-badge" />}</span>{n.label}
           </Link>
         )
@@ -236,6 +240,7 @@ function Shell() {
       {phone && TOP_LEVEL.test(pathname) && <NavBar />}
       {!phone && <DeskLayer />}
       <SnackbarHost snack={snack} onDismiss={dismissToast} />
+      <UpdateHost />
       <TooltipLayer />
     </div>
   )

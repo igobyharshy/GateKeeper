@@ -24,6 +24,7 @@ import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tr
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { soundPlaying } from './audio'
+import { cancelUpdate, checkForUpdate, installUpdate, startUpdates, updateView } from './update'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 import { STORE_IDS, browserStatus, policyScript, runElevated, type Ids } from './browsers'
 
@@ -864,6 +865,12 @@ ipcMain.on('gk:info', (e) => {
 
 ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 
+// Updates from inside the app (update.ts): the dashboard shows the offer and the download.
+ipcMain.on('gk:update', (e) => { e.returnValue = JSON.stringify(updateView()) })
+ipcMain.on('gk:checkUpdate', () => checkForUpdate(true))
+ipcMain.on('gk:installUpdate', () => installUpdate())
+ipcMain.on('gk:cancelUpdate', () => cancelUpdate())
+
 // The dashboard's health card resumes tracking at once; pausing from the page waits for the pause, as in the tray.
 ipcMain.on('gk:setPaused', (_e, on: boolean) => {
   const set = (v: boolean) => { if (v) stopTracking(); config.paused = v; saveConfig(); updateTray() }
@@ -912,6 +919,7 @@ if (selfTest) {
     setInterval(checkpoint, 60_000)
     setInterval(sync, SYNC_MS)
     setTimeout(sync, 5000)
+    startUpdates(() => { if (win && !win.isDestroyed()) win.webContents.send('gk:update-changed') })
 
     powerMonitor.on('lock-screen', () => {
       locked = true

@@ -27,6 +27,7 @@ import { pauseOn } from '../../../shared/profiles'
 import { floatPrefs } from '../../../shared/floatTimer'
 import { floatLine } from '../settings/FloatTimerDesk'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
+import { updateReady, useUpdate } from '../update'
 
 const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app only', phone: 'phone notification' }
 
@@ -35,6 +36,8 @@ const NOTIFY_WORD: Record<NotifyMode, string> = { off: 'off', app: 'in the app o
 export function useSettingsGroups(desk = false): HomeGroup[] {
   const { settings, devices, categories, appearance, session } = useStore()
   const info = usePhoneInfo()
+  const update = useUpdate()
+  const ready = updateReady(update) ? `${update!.latest!.name} is ready` : null
   const t = settings?.tracking ?? {}
   const counted = [t.calls !== false && 'calls', t.media !== false && 'background play', t.inApps !== false && 'inside apps', t.privateTabs && 'private tabs'].filter(Boolean) as string[]
   const bg = t.background?.length ?? 0
@@ -45,8 +48,8 @@ export function useSettingsGroups(desk = false): HomeGroup[] {
   const blockingSub = [protection && !pauseOn(protection) ? 'No pause' : '10-second pause'].join(' · ')
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
-      sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
-    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: (desk ? 'Check' : 'Float timer, check') + (hasBrowserLock() ? ', browsers' : '') }] }] : []),
+      sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : ready ?? 'Permissions, block screen, browsers' }] }] : []),
+    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: ready ?? ((desk ? 'Check' : 'Float timer, check') + (hasBrowserLock() ? ', browsers' : '') + ', version') }] }] : []),
     { title: 'Tracking and blocking', rows: [
       { id: 'general', label: 'Your day', icon: 'today', sub: `Starts at ${clock12(settings?.day_start_minute ?? 0)}` },
       { id: 'categories', label: 'Categories', icon: 'category', sub: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}` },

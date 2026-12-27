@@ -10,7 +10,7 @@ if (test) {
   await build({ ...common, format: 'esm', entryPoints: ['test/browsers.test.ts'], outfile: 'dist/browsers.test.mjs' })
   await build({ ...common, entryPoints: ['test/smoke.ts'], outfile: 'dist/smoke.cjs', external: ['koffi'] })
 } else {
-  await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs', external: ['electron', 'koffi'] })
+  await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs', external: ['electron', 'koffi', 'electron-updater'] })
   await build({ ...common, entryPoints: ['src/preload.ts'], outfile: 'dist/preload.cjs', external: ['electron'] })
   // The block window and the pause: their own page script and preload, and the dashboard's M3 tokens and components at a computer's sizes.
   await build({ ...common, entryPoints: ['src/windows/preload.ts'], outfile: 'dist/window-preload.cjs', external: ['electron'] })
