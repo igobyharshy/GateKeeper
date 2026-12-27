@@ -24,6 +24,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        // A newer build? The dashboard offers it (web/src/update.tsx). After allowing installs, it goes on.
+        com.igobyharshy.gatekeeper.update.AppUpdate.resume(this)
         // Send this phone's app time to your account, and pick up profiles changed elsewhere.
         lifecycleScope.launch {
             UsageSync.sync(this@MainActivity)

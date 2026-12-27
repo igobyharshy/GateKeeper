@@ -13,7 +13,15 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   previewTimer: () => ipcRenderer.send('gk:previewTimer'),
   /** The page is the title bar: what colour Windows' three buttons are on it ("#rrggbb"). */
   setTitleBar: (symbol: string) => ipcRenderer.send('gk:titleBar', String(symbol)),
+  /** Updates from inside the app (src/update.ts): {state, current, latest?, progress?, error?}. */
+  update: (): string => ipcRenderer.sendSync('gk:update'),
+  checkUpdate: () => ipcRenderer.send('gk:checkUpdate'),
+  installUpdate: () => ipcRenderer.send('gk:installUpdate'),
+  cancelUpdate: () => ipcRenderer.send('gk:cancelUpdate'),
 })
+
+// The update offer follows the check and the download as they happen.
+ipcRenderer.on('gk:update-changed', () => window.dispatchEvent(new Event('gatekeeper:update')))
 
 // The dashboard announces profile changes to the extension this way; the Windows app listens too.
 window.addEventListener('message', (e) => {
