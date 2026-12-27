@@ -1,6 +1,6 @@
 // Bundles the Electron main process and preload. koffi stays external (native, unpacked from asar).
 import { build } from 'esbuild'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 
 const test = process.argv.includes('--test')
 const common = { bundle: true, platform: 'node', target: 'node22', format: 'cjs', logLevel: 'warning', legalComments: 'none' }
@@ -17,5 +17,9 @@ if (test) {
   mkdirSync('dist', { recursive: true })
   const css = ['../web/src/styles/tokens.css', '../web/src/styles/themes.css', '../web/src/styles/base.css', '../web/src/styles/pc-tokens.css', '../web/src/styles/pc-small.css', 'src/windows/window.css'].map((f) => readFileSync(f, 'utf8')).join('\n')
   writeFileSync('dist/window.css', css)
+  // The Playful style's font (SIL OFL, with its licence) and the scalloped badge, beside window.css.
+  mkdirSync('dist/fonts', { recursive: true })
+  for (const f of ['bricolage-grotesque.woff2', 'bricolage-grotesque-OFL.txt']) copyFileSync(`../web/src/assets/fonts/${f}`, `dist/fonts/${f}`)
+  copyFileSync('../web/src/assets/scallop.svg', 'dist/scallop.svg')
   console.log('built dist/main.cjs, dist/preload.cjs, dist/window.js, dist/window.css')
 }
