@@ -24,7 +24,7 @@ import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tr
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { soundPlaying } from './audio'
-import { cancelUpdate, checkForUpdate, installUpdate, startUpdates, updateView } from './update'
+import { cancelUpdate, checkForUpdate, checkIfStale, installUpdate, startUpdates, updateView } from './update'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -625,7 +625,7 @@ function lastBounds() {
   if (!w || ![w.x, w.y, w.width, w.height].every(Number.isFinite)) return null
   const area = screen.getDisplayMatching(w).workArea
   const seenX = Math.min(w.x + w.width, area.x + area.width) - Math.max(w.x, area.x)
-  return seenX > 200 && w.y >= area.y - 8 && w.y < area.y + area.height - BAR_H ? { x: w.x, y: w.y, width: Math.min(w.width, area.width), height: Math.min(w.height, area.height) } : null
+  return seenX > 200 && w.y >= area.y - 8 && w.y < area.y + area.height - BAR_H ? { x: w.x, y: w.y, width: Math.min(Math.max(w.width, 960), area.width), height: Math.min(Math.max(w.height, 600), area.height) } : null
 }
 let boundsTimer: ReturnType<typeof setTimeout> | undefined
 function rememberBounds() {
@@ -643,8 +643,9 @@ function createWindow(show: boolean) {
     width: 1280,
     height: 860,
     ...at,
-    minWidth: 400,
-    minHeight: 560,
+    // Never narrow enough for the phone layout (861 px and up is the computer's): the window stops shrinking instead.
+    minWidth: 960,
+    minHeight: 600,
     show: false,
     title: 'Gatekeeper',
     icon: asset('icon.ico'),
@@ -707,6 +708,7 @@ function showWindow() {
     if (win.webContents.getURL().startsWith('file:') && net.isOnline()) win.loadURL(WEB)
     win.show()
     win.focus()
+    checkIfStale()
   }
 }
 
@@ -759,6 +761,15 @@ function updateTray() {
         },
       },
       { type: 'separator' },
+      // Restart: Gatekeeper closes and opens again at once, so blocking carries on (and a fresh start looks for updates).
+      {
+        label: 'Restart Gatekeeper',
+        click: () => {
+          quitting = true
+          app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--hidden') })
+          app.quit()
+        },
+      },
       // Quitting stops app blocking until Gatekeeper starts again: not while Strict Mode is locked, and after the pause.
       pcLocked()
         ? { label: 'Quit Gatekeeper (Strict Mode is locked)', enabled: false }

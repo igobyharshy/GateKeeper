@@ -88,14 +88,22 @@ export function startUpdates(onChange: () => void) {
         : wasDownloading ? "Download stopped. Check your connection."
         : manual ? 'Couldn’t check for updates. Check your connection.' : undefined)
   })
-  setTimeout(() => checkForUpdate(false), 30_000)
+  // Every start looks at once (a few seconds in, once the dashboard is up), then every few hours.
+  setTimeout(() => checkForUpdate(false), 4_000)
   setInterval(() => checkForUpdate(false), EVERY_MS)
+}
+
+let lastCheck = 0
+/** Opening the window looks again when the last look is over an hour old. */
+export function checkIfStale() {
+  if (Date.now() - lastCheck > 60 * 60_000) checkForUpdate(false)
 }
 
 /** [byHand]: Settings › Version's check, which says when it couldn't look. */
 export function checkForUpdate(byHand: boolean) {
   if (!app.isPackaged || state === 'checking' || state === 'downloading' || state === 'installing') return
   manual = byHand
+  lastCheck = Date.now()
   set('checking')
   autoUpdater.checkForUpdates().catch(() => { /* reported by 'error' */ })
 }

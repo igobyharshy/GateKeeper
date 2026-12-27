@@ -1,3 +1,14 @@
+## Gatekeeper Windows app Build 36 (web)
+
+**Fits any window, clear of the window buttons**
+- The window can't get narrow enough to switch to the phone's layout; it stops shrinking instead.
+- Playful: the summary and the timeline never slide over each other, the timeline is slimmer, the rating chips use the card's width in a narrow window, and the top bar leaves room for minimise, maximise and close.
+- Playful: the shape behind your total turns slowly all the time.
+
+**Updates**
+- Gatekeeper looks for an update every time it starts, and again when you open its window if it hasn't looked for an hour.
+- Restart Gatekeeper is in the tray menu.
+
 ## Gatekeeper Windows app Build 35 (web)
 
 **A Playful style for the computer**
