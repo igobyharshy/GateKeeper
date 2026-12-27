@@ -128,7 +128,33 @@ export function initFlowChip() {
     for (const b of [timer, count]) drag(b)
     root.addEventListener('keydown', (e: Event) => keys(e as KeyboardEvent))
     document.addEventListener('pointerdown', (e) => { if (!menu.hidden && e.composedPath()[0] && !e.composedPath().includes(host!)) open(false) }, true)
-    document.documentElement.appendChild(host)
+    attach()
+  }
+
+  /** On the page, in the top layer: above every page layer and dialog, and placed on the screen even when
+   *  the page sets a transform or containment on <html> (Reddit). Put back if the page removes it. */
+  /** Pages can't hide it: our element is never registered, so it matches :not(:defined), and Reddit hides
+   *  every undefined element. Page CSS beats :host, so the few properties that make it visible are set
+   *  on the element itself, !important. */
+  const show = (on: boolean) => {
+    if (!host) return
+    const pin: Record<string, string> = { display: on ? 'block' : 'none', visibility: 'visible', opacity: '1', position: 'fixed', 'z-index': '2147483646', 'pointer-events': 'auto' }
+    for (const [k, v] of Object.entries(pin)) host.style.setProperty(k, v, 'important')
+  }
+
+  /** Moves it by hand while dragging, and back to its corner after: only these, so the rest stays pinned. */
+  const move = (at: Record<'left' | 'top' | 'right' | 'bottom', string>) => {
+    if (!host) return
+    for (const [k, v] of Object.entries(at)) host.style.setProperty(k, v)
+  }
+
+  const attach = () => {
+    if (!host) return
+    if (!host.isConnected) document.documentElement.appendChild(host)
+    try {
+      if (!host.hasAttribute('popover')) host.setAttribute('popover', 'manual')
+      if (!host.matches(':popover-open')) host.showPopover()
+    } catch { /* no top layer here: it still shows, as a fixed element */ }
   }
 
   /** A press opens the menu; a press that moves drags the timer, and it settles in the nearest corner. */
@@ -145,7 +171,7 @@ export function initFlowChip() {
       const dx = e.clientX - down.x, dy = e.clientY - down.y
       if (!down.moved && Math.hypot(dx, dy) < 5) return
       if (!down.moved) { down.moved = true; open(false); host.classList.add('drag') }
-      host.style.cssText = `left:${down.l + dx}px;top:${down.t + dy}px;right:auto;bottom:auto`
+      move({ left: `${down.l + dx}px`, top: `${down.t + dy}px`, right: 'auto', bottom: 'auto' })
     })
     const end = (e: PointerEvent) => {
       if (!down || !host || e.pointerId !== down.id) return
@@ -160,7 +186,7 @@ export function initFlowChip() {
       host.classList.add('snap')
       host.style.left = `${corner.endsWith('r') ? innerWidth - 16 - W : 16}px`
       host.style.top = `${corner.startsWith('b') ? innerHeight - 16 - H : 16}px`
-      setTimeout(() => { if (!host) return; host.classList.remove('snap'); host.style.cssText = ''; place(corner) }, 230)
+      setTimeout(() => { if (!host) return; host.classList.remove('snap'); move({ left: '', top: '', right: '', bottom: '' }); place(corner) }, 230)
       if (info) info.prefs.corner = corner
       void chrome.runtime.sendMessage({ t: 'floatSet', corner }).catch(() => null)
       // The click that ends a drag doesn't open the menu.
@@ -238,9 +264,10 @@ export function initFlowChip() {
     const had = info
     info = v
     infoAt = Date.now()
-    if (!v || document.fullscreenElement) { if (host) host.style.display = 'none'; if (!v) open(false); return }
+    if (!v || document.fullscreenElement) { if (host) show(false); if (!v) open(false); return }
     if (!host) build()
-    host!.style.display = ''
+    else attach()
+    show(true)
     requestAnimationFrame(() => host?.classList.add('ready'))
     if (!had || had.prefs.corner !== v.prefs.corner) place(v.prefs.corner)
     host!.style.setProperty('--s', String(v.prefs.size / 100))
@@ -294,8 +321,10 @@ export function initFlowChip() {
   const ask = async () => {
     if (document.visibilityState !== 'visible' || asking) return
     asking = true
-    const v = (await chrome.runtime.sendMessage({ t: 'flow', url: location.href }).catch(() => null)) as Info | null
+    const r = (await chrome.runtime.sendMessage({ t: 'flow', url: location.href }).catch(() => null)) as Info | { error: string } | null
     asking = false
+    // An error in the background shows nothing rather than breaking the timer for good.
+    const v = r && 'view' in r ? r : null
     // An open menu keeps what it was opened for.
     if (host && !menu.hidden && v) { info = { ...v, prefs: info?.prefs ?? v.prefs }; infoAt = Date.now(); return }
     paint(v)
