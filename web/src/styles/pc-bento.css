@@ -281,3 +281,8 @@
   .bento-compact .hero-score > .seen-line { grid-column: 1 / -1; grid-row: 2; }
   .bento-compact .hero-score:not(:has(.level-chip)) > span[role="img"], .bento-compact .hero-score:not(:has(.level-chip)) > .seal { grid-column: 1 / -1; }
 }
+@media (min-width: 861px) {
+  /* The corner stars read as the day's reward, not a footnote: bigger than the old 18 px row. */
+  .bento-compact .hero-score .stars .icon, .bento-compact .hero-score .seal-star, .bento-compact .hero-score .seal-star .icon { width: 26px !important; height: 26px !important; }
+  .bento-compact .hero-score .stars, .bento-compact .hero-score .seal-stars { gap: 2px; }
+}
