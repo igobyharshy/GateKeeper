@@ -340,3 +340,38 @@
   /* The total's block: the same space above, below and to the left of its text */
   .bento-compact .sum-num { padding: 12px 22px 10px 18px; justify-content: center; }  /* 12 and 10 px measure 18 px to the ink */
 }
+
+/* ---------- Compact, review 5: the total is its own card again, its stars in the bottom corner ---------- */
+.num-stars { display: none; }
+@media (min-width: 861px) {
+  .bento-compact .hero.sum { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0; padding: 0; background: none; border-radius: 0; align-items: stretch; }
+  .bento-compact .sum-num { display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; column-gap: 28px; row-gap: 4px; align-content: center; margin-right: var(--bt-gap);
+    border-radius: var(--bt-r); padding: 16px 18px; }
+  .bento-compact .sum-num > .sum-line { grid-column: 1; grid-row: 1; }
+  .bento-compact .sum-num > .hero-sub { grid-column: 1; grid-row: 2; }
+  .bento-compact .num-stars { display: flex; grid-column: 2; grid-row: 2; align-self: end; justify-self: end; margin-bottom: -1px; }
+  .bento-compact .num-stars .stars { gap: 1px; }
+  .bento-compact .num-stars .icon { width: 20px; height: 20px; }
+  .bento-compact .num-stars .icon.on { color: var(--on-primary-container); }
+  .bento-compact .num-stars .icon:not(.on) { color: color-mix(in srgb, var(--on-primary-container) 40%, transparent); }
+  /* The rest is one white card: the rating in the middle, the level and Reels at its right */
+  .bento-compact .sum-split { background: var(--pc-sheet); border-radius: var(--bt-r) 0 0 var(--bt-r); padding-top: 14px; padding-bottom: 14px; }
+  .bento-compact .hero-score { background: var(--pc-sheet); border-radius: 0 var(--bt-r) var(--bt-r) 0; padding-top: 14px; padding-bottom: 14px; }
+  .bento-compact .hero-score > span[role="img"], .bento-compact .hero-score > .seal { display: none; }
+  .bento-compact .hero-score > .level-chip { grid-row: 2; }
+  .bento-compact .hero-score > .seen-line { grid-row: 3; }
+  .bento-compact .hero-score:not(:has(.level-chip)) > .seen-line { grid-row: 3; }
+}
+@media (min-width: 861px) {
+  /* The bar runs the white card's full width; the level and Reels sit under its right end, rows 2 and 3 */
+  .bento-compact .hero.sum { grid-template-columns: auto minmax(0, 1fr); --right-w: 240px; }
+  .bento-compact .sum-split { grid-column: 2; grid-row: 1; border-radius: var(--bt-r); padding-right: 20px; }
+  .bento-compact .sum-split > .hero-legend > *, .bento-compact .sum-chips, .bento-compact .sum .hero-devs { max-width: calc(100% - var(--right-w)); }
+  .bento-compact .hero-score { grid-column: 2; grid-row: 1; justify-self: end; align-self: stretch; background: none; border-radius: 0; padding-right: 20px; position: relative; z-index: 1; }
+}
+@media (min-width: 861px) {
+  .bento-compact .hero.sum { --right-w: 210px; }
+  .bento-compact .sum-split { grid-template-columns: minmax(0, 1fr) var(--right-w); column-gap: 0; }
+  .bento-compact .sum .hero-bar { grid-column: 1 / -1; }
+  .bento-compact .sum-split > .hero-legend > *, .bento-compact .sum-chips, .bento-compact .sum .hero-devs { grid-column: 1; max-width: none; }
+}

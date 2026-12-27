@@ -613,6 +613,9 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
           {!!prevTotal && !all && <span className="row gap-4"><Trend now={total} before={prevTotal} />vs {periodWord}</span>}
           {other && <button type="button" className="sum-swap state" onClick={() => onTotals!(!all)} data-tip={all ? 'Show the time a day' : 'Show the total'} aria-label={`Show ${other}`}><span className="t-num">{all ? other : `${fmtDuration(d.stats.totalS)} in total`}</span><Icon name="reorder" size={14} /></button>}
         </div>
+        <span className="num-stars" role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+          <Stars n={d.score ? d.score.stars : null} size={20} label={false} />
+        </span>
       </div>
       <div className="sum-split">
         <div className="hero-bar">
