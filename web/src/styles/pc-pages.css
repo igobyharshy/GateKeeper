@@ -73,9 +73,6 @@
   .dev-edit > .btn { grid-column: 2; justify-self: start; }
   .dev-edit .field, .dev-edit .select-btn { background: var(--pc-sheet); }
 
-  .downloads { display: grid; grid-template-columns: 18px auto auto minmax(0, 1fr); align-items: center; gap: 6px 10px; }
-  .downloads > .icon { width: 18px; height: 18px; color: var(--on-surface-variant); }
-  .downloads > .btn { margin-left: 14px; }
 
   /* ================= Categories ================= */
   .cat-tree { padding: 0; gap: 1px; }

@@ -5,6 +5,9 @@
 - "Their days" on a partner's row sits inside the row instead of under its rounded end.
 - No more flicker when you switch between Blocking, Partners, Settings and the other pages: pages appear at once, as in Standard.
 
+**Settings**
+- Devices no longer lists downloads for other devices ("Add a device") on a computer.
+
 ## Gatekeeper Windows app Build 36 (web)
 
 **Fits any window, clear of the window buttons**

@@ -9,7 +9,7 @@ import { AppChooser, useBackgroundApps } from '../activity/apps'
 import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { PauseScreen } from '../blocking/PauseScreen'
 import { PAUSE_OFF_LINE, PAUSE_TITLE, pauseLine, usePauseLocked, usePauseSetting } from '../blocking/prefs'
-import { DOWNLOADS, syncedLine, useSettingsGroups, useSettingsSaver } from '../pages/SettingsPhone'
+import { syncedLine, useSettingsGroups, useSettingsSaver } from '../pages/SettingsPhone'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { deviceIcon, machinesOf, shortDevice } from '../report/parts'
 import { useStore } from '../store'
@@ -252,7 +252,7 @@ function Devices() {
     <div className="fm">
       <SaveError error={failed?.msg ?? null} onRetry={failed?.retry} />
       <FormRow label="Your devices">
-        {!loaded ? <Skeleton variant="list" remember="devices" /> : list.length === 0 ? <span className="c-muted">None yet. Add one below.</span> : (
+        {!loaded ? <Skeleton variant="list" remember="devices" /> : list.length === 0 ? <span className="c-muted">None yet.</span> : (
           <div className="devs">
             {list.map((d) => {
               const on = open === d.id
@@ -290,18 +290,6 @@ function Devices() {
             })}
           </div>
         )}
-      </FormRow>
-      <FormRow label="Add a device">
-        <div className="downloads">
-          {DOWNLOADS.map((d) => (
-            <Fragment key={d.key}>
-              <Icon name={d.icon} />
-              <span>{d.title}</span>
-              <a className="btn outlined xs state" href={d.href} download aria-label={`Download for ${d.title}`}>Download</a>
-              <span className="c-muted">{d.line}</span>
-            </Fragment>
-          ))}
-        </div>
       </FormRow>
       {asking && (
         <Confirm danger title={`Remove ${asking.title}?`} body="Its history is deleted from your account. This can’t be undone." confirm="Remove"
