@@ -643,3 +643,19 @@
   .style-playful .sum-num > * { grid-column: 1 !important; grid-row: auto !important; justify-self: start; }
   .style-playful .sum-split { --right-w: 170px; }
 }
+@media (min-width: 861px) {
+  /* The tiles' entrance leaves nothing behind once it ends. Held at its last frame, it kept a transform on each tile, and a
+     menu opened inside one (fixed to the window) was placed against the tile and cut off by its edge. */
+  .style-playful :is(.sum-num, .sum-split, .hero-score, .hero.sum, .dash-chart, .where-list, .where-detail, .split-list, .split-detail) { animation-fill-mode: backwards; }
+}
+@media (min-width: 861px) {
+  /* Partner rows: the same rounded corners as every other list row, and "Their days" sits inside them, never under the curve. */
+  .style-playful .pp-row, .style-playful .ppd-list .pp-row { border-radius: var(--bt-r-in); padding-right: 6px; }
+  .style-playful .ppd .pp-days { width: auto; min-width: 0; margin: 4px 0; padding: 0 10px; border-radius: 999px; font: 600 13px/18px var(--disp); white-space: nowrap; }
+  .style-playful .ppd .pp-row.on .pp-days { background: color-mix(in srgb, currentColor 10%, transparent); }
+}
+@media (min-width: 861px) {
+  /* No entrance on the tiles: it replayed on every page switch (Blocking, Partners, Settings…) as a fade-in flicker.
+     Pages now appear at once, as in Standard. The reward shape's slow turn is the only motion left. */
+  .style-playful :is(.sum-num, .sum-split, .hero-score, .hero.sum, .dash-chart, .where-list, .where-detail, .split-list, .split-detail) { animation: none; }
+}
