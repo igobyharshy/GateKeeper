@@ -597,3 +597,49 @@
   .style-playful .confirm-actions:not(.stacked) > .btn:last-child { height: 36px; padding: 0 18px; border-radius: 999px; background: var(--primary); color: var(--on-primary); }
   .style-playful .confirm-actions:not(.stacked) > .btn.danger:last-child { background: var(--error); color: var(--on-error); }
 }
+
+/* Fixes from the Windows app (Build 35) */
+@media (min-width: 861px) {
+  /* The summary and the timeline keep their own height: a tall timeline or a short window never slides one over the other. */
+  .style-playful .pg-body.dash > :is(.hero, .dash-chart) { min-height: max-content; }
+  /* A slimmer timeline: lanes 30 px, an app's own lanes under a phone 22 px. */
+  .style-playful .tl2-lanes { gap: 4px; }
+  .style-playful .tl2-lane .track { height: 30px; }
+  .style-playful .tl2-lane .blk { top: 4px; bottom: 4px; }
+  .style-playful .tl2-lane.bg .track { height: 22px; }
+  .style-playful .tl2-lane.bg .blk { top: 3px; bottom: 3px; }
+  /* Windows draws minimise, maximise and close at the end of the top bar: keep that corner clear. */
+  html.win.style-playful .page-head, html.win.style-playful .page-head.v2 { padding-right: calc(12px + var(--win-btns)); }
+}
+@media (min-width: 861px) {
+  /* The reward shape always turns, slowly and evenly (one turn in 90 s). Its size, which grows with the stars, stays as it is. */
+  @keyframes pl-spin { to { rotate: 360deg; } }
+  .style-playful .sum-num::after, .style-playful .sum-num[data-stars]::after { animation: pl-spin 90s linear infinite; }
+}
+@media (min-width: 861px) and (prefers-reduced-motion: reduce) { .style-playful .sum-num::after, .style-playful .sum-num[data-stars]::after { animation: none !important; } }
+@media (min-width: 861px) {
+  /* The summary and the chart rows take their content's full height; the page scrolls rather than squeezing them. */
+  .style-playful .pg-body.dash { grid-template-rows: max-content max-content minmax(max(340px, 34vh), 1fr); }
+  .style-playful .pg-body.dash:has(> .notice) { grid-template-rows: max-content max-content max-content minmax(340px, 1fr); }
+  /* When the rating chips wrap (a narrow window), the rows grow instead of drawing over the devices. */
+  .style-playful .sum-split { grid-template-rows: var(--row1) minmax(var(--row2), auto) minmax(var(--row3), auto); }
+  .style-playful .sum .hero-legend { flex-wrap: wrap; row-gap: 6px; height: auto; }
+}
+@media (min-width: 861px) {
+  /* A narrow list: search drops to its own row, so the bar grows to hold it. */
+  @container (max-width: 400px) {
+    .style-playful .where-bar { height: auto; padding: 8px 10px; row-gap: 8px; }
+    .style-playful .where-find { margin: 0; }
+  }
+}
+@media (min-width: 861px) {
+  /* The rating chips use the card's full width before wrapping (a narrow window stacked them one per line). */
+  .style-playful .sum-chips { justify-self: stretch; width: 100%; }
+}
+/* A narrower window (960–1180 px): the total card stacks its level and stars under the number, so the rating card gets the room. */
+@media (min-width: 861px) and (max-width: 1180px) {
+  .style-playful .hero.sum { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .style-playful .sum-num { grid-template-columns: auto; column-gap: 0; row-gap: 6px; }
+  .style-playful .sum-num > * { grid-column: 1 !important; grid-row: auto !important; justify-self: start; }
+  .style-playful .sum-split { --right-w: 170px; }
+}
