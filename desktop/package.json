@@ -25,27 +25,11 @@
     "appId": "app.gatekeeper.desktop",
     "productName": "Gatekeeper",
     "executableName": "Gatekeeper",
-    "files": [
-      "dist/**",
-      "assets/**",
-      "package.json"
-    ],
-    "asarUnpack": [
-      "node_modules/koffi/**",
-      "node_modules/@koromix/**"
-    ],
-    "directories": {
-      "output": "out"
-    },
+    "files": ["dist/**", "assets/**", "package.json"],
+    "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
+    "directories": { "output": "out" },
     "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
       "icon": "assets/icon.ico",
       "artifactName": "Gatekeeper-Setup.exe"
     },
@@ -58,11 +42,6 @@
       "shortcutName": "Gatekeeper",
       "differentialPackage": false
     },
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "https://github.com/igobyharshy/gatekeeper-updates/releases/download/windows"
-      }
-    ]
+    "publish": [{ "provider": "generic", "url": "https://github.com/igobyharshy/gatekeeper-updates/releases/download/windows" }]
   }
 }
