@@ -164,3 +164,84 @@
   /* A long value (3 PM – 6 PM) stays inside its tile: a touch narrower, and it may take a second line. */
   .facts dd { font-size: 20px; line-height: 24px; font-stretch: 75%; white-space: normal; overflow-wrap: normal; text-wrap: balance; }
 }
+
+/* ================= Compact: the same look at the old layout's density =================
+   Smaller corners and gaps, Roboto for the reading text and Bricolage only for numbers and titles,
+   32 px rows, a one-line summary strip. html.bento-compact (?look=compact). */
+@media (min-width: 861px) {
+  .bento-compact {
+    --bt-r: 18px; --bt-r-in: 12px; --bt-gap: 8px;
+  }
+  /* Window */
+  .bento-compact .side { padding: 0 8px 8px; }
+  .bento-compact .side-top { height: 52px; }
+  .bento-compact .side-brand .t-ts { font-size: 15px; }
+  .bento-compact .brand-logo.big { width: 24px; height: 24px; }
+  .bento-compact .side-jump { height: 34px; margin-bottom: 10px; }
+  .bento-compact .nav { gap: 2px; }
+  .bento-compact .nav-item, .bento-compact .strict-chip { height: 36px; min-height: 36px; padding: 0 12px 0 10px; gap: 10px; font: 600 13px/18px var(--disp); }
+  .bento-compact .nav-item .icon, .bento-compact .nav-item .nav-ico > .icon { width: 18px; height: 18px; }
+  .bento-compact .page-head, .bento-compact .page-head.v2 { height: 52px; min-height: 52px; padding: 0 10px; }
+  .bento-compact .page-head .title > h1, .bento-compact .page-head .title .t-hl { font-size: 24px; line-height: 30px; }
+  .bento-compact .page-head .title .t-bm { font: var(--t-body-m); color: var(--on-surface-variant); }
+  .bento-compact .seg, .bento-compact .mini-seg { height: 30px; padding: 2px; }
+  .bento-compact .seg > button, .bento-compact .mini-seg > button { padding: 0 10px !important; font: 600 12px/16px var(--disp); }
+  .bento-compact .page-head .menu-btn, .bento-compact .page-head .select-btn { height: 30px; padding: 0 12px; font-size: 13px; }
+  .bento-compact .page-head .ibtn { width: 30px; height: 30px; }
+
+  /* Page */
+  .bento-compact .pg-body.dash { padding: 0 8px 8px 0; grid-template-rows: auto auto minmax(max(340px, 34vh), 1fr); }
+
+  /* Summary: one strip of three short tiles */
+  .bento-compact .hero.sum { min-height: 0; grid-template-columns: auto minmax(0, 1fr) auto; }
+  .bento-compact .sum-num, .bento-compact .sum-split, .bento-compact .hero-score { padding: 12px 18px; }
+  .bento-compact .sum-num { flex-direction: row; align-items: center; gap: 14px; min-width: 0; }
+  .bento-compact .sum-num::after { width: 90px; height: 90px; right: -24px; bottom: -34px; }
+  .bento-compact .sum-line { flex-direction: row; align-items: baseline; gap: 8px; }
+  .bento-compact .sum .hero-num { font-size: 52px; line-height: 0.95; }
+  .bento-compact .sum-line > .t-bm { order: 0; font: 600 13px/18px var(--disp); }
+  .bento-compact .sum .hero-sub { flex-direction: column; flex-wrap: nowrap; gap: 0; font: 600 12px/18px var(--disp); }
+  .bento-compact .sum-split { gap: 8px; padding: 12px 14px; }
+  .bento-compact .sum .hero-bar { height: 16px; gap: 3px; }
+  .bento-compact .sum .hero-legend { gap: 4px; font: 500 12px/16px var(--md-ref-typeface-plain); }
+  .bento-compact .sum .hero-legend .cell, .bento-compact .sum .hero-devs > span { height: 26px; padding: 0 10px 0 8px; font-size: 12px; }
+  .bento-compact .sum .hero-legend .cell b, .bento-compact .sum .hero-devs > span { font: 700 13px/16px var(--disp); }
+  .bento-compact .sum .hero-devs .icon { width: 15px; height: 15px; }
+  .bento-compact .hero-score { grid-auto-flow: column; justify-content: start; align-items: center; gap: 12px; padding: 10px 16px 10px 12px; }
+  .bento-compact .score-big { width: 64px; height: 64px; font-size: 38px; margin: 0; }
+  .bento-compact .hero-score > span[role="img"], .bento-compact .hero-score .seal { margin: 0; }
+  .bento-compact .hero-score .seal { align-items: flex-start; }
+  .bento-compact .hero-score .level-chip { color: inherit; }
+
+  /* Timeline */
+  .bento-compact .dash-chart { padding: 10px 16px 10px; gap: 4px; }
+  .bento-compact .where-h h2, .bento-compact .where-h h3 { font-size: 15px; line-height: 20px; }
+  .bento-compact .tl2-lanes { gap: 4px; }
+  .bento-compact .tl2-lane .track { height: clamp(34px, 4.4vh, 48px); }
+  .bento-compact .tl2-lane .blk { top: 5px; bottom: 5px; }
+  .bento-compact .tl2-lane .who { font: var(--t-body-m); }
+  .bento-compact .zbar { height: 18px; }
+  .bento-compact .dash-plot { height: clamp(200px, 26vh, 360px); }
+
+  /* List and pane */
+  .bento-compact .where-bar { height: 46px; padding: 0 8px 0 10px; }
+  .bento-compact .where-find { height: 30px; }
+  .bento-compact .where-bar > .ibtn { width: 30px; height: 30px; }
+  .bento-compact .where-rows { padding: 0 6px 8px; }
+  .bento-compact .wl { gap: 1px; }
+  .bento-compact .wl-row, .bento-compact .where-detail .wl-row { min-height: 30px; padding: 0 10px 0 8px; font: var(--t-body-m); }
+  .bento-compact .wl-row .time { font: 700 13px/18px var(--disp); }
+  .bento-compact .wl-row .bar { height: 8px; }
+  .bento-compact .where-pane .pane-head { min-height: 48px; padding: 0 8px 0 16px; }
+  .bento-compact .where-pane .pane-title h2 { font-size: 18px; line-height: 24px; }
+  .bento-compact .where-pane .pane-actions .select-btn, .bento-compact .where-pane .pane-actions .btn { height: 30px; padding: 0 12px; font-size: 13px; }
+  .bento-compact .where-in { padding: 0 16px 16px; gap: 16px 24px; }
+  .bento-compact .where-in > div { gap: 12px; }
+  .bento-compact .facts { gap: 4px; }
+  .bento-compact .facts > div { padding: 8px 12px; }
+  .bento-compact .facts dt { font: var(--t-body-s); white-space: nowrap; }
+  .bento-compact .facts dd { margin-top: 2px; font-size: 18px; line-height: 22px; white-space: nowrap; }
+  .bento-compact .titles .tt, .bento-compact .titles .tt.state { min-height: 28px; font: var(--t-body-m); }
+  .bento-compact .titles .tt .bar, .bento-compact .titles .tt .bar i { height: 8px; }
+  .bento-compact .card-head .t-tm, .bento-compact .where-in .t-ts { font-size: 14px; line-height: 20px; }
+}

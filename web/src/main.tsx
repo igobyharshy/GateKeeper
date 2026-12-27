@@ -31,6 +31,13 @@ if (inPhoneApp()) {
 
 installRipple()
 
+// EXPERIMENT: ?look=compact (or ?look=roomy) picks the bento dashboard's density; it is remembered.
+{
+  const look = new URLSearchParams(location.search).get('look')
+  if (look) localStorage.setItem('gk-look', look)
+  if ((look ?? localStorage.getItem('gk-look')) === 'compact') document.documentElement.classList.add('bento-compact')
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
