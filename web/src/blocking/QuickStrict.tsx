@@ -1,7 +1,7 @@
 // Quick Strict (F-010): one tap locks Strict Mode for the last length used, and nothing ends it early.
-// Inside the phone app it locks this phone (the bridge); on a computer or in a browser it locks every
-// computer and browser on the account (the strict_quick database function, as the extension's block page
-// does). The wait screen's slot opens the lengths in place, above the button, so nothing moves; on a PC the
+// Inside the phone app it locks this phone (the bridge); on a computer it locks that computer (the
+// pc_strict_quick database function, as the Windows app and the extension's block page do), and on the
+// Strict Mode page the computer whose page it is. The wait screen's slot opens the lengths in place, above the button, so nothing moves; on a PC the
 // same lengths sit in a split button's menu (QuickStrictButton) and the sidebar's Strict chip.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { strictLocked, type StrictSettings } from '../../../shared/model'
@@ -12,6 +12,7 @@ import { phoneInfo } from '../phone'
 import { FormRow } from './DeskForm'
 import { supabase } from '../supabase'
 import { useStore } from '../store'
+import { thisComputerId } from '../thisComputer'
 
 const CAP = 24 * 60
 const PRESETS = [5, 15, 60]
@@ -40,22 +41,26 @@ export interface QuickLock {
   until: number | null
   /** The last length used. */
   minutes: number
-  /** What it locks, for labels: "this phone" or "computers and browsers". */
-  scope: 'phone' | 'computers'
+  /** What it locks, for labels: this phone, this computer, or another computer (its page). */
+  scope: 'phone' | 'computer' | 'other'
   busy: boolean
   /** Locks for [m] minutes (default: the last length) and remembers it; resolves to the end time, or null. */
   lock: (m?: number) => Promise<number | null>
 }
 
-/** Quick Strict where you are: this phone in the phone app, else every computer and browser ([computers]: always those). */
-export function useQuickLock(computers = false): QuickLock {
-  const { settings, patchSettings, toast } = useStore()
-  const phone = !computers && canQuickLock()
+/**
+ * Quick Strict where you are: this phone in the phone app, else this computer when the dashboard knows which
+ * it is. [target]: a computer's device id ('account': the old one for every computer), as on its Strict Mode page.
+ */
+export function useQuickLock(target?: string): QuickLock {
+  const { settings, strictPcs, patchSettings, patchStrictPc, toast } = useStore()
+  const phone = !target && canQuickLock()
+  const pc = phone ? null : target ?? thisComputerId()
   const [minutes, setMinutes] = useState(loadMinutes)
   const [busy, setBusy] = useState(false)
   const [phoneUntil, setPhoneUntil] = useState<number | null>(() => (phone ? phoneInfo()?.strict?.quickUntil ?? null : null))
   const [, tick] = useState(0)
-  const st = settings?.strict as StrictSettings | undefined
+  const st = (pc === 'account' ? settings?.strict : strictPcs.find((r) => r.device_id === pc)?.strict) as StrictSettings | undefined
   const now = Date.now()
   const raw = phone ? phoneUntil : st?.quickUntil ?? null
   const until = raw && raw > now ? raw : null
@@ -67,7 +72,7 @@ export function useQuickLock(computers = false): QuickLock {
   }, [until])
   // On a PC another lock (Strict Mode locked now) makes it pointless: it isn't offered then, as on the phone's block screen.
   const otherLock = !phone && !until && strictLocked(st)
-  const offered = !until && !otherLock && (phone || !!settings)
+  const offered = !until && !otherLock && (phone || (!!settings && !!pc))
   const lock = useCallback(async (m?: number) => {
     const len = Math.min(CAP, Math.max(1, m ?? minutes))
     setMinutes(len); saveMinutes(len)
@@ -79,23 +84,24 @@ export function useQuickLock(computers = false): QuickLock {
         return u
       } catch { return null /* older app */ }
     }
+    if (!pc) return null
     setBusy(true)
-    const { data, error } = await supabase.rpc('strict_quick', { p_minutes: len })
+    const { data, error } = pc === 'account' ? await supabase.rpc('strict_quick', { p_minutes: len }) : await supabase.rpc('pc_strict_quick', { p_device: pc, p_minutes: len })
     setBusy(false)
     if (error || !data) { toast(error?.message || 'Couldn’t lock. Check your connection and try again.'); return null }
-    patchSettings({ strict: data as StrictSettings })
+    if (pc === 'account') patchSettings({ strict: data as StrictSettings }); else patchStrictPc({ device_id: pc, strict: data as StrictSettings })
     const u = (data as StrictSettings).quickUntil ?? Date.now() + len * 60_000
     toast(`Strict Mode is locked until ${clock(u)}`)
     return u
-  }, [minutes, phone, patchSettings, toast])
-  return { offered, until, minutes, scope: phone ? 'phone' : 'computers', busy, lock }
+  }, [minutes, phone, pc, patchSettings, patchStrictPc, toast])
+  return { offered, until, minutes, scope: phone ? 'phone' : pc && pc === thisComputerId() ? 'computer' : 'other', busy, lock }
 }
 
 /** The lengths as menu rows; the last length used is marked. */
 export function QuickLengths({ q, label, onLocked }: { q: QuickLock; label?: string; onLocked?: () => void }) {
   return (
     <>
-      <div className="menu-label">{label ?? (q.scope === 'phone' ? 'Lock this phone for' : 'Lock computers and browsers for')}</div>
+      <div className="menu-label">{label ?? (q.scope === 'phone' ? 'Lock this phone for' : q.scope === 'computer' ? 'Lock this computer for' : 'Lock for')}</div>
       {QUICK_LENGTHS.map((m) => (
         <button key={m} type="button" role="menuitem" className={cx('menu-item', m === q.minutes && 'sel')} disabled={q.busy}
           onClick={async () => { if (await q.lock(m)) onLocked?.() }}>
@@ -107,8 +113,8 @@ export function QuickLengths({ q, label, onLocked }: { q: QuickLock; label?: str
 }
 
 /** PC: "Lock for 15 min" and the other lengths in its menu. Nothing when it can't act; a running lock says when it ends. */
-export function QuickStrictButton({ kind = 'tonal', computers = false, onLocked }: { kind?: 'filled' | 'tonal' | 'outlined'; computers?: boolean; onLocked?: () => void }) {
-  const q = useQuickLock(computers)
+export function QuickStrictButton({ kind = 'tonal', target, onLocked }: { kind?: 'filled' | 'tonal' | 'outlined'; target?: string; onLocked?: () => void }) {
+  const q = useQuickLock(target)
   if (q.until) return <span className="qs-running" role="status"><Icon name="lock" size={18} />Locked until {clock(q.until)}</span>
   if (!q.offered) return null
   return (
@@ -121,8 +127,8 @@ export function QuickStrictButton({ kind = 'tonal', computers = false, onLocked 
 
 /** PC Strict Mode page: Quick Strict under the state, with what it does. Nothing while anything locks already
  *  (the state above says until when). */
-export function QuickStrictRow() {
-  const q = useQuickLock(true)
+export function QuickStrictRow({ target }: { target: string }) {
+  const q = useQuickLock(target)
   if (!q.offered) return null
   return (
     <FormRow label="Lock right now" className="qs-row">
@@ -203,7 +209,7 @@ export function QuickStrictSlot({ onLocked }: { onLocked?: () => void } = {}) {
         </div>
       )}
       <div className="qs-split">
-        <button type="button" className="qs-main state" onClick={lock} disabled={q.busy} aria-label={`${label}. Turns on Strict Mode${q.scope === 'computers' ? ' on your computers and browsers' : ''}.`}><Icon name="lock" />{label}</button>
+        <button type="button" className="qs-main state" onClick={lock} disabled={q.busy} aria-label={`${label}. Turns on Strict Mode${q.scope === 'computer' ? ' on this computer' : q.scope === 'phone' ? ' on this phone' : ''}.`}><Icon name="lock" />{label}</button>
         <button type="button" className="qs-chev state" aria-expanded={open} aria-label="Change how long" onClick={() => setOpen(!open)}>
           <Icon name={open ? 'chevDown' : 'chevUp'} /></button>
       </div>

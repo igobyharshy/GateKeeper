@@ -4,7 +4,7 @@
 // button (✕, top right, like any full-screen page) always leaves at once without changing anything;
 // "Continue" works only at zero, and needs a tap. With reduced motion the fill stays still and the
 // label is a plain countdown. Back and Esc close it too. Quick Strict sits above Continue (QuickStrict.tsx):
-// this phone in the phone app, every computer and browser elsewhere; locking closes the pause the same way.
+// this phone in the phone app, this computer on a computer; locking closes the pause the same way.
 // On a computer it's a dialog (or, in the profile editor, a card in the pane it holds back), as the Windows app's own.
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'

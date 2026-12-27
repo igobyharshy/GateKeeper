@@ -129,7 +129,7 @@ export const A = {
     shares: 'Shares their days with you',
     both: (l: Level | 'custom') => `${sees(l)} · shares theirs`,
     blocked: (when: string, label: string) => `${when} · ${label}`,
-    days: 'Days',
+    days: 'Their days',
     daysLabel: (name: string) => `Open ${name}’s days`,
   },
 

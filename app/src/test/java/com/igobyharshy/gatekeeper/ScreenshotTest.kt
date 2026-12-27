@@ -23,6 +23,9 @@ import com.igobyharshy.gatekeeper.block.PauseScreen
 import com.igobyharshy.gatekeeper.engine.OwnAppPause
 import com.igobyharshy.gatekeeper.block.QuickStrict
 import com.igobyharshy.gatekeeper.timer.FloatingTimerChip
+import com.igobyharshy.gatekeeper.timer.TimerFace
+import com.igobyharshy.gatekeeper.timer.CountFace
+import com.igobyharshy.gatekeeper.timer.CountIcon
 import com.igobyharshy.gatekeeper.timer.ChipMenu
 import com.igobyharshy.gatekeeper.block.CheckScreen
 import com.igobyharshy.gatekeeper.model.AppState
@@ -111,23 +114,28 @@ class ScreenshotTest {
         StrictTab(vm, rememberNavController(), Modifier)
     }
 
-    /** The flow timer (Build 47, the Your Hour look): green, amber and red, its tap menu, the count after the time, at 160%. */
-    private fun timer(menu: Boolean, scale: Float, text: String = "0:08:42", timerShown: Boolean = true, fraction: Float = 0.1f) = @Composable {
+    /** The flow timer (Build 52): a timer pill, and a separate Reels pill that pops up in Reels; its tap menu; at 160%. */
+    private fun timer(
+        menu: Boolean, scale: Float, timer: TimerFace? = TimerFace("0:08:42", 0.1f), count: CountFace? = null,
+    ) = @Composable {
         Box(Modifier.padding(16.dp)) {
-            FloatingTimerChip(text = text, spoken = "8 minutes in this app today", fraction = fraction, opacity = 0.85f, textScale = scale,
-                menuOpen = menu, menu = ChipMenu(app = "Reddit", hideMinutes = 5, canHideInApp = timerShown, strict = true),
-                onTap = {}, onBlockHour = {}, onBlockToday = {}, onHideForAWhile = {}, onHideInApp = {}, onStrict = {},
+            FloatingTimerChip(timer = timer, count = count, spoken = "8 minutes in this app today", opacity = 0.92f, textScale = scale,
+                menuOpen = menu, menu = ChipMenu(app = "Reddit", hideMinutes = 5, canHideInApp = timer != null, strict = true),
+                onTap = {}, onHold = {}, onBlockHour = {}, onBlockToday = {}, onHideForAWhile = {}, onHideInApp = {}, onStrict = {},
                 onDrag = { _, _ -> }, onDragEnd = {})
         }
     }
+    private val reels = CountFace("14", "Reels", CountIcon.REELS, null)
     @Test fun t1_floating_timer() = shot("9a_floating_timer", timer(menu = false, scale = 1f))
-    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f, text = "0:24:10 · 14/20", fraction = 0.6f))
-    @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f))
-    @Test fun t4_timer_and_count() = shot("9d_timer_and_count", timer(menu = false, scale = 1f, text = "0:24:10 · 14/20", fraction = 0.6f))
-    @Test fun t5_count_alone_menu() = shot("9e_count_alone_menu", timer(menu = true, scale = 1f, text = "21/20", timerShown = false, fraction = 1f))
-    @Test fun t6_count_large() = shot("9f_count_large", timer(menu = false, scale = 1.6f, text = "+0:12:00 · 21/20", fraction = 1f))
-    @Test fun t7b_timer_part_way() = shot("9j_timer_part_way", timer(menu = false, scale = 1f, text = "0:12:30 · 9/20", fraction = 0.35f))
-    @Test fun t7_count_warning() = shot("9g_count_warning", timer(menu = false, scale = 1f, text = "5 posts left", fraction = 0.6f))
+    @Test fun t2_floating_timer_menu() = shot("9b_floating_timer_menu", timer(menu = true, scale = 1f, timer = TimerFace("0:24:10", 0.6f), count = reels))
+    @Test fun t3_floating_timer_large() = shot("9c_floating_timer_large", timer(menu = false, scale = 1.6f, count = reels))
+    @Test fun t4_timer_and_reels() = shot("9d_timer_and_reels", timer(menu = false, scale = 1f, timer = TimerFace("0:24:10", 0.6f), count = reels))
+    @Test fun t5_reels_alone_menu() = shot("9e_reels_alone_menu", timer(menu = true, scale = 1f, timer = null, count = CountFace("0", "Reels left", CountIcon.REELS, 1.05f)))
+    @Test fun t6_over_large() = shot("9f_over_large", timer(menu = false, scale = 1.6f, timer = TimerFace("+0:12:00", 1f, over = true), count = CountFace("0", "Reels left", CountIcon.REELS, 1.05f)))
+    @Test fun t7c_posts_in_a_feed() = shot("9k_posts_in_a_feed", timer(menu = false, scale = 1f, timer = TimerFace("0:06:10", 0.2f), count = CountFace("37", "posts", CountIcon.POSTS, null)))
+    @Test fun t7d_reels_left() = shot("9l_reels_left", timer(menu = false, scale = 1f, timer = TimerFace("0:09:40", 0.3f), count = CountFace("18", "Reels left", CountIcon.REELS, 0.4f)))
+    @Test fun t7b_scroll_limit() = shot("9j_scroll_limit", timer(menu = false, scale = 1f, timer = TimerFace("0:12:30", 0.35f), count = CountFace("12", "left", CountIcon.POSTS, 0.4f)))
+    @Test fun t7_count_warning() = shot("9g_count_warning", timer(menu = false, scale = 1f, timer = TimerFace("0:31:02", 0.8f), count = CountFace("5", "Reels left", CountIcon.REELS, 0.83f, warning = true)))
 
     /** The check after 30 minutes in one app (Build 47). */
     @Test fun t8_check() = shot("9h_check", { CheckScreen("Reddit", 30, "42 posts", onClose = {}, onMore = {}, onBlock = {}) })

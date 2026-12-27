@@ -1,17 +1,19 @@
 // Strict Mode, as one answer for the device you are using. No React here, so it can be tested on its own.
 //
-// Strict Mode lives in two places: computers and browsers share one (settings.strict, enforced by the
-// database), and each phone has its own (on the phone; it only reports itself in devices.meta.strict).
+// Every device has its own Strict Mode: each phone on the phone (it reports itself in devices.meta.strict),
+// each computer in strict_computers (a browser follows the computer it is on). The old account-wide one
+// (settings.strict, enforced by the database) still counts everywhere while it is on.
 // "Locked here" is the one question every protected control asks.
 import type { Device } from '../../shared/model'
 
 export interface PhoneLockInfo { on?: boolean; locked?: boolean }
 
-/** What locks this device: this phone's own Strict Mode (in the phone app), the computers' one (anywhere), or nothing. */
-export type LockedBy = 'phone' | 'account' | null
+/** What locks this device: this phone's own Strict Mode (in the phone app), this computer's own, the old one for every computer, or nothing. */
+export type LockedBy = 'phone' | 'computer' | 'account' | null
 
-export function lockedBy(i: { account: boolean; inPhoneApp: boolean; phone?: PhoneLockInfo | null }): LockedBy {
+export function lockedBy(i: { account: boolean; inPhoneApp: boolean; phone?: PhoneLockInfo | null; computer?: boolean }): LockedBy {
   if (i.inPhoneApp && i.phone?.locked) return 'phone'
+  if (!i.inPhoneApp && i.computer) return 'computer'
   return i.account ? 'account' : null
 }
 

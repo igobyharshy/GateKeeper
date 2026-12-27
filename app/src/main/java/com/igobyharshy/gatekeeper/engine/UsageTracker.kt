@@ -1,14 +1,14 @@
 package com.igobyharshy.gatekeeper.engine
 
-import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import com.igobyharshy.gatekeeper.cloud.UsageSync
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * Foreground time per app, read from UsageStatsManager. Queries are cached for a short time because
+ * Time per app for limits, read from UsageStatsManager the way the timeline reads it. Queries are cached for a short time because
  * the accessibility service asks on almost every screen change.
  */
 class UsageTracker(context: Context) {
@@ -36,24 +36,38 @@ class UsageTracker(context: Context) {
     fun minutesUsed(packages: Collection<String>, perHour: Boolean): Long =
         foregroundMillis(perHour).filterKeys { it in packages }.values.sum() / 60_000
 
+    private val context = context.applicationContext
+    private val counts by lazy { UsageSync.appFilter(this.context) }
+
+    /**
+     * Each app's time from [start] to [end], counted exactly as the timeline counts it (Build 52):
+     * the same sessions (UsageSync.sessionsOf), so a limit of 30 minutes is 30 minutes on the
+     * timeline. A session already going at [start] counts from [start]. What played in the
+     * background (music, a video on the lock screen) counts toward the app that played it, never
+     * twice with its time in front.
+     */
     private fun compute(start: Long, end: Long): Map<String, Long> {
-        val events = usm.queryEvents(start, end)
-        val totals = HashMap<String, Long>()
-        val resumedAt = HashMap<String, Long>()
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            when (e.eventType) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> resumedAt[e.packageName] = e.timeStamp
-                UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
-                    val from = resumedAt.remove(e.packageName) ?: continue
-                    totals[e.packageName] = (totals[e.packageName] ?: 0L) + (e.timeStamp - from)
-                }
-            }
+        val found = UsageSync.sessionsOf(UsageSync.events(usm, start - LOOK_BACK_MS, end), end, counts)
+        val spans = HashMap<String, MutableList<LongArray>>()
+        fun add(pkg: String, s: Long, e: Long) {
+            val from = maxOf(s, start)
+            val to = minOf(e, end)
+            if (to > from) spans.getOrPut(pkg) { ArrayList() } += longArrayOf(from, to)
         }
-        // Apps still open right now.
-        resumedAt.forEach { (pkg, from) -> totals[pkg] = (totals[pkg] ?: 0L) + (end - from) }
-        return totals
+        (found.done + listOfNotNull(found.open)).forEach { add(it.pkg, it.start, it.end) }
+        runCatching { MediaLog.get(context).spans(end) }.getOrDefault(emptyList()).forEach { add(it.pkg, it.start, it.end) }
+        return spans.mapValues { (_, l) -> union(l) }
+    }
+
+    private fun union(l: List<LongArray>): Long {
+        var total = 0L
+        var cs = Long.MIN_VALUE
+        var ce = Long.MIN_VALUE
+        for (p in l.sortedBy { it[0] }) {
+            if (p[0] > ce) { if (ce > cs) total += ce - cs; cs = p[0]; ce = p[1] } else ce = maxOf(ce, p[1])
+        }
+        if (ce > cs) total += ce - cs
+        return total
     }
 
     private fun startOfDay(): Long =
@@ -65,5 +79,7 @@ class UsageTracker(context: Context) {
 
     private companion object {
         const val CACHE_MS = 20_000L
+        /** Events this far before the start are read too, so an app already open then is seen. */
+        const val LOOK_BACK_MS = 6 * 3_600_000L
     }
 }

@@ -23,6 +23,9 @@ import { fmtDuration, pathOf, UNCATEGORIZED, bandOf, type Item } from '../../../
 import { Timeline } from './Timeline'
 import { BackgroundChoice } from './apps'
 import { ItemInside, appRules } from './Where'
+import { useSeenIn } from './Seen'
+import { countsLabel, seenSiteOf, wordsFor } from '../../../shared/seen'
+import { appSiteOf } from '../../../shared/breakdown'
 import { totalWord } from './PeriodList'
 import { DashPeriod } from './period'
 import { InsideWhen, type InsideOpen } from './InsideWhen'
@@ -81,7 +84,7 @@ export function useSheetActions() {
           if (r.error) throw new Error(r.error.message)
         }
         await reload()
-        toast(`${it.label} → ${typeof to === 'object' ? to.name : categories.find((x) => x.id === to)?.name}`)
+        toast(`${it.label} is now in ${typeof to === 'object' ? to.name : categories.find((x) => x.id === to)?.name}`)
       } catch (e) {
         fail((e as Error).message)
       }
@@ -133,22 +136,24 @@ function Headline({ it, a }: { it: Item; a: AppData }) {
   const per = useContext(DashPeriod)!
   const phrase = usePeriodPhrase()
   const usual = usualLine(a, per.start === per.today)
+  const seen = useSeenIn(it.source === 'web' ? it.domain?.replace(/^www\./, '') ?? null : it.app)
   return (
     <div className="apd-numbers">
       <div className="apd-total"><span className="apd-big t-num">{fmtDuration(it.seconds)}</span><span className="apd-sub">{phrase}</span></div>
+      {seen && <span className="apd-seen t-num"><Icon name="swipe" size={16} />{countsLabel(seen.total, wordsFor(it.source === 'web' ? seenSiteOf(it.domain ?? '') : appSiteOf(it.app)))}</span>}
       {per.span === 'day' && usual && <span className="apd-usual">{usual}</span>}
     </div>
   )
 }
 
-/** Three filled tiles: an average session, the longest, and when you mostly use it. */
+/** Three filled tiles: an average session, the longest (this period), and when you usually use it most (last 30 days). */
 export function Tiles({ a }: { a: AppData }) {
   const lengths = a.sessions.map((x) => (x.e - x.s) / 1000)
   const n = lengths.length
   const tiles: [string, string][] = [
     ['Average session', n ? fmtDuration(lengths.reduce((x, y) => x + y, 0) / n) : '–'],
     ['Longest session', n ? fmtDuration(Math.max(...lengths)) : '–'],
-    ['Peak hours', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
+    ['Usually busiest', a.busiest == null ? '–' : `${clockOf(a.busiest, a.dsm)} – ${clockOf(a.busiest + 3, a.dsm)}`],
   ]
   return <dl className="apd-tiles">{tiles.map(([k, v]) => <div key={k} className="apd-tile"><dt>{k}</dt><dd className="t-num">{v}</dd></div>)}</dl>
 }

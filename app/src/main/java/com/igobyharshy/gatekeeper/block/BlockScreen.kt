@@ -104,7 +104,8 @@ fun BlockScreen(
                         ListGroup {
                             item { GkListItem(reason.profileName, "Profile") }
                             item { GkListItem(reason.matched, kindLabel(reason.kind)) }
-                            item { GkListItem(reason.where, "Where") }
+                            // "Reddit · Where" under "Reddit · Usage limit" says nothing: only a different place shows.
+                            if (reason.where != reason.matched) item { GkListItem(reason.where, "Where") }
                         }
                     }
                 }
@@ -125,8 +126,9 @@ fun BlockScreen(
             // A block you started yourself (timer or check), outside Strict Mode: undo it right here.
             if (onUnblock != null) TextButton(onClick = onUnblock, modifier = Modifier.heightIn(min = 48.dp)) { Text("Unblock it") }
             if (ui != null) QuickStrictSlot(ui)
-            // Close fills up during the countdown, like Continue on the pause.
-            CountdownButton("Close", seconds, tonal = ui != null, onClick = onClose)
+            // Close fills up during the countdown, like Continue on the pause. Always the filled
+            // button: going back is the main way out, locking the outlined one above it.
+            CountdownButton("Close", seconds, tonal = false, onClick = onClose)
         }
     }
     // The lengths open above the button, over the middle of the screen: nothing underneath moves.
@@ -139,12 +141,12 @@ fun kindLabel(kind: BlockReason.Kind) = when (kind) {
     BlockReason.Kind.APP -> "App"
     BlockReason.Kind.WEBSITE -> "Website"
     BlockReason.Kind.SECTION -> "App section"
-    BlockReason.Kind.USAGE_LIMIT -> "Usage limit reached"
-    BlockReason.Kind.LAUNCH_COUNT -> "Launch limit reached"
+    BlockReason.Kind.USAGE_LIMIT -> "Time limit reached"
+    BlockReason.Kind.LAUNCH_COUNT -> "No opens left"
     BlockReason.Kind.PROTECTED_SETTING -> "Protected screen"
     BlockReason.Kind.ALLOW_ONLY -> "Not in allowed apps"
     BlockReason.Kind.REELS_LIMIT -> "Reels limit reached"
     BlockReason.Kind.POSTS_LIMIT -> "Posts limit reached"
-    BlockReason.Kind.SCROLLS_LIMIT -> "Scroll limit reached"
+    BlockReason.Kind.SCROLLS_LIMIT -> "Reels and posts limit reached"
     BlockReason.Kind.QUICK_BLOCK -> "Blocked by you"
 }

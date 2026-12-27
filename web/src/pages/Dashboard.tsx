@@ -3,11 +3,14 @@
 // counted twice: not a site and its browser window, not a phone and a computer used at once.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useLens, lensPath } from '../lens'
 import { levelOf, scopeLabel } from '../share'
-import { addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, type ActDay } from '../data'
-import { fmtDuration, levelFor, makeCategorizer, ratingOf, type Item } from '../../../shared/stats'
+import { actDay, addKey, dayLabel, daysInMonth, iso, monthLabel, monthStart, onMachine, parseIso, periodOf, todayKey, useActivity, useSeen, type ActDay } from '../data'
+import { clock, eventsInWindow, windowOf, hoursLabel, hoursParam, parseClock, parseHoursParam, windowMinutes, type Hours } from '../../../shared/hours'
+import { fmtDuration, levelFor, machineOf, makeCategorizer, ratingOf, type Item } from '../../../shared/stats'
+import { countOf, seenSummary, type SeenRow } from '../../../shared/seen'
+import { SeenCard, SeenCtx, SeenLine, type SeenScale } from '../activity/Seen'
 import { evRow } from '../../../shared/overlap'
 import { Icon, type IconName } from '../ui/Icon'
 import { Btn, Chip, Dialog, Empty, IBtn, PageBody, Seg, Stars, TopBar, cx, useBack, useNarrow } from '../ui/kit'
@@ -17,7 +20,7 @@ import { ColCard, Columns, type Col, type ColPart } from '../activity/Columns'
 import { Where } from '../activity/Where'
 import { BlockedCard } from '../activity/Blocked'
 import { DeviceMenu, PickRow } from '../activity/DeviceMenu'
-import { PeriodList, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
+import { PeriodList, daySum, totalWord, useDayRows, useWeekRows } from '../activity/PeriodList'
 import { SealedStars, firstSeal, sealEarned } from '../activity/Reward'
 import { RATING, anyRated, bandsOf, rateColor, type BandId } from '../activity/worth'
 import { DashPeriod } from '../activity/period'
@@ -51,22 +54,26 @@ const daysBetween = (a: string, b: string) => {
   return Math.round((t(b) - t(a)) / 86_400_000)
 }
 
-/** Routes: / and /day/:key, /week[/:last-day], /month[/:yyyy-mm], /range/:from/:to. */
+/** Routes: / and /day/:key, /week[/:last-day], /month[/:yyyy-mm], /range/:from/:to[?hours=2000-0800]. */
 export function DashboardPage({ span }: { span: Span }) {
   const { key = '', from = '', to = '' } = useParams()
   const lens = useLens()
   const at = (p: string) => lensPath(lens, p)
   const today = todayKey(lens.dsm)
+  const [search] = useSearchParams()
   if (span === 'custom') {
+    const hours = parseHoursParam(search.get('hours'))
+    const q = hours ? `?hours=${hoursParam(hours)}` : ''
     if (!validKey(from) || !validKey(to)) return <Navigate to={at('/')} replace />
     let a = from <= to ? from : to
     let b = from <= to ? to : from
     if (b > today) b = today
     if (a > b) a = b
     if (daysBetween(a, b) + 1 > MAX_RANGE) a = addKey(b, -(MAX_RANGE - 1))
-    if (a === b) return <Navigate to={at(b >= today ? '/' : `/day/${b}`)} replace />
-    if (a !== from || b !== to) return <Navigate to={at(`/range/${a}/${b}`)} replace />
-    return <View key={`custom${a}${b}`} span="custom" start={a} last={b} today={today} />
+    // One day is the Day view, unless only some of its hours are asked for.
+    if (a === b && !hours) return <Navigate to={at(b >= today ? '/' : `/day/${b}`)} replace />
+    if (a !== from || b !== to || (search.get('hours') && !hours)) return <Navigate to={at(`/range/${a}/${b}${q}`)} replace />
+    return <View key={`custom${a}${b}${q}`} span="custom" start={a} last={b} today={today} hours={hours} />
   }
   const k = key.length === 7 ? `${key}-01` : key || today
   if (!validKey(k)) return <Navigate to={at('/')} replace />
@@ -83,7 +90,7 @@ function nextMonth(start: string, n: number) {
   return iso(d)
 }
 
-function View({ span, start, last, today }: { span: Span; start: string; last: string; today: string }) {
+function View({ span, start, last, today, hours = null }: { span: Span; start: string; last: string; today: string; hours?: Hours | null }) {
   const lens = useLens()
   const { catIndex, deviceMap, dsm } = lens
   const navigate = useNavigate()
@@ -106,15 +113,61 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const toPartners = useBack('/partners')
 
   const n = daysBetween(start, last) + 1
+  // Days (or nights) counted so far: tonight's window, not begun yet, isn't one of them (the average skips it too).
+  const nowMin = new Date().getHours() * 60 + new Date().getMinutes()
+  const shown = hours && last >= today && nowMin < hours.from ? n - 1 : n
   const end = addKey(last, 1)
   const prevStart = span === 'day' ? addKey(start, -1) : span === 'week' ? addKey(start, -7) : span === 'custom' ? addKey(start, -n) : nextMonth(start, -1)
-  const { days: loaded, loading, error } = useActivity(prevStart, end > addKey(today, 1) ? addKey(today, 1) : end)
+  // Only some hours of each day: an overnight window ends the next morning, so one more day is read.
+  const fetchEnd = hours ? addKey(end, 1) : end
+  const { days: read, loading, error } = useActivity(prevStart, fetchEnd > addKey(today, 1) ? addKey(today, 1) : fetchEnd)
+  // Reels and posts (Build 53): the period's and the one before, on the chosen device and in its hours.
+  const { byDay: seenByDay } = useSeen(prevStart, fetchEnd > addKey(today, 1) ? addKey(today, 1) : fetchEnd)
+  // Each day (or night) cut to its hours, filed under the day it starts on.
+  const loaded = useMemo(() => {
+    if (!hours) return read
+    const byDay = new Map(read.map((d) => [d.key, d.events]))
+    const out: ActDay[] = []
+    for (let k = prevStart; k <= last && k <= today; k = addKey(k, 1)) out.push(actDay(k, eventsInWindow(byDay, k, hours), catIndex, deviceMap))
+    return out
+  }, [read, hours, prevStart, last, today, catIndex, deviceMap])
   const narrow = (d: ActDay) => onMachine(d, device, catIndex, deviceMap)
   const days = useMemo(() => loaded.filter((d) => d.key >= start).map(narrow), [loaded, start, device, catIndex, deviceMap]) // eslint-disable-line react-hooks/exhaustive-deps
   const before = useMemo(() => loaded.filter((d) => d.key < start).map(narrow), [loaded, start, device, catIndex, deviceMap]) // eslint-disable-line react-hooks/exhaustive-deps
   const whole = useMemo(() => (span === 'day' ? loaded.find((d) => d.key === start) : periodOf(loaded.filter((d) => d.key >= start), start, catIndex, deviceMap)), [loaded, start, span, catIndex, deviceMap])
   const d = useMemo(() => (span === 'day' ? days[0] : days.length ? periodOf(days, start, catIndex, deviceMap) : undefined), [days, span, start, catIndex, deviceMap])
   const tracked = days.filter((x) => x.stats.totalS > 0)
+  const [seenNow, seenBefore] = useMemo(() => {
+    const onDev = (r: SeenRow) => device === 'all' || machineOf(r.device_id, deviceMap) === device
+    const cut = (k: string) => {
+      if (!hours) return (seenByDay.get(k) ?? []).filter(onDev)
+      const [a, b] = windowOf(k, hours)
+      return [-1, 0, 1].flatMap((n) => seenByDay.get(addKey(k, n)) ?? []).filter((r) => onDev(r) && r.at >= a && r.at < b)
+    }
+    const now: SeenRow[] = [], before: SeenRow[] = []
+    for (let k = prevStart; k <= last && k <= today; k = addKey(k, 1)) (k < start ? before : now).push(...cut(k))
+    return [now, before]
+  }, [seenByDay, device, deviceMap, hours, prevStart, start, last, today])
+  const seen = useMemo(() => seenSummary(seenNow), [seenNow])
+  const seenPrev = useMemo(() => countOf(seenSummary(seenBefore)), [seenBefore])
+  // Counts come from phones; the card shows where one could have counted them.
+  const counts = !lens.readOnly && (countOf(seen) > 0 || lens.devices.some((x) => x.kind === 'android'))
+  const [seenAsk, setSeenAsk] = useState(0)
+  // Computers: the pane's columns, the hours of a day or the days of the period.
+  const seenScale = useMemo<SeenScale>(() => {
+    const base = parseIso(start).getTime() + dsm * 60_000
+    if (span === 'day') {
+      const edges = Array.from({ length: 24 }, (_, i) => base + i * HOUR)
+      const t = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric' })
+      return { from: base, edges, labels: edges.map(t), tips: edges.map((e) => `${t(e)} – ${t(e + HOUR)}`) }
+    }
+    const ks = Array.from({ length: n }, (_, i) => addKey(start, i))
+    const edges = ks.map((k) => (hours ? windowOf(k, hours)[0] : parseIso(k).getTime() + dsm * 60_000))
+    const short = n <= 14
+    return { from: base, edges, labels: ks.map((k) => parseIso(k).toLocaleDateString([], short ? { weekday: 'short' } : { day: 'numeric' })),
+      tips: ks.map((k) => parseIso(k).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })) }
+  }, [span, start, n, dsm, hours])
+  const openApp = (pkg: string) => { const it = d?.stats.items.find((x) => x.source === 'app' && x.app === pkg); if (it) setSelected(it.key) }
   const prevTracked = before.filter((x) => x.stats.totalS > 0)
   const prevAvg = prevTracked.length ? prevTracked.reduce((a, x) => a + x.stats.totalS, 0) / prevTracked.length : 0
   const rated = !!d && (anyRated(d.stats) || days.some((x) => anyRated(x.stats)))
@@ -129,8 +182,9 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const [drawLong, setDrawLong] = useStored<Draw>('gk-dash-month', LONG_DRAWS, 'cols')
   const totals = span !== 'day' && measure === 'total'
   const tabbed = phone && span !== 'day'
-  const tabs: { value: Tab; label: string }[] = strips0(span, n) ? [{ value: 'line', label: 'Timeline' }, { value: 'days', label: 'Days' }]
-    : [{ value: 'line', label: 'Calendar' }, { value: 'weeks', label: 'Weeks' }, { value: 'days', label: 'Days' }]
+  const daysWord = hours && hours.to < hours.from ? 'Nights' : 'Days'
+  const tabs: { value: Tab; label: string }[] = strips0(span, n) ? [{ value: 'line', label: 'Timeline' }, { value: 'days', label: daysWord }]
+    : [{ value: 'line', label: 'Calendar' }, ...(hours ? [] : [{ value: 'weeks' as const, label: 'Weeks' }]), { value: 'days', label: daysWord }]
   const open: Tab = !tabbed ? 'line' : !showLine ? 'days' : tabs.some((t) => t.value === tab) ? tab : 'line'
   // Phones: one filter chip colours the timeline (and the lists' strips) by rating instead of by app;
   // a calendar is always by rating. Thumbs up/down says "worth" (F-003): not stars (the day's sit above),
@@ -144,7 +198,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   // Dev pages only (/dev/hero/…, /dev/app/…): another hero card to try in the real page.
   const period = useMemo(() => ({ span, start, last, today, device, goDay: (k: string) => go('day', k) }), [span, start, last, today, device]) // eslint-disable-line react-hooks/exhaustive-deps
   const reset = () => { setSelected(null); setWorth(null); setLocate(null); setHover(null) }
-  const goRange = (a: string, b: string) => { reset(); nav(`/range/${a}/${b}`) }
+  const goRange = (a: string, b: string, h: Hours | null = hours) => { reset(); nav(`/range/${a}/${b}${h ? `?hours=${hoursParam(h)}` : ''}`) }
   const pathOf = (s: Span, k: string) => s === 'custom' ? `/range/${addKey(k, -13)}/${k}`
     : s === 'day' ? (k >= today ? '/' : `/day/${k}`)
       : s === 'week' ? (k >= today ? '/week' : `/week/${k}`)
@@ -161,7 +215,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const sub = span === 'day'
     ? parseIso(start).toLocaleDateString([], start >= addKey(today, -1) ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'long', year: 'numeric' })
     : span === 'week' ? (last === today ? range : parseIso(last).getFullYear().toString())
-      : span === 'custom' ? `${n} days` : parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
+      : span === 'custom' ? (hours ? `${shown} ${overnightWord(hours, shown)} · ${hoursLabel(hours)}` : `${n} days`) : parseIso(start).toLocaleDateString([], { month: 'long', year: 'numeric' })
   const pick = (k: string | null) => {
     setSelected(k)
     // On a phone the item opens in a sheet right where you are.
@@ -198,7 +252,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const back = () => go(span === 'custom' ? 'day' : span, today)
   const slot = (
     <span className="dash-slot">
-      {isNow ? <span className="dash-date t-num">{phoneDates(span, start, last, today)}</span>
+      {isNow ? <span className="dash-date t-num">{hours ? `${shown} ${overnightWord(hours, shown)}` : phoneDates(span, start, last, today)}</span>
         : <button type="button" className="now-chip state" onClick={back} aria-label={span === 'week' ? 'Today: the last 7 days' : span === 'month' ? 'Today: this month' : undefined}>Today</button>}
     </span>
   )
@@ -223,13 +277,13 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
   const controls = (
     <div className={cx('actions', phone && 'dash-bar')}>
       <div className="pop-wrap">
-        {phone ? <SpanMenu span={span} onPick={pickSpan} range={{ start: span === 'custom' ? start : addKey(today, -13), last: span === 'custom' ? last : today, today }}
-          onRange={(a, b) => { if (a === b) go('day', a); else goRange(a, b) }} /> : (
+        {phone ? <SpanMenu span={span} onPick={pickSpan} range={{ start: span === 'custom' ? start : addKey(today, -13), last: span === 'custom' ? last : today, today, hours }}
+          onRange={(a, b, h) => { if (a === b && !h) go('day', a); else goRange(a, b, h) }} /> : (
           <Seg<Span> value={span} onChange={pickSpan} label="Period"
             items={[{ value: 'day', label: 'Day', tip: 'Day (D)', k: 'd' }, { value: 'week', label: 'Week', tip: '7 days (W)', k: 'w' }, { value: 'month', label: 'Month', tip: 'Month (M)', k: 'm' }, { value: 'custom', label: 'Custom', tip: 'Any dates (C)', k: 'c' }]} />
         )}
-        {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} onClose={() => setRangeOpen(false)}
-          onApply={(a, b) => { setRangeOpen(false); if (a === b) go('day', a); else goRange(a, b) }} />}
+        {rangeOpen && !phone && <RangePicker start={span === 'custom' ? start : addKey(today, -13)} last={span === 'custom' ? last : today} today={today} hours={hours} onClose={() => setRangeOpen(false)}
+          onApply={(a, b, h) => { setRangeOpen(false); if (a === b && !h) go('day', a); else goRange(a, b, h) }} />}
       </div>
       {/* While a period loads the button is already there: Day, Week and Month don't move when its times arrive. */}
       <DeviceMenu value={device} onChange={setDevice} stats={loading || !days.length ? undefined : whole?.stats} compact={phone} />
@@ -274,6 +328,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
 
   return (
     <DashPeriod.Provider value={period}>
+    <SeenCtx.Provider value={seenNow}>
       {head}
       <PageBody className="dash">
       {phone && !lens.readOnly && <PermissionCard nudge={phoneInfo?.nudge} />}
@@ -294,11 +349,16 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
         <>
           <Hero d={d} per={span === 'day' ? 1 : tracked.length}
             seal={span === 'day' && !lens.readOnly && sealEarned(start, today, d.score?.stars ?? null) ? { owner: lens.owner, key: start, when: dayLabel(start, today) } : undefined} totals={totals} onTotals={span === 'day' ? undefined : (t) => setMeasure(t ? 'total' : 'day')} prevTotal={span === 'day' ? before[0]?.stats.totalS : prevAvg} device={device}
-            totalWord={span === 'day' ? '' : totalWord(span, start, last, today)}
-            periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? 'the days before' : 'the month before'}
+            totalWord={span === 'day' ? '' : hours ? 'in these hours' : totalWord(span, start, last, today)} unit={hours && hours.to < hours.from ? 'night' : 'day'}
+            periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? (hours && hours.to < hours.from ? 'the nights before' : 'the days before') : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); }}
-            extra={level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>} />
+            extra={<>
+              {level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>}
+              {!phone && counts && <SeenLine s={seen} onOpen={() => { setSeenAsk((x) => x + 1); whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }} />}
+            </>} />
           {phone ? (<>
+            {counts && <SeenCard s={seen} before={span === 'day' ? seenPrev : undefined} perDay={span === 'day' ? undefined : shown}
+              periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : ''} emptyWord={span === 'day' ? (isNow ? 'today' : 'this day') : hours ? 'in these hours' : totalWord(span, start, last, today)} onApp={openApp} />}
             {(showLine || tabbed) && <section className={cx('card pad', tabbed && 'tabbed')}>
               {tabbed ? (
                 showLine ? <CardTabs<Tab> value={open} onChange={setTab} items={tabs} trail={ratingChip} />
@@ -308,7 +368,8 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
                 {ratingChip}
               </div>}
               {open === 'days' ? (
-                <DayRows first={start} last={last} today={today} device={device} byWorth={byRating} onDay={(k) => go('day', k)} />
+                hours ? <WindowRows days={days} first={start} last={last} today={today} byWorth={byRating} onDay={(k) => go('day', k)} />
+                  : <DayRows first={start} last={last} today={today} device={device} byWorth={byRating} onDay={(k) => go('day', k)} />
               ) : open === 'weeks' ? (
                 <WeekRows first={start} last={last} today={today} device={device} byWorth={byRating} total={totals} onWeek={(k) => go('week', k)} />
               ) : span === 'day' ? (
@@ -325,7 +386,7 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
               <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={span === 'day' || strips ? (rated ? colorBy : 'apps') : rated ? 'worth' : 'plain'}
                 period={span === 'custom' ? 'range' : span} worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} sheet />
             </section>
-            <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />
+            {!hours && <BlockedCard from={parseIso(start).getTime() + dsm * 60_000} to={parseIso(addKey(last, 1)).getTime() + dsm * 60_000} multiDay={span !== 'day'} />}
           </>) : (<>
             {draws.length > 0 && (
               <section className={cx('dash-chart', `is-${span === 'day' ? 'day' : draw}`)} aria-label={span === 'day' ? 'Timeline' : 'Chart'}>
@@ -353,12 +414,14 @@ function View({ span, start, last, today }: { span: Span; start: string; last: s
             )}
             <div className="dash-where" ref={whereRef}>
               <Where stats={d.stats} selected={selected} onSelect={setSelected} colorBy={rated ? colorBy : 'apps'} period={span === 'custom' ? 'range' : span}
-                worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} within={within} />
+                worth={worth} onClearWorth={() => setWorth(null)} onLocate={setLocate} onHover={setHover} within={hours ? undefined : within}
+                seen={counts ? { rows: seenNow, summary: seen, scale: seenScale, open: seenAsk } : undefined} />
             </div>
           </>)}
         </>
       )}
       </PageBody>
+    </SeenCtx.Provider>
     </DashPeriod.Provider>
   )
 }
@@ -423,12 +486,13 @@ function PeriodNav({ span, start, last, n, today, isNow, onGo, onRange, keys }: 
  * Phones (F-007): the period's chip opens a sheet, Day / Week / Month / Custom range. Custom range is
  * the sheet's second step (Back returns to the list), not a second sheet.
  */
-function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Span) => void; range: { start: string; last: string; today: string }; onRange: (a: string, b: string) => void }) {
+function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Span) => void; range: { start: string; last: string; today: string; hours: Hours | null }; onRange: (a: string, b: string, h: Hours | null) => void }) {
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<'list' | 'range'>('list')
   const close = () => { setOpen(false); setView('list') }
   const items: [Span, string, IconName][] = [['day', 'Day', 'today'], ['week', 'Week', 'week'], ['month', 'Month', 'month'], ['custom', 'Custom range', 'tune']]
-  const label = span === 'custom' ? 'Custom' : items.find(([v]) => v === span)![1]
+  // A range with hours says its hours on the chip: the top bar has room only for its dates.
+  const label = span === 'custom' ? (range.hours ? hoursLabel(range.hours) : 'Custom') : items.find(([v]) => v === span)![1]
   return (
     <>
       <button type="button" className="menu-btn state span-btn" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`Period: ${label}`}>
@@ -440,7 +504,7 @@ function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Sp
             <div className="pick-list" role="radiogroup" aria-label="Period">
               {items.map(([v, l, icon]) => <PickRow key={v} icon={icon} label={l} sel={span === v} onClick={() => { if (v === 'custom') setView('range'); else { close(); onPick(v) } }} />)}
             </div>
-          ) : <RangeBody {...range} onApply={(a, b) => { close(); onRange(a, b) }} />}
+          ) : <RangeBody {...range} onApply={(a, b, h) => { close(); onRange(a, b, h) }} />}
         </Dialog>
       )}
     </>
@@ -448,7 +512,7 @@ function SpanMenu({ span, onPick, range, onRange }: { span: Span; onPick: (s: Sp
 }
 
 /** Custom range on desktop: a popover under the switcher. */
-function RangePicker({ start, last, today, onApply, onClose }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void; onClose: () => void }) {
+function RangePicker({ start, last, today, hours, onApply, onClose }: { start: string; last: string; today: string; hours: Hours | null; onApply: (a: string, b: string, h: Hours | null) => void; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const h = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose() }
@@ -457,37 +521,63 @@ function RangePicker({ start, last, today, onApply, onClose }: { start: string; 
     document.addEventListener('keydown', k)
     return () => { document.removeEventListener('mousedown', h); document.removeEventListener('keydown', k) }
   }, [onClose])
-  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range"><RangeBody start={start} last={last} today={today} onApply={onApply} /></div>
+  return <div className="menu range-pop" ref={ref} role="dialog" aria-label="Custom range"><RangeBody start={start} last={last} today={today} hours={hours} onApply={onApply} /></div>
 }
 
-/** Custom range: a few quick ones, or any two dates. */
-function RangeBody({ start, last, today, onApply }: { start: string; last: string; today: string; onApply: (a: string, b: string) => void }) {
+/** "nights" when each window runs past midnight, else "days". */
+const overnightWord = (h: Hours, n: number) => (h.to < h.from ? (n === 1 ? 'night' : 'nights') : n === 1 ? 'day' : 'days')
+
+/**
+ * Custom range: a few quick ones fill the dates, or any two dates; and the hours of each day to count
+ * (the same two times is the whole day). An end before the start runs into the next morning.
+ */
+function RangeBody({ start, last, today, hours, onApply }: { start: string; last: string; today: string; hours: Hours | null; onApply: (a: string, b: string, h: Hours | null) => void }) {
   const [a, setA] = useState(start)
   const [b, setB] = useState(last)
+  const [from, setFrom] = useState(clock(hours?.from ?? 0))
+  const [to, setTo] = useState(clock(hours?.to ?? 0))
   const ok = validKey(a) && validKey(b)
   const [lo, hi] = a <= b ? [a, b] : [b, a]
   const days = ok ? daysBetween(lo, hi > today ? today : hi) + 1 : 0
-  const preset = (n: number) => onApply(addKey(today, -(n - 1)), today)
+  const f = parseClock(from), t = parseClock(to)
+  const h: Hours | null = f != null && t != null && f !== t ? { from: f, to: t } : null
+  const preset = (n: number) => { setA(addKey(today, -(n - 1))); setB(today) }
+  const on = (n: number) => a === addKey(today, -(n - 1)) && b === today
+  const note = days > MAX_RANGE ? `Up to ${MAX_RANGE} days`
+    : days > 0 ? `${days} ${h ? overnightWord(h, days) : days === 1 ? 'day' : 'days'}${h ? ` · ${fmtDuration(windowMinutes(h) * 60)} each` : ''}` : ''
   return (
     <>
       <div className="row gap-8 wrap range-quick">
-        {[[14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} onClick={() => preset(n as number)}>{l}</Chip>)}
+        {[[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days'], [90, 'Last 90 days']].map(([n, l]) => <Chip key={n} kind="filter" sel={on(n as number)} onClick={() => preset(n as number)}>{l}</Chip>)}
       </div>
       <div className="range-dates">
         <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="date" max={today} value={a} onChange={(e) => e.target.value && setA(e.target.value)} /></label>
         <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="date" max={today} value={b} onChange={(e) => e.target.value && setB(e.target.value)} /></label>
       </div>
+      <div className="range-hours" role="group" aria-label="Hours of each day">
+        <div className="row gap-8">
+          <span className="t-tm grow">Hours</span>
+          <Chip kind="filter" sel={!h} onClick={() => { setFrom('00:00'); setTo('00:00') }}>All day</Chip>
+        </div>
+        <div className="range-dates">
+          <label className="col gap-4 t-bs c-muted">From<input className="time-input" type="time" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+          <label className="col gap-4 t-bs c-muted">To<input className="time-input" type="time" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        </div>
+        {h && h.to < h.from && <span className="t-bs c-muted">Until {hoursLabel(h).split(' – ')[1]} the next morning</span>}
+      </div>
       <div className="row gap-8">
-        <span className="t-bs c-faint grow">{days > MAX_RANGE ? `Up to ${MAX_RANGE} days` : days > 0 ? `${days} ${days === 1 ? 'day' : 'days'}` : ''}</span>
-        <Btn disabled={!ok} onClick={() => onApply(lo, hi > today ? today : hi)}>Apply</Btn>
+        <span className="t-bs c-faint grow">{note}</span>
+        <Btn disabled={!ok} onClick={() => onApply(lo, hi > today ? today : hi, h)}>Apply</Btn>
       </div>
     </>
   )
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, periodWord, totalWord, extra, worth, onWorth }: {
+function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTotals, seal, periodWord, totalWord, extra, worth, onWorth }: {
   d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+  /** What the average is per: a day, or a night when the hours run past midnight. */
+  unit?: 'day' | 'night'
   /** What the total covers, e.g. "this month" or "in October" (F-005: says what it covers). */
   totalWord: string
   /** Weeks and months: show the total instead of the time a day; [onTotals] swaps them. */
@@ -503,7 +593,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
   const k = all ? 1 : 1 / Math.max(1, per)
   const total = d.stats.totalS * k
   // The other measure, always on show under the number: tap either to swap them.
-  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a day` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
+  const other = per > 1 && onTotals ? (all ? `${fmtDuration(d.stats.totalS / per)} a ${unit}` : `${fmtDuration(d.stats.totalS)} ${totalWord}`) : null
   const rated = anyRated(d.stats)
   const machines = machinesOf(devices).map((m) => ({ d: m.machine, s: (d.stats.byMachine.get(m.machine.id) ?? 0) * k })).filter((m) => m.s >= 60).sort((a, b) => b.s - a.s)
   const same = (d.stats.sameTimeS ?? 0) * k
@@ -517,7 +607,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="sum-num">
         <div className="sum-line">
           <span className="hero-num t-num">{fmtDuration(total)}</span>
-          {per > 1 ? <span className="t-bm c-muted">{all ? totalWord : 'a day on average'}</span> : soFar && <span className="t-bm c-muted">so far</span>}
+          {per > 1 ? <span className="t-bm c-muted">{all ? totalWord : `a ${unit} on average`}</span> : soFar && <span className="t-bm c-muted">so far</span>}
         </div>
         <div className="hero-sub t-bm c-muted">
           {!!prevTotal && !all && <span className="row gap-4"><Trend now={total} before={prevTotal} />vs {periodWord}</span>}
@@ -562,10 +652,10 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
       <div className="hero-top">
         <div className="col">
           {other ? (
-            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : 'a day on average'}. Show ${other}`}>{fmtDuration(total)}</button>
+            <button type="button" className="hero-num hero-swap t-num" onClick={() => onTotals!(!all)} aria-label={`${fmtDuration(total)} ${all ? totalWord : `a ${unit} on average`}. Show ${other}`}>{fmtDuration(total)}</button>
           ) : <span className="hero-num t-num">{fmtDuration(total)}</span>}
           <span className="hero-sub t-bm c-muted">
-            {per > 1 && <span>{all ? totalWord : 'a day on average'}</span>}
+            {per > 1 && <span>{all ? totalWord : `a ${unit} on average`}</span>}
             {!!prevTotal && !all && <><Trend now={total} before={prevTotal} /><span>vs {periodWord}</span></>}
             {soFar && <span className="c-faint">· so far</span>}
           </span>
@@ -608,7 +698,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
           </span>
         )}
         {device === 'all' && same >= 60 && (
-          <span className={cx('same t-bs c-faint', !(rated && machines.length > 1) && 'push')} data-tip="On more than one device at the same time. Counted once in the total.">{fmtDuration(same)} at the same time</span>
+          <span className={cx('same t-bs c-faint', !(rated && machines.length > 1) && 'push')} data-tip="On more than one device at the same time. Counted once in the total.">{fmtDuration(same)} overlapping, counted once</span>
         )}
       </div>
     </section>
@@ -856,6 +946,18 @@ function CardTabs<T extends string>({ value, onChange, items, trail }: { value: 
 }
 
 /** The days [first, last], newest first, one row each. */
+/** Phones, a range with hours: its days (or nights) as rows, from the days already cut to those hours. */
+function WindowRows({ days, first, last, today, byWorth, onDay }: { days: ActDay[]; first: string; last: string; today: string; byWorth: boolean; onDay: (k: string) => void }) {
+  const { catIndex, scope } = useLens()
+  const rows = useMemo(() => {
+    const by = new Map(days.map((d) => [d.key, d]))
+    const out = []
+    for (let k = last > today ? today : last; k >= first; k = addKey(k, -1)) out.push(daySum(k, by.get(k), today, catIndex, scope, byWorth))
+    return out
+  }, [days, first, last, today, catIndex, scope, byWorth])
+  return <PeriodList rows={rows} onOpen={onDay} count={Math.min(7, daysBetween(first, last) + 1)} />
+}
+
 function DayRows({ first, last, today, device, byWorth, onDay }: { first: string; last: string; today: string; device: string; byWorth: boolean; onDay: (k: string) => void }) {
   const { rows, loading } = useDayRows(first, last, today, device, byWorth)
   return <PeriodList rows={rows} onOpen={onDay} loading={loading} count={Math.min(7, daysBetween(first, last) + 1)} />

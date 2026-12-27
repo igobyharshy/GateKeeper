@@ -19,7 +19,7 @@ export interface StrictWords {
 export const METHOD_NAMES: Record<StrictMethod | 'charger', string> = { cooldown: 'Cooldown', timer: 'Timer', pin: 'PIN', typing: 'Typing test', charger: 'Charger', partner: 'A partner' }
 export const METHOD_ICONS: Record<StrictMethod | 'charger', IconName> = { cooldown: 'hourglass', timer: 'timer', pin: 'dialpad', typing: 'keyboard', charger: 'charging', partner: 'group' }
 /** How a phone unlocks, as the end of "Unlocks with …" (the phone reports its method, not its numbers). */
-const METHOD_WITH: Record<string, string> = { cooldown: 'a cooldown', pin: 'a PIN', typing: 'a typing test', timer: 'a timer', charger: 'the charger', partner: "a partner's OK" }
+const METHOD_WITH: Record<string, string> = { cooldown: 'a cooldown', pin: 'a PIN', typing: 'a typing test', timer: 'a timer', charger: 'the charger', partner: "a partner’s OK" }
 
 const ICON: Record<StrictState, IconName> = { off: 'shield', locked: 'lock', unlocked: 'lockOpen', on: 'lockOpen', unknown: 'shield' }
 const WORD: Record<StrictState, string> = { off: 'Off', locked: 'Locked', unlocked: 'Unlocked', on: 'On', unknown: 'Not set up' }
@@ -41,7 +41,7 @@ export function unlockLine(st: StrictSettings): string {
   }
 }
 
-/** Your computers and browsers (one Strict Mode for all of them). */
+/** A computer (with its browsers), or the old Strict Mode for every computer. */
 export function pcWords(st: StrictSettings, now = Date.now()): StrictWords {
   const state: StrictState = strictLocked(st, new Date(now)) ? 'locked' : !st.enabled ? 'off' : (st.unlockedUntil ?? 0) > now ? 'unlocked' : 'on'
   const line = quickOn(st, now) ? `Locked until ${clockAt(st.quickUntil!)}` : state === 'locked' ? unlockLine(st)
@@ -112,8 +112,18 @@ export const TYPING_CHOICES = [15, 30, 50, 100]
 export const AFTER_UNLOCK = 'After that, you can unlock for 15 or 30 minutes, or turn Strict Mode off.'
 export const PARTNER_LINE = 'You ask to unlock for 15 or 30 minutes, or to turn it off. They say yes in Gatekeeper or from their phone.'
 
-/** What your computers' Strict Mode stops, said like the phone app's "When it's on, you can't". */
-export const PC_KEEPS = [
+/**
+ * What a computer's Strict Mode stops, said like the phone app's "When it's on, you can't". Like a phone, it keeps
+ * every block it has: a change made on another device can add blocks here, never take them away.
+ */
+export const pcKeeps = (name = 'this computer') => [
+  `Let ${name} drop a rule or a profile`,
+  `Quit Gatekeeper, sign out or remove ${name}`,
+  'Change these settings',
+]
+export const PC_KEEPS = pcKeeps()
+/** What the old Strict Mode for every computer stops (the database refuses these from any device). */
+export const LEGACY_KEEPS = [
   'Turn off a profile or loosen its rules',
   'Change your categories',
   'Remove a device or sign out',
@@ -129,10 +139,10 @@ export const KEEPS_TITLE = 'When it\u2019s on, you can\u2019t'
 
 /** What turning it on means, in one sentence ("To unlock, you'll wait 15 minutes."). */
 export function confirmLine(d: StrictSettings): string {
-  if (d.method === 'timer') return `It stays locked until ${d.lockedUntil ? new Date(d.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, and it can't end early.`
+  if (d.method === 'timer') return `It stays locked until ${d.lockedUntil ? new Date(d.lockedUntil).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'the time you pick'}, and it can’t end early.`
   return d.method === 'partner' ? 'Unlocking will need a partner\u2019s OK.' : d.method === 'pin' ? 'Unlocking will need the PIN.'
     : d.method === 'typing' ? `Unlocking will take typing ${d.typingWords ?? 30} random words.` : `Unlocking will take a wait of ${d.cooldownMinutes ?? 15} minutes.`
 }
 
 /** The device list's one line on what Strict Mode is. */
-export const STRICT_INTRO = 'Strict Mode keeps your blocks in place. Turning one off takes a step you choose, like a cooldown. Each phone has its own; computers and browsers share one.'
+export const STRICT_INTRO = 'Strict Mode keeps your blocks in place. Turning it off takes a step you choose, like a cooldown. Each device has its own, and a browser goes with the computer it\u2019s on.'

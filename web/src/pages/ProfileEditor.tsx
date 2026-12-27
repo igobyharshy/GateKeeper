@@ -21,7 +21,7 @@ import { AppMark } from '../ui/AppMark'
 import { Icon, type IconName } from '../ui/Icon'
 import { MoreMenu } from '../ui/Menu'
 import { ValueInput } from '../settings/categories/ValueInput'
-import { Btn, Confirm, Dialog, Field as TextField, IBtn, Pane as DetailPane, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
+import { Btn, Confirm, Dialog, Field as TextField, IBtn, Select, Pane as DetailPane, Skeleton, Switch, TopBar, cx, useBack, useNarrow } from '../ui/kit'
 import { TimeField } from '../ui/TimeField'
 import { archivePatch, isArchived, pauseNeeded, profileLine, restorePatch, whenLine } from '../../../shared/profiles'
 import { usePauseSetting } from '../blocking/prefs'
@@ -322,8 +322,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
     ? (phoneUi ? <WhenBody cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />
       : <WhenDesk cfg={cfg} locked={locked} hasPhone={hasPhone} onChange={(c) => save(c)} setPhone={setPhone} />)
     : p === 'allow'
-      ? <RuleList rules={cfg.allow} disabled={locked} touch={phoneUi} onChange={(allow) => save({ ...cfg, allow }, cfg.allow.filter((r) => !allow.includes(r)))} fields={ALL_FIELDS}
-          emptyText={phoneUi ? 'Nothing yet. What you add here is never blocked, even when a rule matches it.' : 'Nothing is excepted.'} />
+      ? <AllowBody cfg={cfg} locked={locked} hasPhone={hasPhone} hasPc={hasPc} save={save} touch={phoneUi} />
       : <GroupBody def={GROUPS.find((g) => g.id === p)!} cfg={cfg} rules={groups.get(p)!} locked={locked} hasPhone={hasPhone} hasPc={hasPc} profileId={id} save={save} touch={phoneUi} />
   const paneTitle = (p: Pane) => (p === 'devices' ? 'Devices' : p === 'when' ? 'Schedule and limits' : p === 'allow' ? 'Never block' : GROUPS.find((g) => g.id === p)!.title)
 
@@ -357,7 +356,7 @@ export function ProfileEditor({ draft = false }: { draft?: boolean }) {
 
   const deleteConfirm = askDelete && existing && (
     <Confirm title={`Delete ${existing.name}?`} danger confirm="Delete"
-      body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? '' : 's'} go too, on every device.`}
+      body={`Its ${cfg.block.length} rule${cfg.block.length === 1 ? ' goes' : 's go'} too, on every device.`}
       alt={!archived ? { label: 'Archive instead', run: () => void archive(true) } : undefined}
       onConfirm={() => void removeNow()} onClose={() => setAskDelete(false)} />
   )
@@ -624,7 +623,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
   if (def.id === 'advanced') {
     return (
       <div className="col gap-12">
-        <span className="t-bm c-muted">For what the other groups can't say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
+        <span className="t-bm c-muted">For what the other groups can’t say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
         <RuleList rules={rules} disabled={locked} fields={ALL_FIELDS} emptyText="No advanced rules." onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
         {newDialog}
       </div>
@@ -658,6 +657,94 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
       <RuleList rules={rules} plain hideAdd noun={def.noun} disabled={locked} fields={[rules[0]?.field ?? 'domain']} emptyText={`No ${def.noun} yet.`} onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
       {def.id === 'keywords' && hasPhone && <KeywordWhere cfg={cfg} locked={locked} save={save} />}
       {newDialog}
+    </div>
+  )
+}
+
+type AllowKind = 'sites' | 'apps' | 'channels' | 'reddit' | 'keywords' | 'advanced'
+const ALLOW_KINDS: { id: AllowKind; label: string; add?: string }[] = [
+  { id: 'sites', label: 'Websites', add: 'Site or page, like wikipedia.org' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'channels', label: 'Channels', add: 'YouTube channel name or @handle' },
+  { id: 'reddit', label: 'Subreddits', add: 'Subreddit, like r/AskHistorians' },
+  { id: 'keywords', label: 'Keywords', add: 'A word or phrase' },
+  { id: 'advanced', label: 'Advanced' },
+]
+
+/**
+ * Never block: added the same way things are blocked (a site box, the app list, channel and subreddit
+ * search), then one list of every exception. "Advanced" is the full rule form, for anything else.
+ */
+function AllowBody({ cfg, locked, hasPhone, hasPc, save, touch }: {
+  cfg: BlockSetConfig; locked: boolean; hasPhone: boolean; hasPc: boolean
+  save: (c: BlockSetConfig, removed?: Rule[]) => void; touch?: boolean
+}) {
+  const [kind, setKind] = useState<AllowKind>('sites')
+  const [text, setText] = useState('')
+  const [note, setNote] = useState('')
+  const def = ALLOW_KINDS.find((k) => k.id === kind)!
+  const allow = cfg.allow
+  const put = (plus: Rule[]) => save({ ...cfg, allow: [...allow, ...plus] })
+  const add = () => {
+    const parts = text.split(kind === 'sites' || kind === 'reddit' ? /[\s,]+/ : /[,\n]+/)
+    const plus: Rule[] = []
+    let dupes = 0
+    for (const part of parts) {
+      const r = ruleFor(kind as GroupId, part)
+      if (!r) continue
+      if ([...allow, ...plus].some((x) => sameRule(x, r))) dupes++
+      else plus.push(r)
+    }
+    if (!plus.length) { if (dupes) setNote(dupes === 1 ? 'Already here.' : 'All of those are already here.'); return }
+    put(plus)
+    setText('')
+    setNote(plus.length > 1 || dupes ? `Added ${plus.length}.${dupes ? ` ${dupes} ${dupes === 1 ? 'was' : 'were'} already here.` : ''}` : '')
+  }
+  const addPicked = (value: string, name?: string) => {
+    const r = ruleFor(kind as GroupId, value)
+    if (!r) return
+    setText('')
+    if (allow.some((x) => sameRule(x, r))) { setNote('Already here.'); return }
+    put([name ? { ...r, label: name } : r])
+    setNote('')
+  }
+  const kinds = appKinds(hasPc, hasPhone)
+  const pickKind = (k: AllowKind) => { setKind(k); setText(''); setNote('') }
+  // A computer picks the kind from a menu at the start of the line; a phone has chips above it.
+  const kindPick = !touch && <Select<AllowKind> value={kind} ariaLabel="What to never block" onChange={pickKind} options={ALLOW_KINDS.map((k) => ({ value: k.id, label: k.label }))} />
+  return (
+    <div className="col gap-12 allow-body">
+      {!locked && (
+        <>
+          {touch && (
+            <div className="row gap-8 wrap allow-kinds" role="radiogroup" aria-label="What to never block">
+              {ALLOW_KINDS.map((k) => (
+                <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} className={cx('opt-chip state', kind === k.id && 'on')} onClick={() => pickKind(k.id)}>
+                  {kind === k.id && <Icon name="check" size={16} />}{k.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {kind === 'apps' ? (kinds.length > 0
+            ? <AppChooser kinds={kinds} height={touch ? 240 : 280} lead={kindPick} exclude={new Set(allow.filter((r) => r.field === 'app').map((r) => r.value.toLowerCase()))}
+                onPick={(a) => put([{ field: 'app', op: 'equals', value: a.app, label: a.name }])} />
+            : <><span className="row gap-8">{kindPick}</span><span className="t-bm c-muted">Install Gatekeeper on your PC or phone to pick its apps.</span></>)
+          : kind === 'advanced' ? kindPick && <span className="row gap-8">{kindPick}</span> : (
+            <form className="add-line" onSubmit={(e) => { e.preventDefault(); add() }}>
+              {kindPick}
+              {kind === 'reddit' || kind === 'channels'
+                ? <ValueInput key={kind} field={kind === 'reddit' ? 'reddit' : 'ytChannel'} value={text} mono={false} placeholder={def.add} ariaLabel={def.add}
+                    onChange={(v) => { setText(v); setNote('') }} onPick={(v, name) => addPicked(v, name)} />
+                : <TextField value={text} onChange={(v) => { setText(v); setNote('') }} placeholder={def.add} />}
+              <Btn type="submit" icon="add" disabled={!text.trim()}>Add</Btn>
+            </form>
+          )}
+          {note && <span className="field-help">{note}</span>}
+        </>
+      )}
+      <RuleList rules={allow} disabled={locked} touch={touch} hideAdd={kind !== 'advanced'} fields={ALL_FIELDS} noun="exceptions"
+        onChange={(next) => save({ ...cfg, allow: next }, allow.filter((r) => !next.includes(r)))}
+        emptyText="Nothing yet. What you add here is never blocked, even when a rule matches it." />
     </div>
   )
 }
@@ -760,6 +847,7 @@ function KeywordWhere({ cfg, locked, save }: { cfg: BlockSetConfig; locked: bool
 function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSetConfig; locked: boolean; hasPhone: boolean; onChange: (c: BlockSetConfig) => void; setPhone: (p: PhoneExtras) => void }) {
   const allDay = cfg.from === cfg.to
   const phone = cfg.phone ?? {}
+  const together = (phone.scrolls ?? 0) > 0
   const [wifi, setWifi] = useState('')
   const addWifi = () => { const t = wifi.trim(); if (t && !(phone.wifi ?? []).includes(t)) setPhone({ ...phone, wifi: [...(phone.wifi ?? []), t] }); setWifi('') }
   return (
@@ -810,23 +898,22 @@ function WhenBody({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
             <span className="t-bl grow">Opens a day</span>
             <Stepper value={phone.opens ?? 0} step={1} max={200} fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && (phone.opens ?? 0) - 1 < 1} raiseLocked={locked && (phone.opens ?? 0) > 0} onChange={(opens) => setPhone({ ...phone, opens })} />
           </div>
-          {/* Scrolls a day (Build 50): the profile's apps together; each post, Reel or full swipe counts once.
-              A profile that already has Reels or posts limits keeps them, where they can be lowered or taken out. */}
+          {/* Reels and posts: each its own limit, or one limit for both (the switch sits above the counters, so
+              it stays under the finger when they change). Each counts once, when it reaches the screen. */}
           <div className="row gap-12">
-            <span className="col grow">
-              <span className="t-bl">Scrolls a day</span>
-              <span className="t-bs c-muted">Each post, Reel or Short counts once, on phones and in browsers</span>
-            </span>
-            <Stepper value={phone.scrolls ?? 0} step={5} max={9999} typable fmt={(v) => (v ? `${v}` : 'No limit')}
-              lowerLocked={locked && (phone.scrolls ?? 0) - 5 < 1} raiseLocked={locked && (phone.scrolls ?? 0) > 0}
-              onChange={(scrolls) => setPhone({ ...phone, scrolls: locked && (phone.scrolls ?? 0) > 0 ? Math.min(phone.scrolls ?? 0, scrolls) : scrolls })} />
+            <span className="col grow"><span className="t-bl">Count Reels and posts together</span><span className="t-bs c-muted">One limit for both</span></span>
+            <Switch on={together} label="Count Reels and posts together" disabled={!canToggleTogether(phone, locked)} onChange={(on) => setPhone(withTogether(phone, on))} />
           </div>
-          {(phone.reels ?? 0) > 0 && <CountRow label="Reels a day" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />}
-          {(phone.posts ?? 0) > 0 && <CountRow label="Posts a day" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />}
-          {((phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0) && (
+          {together
+            ? <CountRow label="Reels and posts a day" value={phone.scrolls ?? 0} step={10} max={9999} min={1} locked={locked} onChange={(scrolls) => setPhone({ ...phone, scrolls })} />
+            : <>
+                <CountRow label="Reels a day" sub="Reels and Shorts, in any app" value={phone.reels ?? 0} step={5} max={500} locked={locked} onChange={(reels) => setPhone({ ...phone, reels })} />
+                <CountRow label="Posts a day" sub="Posts in feeds" value={phone.posts ?? 0} step={10} max={1000} locked={locked} onChange={(posts) => setPhone({ ...phone, posts })} />
+              </>}
+          {counted(phone) && (
             <div className="row gap-12">
-              <span className="col grow"><span className="t-bl">Show what's left on the timer</span><span className="t-bs c-muted">Like 12 left, next to the flow timer</span></span>
-              <Switch on={phone.counter !== false} label="Show what's left on the timer" onChange={(counter) => setPhone({ ...phone, counter })} />
+              <span className="col grow"><span className="t-bl">Show what's left</span><span className="t-bs c-muted">{together ? 'On the float timer, like “12 left”' : 'On the float timer, like “12 Reels left”'}</span></span>
+              <Switch on={phone.counter !== false} label="Show what's left" onChange={(counter) => setPhone({ ...phone, counter })} />
             </div>
           )}
           <div className="row gap-12">
@@ -861,11 +948,11 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
   const allowance = cfg.allowanceMinutes
   const [wifi, setWifi] = useState('')
   const addWifi = () => { const t = wifi.trim(); if (t && !(phone.wifi ?? []).includes(t)) setPhone({ ...phone, wifi: [...(phone.wifi ?? []), t] }); setWifi('') }
-  const limit = (key: 'opens' | 'scrolls' | 'reels' | 'posts', step: number, max: number) => {
+  const limit = (key: 'opens' | 'scrolls' | 'reels' | 'posts', step: number, max: number, min = 0) => {
     const value = phone[key] ?? 0
-    return <Stepper value={value} step={step} max={max} zeroLoose fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => setPhone({ ...phone, [key]: v })} />
+    return <Stepper value={value} step={step} max={max} min={min} zeroLoose fmt={(v) => (v ? `${v}` : 'No limit')} lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => setPhone({ ...phone, [key]: v })} />
   }
-  const counted = (phone.scrolls ?? 0) > 0 || (phone.reels ?? 0) > 0 || (phone.posts ?? 0) > 0
+  const together = (phone.scrolls ?? 0) > 0
   return (
     <div className="fm">
       <FormRow label="Days"><DayPick days={cfg.days} keepOn={locked} onChange={(days) => onChange({ ...cfg, days })} /></FormRow>
@@ -887,11 +974,16 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
         </div>
       </FormRow>
       <FormRow label="Opens"><div className="fm-line">{limit('opens', 1, 200)}<span className="c-muted">a day</span></div></FormRow>
-      <FormRow label="Scrolls">
-        <div className="fm-line">{limit('scrolls', 5, 9999)}<span className="c-muted">a day. Each post, Reel or Short counts once.</span></div>
-        {(phone.reels ?? 0) > 0 && <div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">Reels a day</span></div>}
-        {(phone.posts ?? 0) > 0 && <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">posts a day</span></div>}
-        <SwitchLine on={phone.counter !== false} disabled={!counted} label="Show how many are left" line="On the timer, like “12 left”" onChange={(counter) => setPhone({ ...phone, counter })} />
+      {/* The switch comes first, so it stays where it is when the counters under it change. */}
+      <FormRow label="Reels and posts">
+        <SwitchLine on={together} disabled={!canToggleTogether(phone, locked)} why={LOCK_WHY} label="Count them together" line="One limit for both" onChange={(on) => setPhone(withTogether(phone, on))} />
+        {together
+          ? <div className="fm-line">{limit('scrolls', 10, 9999, 1)}<span className="c-muted">Reels and posts a day</span></div>
+          : <>
+              <div className="fm-line">{limit('reels', 5, 500)}<span className="c-muted">Reels and Shorts a day, in any app</span></div>
+              <div className="fm-line">{limit('posts', 10, 1000)}<span className="c-muted">posts a day, in feeds</span></div>
+            </>}
+        <SwitchLine on={phone.counter !== false} disabled={!counted(phone)} label="Show what's left" line={together ? 'On the float timer, like “12 left”' : 'On the float timer, like “12 Reels left”'} onChange={(counter) => setPhone({ ...phone, counter })} />
       </FormRow>
       <FormRow label="Everything else">
         <SwitchLine on={!!phone.allowOnly} disabled={locked && !!phone.allowOnly} why={LOCK_WHY} label="Only allow this profile’s apps and sites" line="On phones and in browsers" onChange={(allowOnly) => setPhone({ ...phone, allowOnly })} />
@@ -911,35 +1003,59 @@ function WhenDesk({ cfg, locked, hasPhone, onChange, setPhone }: { cfg: BlockSet
   )
 }
 
+/** Any Reels or posts limit that applies (the float timer can show what's left of it). */
+const counted = (p: PhoneExtras) => (p.scrolls ?? 0) > 0 || (p.reels ?? 0) > 0 || (p.posts ?? 0) > 0
+
+/** A new combined limit starts ready to use: the two limits added up, or 50 when there were none. */
+const TOGETHER_START = 50
+
 /**
- * A Reels or posts limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
+ * Count Reels and posts together, or apart. Together is stored as "scrolls" (its Build 50 name); the
+ * separate limits are kept while it's on (they don't apply, shared/limits.ts), so turning it off brings them back.
+ */
+function withTogether(p: PhoneExtras, on: boolean): PhoneExtras {
+  return on ? { ...p, scrolls: (p.reels ?? 0) + (p.posts ?? 0) || TOGETHER_START } : { ...p, scrolls: 0 }
+}
+
+/**
+ * With Strict Mode locked, a limit can only get stricter. Counting together can't be turned off, and can be
+ * turned on only while there's no Reels or posts limit yet (then it adds one).
+ */
+function canToggleTogether(p: PhoneExtras, locked: boolean): boolean {
+  if (!locked) return true
+  return !((p.scrolls ?? 0) > 0) && !(p.reels ?? 0) && !(p.posts ?? 0)
+}
+
+/**
+ * A Reels, posts or Reels-and-posts limit (0 = none). With Strict Mode locked, only the stricter way: a limit can be
  * added or lowered, never raised or taken away.
  */
-function CountRow({ label, value, step, max, locked, onChange }: { label: string; value: number; step: number; max: number; locked: boolean; onChange: (v: number) => void }) {
+function CountRow({ label, sub, value, step, max, min = 0, locked, onChange }: { label: string; sub?: string; value: number; step: number; max: number; min?: number; locked: boolean; onChange: (v: number) => void }) {
   return (
     <div className="row gap-12">
-      <span className="t-bl grow">{label}</span>
-      <Stepper value={value} step={step} max={max} fmt={(v) => (v ? `${v}` : 'No limit')}
+      {sub ? <span className="col grow"><span className="t-bl">{label}</span><span className="t-bs c-muted">{sub}</span></span> : <span className="t-bl grow">{label}</span>}
+      <Stepper value={value} step={step} max={max} min={min} fmt={(v) => (v ? `${v}` : 'No limit')}
         lowerLocked={locked && value - step < 1} raiseLocked={locked && value > 0} onChange={(v) => onChange(Math.min(max, v))} />
     </div>
   )
 }
 
 /** − value +; with Strict Mode on, only the stricter way. [typable]: tap the value to type any number (a
- *  computer always can, and ↑ ↓ step it). [zeroLoose]: 0 means no limit, so a locked limit can't be cleared to it. */
-function Stepper({ value, step, max, fmt, onChange, lowerLocked, raiseLocked, typable, zeroLoose }: {
-  value: number; step: number; max: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean; typable?: boolean; zeroLoose?: boolean
+ *  computer always can, and ↑ ↓ step it). [zeroLoose]: 0 means no limit, so a locked limit can't be cleared to it.
+ *  [min]: the lowest it goes (a combined Reels and posts limit is never "No limit": its switch turns it off). */
+function Stepper({ value, step, max, min = 0, fmt, onChange, lowerLocked, raiseLocked, typable, zeroLoose }: {
+  value: number; step: number; max: number; min?: number; fmt: (v: number) => string; onChange: (v: number) => void; lowerLocked?: boolean; raiseLocked?: boolean; typable?: boolean; zeroLoose?: boolean
 }) {
   const desk = !useNarrow()
   const [text, setText] = useState<string | null>(null)
   const put = (v: number) => {
-    const n = Math.min(raiseLocked ? value : max, Math.max(0, v))
+    const n = Math.min(raiseLocked ? value : max, Math.max(min, v))
     if (n !== value && !(zeroLoose && raiseLocked && n === 0)) onChange(n)
   }
   const commit = () => { if (text !== null) { if (text || desk) put(Number(text)); setText(null) } }
   return (
     <div className="stepper">
-      <IBtn icon="remove" label="Less" kind="tonal" disabled={value <= 0 || lowerLocked} onClick={() => onChange(Math.max(0, value - step))} />
+      <IBtn icon="remove" label="Less" kind="tonal" disabled={value <= min || lowerLocked} onClick={() => onChange(Math.max(min, value - step))} />
       {typable || desk ? (
         <input className="v stepper-in t-num" inputMode="numeric" aria-label="Number a day" placeholder={fmt(0)}
           value={text ?? (value ? String(value) : '')} onFocus={(e) => e.currentTarget.select()}

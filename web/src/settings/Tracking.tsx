@@ -42,7 +42,7 @@ export function TrackingPage({ switches, hasPc, background, picker, onSwitch, on
         <ListGroup>
           {row('calls', 'call', 'Calls', 'Phone and app calls, also with the screen off')}
           {row('media', 'play', 'Playing in the background', 'Music and video while you’re in another app')}
-          {row('inApps', 'apps', 'Inside apps', 'Each reel, Short, video and post. Never messages.')}
+          {row('inApps', 'apps', 'Inside apps', 'Each Reel, Short, video and post. Never messages.')}
         </ListGroup>
         <SectionHeader title="In browsers" />
         <ListGroup>

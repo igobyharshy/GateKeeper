@@ -34,10 +34,21 @@ h1 { margin: 0; padding: 4px 0; font: var(--t-title-l); color: var(--on-surface)
 .acts.grid { display: grid; grid-template-columns: 1fr 1fr; }
 .acts.grid .btn { justify-content: center; min-width: 0; padding: 0 8px; }
 
-/* The timer chip: a pill in the flow colour on a transparent window. */
+/* The float timer (Build 53): the phone's dark pill on a transparent window sized to it. It sits over any app, in
+   either theme, so its colours are its own (as on the phone and in browsers), not the theme's. */
 body.chip-page { background: transparent; }
 body.chip-page main { display: block; padding: 4px; }
-.chip-timer { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: var(--md-sys-shape-corner-full);
-  background: var(--flow, #00b062); color: var(--on-flow, #fff); transition: background-color 600ms linear, color 600ms linear;
-  font: var(--t-label-l); font-variant-numeric: tabular-nums; cursor: grab; box-shadow: var(--md-sys-elevation-level1); white-space: nowrap; }
-.chip-timer:active { cursor: grabbing; }
+.float-pill { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px 0 4px; border: 1px solid rgb(255 255 255 / .2); border-radius: 999px;
+  background: #1e1e23; color: #f4f2f7; box-sizing: border-box; box-shadow: 0 1px 2px rgb(0 0 0 / .3); cursor: grab; white-space: nowrap; font: inherit; }
+.float-pill:hover { background: #2a2a30; }
+.float-pill:active { cursor: grabbing; }
+.float-pill:focus-visible { outline: 2px solid #c6b5ff; outline-offset: 1px; }
+.float-pill .dot { position: relative; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; }
+/* The colour slides only once it has one: the first paint shows it at once, not fading in from white. */
+.float-pill.ready .dot { transition: color 600ms linear; }
+.float-pill .dot::before { content: ''; position: absolute; inset: 0; border-radius: inherit; background: currentColor; opacity: .22; }
+.float-pill .dot svg { position: relative; width: 16px; height: 16px; fill: currentColor; }
+.float-pill .num { font: 500 14px/20px Roboto, 'Segoe UI', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.float-pill .word { margin-left: -3px; font: 400 13px/20px Roboto, 'Segoe UI', system-ui, sans-serif; color: #b9b6c2; }
+.float-pill .word:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .float-pill .dot { transition: none; } }

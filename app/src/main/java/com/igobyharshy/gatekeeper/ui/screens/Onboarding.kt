@@ -57,6 +57,8 @@ import com.igobyharshy.gatekeeper.ui.components.BottomActions
 import com.igobyharshy.gatekeeper.ui.components.GkListItem
 import com.igobyharshy.gatekeeper.ui.components.GkScreen
 import com.igobyharshy.gatekeeper.ui.components.GkSheet
+import com.igobyharshy.gatekeeper.ui.components.Hint
+import androidx.compose.ui.text.style.TextAlign
 import com.igobyharshy.gatekeeper.ui.components.IconCircle
 import com.igobyharshy.gatekeeper.ui.components.ListGroup
 import com.igobyharshy.gatekeeper.ui.components.PageTitle
@@ -82,8 +84,8 @@ fun OnboardingFlow(onDone: () -> Unit) {
         if (p == 0) WelcomeScreen(onStart = { page = 1 })
         else ChecklistScreen(
             title = null,
-            heading = "Set up Gatekeeper",
-            subtitle = "Turn these on so blocking works everywhere.",
+            heading = "Allow Gatekeeper on this phone",
+            subtitle = "Two settings are needed to block. The others make tracking complete.",
             button = "Continue",
             requireAll = true,
             onBack = { page = 0 },
@@ -106,7 +108,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
             ShapeIcon(Icons.Rounded.Shield, 88.dp, c.primaryContainer, c.primary, MaterialShapes.Cookie12Sided, 44.dp)
             Text("Gatekeeper", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 8.dp))
             Text(
-                "See where your time goes and block what pulls you in.",
+                "See where your time goes. Block what pulls you in.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -114,16 +116,19 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Spacer(Modifier.height(12.dp))
             ListGroup {
                 listOf(
-                    Triple(Icons.Rounded.BarChart, "Usage reports", "Daily, weekly and monthly stars for your phone and PC"),
-                    Triple(Icons.Rounded.Block, "Blocking", "Keywords, creators, Reels and Shorts, apps and sites"),
-                    Triple(Icons.Rounded.Devices, "Everywhere", "Phone, Windows and browsers share one account"),
+                    Triple(Icons.Rounded.BarChart, "See your screen time", "Phone, computer and browsers in one place"),
+                    Triple(Icons.Rounded.Block, "Block what distracts you", "Apps, sites, Reels, Shorts and keywords"),
+                    Triple(Icons.Rounded.Devices, "One account everywhere", "Your rules follow you to every device you sign in on"),
                 ).forEach { (icon, title, line) ->
                     item { GkListItem(title, line, leading = { PlainIcon(icon) }) }
                 }
             }
             Spacer(Modifier.height(24.dp))
         }
-        BottomActions(divider = false) { BigButton("Get started", onStart) }
+        BottomActions(divider = false) {
+            Hint("Takes about two minutes, then you sign in.", textAlign = TextAlign.Center)
+            BigButton("Get started", onStart)
+        }
     }
 }
 
@@ -177,16 +182,19 @@ private fun ChecklistScreen(
         title = title ?: "",
         onNav = onBack,
         bottom = {
-            BigButton(button, onDone, enabled = !requireAll || Permissions.required.all { granted[it] == true })
+            val ready = !requireAll || Permissions.required.all { granted[it] == true }
+            // A disabled button says why, so nobody is left guessing what's missing.
+            if (!ready) Hint("Turn on the two settings under Needed to block to continue.", textAlign = TextAlign.Center)
+            BigButton(button, onDone, enabled = ready)
         },
     ) {
         if (heading != null) PageTitle(heading, subtitle)
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // M3 linear progress: the gap and the stop dot at the end come with it.
             androidx.compose.material3.LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-            Text("$done of $total", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("$done of $total on", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        listOf("Required" to Permissions.required, "Recommended" to Permissions.recommended, "Optional" to Permissions.optional).forEach { (label, list) ->
+        listOf("Needed to block" to Permissions.required, "Recommended" to Permissions.recommended, "Optional" to Permissions.optional).forEach { (label, list) ->
             SectionLabel(label)
             ListGroup {
                 list.forEach { p ->
@@ -222,7 +230,7 @@ private fun ChecklistScreen(
             title = "Android blocked this setting",
             subtitle = "This happens with apps installed outside the Play Store.",
         ) {
-            listOf("Open Gatekeeper's App info", "Tap ⋮ › Allow restricted settings", "Come back and turn on Accessibility").forEachIndexed { i, s ->
+            listOf("Open Gatekeeper’s App info", "Tap ⋮ › Allow restricted settings", "Come back and turn on Accessibility").forEachIndexed { i, s ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(36.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                         Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -239,7 +247,7 @@ private fun ChecklistScreen(
                     Permissions.settingsIntent(context, Permission.ACCESSIBILITY)?.let { runCatching { context.startActivity(it) } }
                 },
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text("I've done this") }
+            ) { Text("I’ve done this") }
         }
     }
 }

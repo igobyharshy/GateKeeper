@@ -86,16 +86,19 @@ class FloatingTimer(
     private var view: View? = null
     private var owner: OverlayOwner? = null
     private var lp: WindowManager.LayoutParams? = null
-    private var text by mutableStateOf("")
+    private var timerFace by mutableStateOf<TimerFace?>(null)
+    private var countFace by mutableStateOf<CountFace?>(null)
     private var spoken by mutableStateOf("")
     private var menuOpen by mutableStateOf(false)
     private var timerShown by mutableStateOf(false)
-    private var fraction by mutableStateOf(0f)
     private var menuApp by mutableStateOf<String?>(null)
     private var strictOffered by mutableStateOf(false)
-    /** A count warning ("5 posts left") shown in the chip's place until [flashUntil]. */
-    private var flash: String? = null
+    /** A count warning ("5 Reels left") shows in the counter pill until [flashUntil]. */
     private var flashUntil = 0L
+    // The time last shown, so it never runs backwards while the same app stays in front.
+    private var shownFor: String? = null
+    private var shownMs = 0L
+    private var shownAt = 0L
     private val warned = HashSet<String>()
     private var ticking = false
     private var receiverOn = false
@@ -153,6 +156,15 @@ class FloatingTimer(
         evaluate()
     }
 
+    /**
+     * The app whose window is actually active, from every screen check (worker → main). Window-state
+     * events alone missed coming back from a full-screen video viewer (X), so the timer stayed on
+     * whatever app it last heard of, and gone (Build 52). Cheap when nothing changed.
+     */
+    fun onActiveApp(p: String) {
+        if (p != pkg) onForeground(p)
+    }
+
     /** "Show it now" from the settings page: shown for a few seconds, over Gatekeeper too. */
     private fun preview() {
         previewUntil = System.currentTimeMillis() + PREVIEW_MS
@@ -184,45 +196,65 @@ class FloatingTimer(
             service.windows.any { w -> w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && Rect().also(w::getBoundsInScreen).height() > 0 }
         }.getOrDefault(false)
 
-    /** What the counter shows: its words, what TalkBack says, how far along the limit is, and how many are left. */
-    private data class CountView(val text: String, val spoken: String, val fraction: Float?, val left: Int?, val word: (Int) -> String)
+    /** What the counter pill shows, what TalkBack says, how far along the limit is, and how many are left. */
+    private data class CountView(val face: CountFace, val spoken: String, val left: Int?, val word: (Int) -> String, val reels: Boolean)
 
     /**
-     * The counter for the app in front, or null where nothing counts or it shouldn't show. A profile's
-     * "Scrolls a day" comes first, as what's left of it ("12 left", Build 50); then a profile's Reels
-     * or posts limit.
+     * The counter pill for the app in front, or null where it shouldn't show. Reels and short videos
+     * pop it up whenever they're on screen (unless the counter is set to Never); a profile's
+     * Reels and posts together show what's left of it; posts show only with a limit (or "Always").
      */
     private fun countLine(now: Long): CountView? {
         val p = pkg ?: return null
         val t = LocalDateTime.now()
+        val here = counts.here?.takeIf { it.pkg == p }
+        val minute = t.hour * 60 + t.minute
+        if (here?.kind == CountKind.REELS && counts.counter != Counts.Counter.NEVER) {
+            val limit = CountLimits.limitFor(store.current.profiles, p, CountKind.REELS, t.dayOfWeek.value, minute, now)
+            // Reels counted by the swipe are always counted, whatever the app's feed reader managed.
+            val unavailable = here.section != Counts.SWIPED && counts.unavailable(p)
+            return countView(p, CountKind.REELS, here.app, limit, unavailable)
+        }
         if (counts.counter != Counts.Counter.NEVER) {
-            CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, t.hour * 60 + t.minute, now)?.takeIf { it.counter }?.let { sl ->
+            CountLimits.scrollLimitFor(store.current.profiles, p, t.dayOfWeek.value, minute, now)?.takeIf { it.counter }?.let { sl ->
                 val used = counts.count(sl.apps, CountKind.SCROLLS)
                 val left = (sl.count - used).coerceAtLeast(0)
-                val word = { n: Int -> if (n == 1) "scroll" else "scrolls" }
+                val word = { n: Int -> if (n == 1) "Reel or post" else "Reels and posts" }
                 // Full red at 90% of the limit (Build 49).
-                return CountView("$left left", "$left ${word(left)} left today", used.toFloat() / (sl.count * Flow.COUNT_RED_AT), left, word)
+                return CountView(CountFace("$left", "left", CountIcon.POSTS, used.toFloat() / (sl.count * Flow.COUNT_RED_AT)),
+                    "$left ${word(left)} left today", left, word, reels = false)
             }
         }
-        val here = counts.here?.takeIf { it.pkg == p } ?: return null
-        val diag = counts.diagnostics
-        val kind = here.kind ?: return if (diag) CountView("${here.section ?: "?"} · not counted", "Nothing is counted here", null, null) { "" } else null
-        if (kind == CountKind.SCROLLS && !diag) return null
-        if (counts.counter == Counts.Counter.NEVER && !diag) return null
-        val limit = CountLimits.limitFor(store.current.profiles, p, kind, t.dayOfWeek.value, t.hour * 60 + t.minute, now)
-        val show = diag || when (counts.counter) {
+        here ?: return null
+        // Nothing shows where nothing counts: no "0 scrolls" pills (diagnostics only change the settings page now).
+        val kind = here.kind?.takeIf { it == CountKind.POSTS } ?: return null
+        if (counts.counter == Counts.Counter.NEVER) return null
+        val limit = CountLimits.limitFor(store.current.profiles, p, kind, t.dayOfWeek.value, minute, now)
+        val show = when (counts.counter) {
             Counts.Counter.ALWAYS -> true
             Counts.Counter.LIMIT -> limit?.counter == true
             Counts.Counter.NEVER -> false
         }
         if (!show) return null
+        return countView(p, kind, here.app, limit, counts.unavailable(p))
+    }
+
+    /**
+     * The Reels or posts pill: what's left of a profile's limit when its counter is on ("18 Reels
+     * left", turning amber and red as it runs out), otherwise today's count ("23 posts").
+     */
+    private fun countView(p: String, kind: CountKind, app: InApp.App?, limit: CountLimits.Limit?, unavailable: Boolean): CountView {
         val n = counts.count(p, kind)
-        val unavailable = counts.unavailable(p)
         val word = { k: Int -> Focus.word(kind, p, k) }
+        val icon = if (kind == CountKind.REELS) CountIcon.REELS else CountIcon.POSTS
+        val reels = kind == CountKind.REELS
+        if (unavailable) return CountView(CountFace("–", word(0), icon, null), CountLimits.spoken(kind, app, n, limit?.count, true), null, word, reels)
+        val shown = limit?.takeIf { it.counter }
+            ?: return CountView(CountFace("$n", word(n), icon, null), CountLimits.spoken(kind, app, n, null, false), null, word, reels)
+        val left = (shown.count - n).coerceAtLeast(0)
         return CountView(
-            CountLimits.text(kind, here.app, n, limit?.count, unavailable, if (diag) here.section else null),
-            CountLimits.spoken(kind, here.app, n, limit?.count, unavailable),
-            limit?.count?.let { n.toFloat() / it }, limit?.count?.let { it - n }, word,
+            CountFace("$left", "${word(left)} left", icon, n.toFloat() / shown.count),
+            "$left ${word(left)} left today", left, word, reels,
         )
     }
 
@@ -241,6 +273,14 @@ class FloatingTimer(
 
     private fun evaluateUnsafe() {
         val now = System.currentTimeMillis()
+        // Re-read the bars each time: an inset change can be missed while the pills are hidden, and
+        // "fullscreen" then stuck, hiding them for good after a full-screen video (Build 52).
+        view?.let { v -> ViewCompat.getRootWindowInsets(v) }?.let { insets ->
+            val status = insets.isVisible(WindowInsetsCompat.Type.statusBars())
+            val nav = insets.isVisible(WindowInsetsCompat.Type.navigationBars())
+            if (status || nav) barsSeen = true
+            fullscreen = TimerLogic.fullscreen(status, nav, barsSeen)
+        }
         val sit = situation(now)
         val why = TimerLogic.why(settings, sit)
         val p = pkg
@@ -249,17 +289,19 @@ class FloatingTimer(
             TimerStatus.last.let { it == null || it.pkg != p || it.why != why }
         ) TimerStatus.last = TimerStatus.Last(p, why, now)
 
-        val timer = why == TimerLogic.Why.SHOWN || why == TimerLogic.Why.PREVIEW
         val count = countLine(now)
+        // Reels are full screen: the pills stay over them (fullscreen only hides them over other video).
+        val reels = count?.reels == true
+        val timer = why == TimerLogic.Why.SHOWN || why == TimerLogic.Why.PREVIEW || (reels && why == TimerLogic.Why.FULLSCREEN)
         // Kept up (invisible) while only the keyboard or fullscreen video hides it.
         val calm = sit.copy(keyboardOpen = false, fullscreen = false)
         val timerSoon = TimerLogic.visible(settings, calm)
-        val countSoon = TimerLogic.countVisible(calm, count?.text)
+        val countSoon = TimerLogic.countVisible(calm, count != null)
         if (!timerSoon && !countSoon) { stopTicking(); remove(); return }
         add()
         menuApp = p?.takeIf { !sit.notAnApp && it != service.packageName }?.let { Apps.label(service, it) }
         strictOffered = StrictModeManager.quickOffered(store.current.strict)
-        val countNow = TimerLogic.countVisible(sit, count?.text)
+        val countNow = TimerLogic.countVisible(if (reels) sit.copy(fullscreen = false) else sit, count != null)
         val show = timer || countNow
         timerShown = timer
         setShown(show)
@@ -273,6 +315,7 @@ class FloatingTimer(
     /** The words and the colour, from the last usage read plus the seconds since (re-read every 30 s). */
     private fun refresh(timer: Boolean, count: CountView?) {
         var timerText: String? = null
+        var timerOver = false
         var timerSpoken: String? = null
         val p = pkg
         val nowWall = System.currentTimeMillis()
@@ -281,7 +324,13 @@ class FloatingTimer(
             val now = SystemClock.elapsedRealtime()
             if (baseFor != p || now - baseAt > REFRESH_MS) { base = usage.freshToday(nowWall); baseAt = now; baseFor = p }
             val since = now - baseAt
-            val appMs = (p?.let { base[it] } ?: 0L) + since
+            // Never backwards while the same app stays in front: a usage re-read that comes back lower
+            // (an in-app screen change the system logged as leaving) used to drop it towards 0.
+            val read = (p?.let { base[it] } ?: 0L) + since
+            // Seconds since the last tick are added only while it ticks (not across screen-off).
+            val gap = now - shownAt
+            val appMs = if (shownFor == p && shownMs > 0) maxOf(read, shownMs + (if (gap < 3_000) gap else 0L)) else read
+            shownFor = p; shownMs = appMs; shownAt = now
             val totalMs = base.values.sum() + since
             val allowance = p?.let { TimerLogic.allowanceFor(store.current.profiles, it, LocalDate.now().dayOfWeek.value, nowWall) }
             val groupMs = allowance?.let { a -> a.pkgs.sumOf { base[it] ?: 0L } + (if (p != null && p in a.pkgs) since else 0L) } ?: 0L
@@ -289,26 +338,28 @@ class FloatingTimer(
             val ms = TimerLogic.valueMs(settings.mode, appMs, totalMs, allowance, groupMs)
             val over = if (settings.mode == TimerMode.COUNTDOWN && allowance != null) groupMs - allowance.minutes * 60_000L else 0L
             // Past the allowance the countdown counts on, in red: "+12m".
+            timerOver = over > 0
             timerText = if (over > 0) "+" + TimerLogic.format(over, settings.format) else TimerLogic.format(ms, settings.format)
             val minutes = ms / 60_000
             timerSpoken = when {
-                over > 0 -> "${over / 60_000} minutes over today's limit"
+                over > 0 -> "${over / 60_000} minutes over today’s limit"
                 settings.mode == TimerMode.COUNTDOWN && allowance != null -> "$minutes minutes left today"
                 settings.mode == TimerMode.PHONE -> "$minutes minutes on the phone today"
                 else -> "$minutes minutes in this app today"
             }
         }
         val checkFraction = p?.let { runCatching { checkProgress(it) }.getOrNull() }
-        fraction = Flow.furthest(allowanceFraction, checkFraction, count?.fraction) ?: 0f
-        // "5 posts left", "1 post left": once each a day per app, for a few seconds (BrainPal's heads-up).
+        // The timer's colour: the allowance or the check. The counter pill has its own.
+        val timerFraction = Flow.furthest(allowanceFraction, checkFraction) ?: 0f
+        // "5 Reels left", "1 post left": once each a day per app, for a few seconds (BrainPal's heads-up).
         val left = count?.left
         if (p != null && left != null && (left == 5 || left == 1)) {
             val key = "${LocalDate.now()}|$p|$left"
-            if (warned.add(key)) { flash = "$left ${count.word(left)} left"; flashUntil = nowWall + FLASH_MS }
+            if (warned.add(key)) { flashUntil = nowWall + FLASH_MS }
         }
-        val flashing = flash?.takeIf { nowWall < flashUntil }
-        if (flashing == null) flash = null
-        text = flashing ?: TimerLogic.chipText(timerText, count?.text)
+        val flashing = count != null && nowWall < flashUntil
+        timerFace = timerText?.let { TimerFace(it, timerFraction, timerOver) }
+        countFace = count?.face?.let { f -> if (flashing && left != null) f.copy(number = "$left", word = "${count.word(left)} left", warning = true) else f }
         spoken = listOfNotNull(timerSpoken, count?.spoken).joinToString(", ")
     }
 
@@ -332,11 +383,12 @@ class FloatingTimer(
             setContent {
                 GatekeeperTheme {
                     FloatingTimerChip(
-                        text = text, spoken = spoken, fraction = fraction,
+                        timer = timerFace, count = countFace, spoken = spoken,
                         opacity = settings.opacityPct / 100f, textScale = settings.textPct / 100f,
                         menuOpen = menuOpen,
                         menu = ChipMenu(app = menuApp, hideMinutes = settings.hideMinutes, canHideInApp = timerShown, strict = strictOffered),
-                        onTap = ::toggleMenu,
+                        onTap = ::closeMenuNow,
+                        onHold = ::toggleMenu,
                         onBlockHour = { quickBlock(60) }, onBlockToday = { quickBlock(0) },
                         onHideForAWhile = ::hideForAWhile, onHideInApp = ::hideInApp, onStrict = ::strictHour,
                         onDrag = ::drag, onDragEnd = ::savePosition,
@@ -386,6 +438,13 @@ class FloatingTimer(
         owner?.stop()
         view = null; owner = null; lp = null
         menuOpen = false
+    }
+
+    /** A tap on the timer only closes an open menu; holding it is what opens one. */
+    private fun closeMenuNow() {
+        if (!menuOpen) return
+        menuOpen = false
+        main.removeCallbacks(closeMenu)
     }
 
     private fun toggleMenu() {

@@ -1,4 +1,4 @@
-"""Profile editor › Schedule and limits on a PC: the Limits block (opens, scrolls, allow-only) shows without a phone; Wi-Fi only with one.
+"""Profile editor › Schedule and limits on a PC: the Limits block (opens, Reels and posts, allow-only) shows without a phone; Wi-Fi only with one.
 
 Usage: python3 desktop_limits.py OUTDIR   (preview server on :4173, fixture.json)
 """
@@ -35,7 +35,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome")
     ctx, page, errs = open_page(b, phones=False)
     body = page.locator("main").inner_text()
-    check("Limits shows without a phone", page.locator(".fm-lab h3").all_inner_texts() == ["Days", "Hours", "Daily allowance", "Opens", "Scrolls", "Everything else"], body[:400])
+    check("Limits shows without a phone", page.locator(".fm-lab h3").all_inner_texts() == ["Days", "Hours", "Daily allowance", "Opens", "Reels and posts", "Everything else"], body[:400])
     check("no 'On phones' heading", page.locator('.t-ts', has_text='On phones').count() == 0)
     check("allow-only names sites too", "Only allow this profile\u2019s apps and sites" in body)
     check("Wi-Fi hidden without a phone", "Wi-Fi" not in body)

@@ -13,9 +13,9 @@ import {
   MdSubdirectoryArrowRight, MdTrendingDown, MdTrendingFlat, MdTrendingUp, MdUnfoldMore, MdWeb, MdOutlineSync, MdOutlineDonutLarge,
   MdOutlineScience, MdOutlineForum, MdAlternateEmail, MdOutlineWarningAmber, MdOutlineFlag, MdOutlineLabel, MdApps, MdPublic, MdOutlineVideoLibrary,
   MdOutlineTouchApp, MdOutlineUpload, MdWifi, MdPauseCircleOutline, MdPlayCircleOutline, MdOutlinePhotoCamera,
-  MdCheckBox, MdCheckBoxOutlineBlank, MdIndeterminateCheckBox, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings,
+  MdCheckBox, MdCheckBoxOutlineBlank, MdIndeterminateCheckBox, MdDriveFileMove, MdOutlineGroups, MdOutlineLink, MdOutlineVisibility, MdDashboard, MdGroups, MdSettings, MdTimer, MdSmartDisplay, MdViewAgenda,
   MdOutlineCall, MdOutlineShare, MdOutlineKey, MdOutlineVisibilityOff, MdOutlineNotifications, MdNotifications, MdOutlineSort, MdOutlineCloudOff,
-  MdArrowUpward, MdArrowDownward, MdOutlineThumbsUpDown, MdOutlineArchive, MdOutlineUnarchive, MdOutlineSwipeVertical, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
+  MdArrowUpward, MdArrowDownward, MdOutlineThumbsUpDown, MdOutlineArchive, MdOutlineUnarchive, MdOutlineSwipeVertical, MdOutlineSmartDisplay, MdSelectAll, MdOutlineSwapVert, MdOutlineErrorOutline, MdRadioButtonChecked, MdRadioButtonUnchecked,
 } from 'react-icons/md'
 import type { IconType } from 'react-icons'
 import type { CSSProperties } from 'react'
@@ -43,7 +43,7 @@ const MAP = {
   folder: MdOutlineFolder, hourglass: MdOutlineHourglassBottom, insights: MdOutlineInsights, keyboard: MdOutlineKeyboard,
   light: MdOutlineLightMode, flame: MdOutlineLocalFireDepartment, palette: MdOutlinePalette, person: MdOutlinePerson,
   phone: MdOutlinePhoneAndroid, schedule: MdOutlineSchedule, settings: MdOutlineSettings, autoTheme: MdOutlineSettingsBrightness,
-  shield: MdOutlineShield, swipe: MdOutlineSwipeVertical, timer: MdOutlineTimer, today: MdOutlineToday, tune: MdOutlineTune, timeline: MdOutlineViewTimeline, fit: MdOutlineFitScreen,
+  shield: MdOutlineShield, swipe: MdOutlineSwipeVertical, reels: MdOutlineSmartDisplay, timer: MdOutlineTimer, today: MdOutlineToday, tune: MdOutlineTune, timeline: MdOutlineViewTimeline, fit: MdOutlineFitScreen,
   refresh: MdRefresh, remove: MdRemove, search: MdSearch, star: MdStar, starO: MdStarBorder, starHalf: MdStarHalf,
   subdir: MdSubdirectoryArrowRight, down: MdTrendingDown, flat: MdTrendingFlat, up: MdTrendingUp, unfold: MdUnfoldMore,
   web: MdWeb, sync: MdOutlineSync, donut: MdOutlineDonutLarge, science: MdOutlineScience, warn: MdOutlineWarningAmber,
@@ -57,6 +57,8 @@ const MAP = {
   worth: MdOutlineThumbsUpDown,
   // Filled, for the page you're on in the navigation.
   charging: MdOutlineBatteryChargingFull, power: MdPowerSettingsNew, backspace: MdBackspace,
+  // The floating timer's own pills, filled as on the phone.
+  timerFill: MdTimer, reelsFill: MdSmartDisplay, postsFill: MdViewAgenda,
   // The phone's permissions card.
   accessibility: MdOutlineAccessibilityNew, layers: MdOutlineLayers,
   dashboardFill: MdDashboard, bellFill: MdNotifications, groupFill: MdGroups, settingsFill: MdSettings, blockFill: BlockFilled,

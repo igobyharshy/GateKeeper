@@ -34,6 +34,23 @@ eq('site other', socialSite('example.com'), null)
   eq('yt total', b.total, 3250 + 30 + 20 + 1489 + 352 + 179)
 }
 
+// A video's first second can carry the previous video's title (YouTube changes the address first),
+// or just "YouTube" while it loads: the video is named by the title it showed longest.
+{
+  const hb = 'Some Channel\n@somechannel'
+  const b = siteBreakdown('youtube', [
+    row('YouTube', 'https://www.youtube.com/watch?v=vidAAAAAAA1', 1),
+    row('First video - YouTube', 'https://www.youtube.com/watch?v=vidAAAAAAA1', 319, hb),
+    row('First video - YouTube', 'https://www.youtube.com/watch?v=vidBBBBBBB2', 1, hb),
+    row('Second video - YouTube', 'https://www.youtube.com/watch?v=vidBBBBBBB2', 5757, hb),
+    row('Second video - YouTube', 'https://www.youtube.com/watch?v=vidCCCCCCC3', 1, hb),
+    row('Third video - YouTube', 'https://www.youtube.com/watch?v=vidCCCCCCC3', 133, hb),
+  ])
+  eq('yt stale titles', b.groups[0].children.map((c) => [c.label, c.seconds]), [['Second video', 5758], ['First video', 319], ['Third video', 134]])
+  const only = siteBreakdown('youtube', [row('YouTube', 'https://www.youtube.com/watch?v=abcdefghijk', 5, hb)])
+  eq('yt loading title', only.groups[0].children[0].label, 'A video')
+}
+
 // Reddit
 {
   const b = siteBreakdown('reddit', [
@@ -82,7 +99,7 @@ eq('site other', socialSite('example.com'), null)
     row('', 'app:messages', 60),
     row('', 'app:home', 10, 'friend.one'),
   ])
-  eq('ig parts', b.pages.map((n) => [n.label, n.seconds, n.sub ?? '']), [['Reels', 65, '3 reels'], ['Messages', 60, ''], ['Home', 10, '']])
+  eq('ig parts', b.pages.map((n) => [n.label, n.seconds, n.sub ?? '']), [['Reels', 65, '3 Reels'], ['Messages', 60, ''], ['Home', 10, '']])
   eq('ig reels by account', b.pages[0].children.map((n) => [n.label, n.seconds]), [['chef.anna', 50], ['cats.daily', 15]])
   eq('ig accounts', b.groups.map((n) => [n.label, n.seconds, n.children.length]), [['chef.anna', 50, 2], ['cats.daily', 15, 1], ['friend.one', 10, 1]])
   const y = siteBreakdown('youtube', [row('Folds three times', 'app:shorts', 12, '@mkbhd'), row('How rockets land', 'app:video', 300, 'Real Engineering')])

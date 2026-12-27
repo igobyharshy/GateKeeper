@@ -144,12 +144,15 @@ fun BoxScope.QuickStrictLayer(ui: QuickStrictUi, screenHeight: Int) {
     )
 }
 
-/** The split button: lock icon and label centred on the whole button, chevron at the end. */
+/**
+ * The split button: lock icon and label centred on the whole button, chevron at the end. Outlined
+ * (Build 52): locking is the strong choice, never the one you hit by accident on the way to Close.
+ */
 @Composable
 fun QuickStrictButton(minutes: Int, open: Boolean, onLock: () -> Unit, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val c = MaterialTheme.colorScheme
     val label = "Lock for ${quickLength(minutes)}"
-    Box(modifier.fillMaxWidth().height(56.dp).clip(CircleShape).background(c.primary)) {
+    Box(modifier.fillMaxWidth().height(56.dp).clip(CircleShape).border(1.dp, c.outline, CircleShape)) {
         Box(
             Modifier.fillMaxSize()
                 .clickable(role = Role.Button, onClickLabel = null, onClick = onLock)
@@ -162,9 +165,9 @@ fun QuickStrictButton(minutes: Int, open: Boolean, onLock: () -> Unit, onToggle:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
-                Icon(Icons.Rounded.Lock, null, Modifier.size(20.dp), tint = c.onPrimary)
+                Icon(Icons.Rounded.Lock, null, Modifier.size(20.dp), tint = c.primary)
                 Spacer(Modifier.width(8.dp))
-                Text(label, style = MaterialTheme.typography.titleMedium, color = c.onPrimary, maxLines = 1)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = c.primary, maxLines = 1)
             }
         }
         Box(
@@ -176,8 +179,8 @@ fun QuickStrictButton(minutes: Int, open: Boolean, onLock: () -> Unit, onToggle:
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.align(Alignment.CenterStart).width(1.dp).height(32.dp).background(c.onPrimary.copy(alpha = 0.3f)))
-            Icon(if (open) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, null, tint = c.onPrimary)
+            Box(Modifier.align(Alignment.CenterStart).width(1.dp).height(32.dp).background(c.outlineVariant))
+            Icon(if (open) Icons.Rounded.KeyboardArrowDown else Icons.Rounded.KeyboardArrowUp, null, tint = c.primary)
         }
     }
 }

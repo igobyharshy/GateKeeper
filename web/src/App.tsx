@@ -15,6 +15,8 @@ import { StrictChip, StrictPage } from './strict'
 import Categories from './pages/Categories'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
+import NewPassword from './pages/NewPassword'
+import { useRecovering } from './recovery'
 import { JoinPage, PartnerRoutes, PartnersPage } from './pages/Partners'
 import { PersonPage } from './pages/partners/PersonPage'
 import { usePartnersNeedYou as usePartnersNeedYouPhone } from './pages/partners/data'
@@ -154,6 +156,7 @@ function NativeBridge() {
 
 function Shell() {
   const { session, ready, snack, dismissToast, appearance } = useStore()
+  const recovering = useRecovering()
   useApplyAppearance(appearance)
   useTellPhonePause()
   const phone = useNarrow()
@@ -177,6 +180,7 @@ function Shell() {
   const strip = document.documentElement.classList.contains('win') && <div className="win-strip" aria-hidden />
   if (!ready) return <>{strip}<div className="loading">Loading…</div></>
   if (!session) return <>{strip}<Login /></>
+  if (recovering) return <>{strip}<NewPassword /></>
   return (
     <div className={cx('app', embed && 'embed')}>
       {phone && strip}

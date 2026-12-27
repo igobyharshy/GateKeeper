@@ -1,4 +1,4 @@
-// While you scroll (Build 47; Build 50 moved scroll limits into profiles as "Scrolls a day"): the top
+// Reminders (was While you scroll; Build 47; Build 50 moved scroll limits into profiles as "Scrolls a day"): the top
 // of the phone's Blocking page, right under Strict Mode. The flow timer, the check every 30 minutes,
 // (apps blocked from the timer or the check are listed under Blocked for now, blocking/QuickBlocks.tsx). All of it is this phone's
 // own (app/…/focus/FocusPrefs.kt), read and written through the app's bridge (GatekeeperAndroid.getFocus
@@ -53,14 +53,14 @@ export function ScrollSection() {
   const set = (patch: object) => { haptic('tick'); focus.set(patch) }
   return (
     <section className="col scroll-sec" aria-labelledby="scroll-h">
-      <div className="sec-head"><h2 id="scroll-h">While you scroll</h2></div>
+      <div className="sec-head"><h2 id="scroll-h">Reminders</h2></div>
       <div className="lgroup">
         <div className="lrow two">
           <button type="button" className="lrow-main" onClick={() => nav('/settings/timer')}>
-            <span className="lrow-lead"><span className="flow-tag green t-num" aria-hidden>0:08</span></span>
-            <span className="lrow-text"><span className="lrow-title">Flow timer</span><span className="lrow-sub">{timer.value.enabled ? timerStatus(timer.value) : 'Off'}</span></span>
+            <span className="lrow-lead"><Icon name="timer" /></span>
+            <span className="lrow-text"><span className="lrow-title">Float timer</span><span className="lrow-sub">{timer.value.enabled ? timerStatus(timer.value) : 'Off'}</span></span>
           </button>
-          <span className="lrow-trail"><Switch on={timer.value.enabled} label="Flow timer" onChange={(on) => { haptic('tick'); timer.set({ enabled: on }) }} /></span>
+          <span className="lrow-trail"><Switch on={timer.value.enabled} label="Float timer" onChange={(on) => { haptic('tick'); timer.set({ enabled: on }) }} /></span>
         </div>
         <div className="lrow two">
           <button type="button" className="lrow-main" onClick={() => setCheckOpen(true)}>

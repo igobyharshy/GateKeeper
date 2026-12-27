@@ -14,14 +14,16 @@ import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
-import { strictLocked, type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
-import { activeQuick, addQuick, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+import { type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
+import { activeQuick, addQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 type ProtectionSettings = { pause?: boolean }
 import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
+import { computerLocked, nextHeld, type Held, type StrictComputerRow } from '../../shared/strictHold'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
+import { soundPlaying } from './audio'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -63,6 +65,8 @@ interface Config {
   window?: { x: number; y: number; width: number; height: number; max: boolean }
   /** The flow timer and the check (this PC only, like the phone's). */
   flow?: Partial<FlowPrefs>
+  /** Today's seconds in each app, for the float timer (flow.ts). */
+  flowToday?: { day: string; apps: Record<string, number> }
   /** Where the timer chip was dragged to (screen coordinates). */
   timerAt?: { x: number; y: number }
 }
@@ -105,6 +109,7 @@ const tracker = new Tracker({ pollMs: POLL_MS, afkMs: AFK_MS })
 const background = new BackgroundTracker({ pollMs: POLL_MS, idleMs: BG_IDLE_MS })
 let locked = false
 let lastTick = 0
+let lastSoundAt = 0
 
 function enqueue(evs: Ev[]) {
   if (!evs.length) return
@@ -119,7 +124,9 @@ function poll() {
   const sample = locked ? null : foreground()
   const systemIdle = powerMonitor.getSystemIdleTime() * 1000
   const full = !!sample && fullScreen()
-  const idleMs = full ? 0 : systemIdle
+  // Sound playing (a video, music) is you watching or listening: away starts after the last input or sound (Build 28).
+  if (sample && soundPlaying(now)) lastSoundAt = now
+  const idleMs = full ? 0 : Math.min(systemIdle, lastSoundAt ? now - lastSoundAt : Infinity)
   if (!config.paused) enqueue(tracker.beat(sample, now, idleMs))
   flowStep(sample && !ownWindow(sample) ? sample : null, idleMs >= AFK_MS, full, now)
 
@@ -175,13 +182,21 @@ async function refreshRules(token: string) {
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
     sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(token, 'settings', 'select=tracking,strict,protection,appearance,quick_blocks,day_start_minute'),
   ])
-  quick = st[0]?.quick_blocks ?? []
+  // This computer's own Strict Mode (strict_computers); none yet reads as off.
+  strictPcs = await sb.select<StrictComputerRow>(token, 'strict_computers', 'select=device_id,strict').catch(() => strictPcs)
+  writeJson('strict-pcs.json', strictPcs)
   dayStart = st[0]?.day_start_minute ?? 0
   strict = st[0]?.strict ?? null
   protection = st[0]?.protection ?? null
   appearance = st[0]?.appearance ?? null
   updateTray()
-  rules = { sets: forDevice(sets, [config.deviceId]), background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
+  // Locked, this computer keeps every block it had and takes only stricter changes (shared/strictHold.ts),
+  // so a change on another device can't loosen it. The held copy is on disk, so a restart keeps it.
+  const fresh: Held = { sets: forDevice(sets, [config.deviceId]), quick: st[0]?.quick_blocks ?? [], distractions: {} }
+  held = nextHeld(pcLocked(), held, { sets: rules.sets, quick, distractions: {} }, fresh)
+  writeJson('held.json', held)
+  quick = held?.quick ?? fresh.quick
+  rules = { sets: held?.sets ?? fresh.sets, background: (st[0]?.tracking?.background ?? []).map((b) => ({ app: b.app.toLowerCase(), when: b.when === 'running' ? 'running' : 'visible' })) }
   writeJson('rules.json', rules)
 }
 
@@ -250,11 +265,18 @@ async function sync() {
 }
 
 // ---- Quick Strict ----------------------------------------------------------------------------
-// One click (or Ctrl+Alt+Shift+L anywhere) locks Strict Mode on every computer and browser for a while,
-// through the same database function as the dashboard and the extension's block page. Nothing ends it early.
+// One click (or Ctrl+Alt+Shift+L anywhere) locks this computer's Strict Mode for a while, through the same
+// database function as the dashboard and the extension's block page. Nothing ends it early.
 
-/** The account's Strict Mode, the 10-second pause setting and the dashboard's theme, as of the last sync. */
+/** The old account-wide Strict Mode (it still counts wherever it is on), the 10-second pause setting and the dashboard's theme, as of the last sync. */
 let strict: StrictSettings | null = null
+/** Each computer's own Strict Mode, as of the last sync; this one's is the row for config.deviceId. */
+let strictPcs: StrictComputerRow[] = readJson<StrictComputerRow[]>('strict-pcs.json', [])
+/** What this computer blocks with while it is locked; null while it isn't. */
+let held: Held | null = readJson<Held | null>('held.json', null)
+const ownStrict = () => strictPcs.find((r) => r.device_id === config.deviceId)?.strict ?? null
+/** Is this computer locked: its own Strict Mode, or the old one for every computer. */
+const pcLocked = () => computerLocked(strictPcs, config.deviceId, strict)
 /** Quick blocks from any device (settings.quick_blocks), and the account's day start for "until tomorrow". */
 let quick: QuickBlock[] = []
 let dayStart = 0
@@ -269,7 +291,10 @@ export function fmtLen(m: number): string {
   const h = Math.floor(m / 60), r = m % 60
   return r === 0 ? (h === 1 ? '1 hour' : `${h} hours`) : `${h} h ${r} min`
 }
-const quickUntil = () => ((strict?.quickUntil ?? 0) > Date.now() ? strict!.quickUntil! : null)
+const quickUntil = () => {
+  const u = Math.max(strict?.quickUntil ?? 0, ownStrict()?.quickUntil ?? 0)
+  return u > Date.now() ? u : null
+}
 
 async function quickLock(minutes = quickMinutes(), tell = true) {
   const s = session
@@ -280,8 +305,13 @@ async function quickLock(minutes = quickMinutes(), tell = true) {
     return
   }
   try {
-    strict = await sb.rpc<StrictSettings>(s.access_token, 'strict_quick', { p_minutes: minutes })
-    if (tell) notify('Strict Mode is locked', `Every computer and browser stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
+    const own = await sb.rpc<StrictSettings>(s.access_token, 'pc_strict_quick', { p_device: config.deviceId, p_minutes: minutes })
+    // Hold what it blocks right now, before the next sync.
+    held = nextHeld(true, held, { sets: rules.sets, quick, distractions: {} }, { sets: rules.sets, quick, distractions: {} })
+    writeJson('held.json', held)
+    strictPcs = [...strictPcs.filter((r) => r.device_id !== config.deviceId), { device_id: config.deviceId, strict: own }]
+    writeJson('strict-pcs.json', strictPcs)
+    if (tell) notify('Strict Mode is locked', `This computer stays locked until ${clockAt(quickUntil() ?? Date.now() + minutes * 60_000)}. Nothing ends it early.`)
     // The dashboard shows the lock now, not at its next reload.
     if (win && !win.isDestroyed()) win.webContents.executeJavaScript("window.dispatchEvent(new Event('gatekeeper:synced'))").catch(() => {})
   } catch (e: any) {
@@ -297,7 +327,7 @@ function quickMenu(): Electron.MenuItemConstructorOptions[] {
   const until = quickUntil()
   if (until) return [{ label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }]
   // Already locked another way: nothing to add.
-  if (strictLocked(strict)) return [{ label: 'Strict Mode is locked', enabled: false }]
+  if (pcLocked()) return [{ label: 'Strict Mode is locked', enabled: false }]
   return [
     { label: `Lock for ${fmtLen(quickMinutes())}`, accelerator: QUICK_KEY, enabled: !!session, click: () => void quickLock() },
     { label: 'Lock for', enabled: !!session, submenu: QUICK_LENGTHS.map((m) => ({ label: fmtLen(m), type: 'radio' as const, checked: m === quickMinutes(), click: () => void quickLock(m) })) },
@@ -386,13 +416,11 @@ function showBlock(b: Blocked) {
   const again = lastBlock.app === b.app && now - lastBlock.at < 60_000 && small && !small.isDestroyed()
   lastBlock = { app: b.app, at: now }
   if (again) { small!.show(); small!.focus(); return }
-  // A block you chose (Blocked for now) can be undone from its window, outside Strict Mode.
-  const own = b.setName === 'Blocked for now' && !!session && !strictLocked(strict)
   try {
     openSmall('block', {
       appName: b.appName, set: b.setName, rule: b.rule, until: b.until, allowance: b.allowanceMinutes, used: Math.round(b.usedS),
-      quick: session && !strictLocked(strict) ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(), unblock: own ? 1 : 0,
-    }, (ok, minutes) => { if (ok && minutes === -2) void quickUnblockApp(b.app) })
+      quick: session && !pcLocked() ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(),
+    }, () => {})
   } catch {
     notify(`${b.appName} is blocked`, `${b.setName}: blocked right now.`)
   }
@@ -422,14 +450,18 @@ ipcMain.on('gk:win-done', (_e, ok: boolean, minutes?: number) => {
 // typing goes on where it was.
 
 const flow = new Flow({ ...FLOW_DEFAULTS, ...config.flow })
+if (config.flowToday) flow.today = config.flowToday
+let flowSavedAt = 0
 let chip: BrowserWindow | null = null
 let chipView: FlowView | null = null
 let asking: FlowAsk | null = null
-const CHIP = { w: 132, h: 36 }
+const CHIP = { w: 148, h: 44 }
 const ownWindow = (s: InUse) => s.app === 'gatekeeper.exe' || s.app === 'electron.exe'
 
 function flowStep(fg: InUse | null, idle: boolean, full: boolean, now: number) {
   const { view, ask } = flow.step(fg, idle, rules.sets, blocker.usage, new Date(now), full)
+  // Today's time per app survives a restart: saved every few minutes.
+  if (now - flowSavedAt > 5 * 60_000) { flowSavedAt = now; config.flowToday = flow.today; saveConfig() }
   showChip(view)
   if (ask && !asking) showCheck(ask)
 }
@@ -468,6 +500,14 @@ ipcMain.on('gk:timer-move', (_e, dx: number, dy: number) => {
   const [x, y] = chip.getPosition()
   chip.setPosition(Math.round(x + dx), Math.round(y + dy))
 })
+// The pill's size changes with its text: the window follows, its right edge staying put (it sits on the right).
+ipcMain.on('gk:timer-size', (_e, w: number, h: number) => {
+  if (!chip || chip.isDestroyed()) return
+  const W = Math.max(60, Math.min(400, Math.round(w))), H = Math.max(30, Math.min(120, Math.round(h)))
+  const b = chip.getBounds()
+  if (b.width === W && b.height === H) return
+  chip.setBounds({ x: b.x + b.width - W, y: b.y + b.height - H, width: W, height: H })
+})
 ipcMain.on('gk:timer-moved', () => {
   if (!chip || chip.isDestroyed()) return
   const [x, y] = chip.getPosition()
@@ -482,13 +522,13 @@ ipcMain.on('gk:timer-menu', () => {
     { label: v.appName, enabled: false },
     { type: 'separator' },
     until ? { label: `Strict Mode locked until ${clockAt(until)}`, enabled: false }
-      : strictLocked(strict) ? { label: 'Strict Mode is locked', enabled: false }
-      : { label: `Lock for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
-    { label: 'Block it until tomorrow', enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
-    { label: 'Hide for 15 minutes', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
-    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+      : pcLocked() ? { label: 'Strict Mode is locked', enabled: false }
+      : { label: `Lock Strict Mode for ${fmtLen(quickMinutes())}`, enabled: !!session, click: () => void quickLock() },
+    { label: `Block ${v.appName} until tomorrow`, enabled: !!session, click: () => void quickBlockApp(v.app, v.appName) },
     { type: 'separator' },
-    { label: 'Timer settings', click: () => openDashboard('/settings/computer') },
+    { label: 'Hide for 15 min', click: () => { flow.hiddenUntil = Date.now() + 15 * 60_000; showChip(null) } },
+    { label: `Never show in ${v.appName}`, click: () => setFlow({ hidden: [...flow.prefs.hidden, v.app] }) },
+    { label: 'Float timer settings', click: () => openDashboard('/settings/timer') },
   ]).popup()
 })
 
@@ -504,20 +544,6 @@ function showCheck(ask: FlowAsk) {
     flow.answer(a.app, null, Date.now())
     if (ok) for (const w of windowList().filter((w) => w.app === a.app && w.visible)) closeWindow(w)
   }, { corner: true })
-}
-
-/** Ends a quick block early, on every device (the database refuses it while Strict Mode is locked). */
-async function quickUnblockApp(app: string) {
-  const s = session
-  if (!s) return
-  try {
-    const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
-    quick = removeQuick(cur?.quick_blocks, 'app', app)
-    await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
-    poll()
-  } catch {
-    notify('Couldn’t unblock it', 'Check your connection and try again.')
-  }
 }
 
 /** Blocks an app until tomorrow on every device (a quick block), then closes it here at once. */
@@ -556,7 +582,7 @@ ipcMain.on('gk:setFlow', (e, json: string) => {
 })
 ipcMain.on('gk:previewTimer', () => {
   flow.hiddenUntil = 0
-  showChip({ app: 'preview', appName: 'Gatekeeper', text: '12m left', frac: 0.6 })
+  showChip({ app: 'preview', appName: 'Gatekeeper', text: '0:21:18 left', frac: 0.55, timer: { text: '0:21:18', word: 'left', frac: 0.55, seconds: 21 * 60 + 18 }, format: flow.prefs.format, spoken: 'Preview: 21 minutes left' })
   setTimeout(() => { if (chipView?.app === 'preview') showChip(null) }, 10_000)
 })
 
@@ -675,7 +701,7 @@ function updateTray() {
     : !session
       ? 'Sign in to sync'
       : lastSync && !lastSync.ok
-        ? `Offline · ${pending} waiting`
+        ? `Offline · ${pending} waiting to sync`
         : lastSync
           ? `Synced ${new Date(lastSync.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
           : 'Tracking'
@@ -717,7 +743,7 @@ function updateTray() {
       },
       { type: 'separator' },
       // Quitting stops app blocking until Gatekeeper starts again: not while Strict Mode is locked, and after the pause.
-      strictLocked(strict)
+      pcLocked()
         ? { label: 'Quit Gatekeeper (Strict Mode is locked)', enabled: false }
         : {
             label: 'Quit Gatekeeper',

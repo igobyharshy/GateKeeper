@@ -3,6 +3,7 @@
  * finished days are kept in memory, and each day's summary (time, stars…) is cached in
  * localStorage so the Daily / Weekly / Monthly lists open instantly.
  */
+import { rememberName } from './activity/appNames'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from './supabase'
 import { activityOf, fillPhoneMedia, type Activity, type Ev } from '../../shared/overlap'
@@ -12,6 +13,7 @@ import { useLens, type Lens } from './lens'
 import type { Device, UsageRow } from '../../shared/model'
 import type { CategoryIndex } from '../../shared/stats'
 import { computeDay, makeCategorizer, scoreDay, starsFor, withTitleSite, type DayStats } from '../../shared/stats'
+import type { SeenRow } from '../../shared/seen'
 
 // Dates ---------------------------------------------------------------------------------------
 
@@ -88,7 +90,9 @@ async function fetchRows(from: string, toExclusive: string, dsm: number): Promis
   for (let i = 0; i < 200; i++) {
     const { data, error } = await supabase.rpc('usage_rows2', p).range(i * 1000, i * 1000 + 999)
     if (error) throw new Error(error.message)
-    out.push(...((data ?? []) as UsageRow[]))
+    const rows = (data ?? []) as UsageRow[]
+    for (const r of rows) rememberName(r.app, r.app_name)
+    out.push(...rows)
     if (!data || data.length < 1000) break
   }
   return out
@@ -119,19 +123,26 @@ export async function loadDays(from: string, toExclusive: string, today: string,
   return new Map(keys.map((k) => [k, rowCache.get(k) ?? []]))
 }
 
-/** Re-render when a native app finished syncing, and every minute while the page is open. */
+/**
+ * Re-render when a native app finished syncing, every minute while the page is open, and when you
+ * come back to it (a tab shown again, or the Windows app's window brought to the front).
+ */
 export function useLiveTick(): number {
   const [n, setN] = useState(0)
   useEffect(() => {
-    const bump = () => setN((x) => x + 1)
+    let at = Date.now()
+    const bump = () => { at = Date.now(); setN((x) => x + 1) }
     const t = window.setInterval(bump, 60_000)
     window.addEventListener('gatekeeper:synced', bump)
-    const vis = () => document.visibilityState === 'visible' && bump()
-    document.addEventListener('visibilitychange', vis)
+    // Coming back: fresh numbers unless they were fetched a moment ago.
+    const back = () => document.visibilityState === 'visible' && Date.now() - at > 10_000 && bump()
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('focus', back)
     return () => {
       window.clearInterval(t)
       window.removeEventListener('gatekeeper:synced', bump)
-      document.removeEventListener('visibilitychange', vis)
+      document.removeEventListener('visibilitychange', back)
+      window.removeEventListener('focus', back)
     }
   }, [])
   return n
@@ -221,6 +232,7 @@ async function fetchDayEvents(lens: Lens, key: string): Promise<Ev[]> {
     const data = await lens.page(from, to, i)
     for (const r of data) {
       const s = Date.parse(r.started_at)
+      rememberName(r.app, r.app_name)
       out.push({ device_id: r.device_id, source: r.source, app: r.app, app_name: r.app_name, title: r.title, domain: r.domain, url: r.url, yt_channel: r.yt_channel, yt_category: r.yt_category, cat: r.cat, s, e: s + r.duration_s * 1000 })
     }
     if (data.length < 1000) break
@@ -287,4 +299,39 @@ export function periodOf(days: ActDay[], key: string, idx: CategoryIndex, device
   const scored = days.filter((d) => d.score)
   const avg = scored.length ? scored.reduce((a, d) => a + d.score!.score, 0) / scored.length : 0
   return { ...p, score: scored.length ? { ...p.score!, score: Math.round(avg), stars: starsFor(avg) } : null }
+}
+
+// Reels and posts (Build 53) ------------------------------------------------------------------
+
+const seenCache = new Map<string, SeenRow[]>()
+
+/** The reels and posts counted in the days [from, to), by day; finished days are fetched once. */
+export function useSeen(from: string, toExclusive: string): { byDay: Map<string, SeenRow[]>; loading: boolean } {
+  const lens = useLens()
+  const { owner, dsm, aliases } = lens
+  const [byDay, setByDay] = useState<Map<string, SeenRow[]> | null>(null)
+  const tick = useLiveTick()
+  const today = todayKey(dsm)
+  useEffect(() => {
+    if (!owner) return
+    let cancelled = false
+    const ck = (k: string) => `${owner}|${dsm}|${k}`
+    const keys = range(from, toExclusive).filter((k) => k <= today)
+    const missing = keys.filter((k) => k >= today || !seenCache.has(ck(k)))
+    // One request for the whole run of missing days, filed by day.
+    const load = async () => {
+      if (!missing.length) return
+      const a = missing[0], b = addKey(missing[missing.length - 1], 1)
+      const rows = await lens.seen(dayStartAt(a, dsm).toISOString(), dayStartAt(b, dsm).toISOString())
+      const by = new Map<string, SeenRow[]>(missing.map((k) => [k, []]))
+      for (const r of rows) {
+        const k = missing.find((m) => r.at >= dayStartAt(m, dsm).getTime() && r.at < dayStartAt(addKey(m, 1), dsm).getTime())
+        if (k) by.get(k)!.push(aliases.has(r.device_id) ? { ...r, device_id: aliases.get(r.device_id)! } : r)
+      }
+      for (const [k, l] of by) seenCache.set(ck(k), l)
+    }
+    load().catch(() => {}).finally(() => { if (!cancelled) setByDay(new Map(keys.map((k) => [k, seenCache.get(ck(k)) ?? []]))) })
+    return () => { cancelled = true }
+  }, [owner, from, toExclusive, today, dsm, tick]) // eslint-disable-line react-hooks/exhaustive-deps
+  return { byDay: byDay ?? new Map(), loading: !byDay }
 }

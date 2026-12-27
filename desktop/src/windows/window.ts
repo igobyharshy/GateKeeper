@@ -12,6 +12,7 @@
 import { icon as extIcon, esc, fmt, opensAgain } from '../../../extension/src/icons'
 import { installRipple } from '../../../web/src/ui/ripple'
 import { flowColour } from '../../../shared/flowColour'
+import { clockText } from '../../../shared/floatTimer'
 
 interface Bridge {
   quickLock(minutes: number): Promise<{ until?: number; error?: string }>
@@ -20,7 +21,8 @@ interface Bridge {
   /** How tall the window's contents are. */
   fit(height: number): void
   done(ok: boolean, minutes?: number): void
-  onTimer(cb: (v: { text: string; frac: number; appName: string }) => void): void
+  onTimer(cb: (v: { text: string; frac: number; appName: string; spoken: string; format: 'clock' | 'words'; timer: { text: string; word: string; frac: number; seconds: number } }) => void): void
+  size(w: number, h: number): void
   move(dx: number, dy: number): void
   moved(): void
   menu(): void
@@ -79,12 +81,9 @@ function block() {
         <button type="button" class="btn outlined has-icon state" id="qs-lock">${icon('lock')}Lock for ${lengthWords(minutes)}</button>
         <button type="button" class="btn outlined state" id="qs-more" aria-label="Lock for another length" aria-haspopup="menu">${icon('chev')}</button>
       </div>` : ''}
-      ${q.get('unblock') === '1' ? '<button type="button" class="btn text state" id="unblock">Unblock it</button>' : ''}
       <button type="button" class="btn filled has-icon state" id="back">${icon('back')}Go back<kbd>Esc</kbd></button>
     </div>`
   document.title = `${name} is blocked · Gatekeeper`
-  const un = document.getElementById('unblock')
-  if (un) un.onclick = () => bridge?.done(true, -2)
   const back = document.getElementById('back')!
   back.onclick = () => bridge?.done(false)
   back.focus()
@@ -173,18 +172,39 @@ function check() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopImmediatePropagation(); bridge?.done(true, 5) } }, true)
 }
 
-/** The timer chip: what's left or the time in the app, green → amber → red. Drag to move; click for its menu. */
+/**
+ * The float timer (Build 53): the phone's dark pill, a clock in a dot that runs green → amber → red and
+ * the time beside it, ticking every second between the main process's looks. Drag to move; click for
+ * its menu. The window is sized to the pill.
+ */
 function timer() {
-  app.innerHTML = `<button type="button" class="chip-timer" id="t" aria-label="Flow timer"><span id="tt" class="t-num"></span></button>`
+  const TIMER = 'M9 1h6v2H9zM19.03 7.39l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42A8.96 8.96 0 0 0 12 4a9 9 0 0 0-9 9c0 4.97 4.02 9 9 9a8.994 8.994 0 0 0 7.03-14.61M13 14h-2V8h2z'
+  app.innerHTML = `<button type="button" class="float-pill" id="t" aria-label="Float timer"><span class="dot" id="dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TIMER}"/></svg></span><span id="tt" class="num"></span><span id="tw" class="word"></span></button>`
   const t = document.getElementById('t')!
-  const text = document.getElementById('tt')!
+  const num = document.getElementById('tt')!
+  const word = document.getElementById('tw')!
+  const dot = document.getElementById('dot')!
+  let last: Parameters<Parameters<NonNullable<typeof bridge>['onTimer']>[0]>[0] | null = null
+  let at = 0
+  const draw = () => {
+    if (!last) return
+    const gone = Math.floor((Date.now() - at) / 1000)
+    const s = last.timer.word === 'left' ? Math.max(0, last.timer.seconds - gone) : last.timer.seconds + gone
+    num.textContent = clockText(s, last.format)
+    word.textContent = last.timer.word
+    const r = t.getBoundingClientRect()
+    bridge?.size(Math.ceil(r.width) + 8, Math.ceil(r.height) + 8)
+  }
   bridge?.onTimer((v) => {
-    text.textContent = v.text
-    const c = flowColour(v.frac)
-    t.style.setProperty('--flow', c.bg)
-    t.style.setProperty('--on-flow', c.fg)
-    t.setAttribute('aria-label', `${v.appName}: ${v.text}`)
+    last = v
+    at = Date.now()
+    // Past the limit, a red light enough to read on the dark pill.
+    dot.style.color = v.frac >= 1 ? '#ff8a80' : flowColour(v.frac).bg
+    t.setAttribute('aria-label', `Float timer: ${v.spoken}. Options`)
+    draw()
+    requestAnimationFrame(() => t.classList.add('ready'))
   })
+  setInterval(draw, 1000)
   let down: { x: number; y: number; moved: boolean } | null = null
   t.addEventListener('pointerdown', (e) => { down = { x: e.screenX, y: e.screenY, moved: false }; t.setPointerCapture(e.pointerId) })
   t.addEventListener('pointermove', (e) => {
@@ -196,6 +216,7 @@ function timer() {
     down.x = e.screenX; down.y = e.screenY
   })
   t.addEventListener('pointerup', () => { if (down?.moved) bridge?.moved(); else bridge?.menu(); down = null })
+  t.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); bridge?.menu() } })
 }
 
 const page = document.body.dataset.page

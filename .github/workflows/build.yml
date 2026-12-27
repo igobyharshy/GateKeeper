@@ -133,3 +133,18 @@ jobs:
             gh release create screenshots dist/screenshots.zip --prerelease --target "$GITHUB_SHA" \
               --title "Screenshots ($SHORT)" --notes "Every screen rendered in light and dark."
           fi
+
+      # A pull request's own build (signed with the permanent key, so it installs over the phone's app):
+      # a "pr-N" pre-release with the APK and screenshots, since the artifact quota can be full.
+      - name: Publish pull request build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && env.GK_KEY_PASS != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          gh release delete "pr-$PR" --yes --cleanup-tag || true
+          FILES="$APK"
+          [ -f dist/screenshots.zip ] && FILES="$FILES dist/screenshots.zip"
+          gh release create "pr-$PR" $FILES --prerelease --target "${{ github.event.pull_request.head.sha }}" \
+            --title "PR $PR build ($SHORT)" --notes "Test build of pull request #$PR. Not a release."

@@ -4,6 +4,7 @@ import { supabase, shareSession } from './supabase'
 import type { Appearance, BlockSet, Category, Device, Protection, Settings } from '../../shared/model'
 import { normalizeBlockConfig } from '../../shared/model'
 import { indexCategories, type CategoryIndex } from '../../shared/stats'
+import type { StrictComputerRow } from '../../shared/strictHold'
 import { phoneSyncNow } from './phone'
 import type { Snack } from './ui/kit'
 
@@ -29,6 +30,10 @@ interface Store {
   categories: Category[]
   catIndex: CategoryIndex
   blockSets: BlockSet[]
+  /** Each computer's own Strict Mode (strict_computers), by the computer's device id. */
+  strictPcs: StrictComputerRow[]
+  /** Updates one computer's Strict Mode here only (after a server function already changed it). */
+  patchStrictPc: (row: StrictComputerRow) => void
   protection: Protection
   appearance: Appearance
   reload: () => Promise<void>
@@ -63,6 +68,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aliases, setAliases] = useState<Map<string, string>>(new Map())
   const [categories, setCategories] = useState<Category[]>([])
   const [blockSets, setBlockSets] = useState<BlockSet[]>([])
+  const [strictPcs, setStrictPcs] = useState<StrictComputerRow[]>([])
   const [loaded, setLoaded] = useState(false)
   const [snack, setSnack] = useState<Snack | null>(null)
 
@@ -87,11 +93,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       supabase.rpc('link_browsers').then(() => {}, () => {}),
       supabase.rpc('merge_phones').then(() => {}, () => {}),
     ])
-    const [st, dv, ct, bs] = await Promise.all([
+    const [st, dv, ct, bs, sp] = await Promise.all([
       supabase.from('settings').select('*').maybeSingle(),
       supabase.from('devices').select('*').order('created_at'),
       supabase.from('categories').select('*').order('position'),
       supabase.from('block_sets').select('*').order('position'),
+      supabase.from('strict_computers').select('device_id,strict'),
     ])
     let s = st.data as Settings | null
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -111,6 +118,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAliases(new Map(all.filter(into).map((d) => [d.id, into(d)!])))
     setCategories(((ct.data ?? []) as Category[]).map((c) => ({ ...c, rules: c.rules ?? [], rating: c.rating ?? null })))
     setBlockSets(((bs.data ?? []) as BlockSet[]).map((b) => ({ ...b, config: normalizeBlockConfig(b.config) })))
+    if (!sp.error) setStrictPcs((sp.data ?? []) as StrictComputerRow[])
     setLoaded(true)
   }, [session])
 
@@ -129,6 +137,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('gatekeeper:synced', on)
   }, [reload])
   const patchSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => (s ? { ...s, ...patch } : s)), [])
+  const patchStrictPc = useCallback((row: StrictComputerRow) => setStrictPcs((l) => [...l.filter((r) => r.device_id !== row.device_id), row]), [])
 
   const saveSettings = useCallback(
     async (patch: Partial<Settings>): Promise<string | null> => {
@@ -180,6 +189,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       categories,
       catIndex,
       blockSets,
+      strictPcs,
+      patchStrictPc,
       protection: settings?.protection ?? { method: 'none' },
       appearance: { ...DEFAULT_APPEARANCE, ...(settings?.appearance ?? {}) },
       reload,
@@ -191,7 +202,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       snack,
       dismissToast,
     }
-  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, reload, saveSettings, patchSettings, blockSetsChanged, toast, loaded, snack, dismissToast])
+  }, [session, ready, settings, devices, deviceMap, aliases, categories, catIndex, blockSets, strictPcs, patchStrictPc, reload, saveSettings, patchSettings, blockSetsChanged, toast, loaded, snack, dismissToast])
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 

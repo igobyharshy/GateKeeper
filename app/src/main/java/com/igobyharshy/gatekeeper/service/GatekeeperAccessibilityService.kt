@@ -11,10 +11,12 @@ import android.view.accessibility.AccessibilityWindowInfo
 import com.igobyharshy.gatekeeper.block.BlockOverlay
 import com.igobyharshy.gatekeeper.data.Store
 import com.igobyharshy.gatekeeper.cloud.ProfileSync
+import com.igobyharshy.gatekeeper.cloud.UsageSync
 import com.igobyharshy.gatekeeper.cloud.PartnerUnlock
 import com.igobyharshy.gatekeeper.cloud.BlockReport
 import com.igobyharshy.gatekeeper.engine.InApp
 import com.igobyharshy.gatekeeper.engine.InAppLog
+import com.igobyharshy.gatekeeper.engine.RedditNav
 import com.igobyharshy.gatekeeper.count.CountKind
 import com.igobyharshy.gatekeeper.count.CountLimits
 import com.igobyharshy.gatekeeper.count.CountReader
@@ -132,6 +134,53 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         syncer.post(syncNow)
         // Strict Mode a partner unlocks (Build 35).
         syncer.postDelayed(partnerTick, 20_000)
+        syncer.postDelayed(usageTick, USAGE_SYNC_MS)
+        worker.postDelayed(limitTick, LIMIT_TICK_MS)
+    }
+
+    /**
+     * Every 2 minutes while the screen is on, and once when it goes off (Build 54): this phone's time,
+     * Reels and posts reach the dashboard on every device without opening Gatekeeper.
+     */
+    private var screenWasOn = true
+    private val usageTick: Runnable = object : Runnable {
+        override fun run() {
+            val on = runCatching { getSystemService(android.os.PowerManager::class.java)?.isInteractive != false }.getOrDefault(true)
+            if (on || screenWasOn) runCatching { kotlinx.coroutines.runBlocking { UsageSync.sync(this@GatekeeperAccessibilityService) } }
+            screenWasOn = on
+            syncer.postDelayed(this, USAGE_SYNC_MS)
+        }
+    }
+
+    /**
+     * Every 15 s (Build 52): limits reached with nothing on screen changing. Music or a video
+     * playing in the background past its app's limit is paused; the app in front is checked again,
+     * so a player left open (or coming back from the lock screen) is blocked once over its limit.
+     */
+    private val limitTick: Runnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                val state = store.current
+                if (state.profiles.isNotEmpty() && !overlayUp) {
+                    val playing = MediaLog.get(this@GatekeeperAccessibilityService).playing()
+                    if (playing != null && playing != packageName && engine.isAppBlocked(playing, state)) pauseMedia()
+                    val front = rootInActiveWindow?.packageName?.toString()
+                    if (front != null && front != packageName && latest.get() == null) {
+                        latest.compareAndSet(null, Pending(front, lastClass[front], emptyList(), false))
+                        worker.post(checkNow)
+                    }
+                }
+            }
+            worker.postDelayed(this, LIMIT_TICK_MS)
+        }
+    }
+
+    /** Pauses whatever plays (the media key goes to the player that's playing). */
+    private fun pauseMedia() {
+        val audio = getSystemService(android.media.AudioManager::class.java) ?: return
+        val t = android.os.SystemClock.uptimeMillis()
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+        audio.dispatchMediaKeyEvent(android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
     }
 
     /**
@@ -196,6 +245,17 @@ class GatekeeperAccessibilityService : AccessibilityService() {
             }
         }
         if (pkg == packageName) return
+        // A tap (Build 53): only Reddit's, whose community and post pages show nothing of themselves,
+        // so the post or community tapped names the page it opens. Nothing else is done with taps.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (InApp.appOf(pkg) == InApp.App.REDDIT) runCatching {
+                val words = event.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+                    ?: event.text?.joinToString(" ")?.takeIf { it.isNotBlank() }
+                    ?: event.source?.let { n -> (n.contentDescription ?: n.text)?.toString() ?: (0 until minOf(n.childCount, 4)).firstNotNullOfOrNull { i -> n.getChild(i)?.let { c -> (c.contentDescription ?: c.text)?.toString() } } }
+                words?.let(InApp::redditTap)?.let(RedditNav::tap)
+            }
+            return
+        }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) noteScroll(pkg, event)
         val windowChange = event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
         val texts = buildList {
@@ -237,6 +297,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         runCatching { Counts.get(this).flush() }
         syncer.removeCallbacks(syncNow)
         syncer.removeCallbacks(partnerTick)
+        syncer.removeCallbacks(usageTick)
+        worker.removeCallbacks(limitTick)
         syncThread.quitSafely()
         thread.quitSafely()
         super.onDestroy()
@@ -266,6 +328,8 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         val rootPkg = root.packageName?.toString() ?: return
         if (rootPkg == packageName) return
+        // The floating timer follows the window really in front, not only window-state events (Build 52).
+        main.post { if (::timer.isInitialized) timer.onActiveApp(rootPkg) }
         // Events from a keyboard or a popup still mean "look at the app on screen".
         val same = rootPkg == p.pkg
         val browser = isBrowser(rootPkg, root)
@@ -323,30 +387,73 @@ class GatekeeperAccessibilityService : AccessibilityService() {
         val app = InApp.appOf(pkg)
         val now = System.currentTimeMillis()
         if (app == null) { counts.away(now); return }
-        // Any other app counts its scrolls (noteScroll); the chip shows them where a limit is set.
-        if (!CountReader.counts(app)) { counts.at(pkg, app, now); return }
+        // A Reels pager whose Reels can't be told apart (Facebook, TikTok, Reddit's and X's full-screen
+        // video, Instagram where its Reels can't be read): the Reels pill shows, each swipe is one (Build 52).
+        // Any other app counts its scrolls (noteScroll); the pill shows them where a limit is set.
+        if (!CountReader.counts(app)) {
+            if (CountReader.swipeReels(pkg, screen.views())) counts.reelsAt(pkg, app, now) else counts.at(pkg, app, now)
+            return
+        }
         val nowUp = SystemClock.uptimeMillis()
         if (nowUp - countedAt < COUNT_EVERY_MS && counts.here?.pkg == pkg) return
         countedAt = nowUp
-        counts.observe(pkg, app, CountReader.read(app, InApp.read(app, screen), screen.views()), now)
+        val reader = CountReader.read(app, InApp.read(app, screen), screen.views())
+        // Reels whose author can't be read (Instagram 2026 hides it), or a Reels pager the reader
+        // doesn't know: counted by the swipe.
+        val unreadReels = reader?.kind == CountKind.REELS && reader.items.isEmpty()
+        // Reddit's full-screen viewer names each post (Build 53): counted one by one, a picture as a post.
+        val read = app == InApp.App.REDDIT && reader != null && reader.items.isNotEmpty()
+        if (unreadReels || (!read && reader?.kind != CountKind.REELS && CountReader.swipeReels(pkg, screen.views()))) { counts.reelsAt(pkg, app, now); return }
+        counts.observe(pkg, app, reader, now)
+        scheduleSettle()
     }
 
     private var countedAt = 0L
 
+    /**
+     * A Reel or post counts once it has stayed on screen a moment (Build 53). When the screen stops
+     * changing no new look comes, so the counter is asked again once that moment has passed.
+     */
+    private val settleNow = Runnable {
+        runCatching {
+            // A fresh look at the screen, so only what is really still there counts (a look skipped at
+            // the end of a scroll left older posts waiting); the look settles what waited long enough.
+            val front = rootInActiveWindow?.packageName?.toString()
+            if (front != null && front != packageName && latest.compareAndSet(null, Pending(front, lastClass[front], emptyList(), false))) {
+                countedAt = 0L
+                checkNow.run()
+            } else Counts.get(this).settle(System.currentTimeMillis())
+            scheduleSettle()
+        }
+    }
+
+    private fun scheduleSettle() {
+        val at = Counts.get(this).nextSettleAt() ?: return
+        worker.removeCallbacks(settleNow)
+        worker.postDelayed(settleNow, (at - System.currentTimeMillis()).coerceIn(50, 5_000))
+    }
+
     /** A scroll event (main thread): one more scroll in an app no reader understands, once a swipe is whole. */
     private fun noteScroll(pkg: String, event: AccessibilityEvent) {
-        val app = InApp.appOf(pkg) ?: return
-        // Only the apps of a profile with "Scrolls a day" (Build 50). Reddit and X count swipes too, as
-        // a floor for their posts; Instagram and YouTube count their Reels one by one instead.
-        if (pkg !in CountLimits.scrollApps(store.current.profiles)) return
-        if (CountReader.counts(app) && Focus.kindFor(pkg) != CountKind.POSTS) return
+        if (InApp.appOf(pkg) == null) return
+        val counts = Counts.get(this)
+        // Reels that can't be told apart are counted by the swipe, each one a Reel (Build 52).
+        // Not in the first second back in Reels: the pager settling on the Reel already there (coming back
+        // from a profile) sends a scroll too, and counted that Reel again.
+        val reels = counts.here?.let { it.pkg == pkg && it.kind == CountKind.REELS && it.section == Counts.SWIPED && System.currentTimeMillis() - it.at > REELS_SETTLE_MS } == true
+        // Only Reddit and X, in a profile with Reels and posts together: their swipes are a floor for
+        // their posts. Other apps' swipes don't count (Build 54): the limit is Reels and posts, not scrolls.
+        val scrolls = pkg in CountLimits.scrollApps(store.current.profiles) && Focus.kindFor(pkg) == CountKind.POSTS
+        if (!reels && !scrolls) return
         val dy = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaY else 0
         val dx = if (android.os.Build.VERSION.SDK_INT >= 28) event.scrollDeltaX else 0
         // -1 means "not known" on API 28+; treat it as no delta.
         val deltaY = if (dy == -1) 0 else dy
         val deltaX = if (dx == -1) 0 else dx
         if (swipes.scrolled(pkg, SystemClock.uptimeMillis(), deltaY, event.fromIndex, deltaX)) {
-            Counts.get(this).swipe(pkg, System.currentTimeMillis())
+            val now = System.currentTimeMillis()
+            if (reels) counts.reel(pkg, now)
+            if (scrolls) counts.swipe(pkg, now)
         }
     }
 
@@ -379,7 +486,7 @@ class GatekeeperAccessibilityService : AccessibilityService() {
                 val closes = Focus.closesApp(pkg, stop.kind)
                 Decision.Block(
                     FOCUS_ID, "limit|$pkg",
-                    BlockReason("Scroll limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
+                    BlockReason("Daily limits", "${stop.limit} $word a day", "$label: all ${stop.limit} $word for today", kind),
                     if (closes) Decision.Action.HOME else Decision.Action.BACK,
                 )
             }
@@ -627,15 +734,18 @@ class GatekeeperAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private const val LIMIT_TICK_MS = 15_000L
         /** Connected and running in this process (the dashboard's permissions card, util/PermissionNudge.kt). */
         @Volatile var connected = false
             private set
         private const val CONTENT_DELAY_MS = 250L
         private const val COUNT_EVERY_MS = 300L
+        private const val REELS_SETTLE_MS = 1_000L
         private const val REPEAT_MS = 2000L
         private const val HOME_DELAY_MS = 300L
         private const val QUIET_REPEAT_MS = 800L
         private const val SYNC_MS = 10 * 60_000L
+        private const val USAGE_SYNC_MS = 2 * 60_000L
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MAX_TEXTS = 40
         /** The "profile" of this phone's quick blocks and scroll limits, in block stats. */

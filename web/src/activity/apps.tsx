@@ -1,8 +1,9 @@
 // Apps on your computers (as the Windows app recorded them), and the two things you can do with
 // one from the dashboard: count it in the background, and block it with a profile.
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useStore } from '../store'
+import { saveError } from '../blocking/useProfileActions'
 import { supabase } from '../supabase'
 import { addKey, todayKey, useDays } from '../data'
 import { DEFAULT_BLOCK_CONFIG, type BackgroundApp, type BackgroundWhen, type BlockSet, type BlockSetConfig } from '../../../shared/model'
@@ -13,6 +14,7 @@ import { Icon } from '../ui/Icon'
 import { Dialog, Field, cx } from '../ui/kit'
 import { MoreMenu } from '../ui/Menu'
 import { useQuickBlocks } from '../blocking/QuickBlocks'
+import { rememberName, seenNames } from './appNames'
 import { quickKind } from '../../../shared/quickBlocks'
 
 export interface ComputerApp { app: string; name: string; seconds: number }
@@ -32,7 +34,9 @@ export function useComputerApps(): { apps: ComputerApp[]; loading: boolean } {
       a.seconds += Number(r.seconds) || 0
       m.set(k, a)
     }
-    return [...m.values()].sort((a, b) => b.seconds - a.seconds)
+    const list = [...m.values()].sort((a, b) => b.seconds - a.seconds)
+    remember(list)
+    return list
   }, [days, deviceMap])
   return { apps, loading }
 }
@@ -51,10 +55,27 @@ export function usePhoneApps(): { apps: ComputerApp[]; loading: boolean } {
       a.seconds += Number(r.seconds) || 0
       m.set(r.app, a)
     }
-    return [...m.values()].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
+    const list = [...m.values()].sort((a, b) => b.seconds - a.seconds || a.name.localeCompare(b.name))
+    remember(list)
+    return list
   }, [days, devices, deviceMap])
   return { apps, loading }
 }
+
+/**
+ * An app's name for a rule that only holds its id (com.instagram.android, code.exe): what a phone
+ * reported for it, else what the Windows app recorded once the app lists were read this session.
+ */
+export function useAppName(): (app: string) => string | undefined {
+  const { devices } = useStore()
+  const phone = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const d of devices) if (d.kind === 'android') for (const a of d.meta?.apps ?? []) m.set(a.pkg.toLowerCase(), a.label)
+    return m
+  }, [devices])
+  return (app: string) => phone.get(app.toLowerCase()) ?? seenNames.get(app.toLowerCase())
+}
+const remember = (apps: ComputerApp[]) => { for (const a of apps) rememberName(a.app, a.name) }
 
 /** Which apps to offer first: the device you're on. */
 export function appKinds(hasPc: boolean, hasPhone: boolean): ('pc' | 'phone')[] {
@@ -65,8 +86,10 @@ export function appKinds(hasPc: boolean, hasPhone: boolean): ('pc' | 'phone')[] 
 }
 
 /** A searchable list of apps to pick from (PC or phone), placed right in the page. */
-export function AppChooser({ onPick, exclude, kinds = ['pc'], height = 380 }: {
+export function AppChooser({ onPick, exclude, kinds = ['pc'], height = 380, lead }: {
   onPick: (a: ComputerApp, kind: 'pc' | 'phone') => void; exclude?: Set<string>; kinds?: ('pc' | 'phone')[]; height?: number
+  /** Something to put at the start of the search line (a page's own picker). */
+  lead?: ReactNode
 }) {
   const [kind, setKind] = useState(kinds[0] ?? 'pc')
   const pc = useComputerApps()
@@ -78,6 +101,7 @@ export function AppChooser({ onPick, exclude, kinds = ['pc'], height = 380 }: {
   return (
     <div className="col gap-8 app-chooser">
       <div className="row gap-8">
+        {lead}
         {kinds.length > 1 && (
           <span className="mini-seg" role="radiogroup">
             {kinds.map((k) => <button key={k} type="button" role="radio" aria-checked={kind === k} className={cx('state', kind === k && 'on')} onClick={() => setKind(k)}>{k === 'phone' ? 'Phone' : 'PC'}</button>)}
@@ -161,7 +185,7 @@ export function BlockItems({ rule, label }: { rule: Rule; label: string }) {
     if (id === 'new') {
       const config: BlockSetConfig = { ...DEFAULT_BLOCK_CONFIG, block: [rule], allow: [] }
       const res = await supabase.from('block_sets').insert({ name: label, config, position: blockSets.length }).select('id').single()
-      if (res.error) { toast(res.error.message); return }
+      if (res.error) { toast(saveError(res.error.message)); return }
       await blockSetsChanged()
       // Straight to its days, hours and daily allowance.
       nav(`/blocking/browser/${(res.data as { id: string }).id}`)
@@ -171,9 +195,9 @@ export function BlockItems({ rule, label }: { rule: Rule; label: string }) {
     const fresh = await supabase.from('block_sets').select('config').eq('id', id).single()
     const cfg = (fresh.data as { config: BlockSetConfig } | null)?.config ?? b.config
     const res = await supabase.from('block_sets').update({ config: { ...cfg, block: [...(cfg.block ?? []), rule] } }).eq('id', id)
-    if (res.error) { toast(res.error.message); return }
+    if (res.error) { toast(saveError(res.error.message)); return }
     await blockSetsChanged()
-    toast(`${label} → ${b.name}`)
+    toast(`Added ${label} to ${b.name}`)
   }
   return (
     <>

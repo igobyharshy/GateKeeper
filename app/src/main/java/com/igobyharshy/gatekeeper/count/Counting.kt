@@ -22,7 +22,7 @@ import org.json.JSONObject
 enum class CountKind(val id: String) {
     /** Full-screen short videos you swipe through: Instagram Reels, YouTube Shorts, Reddit's and X's video feeds. */
     REELS("reels"),
-    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines. */
+    /** Posts in a feed: Instagram's feed, Reddit (home and communities), X's timelines, Facebook's and Threads' feeds. */
     POSTS("posts"),
     /** Any other app (Build 47): one full swipe of the screen (focus/Focus.kt, SwipeCounter). */
     SCROLLS("scrolls");
@@ -35,12 +35,25 @@ enum class CountKind(val id: String) {
  * same while the item is on screen), and whether the keys are the apps' own ids ([exact]) or built
  * from what the screen says. An empty [items] in a feed means nothing could be read.
  */
-data class Sighting(val kind: CountKind, val items: List<String>, val exact: Boolean, val section: String)
+data class Sighting(
+    val kind: CountKind,
+    val items: List<String>,
+    val exact: Boolean,
+    val section: String,
+    /** What the screen says of each item (key to whose it is: r/name, @handle, creator; and its title or caption), as shown. */
+    val about: Map<String, About> = emptyMap(),
+)
+
+/** Whose an item is and its title, as the screen shows them (null when it doesn't: never guessed). */
+data class About(val who: String?, val title: String?)
+
+/** One Reel or post counted (Build 53): sent to the dashboard as a "seen" row. */
+data class Counted(val kind: CountKind, val section: String, val who: String?, val title: String?)
 
 object CountReader {
 
     /** The apps whose Reels or posts are counted. */
-    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X
+    fun counts(app: InApp.App): Boolean = app == InApp.App.INSTAGRAM || app == InApp.App.YOUTUBE || app == InApp.App.REDDIT || app == InApp.App.X || app == InApp.App.FACEBOOK || app == InApp.App.THREADS
 
     /** What counts on this screen of [app]; null where nothing does (messages, a profile, search…). */
     fun read(app: InApp.App, m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (app) {
@@ -48,30 +61,109 @@ object CountReader {
         InApp.App.YOUTUBE -> if (m?.section == "shorts") one(CountKind.REELS, m) else null
         InApp.App.REDDIT -> reddit(m, v)
         InApp.App.X -> x(m, v)
+        // Facebook's reels by their creator and caption; where they can't be read, by the swipe.
+        InApp.App.FACEBOOK -> if (m?.section == "reels") one(CountKind.REELS, m) else facebook(m, v)
+        InApp.App.THREADS -> threads(m, v)
         else -> null
     }
+
+    /** TikTok is nothing but Reels. */
+    private val TIKTOK = setOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill")
+
+    /**
+     * Whether a Reels-style pager is on screen where its Reels can't be told apart one by one, so
+     * each swipe there is one Reel (Build 52, from the screens of Facebook 591, Reddit 2026.50 and
+     * X 12.54 on a Pixel): Facebook's Reels tab, Reddit's full-screen video pager, X's immersive
+     * video, Instagram's Reels header, and all of TikTok.
+     */
+    fun swipeReels(pkg: String, v: List<ViewInfo>): Boolean {
+        if (pkg in TIKTOK) return true
+        val ids = v.mapNotNull { it.id?.lowercase() }
+        return when (InApp.appOf(pkg)) {
+            InApp.App.REDDIT -> ids.any { "fbp_vertical_pager" in it || "fbp_video" in it || "fbp_screen" in it }
+            InApp.App.X -> ids.any { "immersivevideo" in it || it.endsWith("videotab") }
+            InApp.App.INSTAGRAM -> ids.any { "clips_viewer" in it || "clips_video" in it } ||
+                (!InApp.instagramProfile(ids) &&
+                    v.any { i -> i.top < 0.12f && i.words?.trim()?.lowercase()?.let { it == "reels" || it.startsWith("reels,") } == true })
+            else -> pkg in FACEBOOK && facebookReels(v)
+        }
+    }
+
+    private val FACEBOOK = setOf("com.facebook.katana", "com.facebook.lite")
+
+    /**
+     * Facebook hides its view ids: its Reels are the selected "Reels, tab 2 of 6" (or a Video tab on
+     * older layouts), or the full-screen viewer a reel in the feed opens (no tab bar; an "Add a
+     * comment" bar with "View …'s reels" or the player's rewind and fast-forward; Facebook 591).
+     */
+    internal fun facebookReels(v: List<ViewInfo>): Boolean {
+        val words = v.mapNotNull { it.words?.trim()?.lowercase() }
+        if (v.any { i -> i.selected && i.words?.trim()?.lowercase()?.let { w -> w == "reels" || w.startsWith("reels, tab") || w == "video" || w.startsWith("video, tab") } == true }) return true
+        if (words.any { it.contains(", tab ") }) return false
+        return "add a comment" in words &&
+            (words.any { it.startsWith("view ") && it.endsWith("'s reels") } || words.any { it.startsWith("rewind ") } && words.any { it.startsWith("fast forward ") })
+    }
+
+    /** A caption or title on one line, as it is shown. */
+    private fun caption(t: String) = t.replace('\n', ' ').replace(Regex("\\s+"), " ").trim().take(160)
 
     private fun norm(t: String?) = t?.lowercase()?.replace(Regex("\\s+"), " ")?.trim()?.take(40).orEmpty()
 
     /** A full-screen item: its author and caption, once the author can be read. */
-    private fun one(kind: CountKind, m: InApp.Moment): Sighting =
-        Sighting(kind, if (m.who == null) emptyList() else listOf("${norm(m.who)}|${norm(m.item)}"), false, m.section)
+    private fun one(kind: CountKind, m: InApp.Moment): Sighting {
+        if (m.who == null) return Sighting(kind, emptyList(), false, m.section)
+        val key = "${norm(m.who)}|${norm(m.item)}"
+        return Sighting(kind, listOf(key), false, m.section, mapOf(key to About(m.who, m.item)))
+    }
 
     // Instagram -----------------------------------------------------------------------------------
 
     private fun instagram(m: InApp.Moment?, v: List<ViewInfo>): Sighting? = when (m?.section) {
         "reels" -> one(CountKind.REELS, m)
         "home" -> {
-            // Each post's author line (row_feed_photo_profile_name), with the caption below it when it's on screen.
+            // Each post's author line (row_feed_photo_profile_name), told apart by its header ("name posted
+            // a carousel December 6", Instagram on a Pixel 9a, Build 54), else by the caption below it when it has an id.
             val authors = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_photo_profile_name" in it || ("profile_name" in it && "tray" !in it) } == true }
+            val headers = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "row_feed_profile_header" in it } == true }
             val captions = v.filter { i -> i.words != null && i.id?.lowercase()?.let { "comment_textview" in it || "caption" in it } == true }
-            val items = authors.sortedBy { it.top }.map { a ->
+            val about = LinkedHashMap<String, About>()
+            authors.sortedBy { it.top }.forEach { a ->
+                val head = headers.filter { kotlin.math.abs(it.top - a.top) < 0.04f }.minByOrNull { kotlin.math.abs(it.top - a.top) }?.words
                 val cap = captions.filter { it.top > a.top && it.top < a.top + 0.75f }.minByOrNull { it.top }
-                "${norm(a.words)}|${norm(cap?.words)}"
+                about.putIfAbsent("${norm(a.words)}|${norm(head ?: cap?.words)}", About(a.words?.trim(), cap?.words?.let(::caption)))
             }
-            Sighting(CountKind.POSTS, items.distinct(), false, "home")
+            Sighting(CountKind.POSTS, about.keys.toList(), false, "home", about)
         }
         else -> null
+    }
+
+    // Facebook and Threads (Build 54) --------------------------------------------------------------
+
+    /** Where a feed's posts never count: what's in them isn't a feed you scroll. */
+    private val NOT_A_FEED = setOf("messages", "notifications", "search", "marketplace", "reels")
+
+    /** Each post by its author and the start of its text; a post whose text isn't on screen yet waits for it (CountBook.same). */
+    private fun posts(section: String, list: List<Pair<String, String?>>): Sighting {
+        val about = LinkedHashMap<String, About>()
+        list.forEach { (who, text) -> about.putIfAbsent("${norm(who)}|${norm(text)}", About(who, text)) }
+        return Sighting(CountKind.POSTS, about.keys.toList(), false, section, about)
+    }
+
+    private fun facebook(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.facebookPosts(v)
+        // Not a feed at all (a profile's About, settings): nothing to count, and no miss either.
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
+    }
+
+    private fun threads(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
+        val section = m?.section ?: "other"
+        if (section in NOT_A_FEED) return null
+        val list = InApp.threadsPosts(v)
+        if (list.isEmpty() && section != "home") return null
+        return posts(section, list.map { it.who to it.text })
     }
 
     // Reddit --------------------------------------------------------------------------------------
@@ -80,24 +172,41 @@ object CountReader {
     private val REDDIT_ID = Regex("(?:^|_)(t3_[a-z0-9]{3,12})$")
     private val COMMUNITY = Regex("^r/[A-Za-z0-9_-]{2,30}$")
 
+    /** A Reddit post by its title, the same in the feed and on its own page. */
+    private fun titleKey(t: String) = "t|${norm(t)}"
+
     /** A post title's tag in Reddit's newer feeds (no id in it). */
     internal fun redditTitleTag(id: String): Boolean =
         id.endsWith("post_title") || "post_unit_title_thumbnail_title" in id || id.startsWith("feed_post_title")
 
     private fun reddit(m: InApp.Moment?, v: List<ViewInfo>): Sighting? {
         val section = m?.section ?: "other"
-        if (section in setOf("messages", "notifications", "answers")) return null
+        if (section in setOf("messages", "notifications", "answers", "search")) return null
+        // Reddit 2026.50: the feed describes each post ("From GTA, Posted 5 hours ago, <title>…"); ads don't count.
+        val units = InApp.redditPosts(v).filter { !it.ad }.mapNotNull { p -> p.title?.let { it to p.community } }
+        if (units.isNotEmpty()) {
+            val about = LinkedHashMap<String, About>()
+            units.forEach { (t, c) -> about.putIfAbsent(titleKey(t), About(c, t)) }
+            return Sighting(CountKind.POSTS, about.keys.toList(), false, section, about)
+        }
+        // A post opened (its page, or the full-screen viewer): one post, the same one the feed counted
+        // when it did (by its title), so opening a post you scrolled past counts it once.
+        if (section == "post") {
+            // In the full-screen viewer a video is a Reel ("content_video_view" says "Video…"); a picture or text is a post.
+            val media = v.firstOrNull { it.id == "content_video_view" }?.desc?.trim()?.lowercase()
+            val kind = if (media != null && !media.startsWith("image") && !media.startsWith("gallery") && !media.startsWith("text")) CountKind.REELS else CountKind.POSTS
+            val t = m?.item ?: return Sighting(kind, emptyList(), false, section)
+            return Sighting(kind, listOf(titleKey(t)), false, section, mapOf(titleKey(t) to About(m.who, t)))
+        }
         val ids = v.mapNotNull { it.id?.lowercase() }
         val video = ids.any { "full_bleed" in it }
         val kind = if (video) CountKind.REELS else CountKind.POSTS
         val posts = v.filter { it.id != null }.sortedBy { it.top }.mapNotNull { i -> REDDIT_ID.find(i.id!!.lowercase())?.groupValues?.get(1) }.distinct()
         if (posts.isNotEmpty()) return Sighting(kind, posts, true, if (video) "video" else section)
-        // A post you opened is counted from the feed it came from; on its own page nothing counts.
-        if (section == "post") return null
         // Reddit 2026.50's post units tag the title without the post's id ("post_title",
         // "post_unit_title_thumbnail_title"): the title itself tells posts apart (Build 49).
         val titles = v.filter { i -> i.words != null && i.id?.lowercase()?.let(::redditTitleTag) == true }
-            .sortedBy { it.top }.map { "t|${norm(it.words)}" }.distinct()
+            .sortedBy { it.top }.map { titleKey(it.words!!) }.distinct()
         if (titles.isNotEmpty()) return Sighting(kind, titles, false, if (video) "video" else section)
         val feed = video || "feed_lazy_column" in ids || section == "home" || section == "community"
         if (!feed) return null
@@ -122,19 +231,20 @@ object CountReader {
         if (section in setOf("messages", "notifications", "grok", "post")) return null
         if (section == "video") return m?.let { one(CountKind.REELS, it) }
         val handles = v.filter { it.text?.trim()?.let(HANDLE::matches) == true }.sortedBy { it.top }
+        val about = HashMap<String, About>()
         val items = handles.mapIndexedNotNull { i, h ->
             val next = handles.getOrNull(i + 1)?.top
             val inPost = v.filter { it.top >= h.top - 0.02f && it.top < minOf(next ?: 2f, h.top + 0.35f) }
             val text = inPost.mapNotNull { it.text?.trim() }.filter { it.length >= 8 && !CHROME.matches(it) && !HANDLE.matches(it) }.maxByOrNull { it.length }
             when {
-                text != null -> "${norm(h.text)}|${norm(text)}"
+                text != null -> "${norm(h.text)}|${norm(text)}".also { about[it] = About(h.text?.trim(), caption(text)) }
                 // A post with no words (a photo): by its time, once the next post shows it's whole on screen.
-                next != null -> inPost.mapNotNull { it.text?.trim() }.firstOrNull { TIME.matches(it) }?.let { "${norm(h.text)}|${norm(it)}" }
+                next != null -> inPost.mapNotNull { it.text?.trim() }.firstOrNull { TIME.matches(it) }?.let { "${norm(h.text)}|${norm(it)}".also { k -> about[k] = About(h.text?.trim(), null) } }
                 // The last one on screen with its words still below the edge: counted when they show.
                 else -> null
             }
         }
-        return Sighting(CountKind.POSTS, items.distinct(), false, section)
+        return Sighting(CountKind.POSTS, items.distinct(), false, section, about)
     }
 }
 
@@ -158,7 +268,7 @@ class CountBook(
     fun rollTo(today: String, newSalt: Long) {
         if (today == day) return
         day = today; salt = newSalt
-        counts.clear(); seen.clear(); misses.clear(); hits.clear(); recent.clear()
+        counts.clear(); seen.clear(); misses.clear(); hits.clear(); recent.clear(); pending.clear(); pendingOf = null
     }
 
     fun count(pkg: String, kind: CountKind): Int = counts["$pkg|${kind.id}"] ?: 0
@@ -182,25 +292,88 @@ class CountBook(
         return n
     }
 
-    /** Counts what's new on screen. Returns how many items were new. */
-    fun observe(pkg: String, s: Sighting): Int {
-        if (s.items.isEmpty()) { misses[pkg] = (misses[pkg] ?: 0) + 1; return 0 }
+    /** One more Reel in [pkg], counted by the swipe (Facebook, TikTok). Returns the new count. */
+    fun reel(pkg: String): Int {
+        val k = "$pkg|${CountKind.REELS.id}"
+        val n = (counts[k] ?: 0) + 1
+        counts[k] = n
+        return n
+    }
+
+    /** Items on screen not counted yet: key to (first seen, what it was). Only the app in front's. */
+    private val pending = LinkedHashMap<String, Pair<Long, Pair<String, Sighting>>>()
+    private var pendingOf: String? = null
+
+    /**
+     * Counts what has stayed on screen [DWELL_MS] (Build 53): a Reel or post counts once it has been on
+     * screen a moment, so speeding past a feed counts only what you stopped on. Returns what counted now.
+     */
+    fun observe(pkg: String, s: Sighting, now: Long): List<Counted> {
+        if (s.items.isEmpty()) { misses[pkg] = (misses[pkg] ?: 0) + 1; settleOthers(pkg, s.kind); return emptyList() }
         hits[pkg] = (hits[pkg] ?: 0) + 1
         val k = "$pkg|${s.kind.id}"
+        if (pendingOf != k) { pending.clear(); pendingOf = k }
         val set = seen.getOrPut(k) { LinkedHashSet() }
         val last = recent.getOrPut(k) { ArrayDeque() }
-        var added = 0
+        val before = HashMap(pending)
+        pending.clear()
         for (item in s.items) {
             val h = hash(item)
             if (h in set) continue
             if (!s.exact && sameAsRecent(item, last)) { set += h; remember(last, item); continue }
-            set += h
-            remember(last, item)
-            added++
-            if (set.size > MAX_SEEN) set.remove(set.first())
+            // Still on screen since it was first seen; one read again with more of its words keeps its time.
+            val first = before[item]?.first
+                ?: if (!s.exact) before.entries.firstOrNull { (o, _) -> same(o, item) }?.value?.first else null
+            pending[item] = (first ?: now) to (item to s)
         }
-        if (added > 0) counts[k] = (counts[k] ?: 0) + added
-        return added
+        return settle(now)
+    }
+
+    private fun settleOthers(pkg: String, kind: CountKind) { if (pendingOf != "$pkg|${kind.id}") pending.clear() }
+
+    /**
+     * Counts what is still on screen after [DWELL_MS]: nothing changed on screen since the last look
+     * (no new look came), so what it showed is still there. The service calls it a moment after a look.
+     */
+    fun settle(now: Long): List<Counted> {
+        val k = pendingOf ?: return emptyList()
+        val set = seen.getOrPut(k) { LinkedHashSet() }
+        val last = recent.getOrPut(k) { ArrayDeque() }
+        val out = ArrayList<Counted>()
+        val it = pending.entries.iterator()
+        while (it.hasNext()) {
+            val (item, v) = it.next()
+            val (first, what) = v
+            if (now - first < DWELL_MS) continue
+            it.remove()
+            val s = what.second
+            val h = hash(item)
+            if (h in set) continue
+            set += h
+            if (!s.exact && sameAsRecent(item, last)) { remember(last, item); continue }
+            remember(last, item)
+            if (set.size > MAX_SEEN) set.remove(set.first())
+            counts[k] = (counts[k] ?: 0) + 1
+            val a = s.about[item]
+            out += Counted(s.kind, s.section, a?.who, a?.title)
+        }
+        return out
+    }
+
+    /** When the next [settle] can count something, or null when nothing waits. */
+    fun nextSettle(): Long? = pending.values.minOfOrNull { it.first }?.plus(DWELL_MS)
+
+    /** The app whose items wait to count. */
+    fun pendingPkg(): String? = pendingOf?.substringBeforeLast('|')
+
+    /** The app left the screen: what hadn't stayed long enough doesn't count. */
+    fun leave() { pending.clear(); pendingOf = null }
+
+    /** Two keys for one item: the same author, the words of one the start of the other's (or not read yet). */
+    private fun same(a: String, b: String): Boolean {
+        if (a.substringBefore('|') != b.substringBefore('|')) return false
+        val ta = a.substringAfter('|', ""); val tb = b.substringAfter('|', "")
+        return ta.isEmpty() || tb.isEmpty() || ta.startsWith(tb) || tb.startsWith(ta)
     }
 
     /**
@@ -244,6 +417,12 @@ class CountBook(
         const val MAX_SEEN = 3_000
         const val RECENT = 12
         const val MISSES_BEFORE_UNAVAILABLE = 40
+        /**
+         * How long a Reel or post stays on screen before it counts. 1.5 s: long enough to look at it
+         * (reading a title takes about a second), short enough that a Reel you swipe away after a
+         * glance still counts; a fast scroll passes each post in well under a second.
+         */
+        const val DWELL_MS = 1_500L
 
         fun fromJson(json: String?, today: String, newSalt: Long): CountBook {
             val o = json?.let { runCatching { JSONObject(it) }.getOrNull() }
@@ -284,14 +463,14 @@ object CountLimits {
             val c = p.conditions.filterIsInstance<Condition.Scrolled>().firstOrNull() ?: continue
             if (dayOfWeek !in c.days) continue
             if (p.conditions.filterIsInstance<Condition.Time>().any { t -> dayOfWeek !in t.days || t.ranges.none { inRange(it, minuteOfDay) } }) continue
-            val n = when (kind) { CountKind.REELS -> c.reels; CountKind.POSTS -> c.posts; CountKind.SCROLLS -> c.scrolls }
+            val n = when (kind) { CountKind.REELS -> c.reelsLimit; CountKind.POSTS -> c.postsLimit; CountKind.SCROLLS -> c.scrolls }
             if (n <= 0) continue
             if (best == null || n < best.count) best = Limit(n, c.counter)
         }
         return best
     }
 
-    /** The lowest "Scrolls a day" that applies to [pkg] now, and the apps it counts together (its profile's). */
+    /** The lowest "Reels and posts together" that applies to [pkg] now, and the apps it counts together (its profile's). */
     data class ScrollLimit(val count: Int, val counter: Boolean, val apps: Set<String>)
 
     fun scrollLimitFor(profiles: List<Profile>, pkg: String, dayOfWeek: Int, minuteOfDay: Int, now: Long): ScrollLimit? {
@@ -308,7 +487,7 @@ object CountLimits {
         return best
     }
 
-    /** Apps whose swipes are counted: the apps of every profile with "Scrolls a day". */
+    /** Apps whose swipes are counted (Reddit's and X's floor for posts): the apps of every profile with Reels and posts together. */
     fun scrollApps(profiles: List<Profile>): Set<String> = profiles.filter { p -> p.conditions.any { it is Condition.Scrolled && it.scrolls > 0 } }
         .flatMap { p -> p.items.filterIsInstance<Item.Apps>().flatMap { it.packages } }.toSet()
 
@@ -324,7 +503,7 @@ object CountLimits {
     /** The word for [kind] in [app]: YouTube calls them Shorts. */
     fun word(kind: CountKind, app: InApp.App?): String = when {
         kind == CountKind.POSTS -> "posts"
-        kind == CountKind.SCROLLS -> "scrolls"
+        kind == CountKind.SCROLLS -> "Reels and posts"
         app == InApp.App.YOUTUBE -> "Shorts"
         else -> "Reels"
     }
@@ -341,7 +520,7 @@ object CountLimits {
 
     /** For TalkBack: "12 of 30 Reels today". */
     fun spoken(kind: CountKind, app: InApp.App?, count: Int, limit: Int?, unavailable: Boolean): String = when {
-        unavailable -> "${word(kind, app)} can't be counted in this version of the app"
+        unavailable -> "${word(kind, app)} can’t be counted in this version of the app"
         limit != null -> "$count of $limit ${word(kind, app)} today"
         else -> "$count ${word(kind, app)} today"
     }

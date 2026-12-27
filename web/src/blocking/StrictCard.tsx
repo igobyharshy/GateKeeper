@@ -7,7 +7,7 @@ import { cx } from '../ui/kit'
 import type { StrictWords } from './strictWords'
 
 export interface StrictDevice {
-  /** "This phone", "Computers and browsers", or a phone's own name. */
+  /** "This phone", "This computer", or the device's own name. */
   name: string
   kind: 'phone' | 'pc'
   words: StrictWords
@@ -33,13 +33,13 @@ export function StrictCard({ devices, onOpen }: { devices: StrictDevice[]; onOpe
         {!anyOn && <span className="sc3-line">Keeps your blocks in place when it counts. You choose how to unlock.</span>}
         <span className="sc3-devs">
           {shown.map((d) => (
-            <span key={d.name} className={cx('sc3-dev', d.words.state)}>
+            <span key={`${d.kind}:${d.name}`} className={cx('sc3-dev', d.words.state)}>
               <Icon name={d.kind} size={20} className="sc3-kind" />
               <span className="sc3-name">{d.name}</span>
               <span className="sc3-state">{d.words.state !== 'off' && d.words.state !== 'unknown' && <Icon name={d.words.icon} size={16} />}{d.words.word}</span>
             </span>
           ))}
-          {more > 0 && <span className="sc3-more">{more} more {more === 1 ? 'phone' : 'phones'}</span>}
+          {more > 0 && <span className="sc3-more">{more} more {more === 1 ? 'device' : 'devices'}</span>}
         </span>
       </button>
     </section>

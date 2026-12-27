@@ -25,6 +25,10 @@ import com.igobyharshy.gatekeeper.engine.InAppLog
 import com.igobyharshy.gatekeeper.catalog.Catalog
 import com.igobyharshy.gatekeeper.engine.CallLog
 import com.igobyharshy.gatekeeper.engine.MediaLog
+import com.igobyharshy.gatekeeper.engine.MediaMerge
+import com.igobyharshy.gatekeeper.count.CountKind
+import com.igobyharshy.gatekeeper.count.SeenLog
+import com.igobyharshy.gatekeeper.count.SeenMark
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
@@ -59,7 +63,7 @@ object UsageSync {
 
     private const val WEEK = 7L * 24 * 3600_000
     /** Bump to recount the last week with new rules. */
-    private const val ALGO = 2
+    private const val ALGO = 4
     private val mutex = Mutex()
 
     // UsageEvents.Event types (as numbers: several constants are newer than minSdk).
@@ -76,11 +80,25 @@ object UsageSync {
     private const val OVERLAY_MS = 20_000L
     private const val MIN_MS = 2_000L
 
+    /** One usage event: its type, app, time, and the app's screen (Android's activity class) it's about. */
+    data class Event(val type: Int, val pkg: String, val t: Long, val screen: String = "")
+
+    /** Pure, for events without screens (tests, older callers). */
+    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, counts: (String) -> Boolean): Sessions =
+        sessionsOf(events.map { (type, pkg, t) -> Event(type, pkg, t) }, now, counts)
+
     /**
-     * Pure: events (type, pkg, time) in order -> sessions. [counts] says whether a package is a
-     * real app (has a launcher icon and isn't the home screen).
+     * Pure: events in order -> sessions. [counts] says whether a package is a real app (has a
+     * launcher icon and isn't the home screen).
+     *
+     * An app is in front while any of its screens is (Build 52). Opening a new screen inside an app
+     * (a story, comments, a profile, the app's own start-up screen) resumes the new screen before
+     * Android says the old one stopped, so a "stopped" for a screen that's no longer in front never
+     * ends the app's session. Only a pause takes a screen out of the front (Android always pauses a
+     * screen before stopping it): the late "stopped" may even be for an older copy of the screen
+     * now in front (Reddit opens MainActivity again on sign-in).
      */
-    fun sessions(events: List<Triple<Int, String, Long>>, now: Long, counts: (String) -> Boolean): Sessions {
+    fun sessionsOf(events: List<Event>, now: Long, counts: (String) -> Boolean): Sessions {
         val raw = mutableListOf<AppSession>()
         var interactive = true
         var locked = false
@@ -88,13 +106,17 @@ object UsageSync {
         var cur: String? = null
         var start = 0L
         var pausedAt = -1L
+        /** The current app's screens in front now, and how many copies of each. */
+        val inFront = HashMap<String, Int>()
         fun close(at: Long) {
             val p = cur ?: return
             if (at > start) raw += AppSession(p, start, at)
             cur = null
             pausedAt = -1
+            inFront.clear()
         }
-        for ((type, pkg, t) in events) {
+        for (ev in events) {
+            val (type, pkg, t, screen) = ev
             // A pause with no resume of the same app within 2 s ends it.
             if (cur != null && pausedAt >= 0 && t - pausedAt > 2000) close(pausedAt)
             when (type) {
@@ -105,8 +127,14 @@ object UsageSync {
                         cur = pkg
                         start = t
                     }
+                    inFront[screen] = (inFront[screen] ?: 0) + 1
                 }
-                PAUSED, STOPPED -> if (cur == pkg && pausedAt < 0) pausedAt = t
+                PAUSED -> if (cur == pkg && pausedAt < 0) {
+                    val n = (inFront[screen] ?: 0) - 1
+                    if (n > 0) inFront[screen] = n else inFront.remove(screen)
+                    if (inFront.isEmpty()) pausedAt = t
+                }
+                // STOPPED never ends a session: the next app's resume or the screen going off does.
                 SCREEN_OFF, SHUTDOWN -> { close(if (pausedAt >= 0) pausedAt else t); interactive = false; boundary = t }
                 KEYGUARD_SHOWN -> { close(if (pausedAt >= 0) pausedAt else t); locked = true; boundary = t }
                 SCREEN_ON -> interactive = true
@@ -118,6 +146,18 @@ object UsageSync {
         val all = clean(raw + listOfNotNull(open), counts)
         val stillOpen = open != null && all.lastOrNull()?.end == now
         return Sessions(if (stillOpen) all.dropLast(1) else all, if (stillOpen) all.last() else null, boundary)
+    }
+
+    /** Android's usage events from [from] to [to], with each one's screen. */
+    fun events(usm: UsageStatsManager, from: Long, to: Long): List<Event> {
+        val raw = mutableListOf<Event>()
+        val ev = usm.queryEvents(from, to)
+        val e = UsageEvents.Event()
+        while (ev.hasNextEvent()) {
+            ev.getNextEvent(e)
+            raw += Event(e.eventType, e.packageName ?: "", e.timeStamp, e.className ?: "")
+        }
+        return raw
     }
 
     /** Merges pop-ups into the app underneath, drops non-apps and flashes, joins touching pieces. */
@@ -154,23 +194,18 @@ object UsageSync {
         mutex.withLock {
             val store = CloudStore(context)
             val s = store.session ?: return@withLock null
-            // The web app refreshes tokens; if this one is stale, wait for it.
-            if (!s.fresh()) return@withLock null
+            // The web app refreshes tokens. A stale one still sends, with this phone's device key
+            // (Build 54), so usage reaches the dashboard while the app is closed.
+            val key = store.deviceKey
+            if (!s.fresh() && key == null) return@withLock null
             try {
-                register(context, store, s)
+                if (s.fresh()) register(context, store, s)
                 val now = System.currentTimeMillis()
                 // New rules: recount the whole week Android still remembers.
                 val from = if (store.algo < ALGO) now - WEEK else maxOf(store.syncFrom, now - WEEK)
                 val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-                val raw = mutableListOf<Triple<Int, String, Long>>()
-                val ev = usm.queryEvents(from, now)
-                val e = UsageEvents.Event()
-                while (ev.hasNextEvent()) {
-                    ev.getNextEvent(e)
-                    raw += Triple(e.eventType, e.packageName ?: "", e.timeStamp)
-                }
                 val counts = appFilter(context)
-                val found = sessions(raw, now, counts)
+                val found = sessionsOf(events(usm, from, now), now, counts)
                 val all = found.done + listOfNotNull(found.open)
                 val pm = context.packageManager
                 val labels = HashMap<String, String>()
@@ -184,13 +219,17 @@ object UsageSync {
                 // session keeps the session's own id.
                 val inApp = if (store.trackInApps) InAppLog.get(context).marks() else emptyList()
                 val pageMarks = PageLog.get(context).marks().map { m -> AppMark(m.pkg, m.t, "page", m.channel, m.title, m.domain, m.url) }
-                val pieces = all.flatMap { a ->
+                val frontPieces = all.flatMap { a ->
                     when {
                         Catalog.isKnownBrowser(a.pkg) || pageMarks.any { it.pkg == a.pkg } -> InAppLog.pieces(a.pkg, a.start, a.end, pageMarks, carryMs = 6 * 3_600_000L)
                         inApp.isNotEmpty() && InApp.appOf(a.pkg) != null -> InAppLog.pieces(a.pkg, a.start, a.end, inApp)
                         else -> listOf(AppPiece(a.pkg, a.start, a.end, null))
                     }
                 }
+                // What played (Build 53): a music app in front is the song it plays, and a song is
+                // "background" only while its app wasn't in front, so every minute counts once.
+                val mediaAll = if (store.trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
+                val (pieces, media) = MediaMerge.merge(frontPieces, mediaAll) { pkg -> InApp.appOf(pkg).let { it != null && it != InApp.App.OTHER && it != InApp.App.CHAT } }
                 val rowsAll = pieces.map { a ->
                     val page = a.mark?.section == "page"
                     buildJsonObject {
@@ -206,6 +245,7 @@ object UsageSync {
                         put("title", a.mark?.item)
                         put("yt_channel", a.mark?.who)
                         put("started_at", Instant.ofEpochMilli(a.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((a.end - a.start) / 1000).coerceIn(0, 86400))
                     }
                 }
@@ -225,16 +265,15 @@ object UsageSync {
                         put("title", if (c.phone) "Phone call" else "Call")
                         put("yt_channel", null as String?)
                         put("started_at", Instant.ofEpochMilli(c.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((c.end - c.start) / 1000).coerceIn(0, 86400))
                     }
                 }
                 // What played in the background: a browser's under its site (the title is the song or video).
-                val media = if (CloudStore(context).trackMedia) MediaLog.get(context).spans(now).filter { it.end >= from } else emptyList()
                 val pages = PageLog.get(context)
                 val mediaRows = media.map { span ->
                     // A browser's player that named no site: the site the browser showed when it began.
                     val m = if (span.domain == null && Catalog.isKnownBrowser(span.pkg)) span.copy(domain = pages.siteAt(span.pkg, span.start)) else span
-                    val yt = m.domain == "youtube.com" || m.pkg.contains("youtube")
                     buildJsonObject {
                         put("id", UUID.nameUUIDFromBytes("${store.deviceId}|media|${m.pkg}|${m.start}".toByteArray()).toString())
                         put("user_id", s.user.id)
@@ -244,10 +283,33 @@ object UsageSync {
                         put("app_name", label(m.pkg))
                         put("domain", m.domain)
                         put("url", null as String?)
-                        put("title", listOfNotNull(m.title, m.artist?.takeIf { !yt }).joinToString(" · ").ifEmpty { "Playing" })
-                        put("yt_channel", m.artist?.takeIf { yt })
+                        // The song or video, and whose it is (Build 53: the artist in its own field, as in front).
+                        put("title", m.title ?: m.artist ?: "Playing")
+                        put("yt_channel", m.artist?.takeIf { m.title != null })
                         put("started_at", Instant.ofEpochMilli(m.start).toString())
+                        put("seen", null as String?)
                         put("duration_s", ((m.end - m.start) / 1000).coerceIn(0, 86400))
+                    }
+                }
+                // Each Reel and post counted (Build 53): a zero-length row with `seen`, whose it was and its title,
+                // so the dashboard totals them by day, app, part and community. Time comes from the rows above only.
+                val seen = if (store.trackInApps) SeenLog.get(context).marks().filter { it.t >= from } else emptyList()
+                val seenIdList = seenIds(store.deviceId, seen)
+                val seenRows = seen.mapIndexed { i, m ->
+                    buildJsonObject {
+                        put("id", seenIdList[i])
+                        put("user_id", s.user.id)
+                        put("device_id", store.deviceId)
+                        put("source", "app")
+                        put("app", m.pkg)
+                        put("app_name", label(m.pkg))
+                        put("domain", null as String?)
+                        put("url", "app:${m.section}")
+                        put("title", m.title)
+                        put("yt_channel", m.who)
+                        put("started_at", Instant.ofEpochMilli(m.t).toString())
+                        put("seen", if (m.kind == CountKind.REELS) "reel" else "post")
+                        put("duration_s", 0)
                     }
                 }
                 // Calls counted wrongly by Build 31's first APK (voice typing): gone.
@@ -255,15 +317,29 @@ object UsageSync {
                 // This phone's rows from `from` on are replaced by what was just counted. App time comes from
                 // Android's own history, so it's recounted whole; pages, calls and media only exist in this
                 // install's logs, so an earlier install's rows (a reinstall keeps the same device) stay.
-                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
-                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(maxOf(from, store.logsSince))}")
-                (rowsAll + callRows + mediaRows).chunked(300).forEach { batch ->
-                    val rows = JsonArray(batch)
-                    try {
-                        Rest.upsert(s.access_token, "usage_events", rows.toString())
-                    } catch (x: RestError) {
-                        if (x.status == 409) store.registered = false // removed on the web
-                        throw x
+                // Each id once: two rows with one id fail the whole upload (Build 53's reels and posts did).
+                val upload = distinctById(rowsAll + callRows + mediaRows + seenRows)
+                val logsFrom = maxOf(from, store.logsSince)
+                // With the device key: replaced in one step on the server, so a failure leaves the rows as they were.
+                val pushed = key != null && runCatching { push(store.deviceId, key, from, logsFrom, upload) }.getOrElse { x ->
+                    // A key the server no longer knows: a new one comes with the next profile sync.
+                    if (x is RestError && "device key" in (x.message ?: "")) store.deviceKey = null
+                    // An older database without the function: send with the sign-in below.
+                    if (x is RestError && (x.status == 404 || "PGRST202" in (x.message ?: ""))) false
+                    else if (!s.fresh()) throw x else false
+                }
+                if (!pushed) {
+                    if (!s.fresh()) return@withLock null
+                    Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
+                    Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(logsFrom)}")
+                    upload.chunked(300).forEach { batch ->
+                        val rows = JsonArray(batch)
+                        try {
+                            Rest.upsert(s.access_token, "usage_events", rows.toString())
+                        } catch (x: RestError) {
+                            if (x.status == 409) store.registered = false // removed on the web
+                            throw x
+                        }
                     }
                 }
                 // Next time, start at the last screen-off: nothing before it can change any more.
@@ -273,7 +349,7 @@ object UsageSync {
                 store.lastSyncAt = now
                 store.lastError = null
                 lastCounts = mapOf("at" to now.toString(), "apps" to all.size.toString(), "pages" to pieces.count { it.mark?.section == "page" }.toString(),
-                    "calls" to calls.size.toString(), "media" to media.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
+                    "calls" to calls.size.toString(), "media" to media.size.toString(), "seen" to seen.size.toString(), "marks" to PageLog.get(context).marks().size.toString(), "inAppPieces" to pieces.count { it.mark != null }.toString(), "error" to "")
                 all.size + calls.size + media.size
             } catch (x: Exception) {
                 lastCounts = lastCounts + ("error" to (x.message ?: x.toString()).take(200))
@@ -281,6 +357,46 @@ object UsageSync {
                 null
             }
         }
+    }
+
+    /**
+     * Each Reel or post's row id: the phone, the app, the moment and what it was. Two counted in the
+     * same look with nothing to tell them apart (no creator or title on screen) are both real, so
+     * the second gets its own id (`#1`, `#2`…); the first keeps the id it always had.
+     */
+    internal fun seenIds(deviceId: String, marks: List<SeenMark>): List<String> {
+        val times = HashMap<String, Int>()
+        return marks.map { m ->
+            val base = "$deviceId|seen|${m.pkg}|${m.t}|${m.kind.id}|${m.who}|${m.title}"
+            val n = times.merge(base, 1, Int::plus)!! - 1
+            UUID.nameUUIDFromBytes((if (n == 0) base else "$base#$n").toByteArray()).toString()
+        }
+    }
+
+    /** One row per id, in order; of two with the same id (the same app at the same moment) the longer stays. */
+    internal fun distinctById(rows: List<JsonObject>): List<JsonObject> {
+        val at = LinkedHashMap<String, JsonObject>()
+        for (r in rows) {
+            val id = (r["id"] as? JsonPrimitive)?.content ?: continue
+            val had = at[id]
+            if (had == null || dur(r) > dur(had)) at[id] = r
+        }
+        return at.values.toList()
+    }
+
+    private fun dur(r: JsonObject) = (r["duration_s"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+
+    /** Replaces this phone's rows from [from] (app time) and [logsFrom] (pages, calls, media) in one step. */
+    private fun push(deviceId: String, key: String, from: Long, logsFrom: Long, rows: List<JsonObject>): Boolean {
+        val body = buildJsonObject {
+            put("p_device", deviceId)
+            put("p_key", key)
+            put("p_from", Instant.ofEpochMilli(from).toString())
+            put("p_logs_from", Instant.ofEpochMilli(logsFrom).toString())
+            put("p_rows", JsonArray(rows))
+        }
+        Rest.anon("/rest/v1/rpc/device_usage_push", body.toString())
+        return true
     }
 
     internal fun register(context: Context, store: CloudStore, s: CloudSession) {
@@ -350,7 +466,7 @@ object UsageSync {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "Build"
 
     /** Real apps: they have a home-screen icon and aren't the home screen itself. */
-    private fun appFilter(context: Context): (String) -> Boolean {
+    internal fun appFilter(context: Context): (String) -> Boolean {
         val pm = context.packageManager
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         val launchers = pm.queryIntentActivities(home, PackageManager.MATCH_DEFAULT_ONLY).map { it.activityInfo.packageName }.toSet()

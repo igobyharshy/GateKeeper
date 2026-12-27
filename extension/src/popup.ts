@@ -43,7 +43,7 @@ function signedOut(web: string, error = '') {
         <div class="error small" role="alert">${esc(error)}</div>
         <button class="btn filled big block state" id="go">Sign in</button>
       </form>
-      <a class="btn text block state" href="${web}/" target="_blank">Create an account</a>
+      <a class="btn text block state" href="${web}/" target="_blank">Create account</a>
     </div>`
   const f = document.getElementById('f') as HTMLFormElement
   f.onsubmit = async (e) => {
@@ -53,7 +53,7 @@ function signedOut(web: string, error = '') {
     go.textContent = 'Signing in…'
     const data = new FormData(f)
     const r = await send({ t: 'signIn', email: String(data.get('email')).trim(), password: String(data.get('password')) })
-    if (r?.error) signedOut(web, r.error === 'Invalid login credentials' ? 'Wrong email or password.' : r.error)
+    if (r?.error) signedOut(web, r.error === 'Invalid login credentials' ? 'That email and password don’t match.' : r.error)
     else render(true)
   }
 }
@@ -250,9 +250,9 @@ async function blocking(st: any, box: HTMLElement) {
             chrome.storage.local.set({ [OPEN_KEY]: open })
           }
           const name = sets.find((x) => x.id === open)?.name ?? 'the profile'
-          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won't block it.`
+          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won’t block it.`
         } else {
-          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can't change. Unlock it on the dashboard first." : `!Couldn't save: ${r?.error ?? 'no connection'}`
+          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can’t change. Unlock it on the dashboard first." : `!Couldn’t save: ${r?.error ?? 'no connection'}`
         }
         draw()
       }
@@ -264,7 +264,7 @@ async function blocking(st: any, box: HTMLElement) {
 }
 
 // ---- Quick Strict ------------------------------------------------------------------------------
-// Lock Strict Mode on every computer and browser for a while, as on the block page and the dashboard.
+// Lock this computer's Strict Mode for a while (this browser's, when it isn't on one), as on the block page and the dashboard.
 // The chevron opens the lengths in place under the button; picking one locks for that long.
 
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
@@ -285,7 +285,7 @@ function quickHtml(st: any): string {
       <div class="qs-lens lens" id="qs-lens" role="group" aria-label="Lock for" hidden>
         ${QUICK_LENGTHS.map((x) => `<button type="button" class="state${x === m ? ' sel' : ''}" data-m="${x}">${lengthWords(x)}</button>`).join('')}
       </div>
-      <p class="small muted qs-line" id="qs-line">Locks every computer and browser right away. Nothing ends it early.</p>
+      <p class="small muted qs-line" id="qs-line">Locks this computer right away. Nothing ends it early.</p>
     </div></div>`
 }
 
@@ -349,9 +349,9 @@ async function flowHiddenLine(hidden: string[]) {
   let site = ''
   try { site = new URL(tab?.url ?? '').hostname.replace(/^www\./, '') } catch { return }
   if (!hidden.includes(site)) return
-  box.innerHTML = `<div class="flow-off small"><span class="grow">The flow timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
+  box.innerHTML = `<div class="flow-off small"><span class="grow">The float timer is hidden on ${esc(site)}</span><button type="button" class="btn text state" id="flow-show">Show it</button></div>`
   document.getElementById('flow-show')!.onclick = async () => {
-    await send({ t: 'flowShow', site })
+    await send({ t: 'floatSet', show: site })
     box.innerHTML = ''
   }
 }

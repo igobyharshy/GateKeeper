@@ -39,5 +39,5 @@ export const PAUSE_OFF_LINE = 'A short pause before you turn the pause off.'
 export function pauseLine(on: boolean, locked: boolean, phone = inPhoneApp()): string {
   if (locked) return 'Strict Mode is locked, so this stays as it is'
   if (!on) return 'Off: changes happen right away'
-  return phone ? 'Before you change a profile that’s on, or open Gatekeeper’s App info' : 'Before you turn off or change a profile that’s on'
+  return phone ? 'Before you loosen a profile, adult content or Hide distractions, or open Gatekeeper’s App info' : 'Before you loosen a profile, adult content or Hide distractions'
 }
