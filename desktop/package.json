@@ -2,13 +2,13 @@
   "name": "gatekeeper-desktop",
   "productName": "Gatekeeper",
   "private": true,
-  "version": "31.0.0",
+  "version": "32.0.0",
   "description": "Gatekeeper for Windows: tracks app and window time and shows your dashboard.",
   "author": "Gatekeeper",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs --test && node dist/tracker.test.cjs",
+    "test": "node build.mjs --test && node dist/tracker.test.cjs && node dist/browsers.test.mjs",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win nsis --publish never"
   },
@@ -26,6 +26,7 @@
     "executableName": "Gatekeeper",
     "files": ["dist/**", "assets/**", "package.json"],
     "asarUnpack": ["node_modules/koffi/**", "node_modules/@koromix/**"],
+    "extraResources": [{ "from": "extensions", "to": "extensions", "filter": ["*.xpi"] }],
     "directories": { "output": "out" },
     "win": {
       "target": [{ "target": "nsis", "arch": ["x64"] }],
@@ -38,7 +39,8 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Gatekeeper"
+      "shortcutName": "Gatekeeper",
+      "include": "build/installer.nsh"
     }
   }
 }

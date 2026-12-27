@@ -1,0 +1,2 @@
+# The signed Firefox extension, downloaded by CI (desktop.yml) and shipped in the app.
+*.xpi

@@ -9,6 +9,7 @@ import { useIsDark } from '../theme'
 import { ACCENTS } from '../accents'
 import { inPhoneApp, openPhone, usePhoneInfo } from '../phone'
 import { ThisComputerPage, hasComputerSettings } from '../settings/ThisComputer'
+import { hasBrowserLock } from '../settings/BrowserLock'
 import { clock12, useLock } from '../strict'
 import type { Device, NotifyMode, Settings } from '../../../shared/model'
 import { rememberCount, useBack } from '../ui/kit'
@@ -45,7 +46,7 @@ export function useSettingsGroups(desk = false): HomeGroup[] {
   const groups: HomeGroup[] = [
     ...(inPhoneApp() ? [{ rows: [{ id: 'phone', label: 'This phone', icon: 'phone' as const, alert: off,
       sub: off ? `Blocking is off${left ? ` · ${left} permission${left === 1 ? '' : 's'} to allow` : ''}` : 'Permissions, block screen, browsers' }] }] : []),
-    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: desk ? 'Check' : 'Float timer, check' }] }] : []),
+    ...(hasComputerSettings() ? [{ rows: [{ id: 'computer', label: 'This computer', icon: 'pc' as const, sub: (desk ? 'Check' : 'Float timer, check') + (hasBrowserLock() ? ', browsers' : '') }] }] : []),
     { title: 'Tracking and blocking', rows: [
       { id: 'general', label: 'Your day', icon: 'today', sub: `Starts at ${clock12(settings?.day_start_minute ?? 0)}` },
       { id: 'categories', label: 'Categories', icon: 'category', sub: `${categories.length} categor${categories.length === 1 ? 'y' : 'ies'}` },

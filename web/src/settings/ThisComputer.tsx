@@ -8,6 +8,7 @@ import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { Icon } from '../ui/Icon'
 import { Btn, PageBody, Seg, Switch, TopBar, cx, useBack } from '../ui/kit'
 import { useLock } from '../strict'
+import { BrowserLockCard, BrowserLockDesk, hasBrowserLock } from './BrowserLock'
 
 export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[]; time?: 'left' | 'today'; format?: 'clock' | 'words' }
 const DEFAULTS: FlowPrefs = { timer: true, apps: 'limited', check: false, checkMinutes: 30, hidden: [], time: 'left', format: 'clock' }
@@ -67,6 +68,7 @@ export function ThisComputerDesk() {
           </div>
         )}
       </FormRow>
+      {hasBrowserLock() && <BrowserLockDesk />}
     </div>
   )
 }
@@ -139,6 +141,7 @@ function ThisComputer() {
           )}
         </div>
       </div>
+      {hasBrowserLock() && <BrowserLockCard />}
     </>
   )
 }

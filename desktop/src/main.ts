@@ -9,7 +9,7 @@
  * keeps running in the tray.
  */
 import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, screen, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
-import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
@@ -25,6 +25,7 @@ import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { soundPlaying } from './audio'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
+import { STORE_IDS, browserStatus, policyScript, runElevated, type Ids } from './browsers'
 
 const POLL_MS = 2000
 const AFK_MS = 3 * 60_000
@@ -69,6 +70,8 @@ interface Config {
   flowToday?: { day: string; apps: Record<string, number> }
   /** Where the timer chip was dragged to (screen coordinates). */
   timerAt?: { x: number; y: number }
+  /** Gatekeeper is locked in this computer's browsers by policy (browsers.ts). */
+  browserLock?: boolean
 }
 
 const config: Config = { deviceId: randomUUID(), registered: false, openAtLogin: true, paused: false, ...readJson<Partial<Config>>('config.json', {}) }
@@ -601,6 +604,53 @@ ipcMain.on('gk:previewTimer', () => {
   showChip({ app: 'preview', appName: 'Gatekeeper', text: '0:21:18 left', frac: 0.55, timer: { text: '0:21:18', word: 'left', frac: 0.55, seconds: 21 * 60 + 18 }, format: flow.prefs.format, spoken: 'Preview: 21 minutes left' })
   setTimeout(() => { if (chipView?.app === 'preview') showChip(null) }, 10_000)
 })
+
+// ---- Gatekeeper in the browsers -----------------------------------------------------------------
+// Settings › This computer locks the extension in every browser here (browsers.ts): one Windows prompt for
+// administrator rights. Unlocking waits for the pause and is refused while Strict Mode is locked.
+
+/** Firefox's copy ships inside the app (resources/extensions), so it updates with the app. */
+function browserIds(): Ids {
+  const xpi = app.isPackaged ? join(process.resourcesPath, 'extensions', 'gatekeeper-firefox.xpi') : join(__dirname, '..', 'extensions', 'gatekeeper-firefox.xpi')
+  return { ...STORE_IDS, firefoxXpi: existsSync(xpi) ? xpi : null }
+}
+
+/** The 10-second pause as a promise: true once it has passed (at once when the pause is off). */
+const pausePassed = (title: string, line: string) => new Promise<boolean>((resolve) => {
+  if (protection && !pauseOn(protection)) { resolve(true); return }
+  openSmall('pause', { title, line, seconds: PAUSE_SECONDS }, (ok) => resolve(ok))
+})
+
+let browserBusy = false
+async function setBrowserLock(on: boolean): Promise<{ ok: boolean; error?: string }> {
+  if (process.platform !== 'win32') return { ok: false, error: 'Only on Windows.' }
+  if (browserBusy) return { ok: false }
+  if (!on && pcLocked()) return { ok: false, error: 'Strict Mode is locked, so this can only get stricter.' }
+  if (!on && !(await pausePassed('Unlock Gatekeeper in browsers', 'A short pause before Gatekeeper can be turned off or removed in your browsers.'))) return { ok: false }
+  browserBusy = true
+  try {
+    const ids = browserIds()
+    const script = file('browser-lock.ps1')
+    writeFileSync(script, policyScript(on, ids))
+    const res = await runElevated(script)
+    rmSync(script, { force: true })
+    if (res !== 'done') return { ok: false, error: res === 'declined' ? 'Windows needs your OK to change browser settings.' : 'Couldn’t change your browsers. Try again.' }
+    config.browserLock = on
+    saveConfig()
+    // Kept for the uninstaller (build/installer.nsh), so removing Gatekeeper takes it out of the browsers too.
+    if (on) writeFileSync(file('browser-unlock.ps1'), policyScript(false, ids))
+    else rmSync(file('browser-unlock.ps1'), { force: true })
+    return { ok: true }
+  } finally {
+    browserBusy = false
+  }
+}
+
+ipcMain.handle('gk:browsers', async () => ({
+  on: !!config.browserLock,
+  browsers: process.platform === 'win32' ? await browserStatus(browserIds()).catch(() => []) : [],
+}))
+ipcMain.handle('gk:setBrowserLock', (e, on: unknown) => (e.sender === win?.webContents ? setBrowserLock(on === true) : { ok: false }))
 
 // ---- window and tray -------------------------------------------------------------------------
 

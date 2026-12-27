@@ -7,6 +7,7 @@ const common = { bundle: true, platform: 'node', target: 'node22', format: 'cjs'
 
 if (test) {
   await build({ ...common, entryPoints: ['test/tracker.test.ts'], outfile: 'dist/tracker.test.cjs' })
+  await build({ ...common, format: 'esm', entryPoints: ['test/browsers.test.ts'], outfile: 'dist/browsers.test.mjs' })
   await build({ ...common, entryPoints: ['test/smoke.ts'], outfile: 'dist/smoke.cjs', external: ['koffi'] })
 } else {
   await build({ ...common, entryPoints: ['src/main.ts'], outfile: 'dist/main.cjs', external: ['electron', 'koffi'] })

@@ -13,6 +13,9 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   previewTimer: () => ipcRenderer.send('gk:previewTimer'),
   /** The page is the title bar: what colour Windows' three buttons are on it ("#rrggbb"). */
   setTitleBar: (symbol: string) => ipcRenderer.send('gk:titleBar', String(symbol)),
+  /** Settings › This computer: Gatekeeper locked in this computer's browsers (Build 32+). */
+  browsers: (): Promise<{ on: boolean; browsers: { key: string; name: string; state: string }[] }> => ipcRenderer.invoke('gk:browsers'),
+  setBrowserLock: (on: boolean): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('gk:setBrowserLock', !!on),
 })
 
 // The dashboard announces profile changes to the extension this way; the Windows app listens too.
