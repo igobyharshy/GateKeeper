@@ -1,3 +1,9 @@
+## Gatekeeper Windows app Build 35 (web)
+
+**A Playful style for the computer**
+- Settings › Appearance › Style: Standard or Playful. Playful draws the dashboard and every page on a computer with colour tiles, big numbers and soft shapes. Standard stays as it was, and the phone doesn't change.
+- The Windows app's own windows (an app was closed, the 10-second pause, "Keep going?" and the float timer) follow the style too.
+
 ## Gatekeeper Build 57 (phone app, web, Windows app Build 34, browser extension Build 32)
 
 **Update available, where you can find it**
