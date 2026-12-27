@@ -51,7 +51,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -104,8 +106,9 @@ private val OverText = Color(0xFFFF8A80)
  *   (Instagram, Facebook, YouTube, Reddit, X, TikTok), and goes when you leave them. Each new Reel
  *   rolls the number up. With a posts or scrolls limit it shows what's left instead.
  *
- * Either can show alone. A tap opens the menu in place (block this app, hide, Quick Strict); a
- * double tap hides them for a while (the menu says so); dragging moves them.
+ * Either can show alone. Holding them opens the menu in place (block this app, hide, Quick Strict),
+ * so a stray tap does nothing; a tap only closes an open menu. A double tap hides them for a while
+ * (the menu says so); dragging moves them.
  */
 @Composable
 fun FloatingTimerChip(
@@ -117,6 +120,7 @@ fun FloatingTimerChip(
     menuOpen: Boolean,
     menu: ChipMenu,
     onTap: () -> Unit,
+    onHold: () -> Unit,
     onBlockHour: () -> Unit,
     onBlockToday: () -> Unit,
     onHideForAWhile: () -> Unit,
@@ -126,17 +130,22 @@ fun FloatingTimerChip(
     onDragEnd: () -> Unit,
 ) {
     val hideLabel = "Hide for ${menu.hideMinutes} min"
+    val haptics = LocalHapticFeedback.current
     Column(horizontalAlignment = Alignment.Start) {
         Column(
             Modifier
                 .padding(4.dp)
                 .alpha(opacity)
                 .pointerInput(Unit) { detectDragGestures(onDragEnd = onDragEnd) { change, drag -> change.consume(); onDrag(drag.x, drag.y) } }
-                .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onDoubleTap = { onHideForAWhile() }) }
+                .pointerInput(Unit) { detectTapGestures(
+                        onTap = { onTap() },
+                        onLongPress = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+                        onDoubleTap = { onHideForAWhile() },
+                    ) }
                 .clearAndSetSemantics {
                     contentDescription = spoken
                     role = Role.Button
-                    onClick(label = "Show options") { onTap(); true }
+                    onClick(label = "Show options") { onHold(); true }
                     customActions = listOfNotNull(
                         menu.app?.let { CustomAccessibilityAction("Block $it for 1 hour") { onBlockHour(); true } },
                         menu.app?.let { CustomAccessibilityAction("Block $it until tomorrow") { onBlockToday(); true } },

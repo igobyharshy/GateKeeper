@@ -1,3 +1,8 @@
+## Gatekeeper Build 55 (phone app, web)
+
+**Float timer**
+- Hold the float timer to open its menu (block this app for 1 hour or until tomorrow, hide, Strict Mode). A tap no longer opens it, so a stray tap does nothing. A tap still closes an open menu, a double tap still hides the timer, and dragging still moves it.
+
 ## Gatekeeper Build 54 (phone app, web, browser extension Build 30, Windows app Build 31)
 
 **Phone usage reaches the dashboard again**
