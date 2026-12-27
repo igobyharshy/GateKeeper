@@ -43,7 +43,7 @@ function signedOut(web: string, error = '') {
         <div class="error small" role="alert">${esc(error)}</div>
         <button class="btn filled big block state" id="go">Sign in</button>
       </form>
-      <a class="btn text block state" href="${web}/" target="_blank">Create an account</a>
+      <a class="btn text block state" href="${web}/" target="_blank">Create account</a>
     </div>`
   const f = document.getElementById('f') as HTMLFormElement
   f.onsubmit = async (e) => {
@@ -53,7 +53,7 @@ function signedOut(web: string, error = '') {
     go.textContent = 'Signing in…'
     const data = new FormData(f)
     const r = await send({ t: 'signIn', email: String(data.get('email')).trim(), password: String(data.get('password')) })
-    if (r?.error) signedOut(web, r.error === 'Invalid login credentials' ? 'Wrong email or password.' : r.error)
+    if (r?.error) signedOut(web, r.error === 'Invalid login credentials' ? 'That email and password don’t match.' : r.error)
     else render(true)
   }
 }
@@ -250,9 +250,9 @@ async function blocking(st: any, box: HTMLElement) {
             chrome.storage.local.set({ [OPEN_KEY]: open })
           }
           const name = sets.find((x) => x.id === open)?.name ?? 'the profile'
-          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won't block it.`
+          note = remove ? `Removed from ${name}.` : list === 'block' ? `Blocked by ${name}. Applies right away.` : `Allowed: ${name} won’t block it.`
         } else {
-          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can't change. Unlock it on the dashboard first." : `!Couldn't save: ${r?.error ?? 'no connection'}`
+          note = r?.error === 'strict' ? "!Strict Mode is locked, so that can’t change. Unlock it on the dashboard first." : `!Couldn’t save: ${r?.error ?? 'no connection'}`
         }
         draw()
       }

@@ -31,7 +31,7 @@ export default function NewPassword() {
     if (error) {
       if (/different from the old/i.test(error.message)) return setError('That’s your current password. Choose a different one.')
       if (/password should|weak/i.test(error.message)) return setError(`Use at least ${MIN_PASSWORD} characters, mixing letters and numbers.`)
-      return setProblem(error.name === 'AuthRetryableFetchError' ? 'Can’t reach Gatekeeper. Check your internet connection and try again.' : `Something went wrong: ${error.message}. Try again.`)
+      return setProblem(error.name === 'AuthRetryableFetchError' ? 'Can’t reach Gatekeeper. Check your internet connection and try again.' : 'Couldn’t change your password. Try again in a moment.')
     }
     setRecovering(false)
     toast('Password changed')

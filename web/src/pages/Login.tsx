@@ -85,7 +85,7 @@ export default function Login() {
       return { tone: 'error', text: 'Too many tries in a row. Wait a minute, then try again.' }
     if (code === 'signup_disabled')
       return { tone: 'error', text: 'New accounts can’t be created right now.' }
-    return { tone: 'error', text: `Something went wrong: ${m || 'no details'}. Try again.` }
+    return { tone: 'error', text: 'That didn’t work. Try again in a moment.' }
   }
   const fail = (e: AuthError) => {
     const r = explain(e)

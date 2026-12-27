@@ -623,7 +623,7 @@ function GroupBody({ def, cfg, rules, locked, hasPhone, hasPc, profileId, save, 
   if (def.id === 'advanced') {
     return (
       <div className="col gap-12">
-        <span className="t-bm c-muted">For what the other groups can't say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
+        <span className="t-bm c-muted">For what the other groups can’t say: any field, any match, with “And also” conditions. Phones skip rules with “And also” and YouTube categories.</span>
         <RuleList rules={rules} disabled={locked} fields={ALL_FIELDS} emptyText="No advanced rules." onChange={setGroup} bulk={bulk} touch={touch} onMove={onMove} />
         {newDialog}
       </div>

@@ -40,7 +40,7 @@ export function useDistractions() {
     if (r.error) {
       latest.current = before
       patchSettings({ distractions: before })
-      toast(/strict/i.test(r.error.message) ? 'Strict Mode is on, so that stays on until you unlock.' : `Couldn't save: ${r.error.message}`)
+      toast(/strict/i.test(r.error.message) ? 'Strict Mode is on, so that stays on until you unlock.' : 'Couldn’t save. Check your connection and try again.')
       return
     }
     window.postMessage({ type: 'gatekeeper:block-sets-changed' }, location.origin)
@@ -201,7 +201,7 @@ export function HideCardsPhone({ pauseFor }: { pauseFor: (title: string, line: s
         const name = nameOf(s)
         const n = phone.filter((k) => value(s, k)).length
         const b = folded(s).filter((o) => value(s, o.key)).length
-        const sub = !loaded ? '\u00A0' : !phone.length ? (b ? `${b} on in browsers` : 'Works in browsers only') : n ? `${n} on this phone` : 'Nothing hidden on this phone'
+        const sub = !loaded ? '\u00A0' : !phone.length ? (b ? `${b} hidden in browsers` : 'Works in browsers only') : n ? `${n} hidden on this phone` : 'Nothing hidden on this phone'
         const isOpen = open.has(s.id)
         const browsersOnly = !phone.length
         return (

@@ -54,7 +54,7 @@ export function SeenCard({ s, before, perDay, periodWord, emptyWord, onApp }: {
     <section className="card pad seen-card" aria-label="Reels and posts">
       <div className="card-head"><h2 className="t-tm">Reels and posts</h2></div>
       <div className="seen-nums">
-        <Num n={s.reels} word={s.reels === 1 ? 'reel' : 'reels'} kind="reel" />
+        <Num n={s.reels} word={s.reels === 1 ? 'Reel' : 'Reels'} kind="reel" />
         <Num n={s.posts} word={s.posts === 1 ? 'post' : 'posts'} kind="post" />
       </div>
       <p className="t-bm c-muted seen-sum t-num">
@@ -127,7 +127,7 @@ export function SeenPane({ rows, app, scale, onApp }: { rows: SeenRow[]; app: st
   const groups = inside ? [...inside.groups.entries()].sort((a, b) => countOf(b[1]) - countOf(a[1])).slice(0, 30) : []
   return (
     <div className="where-pane seen-pane">
-      <Head mark={app ? <AppMark label={label} app={app} {...siteMark(app)} size={24} /> : <span className="seen-all"><Icon name="reels" size={20} /></span>} title={app ? `${label}: reels and posts` : 'Reels and posts'}>
+      <Head mark={app ? <AppMark label={label} app={app} {...siteMark(app)} size={24} /> : <span className="seen-all"><Icon name="reels" size={20} /></span>} title={app ? `${label}: Reels and posts` : 'Reels and posts'}>
         {app && <button type="button" className="btn text" onClick={() => onApp(null)}>All apps</button>}
       </Head>
       <div className="pane-body">

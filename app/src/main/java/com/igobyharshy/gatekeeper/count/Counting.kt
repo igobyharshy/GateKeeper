@@ -520,7 +520,7 @@ object CountLimits {
 
     /** For TalkBack: "12 of 30 Reels today". */
     fun spoken(kind: CountKind, app: InApp.App?, count: Int, limit: Int?, unavailable: Boolean): String = when {
-        unavailable -> "${word(kind, app)} can't be counted in this version of the app"
+        unavailable -> "${word(kind, app)} can’t be counted in this version of the app"
         limit != null -> "$count of $limit ${word(kind, app)} today"
         else -> "$count ${word(kind, app)} today"
     }

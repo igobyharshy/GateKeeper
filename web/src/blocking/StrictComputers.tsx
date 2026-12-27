@@ -106,7 +106,7 @@ export function StrictComputers(p: StrictComputersProps) {
                 <span className="lrow-lead box"><Icon name="schedule" /></span>
                 <span className="sx-opt-text">
                   <span className="sx-opt-title">Only at certain hours</span>
-                  <span className="sx-opt-line">{!sch.on ? 'Off: locked whenever it’s on' : `${sch.from === sch.to ? 'All day' : `${clock(sch.from)} to ${clock(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span>
+                  <span className="sx-opt-line">{!sch.on ? 'Off: locked all day' : `${sch.from === sch.to ? 'All day' : `${clock(sch.from)} to ${clock(sch.to)}${sch.from > sch.to ? ', overnight' : ''}`}, ${dayList(sch.days)}`}</span>
                 </span>
                 {editable && <Switch on={sch.on} label="Only at certain hours" onChange={(on) => p.onSet({ schedule: { ...sch, on } })} />}
               </div>

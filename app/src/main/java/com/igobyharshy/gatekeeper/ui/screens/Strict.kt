@@ -185,7 +185,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
             }
             is StrictModeManager.Result.Waiting -> nav.navigate(Routes.COOLDOWN)
             is StrictModeManager.Result.LockedUntil -> notice = "Locked until ${Describe.clockAt(r.time)}" to
-                (if (strict.quickActive()) "It can't be ended early." else "You can't end a timer early.")
+                (if (strict.quickActive()) "It can’t end early." else "It can’t end early.")
             StrictModeManager.Result.NeedsPin -> pinFor = action
             StrictModeManager.Result.NeedsCharger -> notice = "Plug in your charger" to "Then try again. It unlocks only while charging."
             StrictModeManager.Result.AskPartner -> askPartner(action, state.settings.unlockAgainMinutes.coerceIn(1, MAX_UNLOCK))
@@ -209,7 +209,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                     val timer = strict.method is UnlockMethod.Timer
                     GkListItem(
                         "Only at certain hours",
-                        when { timer -> "Not with a timer"; strict.hours.on -> Describe.strictHours(strict.hours); else -> "Off: locked whenever it's on" },
+                        when { timer -> "Not with a timer"; strict.hours.on -> Describe.strictHours(strict.hours); else -> "Off: locked all day" },
                         leading = { PlainIcon(Icons.Rounded.Schedule) }, trailing = { Chevron() }, enabled = !locked && !timer, onClick = { hoursSheet = true },
                     )
                 }
@@ -224,7 +224,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                 }
             }
             if (!strict.enabled && !locked) {
-                SectionLabel("When it's on, you can't")
+                SectionLabel("When it’s on, you can’t")
                 listOf("Let this phone drop a rule or a profile", "Get around blocking in Settings", "Change these settings").forEach {
                     Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Icon(Icons.Rounded.Close, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -286,7 +286,7 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
                     is UnlockMethod.Cooldown -> "a wait of ${Describe.durationLong(m.minutes)}."
                     is UnlockMethod.Pin -> "the PIN."
                     UnlockMethod.Charger -> "your charger plugged in."
-                    else -> "a partner's OK."
+                    else -> "a partner’s OK."
                 },
                 Modifier.padding(bottom = 8.dp),
             )
@@ -321,10 +321,10 @@ fun StrictTab(vm: AppViewModel, nav: NavHostController, modifier: Modifier, head
 
 private fun turnOnLine(m: UnlockMethod) = when (m) {
     is UnlockMethod.Cooldown -> "Unlocking will take a wait of ${Describe.durationLong(m.minutes)}."
-    is UnlockMethod.Timer -> "It stays on for ${Describe.duration(m.minutes)}. You can't end a timer early."
+    is UnlockMethod.Timer -> "It stays on for ${Describe.duration(m.minutes)}. You can’t end a timer early."
     is UnlockMethod.Pin -> "Unlocking will need the PIN."
     UnlockMethod.Charger -> "Unlocking will need your charger."
-    UnlockMethod.Partner -> "Unlocking will need a partner's OK."
+    UnlockMethod.Partner -> "Unlocking will need a partner’s OK."
 }
 
 @Composable
@@ -334,7 +334,7 @@ private fun StrictStatusCard(strict: StrictMode, locked: Boolean, now: Long) {
     val quickUntil = StrictModeManager.quickUntil(strict, now)
     val look = when {
         quickUntil != null -> Look("On", "Locked until ${Describe.clockAt(quickUntil)}.", c.primaryContainer, c.primary, c.onPrimary, true)
-        !strict.enabled -> Look("Off", "Locks your profiles so they can't be changed.", c.surfaceContainerHigh, c.surfaceContainerHighest, c.onSurfaceVariant, true)
+        !strict.enabled -> Look("Off", "Locks your profiles so they can’t be changed.", c.surfaceContainerHigh, c.surfaceContainerHighest, c.onSurfaceVariant, true)
         strict.outsideHours(now) -> Look("On", "Free outside its hours. Locked ${Describe.strictHours(strict.hours)}.", c.secondaryContainer, c.secondary, c.onSecondary, false)
         locked -> Look(
             "On",
@@ -446,11 +446,11 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
                         }
                         Column {
                             Text(if (charging) "Charging now" else "Not charging now", style = MaterialTheme.typography.titleMedium)
-                            Text(if (charging) "Unlocking would work right now." else "Unlocking waits until it's plugged in.", style = MaterialTheme.typography.bodyMedium)
+                            Text(if (charging) "Unlocking would work right now." else "Unlocking waits until it’s plugged in.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
                 }
-                Say("Unlocking works only while your phone is charging. Keep the charger somewhere you'd have to walk to.")
+                Say("Unlocking works only while your phone is charging. Keep the charger somewhere you’d have to walk to.")
                 Spacer(Modifier.height(8.dp))
                 BigButton("Use charger", { StrictModeManager.setMethod(vm.store, UnlockMethod.Charger); sheet = null })
             }
@@ -506,7 +506,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
             if (first == null) "Choose a PIN" else "Enter it again",
             when {
                 first != null -> "The same digits again, to be sure."
-                mismatch -> "They didn't match. Choose it again."
+                mismatch -> "They didn’t match. Choose it again."
                 else -> "Hand your phone to someone you trust. They choose 4 to 8 digits and keep them."
             },
             if (first == null) "Next" else "Use this PIN",
@@ -527,7 +527,7 @@ fun UnlockMethodScreen(vm: AppViewModel, onBack: () -> Unit) {
 fun PinSheet(title: String, subtitle: String?, action: String, onDismiss: () -> Unit, onSubmit: (String) -> Boolean) {
     var pin by remember(title, subtitle) { mutableStateOf("") }
     var error by remember(title, subtitle) { mutableStateOf(false) }
-    GkSheet(onDismiss, title, if (error) "That's not it. Try again." else subtitle) {
+    GkSheet(onDismiss, title, if (error) "That’s not it. Try again." else subtitle) {
         PinKeypad(pin, error) { pin = it; error = false }
         BigButton(action, { if (!onSubmit(pin)) { error = true; pin = "" } }, enabled = pin.length >= 4)
     }
@@ -631,7 +631,7 @@ fun AdvancedOptionsScreen(vm: AppViewModel, onBack: () -> Unit) {
         SectionLabel("Settings app", Modifier.padding(bottom = 0.dp))
         ListGroup {
             listOf(
-                SettingsProtection.OFF to "Don't block Settings",
+                SettingsProtection.OFF to "Don’t block Settings",
                 SettingsProtection.BYPASS_SCREENS to "Block only bypass screens",
                 SettingsProtection.ALL_SETTINGS to "Block all of Settings",
             ).forEach { (v, label) ->
@@ -651,7 +651,7 @@ fun AdvancedOptionsScreen(vm: AppViewModel, onBack: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         ListGroup {
             item {
-                SwitchItem("Block Gatekeeper's App info", "Stops force-stop and disable", Icons.Rounded.Info, s.blockOwnAppInfo, editable) { v -> update { it.copy(blockOwnAppInfo = v) } }
+                SwitchItem("Block Gatekeeper’s App info", "Stops force-stop and disable", Icons.Rounded.Info, s.blockOwnAppInfo, editable) { v -> update { it.copy(blockOwnAppInfo = v) } }
             }
         }
         SectionLabel("More protection")

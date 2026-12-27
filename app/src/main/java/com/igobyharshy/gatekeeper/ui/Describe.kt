@@ -109,8 +109,8 @@ object Describe {
 
     fun conditionTitle(c: Condition) = when (c) {
         is Condition.Time -> "Time"
-        is Condition.UsageLimit -> "Usage limit"
-        is Condition.LaunchCount -> "Launch count"
+        is Condition.UsageLimit -> "Time limit"
+        is Condition.LaunchCount -> "Opens"
         is Condition.Wifi -> "Wi‑Fi"
         is Condition.Scrolled -> "Reels and posts"
     }

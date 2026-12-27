@@ -160,7 +160,7 @@ function Tracking() {
       <FormRow label="On phones" className="tight">
         {line('calls', 'Calls', 'Phone and app calls, also with the screen off', t.calls !== false)}
         {line('media', 'Playing in the background', 'Music and video while you’re in another app', t.media !== false)}
-        {line('inApps', 'Inside apps', 'Each reel, Short, video and post. Never messages.', t.inApps !== false)}
+        {line('inApps', 'Inside apps', 'Each Reel, Short, video and post. Never messages.', t.inApps !== false)}
       </FormRow>
       <FormRow label="In browsers">
         {line('privateTabs', 'Private tabs', 'Count incognito and private tabs too', !!t.privateTabs)}

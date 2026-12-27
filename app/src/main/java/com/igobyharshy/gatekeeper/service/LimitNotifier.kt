@@ -20,7 +20,7 @@ class LimitNotifier(private val context: Context) {
     init {
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Usage limits", NotificationManager.IMPORTANCE_HIGH))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Time limits", NotificationManager.IMPORTANCE_HIGH))
         }
     }
 
@@ -32,7 +32,7 @@ class LimitNotifier(private val context: Context) {
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle("${p.name} blocks in $minutesLeft min")
-            .setContentText("Your usage limit is almost up.")
+            .setContentText(if (perHour) "Your time for this hour is almost up." else "Your time for today is almost up.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()

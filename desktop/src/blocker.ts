@@ -193,5 +193,5 @@ export class Blocker {
 
 function allowanceLine(set: BlockSet | undefined): string {
   const m = set?.config.allowanceMinutes ?? 0
-  return m > 0 ? `today's ${m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`} are used.` : 'blocked right now.'
+  return m > 0 ? `today’s ${m >= 60 && m % 60 === 0 ? `${m / 60} h` : `${m} min`} are used.` : 'blocked right now.'
 }
