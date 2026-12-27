@@ -26,6 +26,7 @@ import { RATING, anyRated, bandsOf, rateColor, type BandId } from '../activity/w
 import { DashPeriod } from '../activity/period'
 import { PermissionCard } from '../activity/PermissionCard'
 import { usePhoneInfo } from '../phone'
+import { UpdateEntry } from '../update'
 
 export type Span = 'day' | 'week' | 'month' | 'custom'
 const HOUR = 3600_000
@@ -332,6 +333,7 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
       {head}
       <PageBody className="dash">
       {phone && !lens.readOnly && <PermissionCard nudge={phoneInfo?.nudge} />}
+      {phone && !lens.readOnly && <UpdateEntry where="dashboard" />}
 
       {error && <div className="notice"><Icon name="warn" /><span className="t-bm">Couldn't load your usage: {error}</span></div>}
 
