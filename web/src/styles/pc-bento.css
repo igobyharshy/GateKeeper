@@ -245,3 +245,39 @@
   .bento-compact .titles .tt .bar, .bento-compact .titles .tt .bar i { height: 8px; }
   .bento-compact .card-head .t-tm, .bento-compact .where-in .t-ts { font-size: 14px; line-height: 20px; }
 }
+
+/* ---------- Compact, polish 1: the summary is one tile, the stars sit in its corner ---------- */
+@media (min-width: 861px) {
+  .bento-compact .hero.sum { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0; padding: 6px; border-radius: var(--bt-r); background: var(--pc-sheet); animation: bt-pop 520ms var(--md-sys-motion-easing-emphasized-decelerate) both; }
+  .bento-compact .sum-num, .bento-compact .sum-split, .bento-compact .hero-score { animation: none; }
+  .bento-compact .sum-num { border-radius: var(--bt-r-in); padding: 8px 16px 8px 14px; gap: 16px; }
+  .bento-compact .sum-num::after { display: none; }
+  .bento-compact .sum-split { background: none; border-radius: 0; padding: 6px 18px; gap: 8px; }
+  .bento-compact .hero-score { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 6px; padding: 6px 12px 6px 4px; background: none; color: var(--on-surface); border-radius: 0; }
+  .bento-compact .score-big { display: none; }
+  .bento-compact .hero-score .seal-o, .bento-compact .hero-score .stars .off { color: var(--outline-variant); }
+  .bento-compact .hero-score .seal-on, .bento-compact .hero-score .stars .on { color: var(--star, #e8a200); }
+  .bento-compact .hero-score > :not(.score-big):not(span[role="img"]):not(.seal) { display: flex; gap: 4px; }
+  .bento-compact .hero-score .level-chip, .bento-compact .hero-score button, .bento-compact .hero-score a { height: 26px; padding: 0 10px 0 8px; gap: 6px; border-radius: 999px; background: var(--bt-chip); color: var(--on-surface); font: 600 12px/16px var(--disp); white-space: nowrap; }
+
+  /* Pane: only the headline fact is tinted; colour means "this one" */
+  .bento-compact .facts > div:nth-child(5) { background: var(--bt-chip); color: inherit; }
+  .bento-compact .facts > div:nth-child(5) dt { color: var(--on-surface-variant); opacity: 1; }
+  /* History: a chart, not a poster */
+  .bento-compact .where-chart .cols.big, .bento-compact .where-chart .cols { height: 168px; }
+}
+
+/* ---------- Compact, polish 2: tighter total, one chip row, stars and level side by side ---------- */
+@media (min-width: 861px) {
+  .bento-compact .sum-num { gap: 12px; padding-right: 18px; }
+  .bento-compact .sum .hero-sub { font-size: 12px; line-height: 16px; gap: 2px; }
+  .bento-compact .sum .hero-legend { flex-wrap: wrap; }
+  .bento-compact .sum .hero-devs { gap: 12px; padding-left: 8px; }
+  .bento-compact .sum .hero-devs > span { height: 26px; padding: 0; background: none; font: 700 13px/16px var(--disp); color: var(--on-surface); }
+  .bento-compact .sum .hero-devs .icon { width: 16px; height: 16px; }
+  .bento-compact .hero-score { display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; align-content: center; column-gap: 8px; row-gap: 8px; }
+  .bento-compact .hero-score > span[role="img"], .bento-compact .hero-score > .seal { grid-column: 2; grid-row: 1; align-self: center; }
+  .bento-compact .hero-score > .level-chip { grid-column: 1; grid-row: 1; }
+  .bento-compact .hero-score > .seen-line { grid-column: 1 / -1; grid-row: 2; }
+  .bento-compact .hero-score:not(:has(.level-chip)) > span[role="img"], .bento-compact .hero-score:not(:has(.level-chip)) > .seal { grid-column: 1 / -1; }
+}
