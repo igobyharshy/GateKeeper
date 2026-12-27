@@ -4,7 +4,7 @@
  * When a newer build is there, the dashboard offers it (web/src/update.tsx); Update downloads it,
  * then Gatekeeper closes, installs it quietly and opens again, with everything kept.
  */
-import { autoUpdater } from 'electron-updater'
+import { CancellationToken, autoUpdater } from 'electron-updater'
 import { app } from 'electron'
 
 export const FEED = 'https://github.com/igobyharshy/gatekeeper-updates/releases/download/windows'
@@ -19,6 +19,11 @@ export interface UpdateView {
   current: number
   latest?: { build: number; name: string; size?: number }
   progress?: number
+  /** Bytes so far and in all, while it downloads. */
+  done?: number
+  total?: number
+  /** Updating closes and reopens Gatekeeper. */
+  restarts: true
   error?: string
 }
 
@@ -27,6 +32,9 @@ const build = (v: string) => Number(v.split('.')[0]) || 0
 let state: UpdateState = 'idle'
 let latest: UpdateView['latest']
 let progress = 0
+let done = 0
+let total = 0
+let token: CancellationToken | null = null
 let error: string | undefined
 let manual = false
 let listener: () => void = () => {}
@@ -39,9 +47,9 @@ function set(s: UpdateState, err?: string) {
 
 export function updateView(): UpdateView {
   const current = build(app.getVersion())
-  const v: UpdateView = { state, current }
+  const v: UpdateView = { state, current, restarts: true }
   if (latest && latest.build > current) v.latest = latest
-  if (state === 'downloading') v.progress = progress
+  if (state === 'downloading') Object.assign(v, { progress, done, total: total || latest?.size })
   if (error) v.error = error
   return v
 }
@@ -62,17 +70,23 @@ export function startUpdates(onChange: () => void) {
   autoUpdater.on('update-not-available', () => set('idle'))
   autoUpdater.on('download-progress', (p) => {
     const next = Math.max(0, Math.min(1, p.percent / 100))
+    done = p.transferred
+    total = p.total
     if (next - progress >= 0.02 || next === 1) { progress = next; listener() }
   })
   autoUpdater.on('update-downloaded', () => {
     set('installing')
-    // Quietly (the installer shows no wizard), then Gatekeeper opens again.
-    setTimeout(() => autoUpdater.quitAndInstall(true, true), 500)
+    // The installer shows only its small progress window (one click, no questions), then opens Gatekeeper again.
+    setTimeout(() => autoUpdater.quitAndInstall(false, true), 1200)
   })
-  autoUpdater.on('error', () => {
+  autoUpdater.on('error', (e) => {
+    if (state === 'idle') return // cancelled
     const wasDownloading = state === 'downloading'
+    const disk = /ENOSPC/i.test(String(e?.message ?? ''))
     set(wasDownloading || manual ? 'failed' : 'idle',
-      wasDownloading ? 'Couldn’t download the update. Check your connection.' : manual ? 'Couldn’t check for updates. Check your connection.' : undefined)
+      disk ? 'Not enough disk space. Free some up and try again.'
+        : wasDownloading ? "Download stopped. Check your connection."
+        : manual ? 'Couldn’t check for updates. Check your connection.' : undefined)
   })
   setTimeout(() => checkForUpdate(false), 30_000)
   setInterval(() => checkForUpdate(false), EVERY_MS)
@@ -89,7 +103,16 @@ export function checkForUpdate(byHand: boolean) {
 /** Update: download the newer build, then install it. */
 export function installUpdate() {
   if (!app.isPackaged || !updateView().latest || state === 'downloading' || state === 'installing') return
-  progress = 0
+  progress = 0; done = 0; total = latest?.size ?? 0
   set('downloading')
-  autoUpdater.downloadUpdate().catch(() => { /* reported by 'error' */ })
+  token = new CancellationToken()
+  autoUpdater.downloadUpdate(token).catch(() => { /* reported by 'error', or cancelled */ })
+}
+
+/** Cancel, while it downloads. */
+export function cancelUpdate() {
+  if (state !== 'downloading') return
+  token?.cancel()
+  token = null
+  set('idle')
 }

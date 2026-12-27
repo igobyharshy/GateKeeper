@@ -83,6 +83,7 @@ export function ThisPhone({ status, onBack, onOpen }: {
 function VersionRow({ version }: { version: string | null }) {
   const u = useUpdate()
   const act = versionAction(u)
-  return <ListRow box lead={<Icon name="info" />} title="Version" sub={u ? versionLine(u, version) : undefined} meta={u ? undefined : version ?? 'Unknown'}
-    trail={act ? <Btn kind={u?.latest ? 'filled' : 'tonal'} onClick={act.run}>{act.label}</Btn> : undefined} />
+  return <ListRow box className={u?.state === 'failed' ? 'alert' : undefined} lead={<Icon name={u?.latest ? 'download' : 'info'} />} title="Version"
+    sub={u ? <span aria-live="polite">{versionLine(u, version)}</span> : undefined} meta={u ? undefined : version ?? 'Unknown'}
+    trail={act ? <Btn kind={act.primary ? 'filled' : 'text'} disabled={act.disabled} onClick={act.run}>{act.label}</Btn> : undefined} />
 }

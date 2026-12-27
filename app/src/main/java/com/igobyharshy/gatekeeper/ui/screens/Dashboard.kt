@@ -419,6 +419,10 @@ class DashboardWeb(context: Context) {
         @JavascriptInterface
         fun installUpdate() = com.igobyharshy.gatekeeper.update.AppUpdate.install(app)
 
+        /** Cancel the download. */
+        @JavascriptInterface
+        fun cancelUpdate() = com.igobyharshy.gatekeeper.update.AppUpdate.cancel()
+
         /** A profile or setting changed on the web: pick it up now. */
         @JavascriptInterface
         fun syncNow() {

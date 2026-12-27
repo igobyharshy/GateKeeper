@@ -124,7 +124,7 @@ function ThisPhone() {
       {row('Block screen', `Closes after ${info?.blockSeconds ?? 10} s`, '/phone/block-screen')}
       {row('Browsers', `${info?.browsers ?? 8} supported`, '/phone/browsers')}
       <FormRow label="Version">
-        <div className="fm-line"><span>{versionLine(update, info?.version)}</span>{act && <Btn kind={update?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}</div>
+        <div className="fm-line"><span aria-live="polite">{versionLine(update, info?.version)}</span>{act && <Btn kind={act.primary ? 'filled' : 'outlined'} className="xs" disabled={act.disabled} onClick={act.run}>{act.label}</Btn>}</div>
       </FormRow>
     </div>
   )

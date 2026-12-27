@@ -80,7 +80,7 @@ function VersionRow() {
   const act = versionAction(u)
   return (
     <FormRow label="Version">
-      <div className="fm-line"><span>{versionLine(u, version)}</span>{act && <Btn kind={u?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}</div>
+      <div className="fm-line"><span aria-live="polite">{versionLine(u, version)}</span>{act && <Btn kind={act.primary ? 'filled' : 'outlined'} className="xs" disabled={act.disabled} onClick={act.run}>{act.label}</Btn>}</div>
     </FormRow>
   )
 }
@@ -169,9 +169,9 @@ function VersionCard() {
     <div className="set-card">
       <div className="rows flat">
         <div className="r">
-          <Icon name="info" className="c-muted" />
-          <span className="text"><span className="t-bl">Version</span><span className="t-bs c-muted">{versionLine(u, desktopVersion())}</span></span>
-          {act && <Btn kind={u?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}
+          <Icon name={u?.latest ? 'download' : 'info'} className="c-muted" />
+          <span className="text"><span className="t-bl">Version</span><span className="t-bs c-muted" aria-live="polite">{versionLine(u, desktopVersion())}</span></span>
+          {act && <Btn kind={act.primary ? 'filled' : 'outlined'} className="xs" disabled={act.disabled} onClick={act.run}>{act.label}</Btn>}
         </div>
       </div>
     </div>

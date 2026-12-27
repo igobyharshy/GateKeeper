@@ -24,7 +24,7 @@ import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tr
 import { Blocker, appSets, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { soundPlaying } from './audio'
-import { checkForUpdate, installUpdate, startUpdates, updateView } from './update'
+import { cancelUpdate, checkForUpdate, installUpdate, startUpdates, updateView } from './update'
 import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
@@ -819,6 +819,7 @@ ipcMain.on('gk:retry', () => win?.loadURL(WEB))
 ipcMain.on('gk:update', (e) => { e.returnValue = JSON.stringify(updateView()) })
 ipcMain.on('gk:checkUpdate', () => checkForUpdate(true))
 ipcMain.on('gk:installUpdate', () => installUpdate())
+ipcMain.on('gk:cancelUpdate', () => cancelUpdate())
 
 // The dashboard's health card resumes tracking at once; pausing from the page waits for the pause, as in the tray.
 ipcMain.on('gk:setPaused', (_e, on: boolean) => {

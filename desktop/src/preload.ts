@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('GatekeeperDesktop', {
   update: (): string => ipcRenderer.sendSync('gk:update'),
   checkUpdate: () => ipcRenderer.send('gk:checkUpdate'),
   installUpdate: () => ipcRenderer.send('gk:installUpdate'),
+  cancelUpdate: () => ipcRenderer.send('gk:cancelUpdate'),
 })
 
 // The update offer follows the check and the download as they happen.

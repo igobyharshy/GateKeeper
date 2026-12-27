@@ -42,6 +42,9 @@ object AppUpdate {
     @Volatile var state = State.IDLE; private set
     @Volatile var latest: Latest? = null; private set
     @Volatile var progress = 0f; private set
+    @Volatile private var doneBytes = 0L
+    @Volatile private var totalBytes = 0L
+    @Volatile private var cancelled = false
     @Volatile var error: String? = null; private set
     @Volatile private var checkedAt = 0L
     @Volatile var installStartedAt = 0L; private set
@@ -110,22 +113,40 @@ object AppUpdate {
             return
         }
         afterAllow = false
-        progress = 0f
+        progress = 0f; doneBytes = 0; totalBytes = next.size; cancelled = false
         set(State.DOWNLOADING)
         thread(name = "gk-update-install") {
             val file = File(app.cacheDir, "update.apk")
             try {
                 download(BASE + next.apk, file, next.size)
                 if (sha256(file) != next.sha256) throw IllegalStateException("checksum")
+                if (cancelled) throw CancelledException()
                 set(State.INSTALLING)
                 installStartedAt = System.currentTimeMillis()
+                // After the update Android closes Gatekeeper; this brings it back (UpdatedReceiver).
+                app.getSharedPreferences("update", Context.MODE_PRIVATE).edit().putLong("startedAt", installStartedAt).apply()
                 session(app, file)
+            } catch (e: CancelledException) {
+                file.delete()
+                set(State.IDLE)
             } catch (e: Exception) {
                 file.delete()
-                set(State.FAILED, if (e.message == "checksum") "The download was damaged. Try again." else "Couldn’t download the update. Check your connection.")
+                installStartedAt = 0
+                set(State.FAILED, when {
+                    e.message == "checksum" -> "The download didn’t check out. Try again."
+                    state == State.INSTALLING -> "Android couldn’t start the update. Try again."
+                    else -> "Download stopped. Check your connection."
+                })
             }
         }
     }
+
+    /** Cancel, while it downloads. */
+    fun cancel() {
+        if (state == State.DOWNLOADING) cancelled = true
+    }
+
+    private class CancelledException : Exception()
 
     private fun session(app: Context, file: File) {
         val installer = app.packageManager.packageInstaller
@@ -157,8 +178,10 @@ object AppUpdate {
                     .onFailure { set(State.FAILED, "Android didn’t open the installer. Try again.") }
             }
             PackageInstaller.STATUS_SUCCESS -> { File(context.cacheDir, "update.apk").delete(); set(State.IDLE) }
+            // Cancel in Android's window: the offer stays, so Update is one tap away.
             PackageInstaller.STATUS_FAILURE_ABORTED -> { installStartedAt = 0; set(State.IDLE) }
-            else -> { installStartedAt = 0; set(State.FAILED, "Android couldn’t install the update.") }
+            PackageInstaller.STATUS_FAILURE_STORAGE -> { installStartedAt = 0; set(State.FAILED, "Not enough space on this phone. Free some up and try again.") }
+            else -> { installStartedAt = 0; set(State.FAILED, "Android couldn’t install the update. Try again.") }
         }
     }
 
@@ -167,7 +190,10 @@ object AppUpdate {
         put("state", state.key)
         put("current", current(context))
         available(context)?.let { put("latest", JSONObject().put("build", it.versionCode).put("name", it.versionName).put("size", it.size)) }
-        if (state == State.DOWNLOADING) put("progress", progress.toDouble())
+        if (state == State.DOWNLOADING) { put("progress", progress.toDouble()); put("done", doneBytes); put("total", totalBytes) }
+        // Update would first open Android's "Install unknown apps" for Gatekeeper (once).
+        if (Build.VERSION.SDK_INT >= 26 && !context.packageManager.canRequestPackageInstalls()) put("needsPermission", true)
+        put("restarts", true)
         error?.let { put("error", it) }
     }.toString()
 
@@ -184,16 +210,19 @@ object AppUpdate {
         try {
             if (c.responseCode != 200) throw IllegalStateException("HTTP ${c.responseCode}")
             val total = c.contentLengthLong.takeIf { it > 0 } ?: expected
+            totalBytes = total
             var done = 0L
             var told = 0f
             c.inputStream.use { input ->
                 to.outputStream().use { out ->
                     val buf = ByteArray(64 * 1024)
                     while (true) {
+                        if (cancelled) throw CancelledException()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
                         done += n
+                        doneBytes = done
                         if (total > 0) {
                             progress = (done.toFloat() / total).coerceIn(0f, 1f)
                             if (progress - told >= 0.02f) { told = progress; onChange?.invoke() }
@@ -233,4 +262,22 @@ object AppUpdate {
 
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = AppUpdate.result(context, intent)
+}
+
+/**
+ * Android closes Gatekeeper to update it. When the update was started from inside the app a moment
+ * ago, open it again, where the dashboard says "Updated to Build N". (Gatekeeper may open itself
+ * from the background because it can draw over other apps; without that it simply stays closed.)
+ */
+class UpdatedReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val prefs = context.getSharedPreferences("update", Context.MODE_PRIVATE)
+        val started = prefs.getLong("startedAt", 0)
+        prefs.edit().remove("startedAt").apply()
+        if (started <= 0 || System.currentTimeMillis() - started > 15 * 60_000L) return
+        runCatching {
+            context.startActivity(Intent(context, com.igobyharshy.gatekeeper.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
 }
