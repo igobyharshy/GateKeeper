@@ -123,19 +123,26 @@ export async function loadDays(from: string, toExclusive: string, today: string,
   return new Map(keys.map((k) => [k, rowCache.get(k) ?? []]))
 }
 
-/** Re-render when a native app finished syncing, and every minute while the page is open. */
+/**
+ * Re-render when a native app finished syncing, every minute while the page is open, and when you
+ * come back to it (a tab shown again, or the Windows app's window brought to the front).
+ */
 export function useLiveTick(): number {
   const [n, setN] = useState(0)
   useEffect(() => {
-    const bump = () => setN((x) => x + 1)
+    let at = Date.now()
+    const bump = () => { at = Date.now(); setN((x) => x + 1) }
     const t = window.setInterval(bump, 60_000)
     window.addEventListener('gatekeeper:synced', bump)
-    const vis = () => document.visibilityState === 'visible' && bump()
-    document.addEventListener('visibilitychange', vis)
+    // Coming back: fresh numbers unless they were fetched a moment ago.
+    const back = () => document.visibilityState === 'visible' && Date.now() - at > 10_000 && bump()
+    document.addEventListener('visibilitychange', back)
+    window.addEventListener('focus', back)
     return () => {
       window.clearInterval(t)
       window.removeEventListener('gatekeeper:synced', bump)
-      document.removeEventListener('visibilitychange', vis)
+      document.removeEventListener('visibilitychange', back)
+      window.removeEventListener('focus', back)
     }
   }, [])
   return n

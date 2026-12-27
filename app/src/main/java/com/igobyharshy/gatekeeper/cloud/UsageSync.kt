@@ -28,6 +28,7 @@ import com.igobyharshy.gatekeeper.engine.MediaLog
 import com.igobyharshy.gatekeeper.engine.MediaMerge
 import com.igobyharshy.gatekeeper.count.CountKind
 import com.igobyharshy.gatekeeper.count.SeenLog
+import com.igobyharshy.gatekeeper.count.SeenMark
 import com.igobyharshy.gatekeeper.engine.Pages
 import com.igobyharshy.gatekeeper.engine.WebVisit
 import java.util.UUID
@@ -193,10 +194,12 @@ object UsageSync {
         mutex.withLock {
             val store = CloudStore(context)
             val s = store.session ?: return@withLock null
-            // The web app refreshes tokens; if this one is stale, wait for it.
-            if (!s.fresh()) return@withLock null
+            // The web app refreshes tokens. A stale one still sends, with this phone's device key
+            // (Build 54), so usage reaches the dashboard while the app is closed.
+            val key = store.deviceKey
+            if (!s.fresh() && key == null) return@withLock null
             try {
-                register(context, store, s)
+                if (s.fresh()) register(context, store, s)
                 val now = System.currentTimeMillis()
                 // New rules: recount the whole week Android still remembers.
                 val from = if (store.algo < ALGO) now - WEEK else maxOf(store.syncFrom, now - WEEK)
@@ -291,9 +294,10 @@ object UsageSync {
                 // Each Reel and post counted (Build 53): a zero-length row with `seen`, whose it was and its title,
                 // so the dashboard totals them by day, app, part and community. Time comes from the rows above only.
                 val seen = if (store.trackInApps) SeenLog.get(context).marks().filter { it.t >= from } else emptyList()
-                val seenRows = seen.map { m ->
+                val seenIdList = seenIds(store.deviceId, seen)
+                val seenRows = seen.mapIndexed { i, m ->
                     buildJsonObject {
-                        put("id", UUID.nameUUIDFromBytes("${store.deviceId}|seen|${m.pkg}|${m.t}|${m.kind.id}|${m.who}|${m.title}".toByteArray()).toString())
+                        put("id", seenIdList[i])
                         put("user_id", s.user.id)
                         put("device_id", store.deviceId)
                         put("source", "app")
@@ -313,15 +317,29 @@ object UsageSync {
                 // This phone's rows from `from` on are replaced by what was just counted. App time comes from
                 // Android's own history, so it's recounted whole; pages, calls and media only exist in this
                 // install's logs, so an earlier install's rows (a reinstall keeps the same device) stay.
-                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
-                Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(maxOf(from, store.logsSince))}")
-                (rowsAll + callRows + mediaRows + seenRows).chunked(300).forEach { batch ->
-                    val rows = JsonArray(batch)
-                    try {
-                        Rest.upsert(s.access_token, "usage_events", rows.toString())
-                    } catch (x: RestError) {
-                        if (x.status == 409) store.registered = false // removed on the web
-                        throw x
+                // Each id once: two rows with one id fail the whole upload (Build 53's reels and posts did).
+                val upload = distinctById(rowsAll + callRows + mediaRows + seenRows)
+                val logsFrom = maxOf(from, store.logsSince)
+                // With the device key: replaced in one step on the server, so a failure leaves the rows as they were.
+                val pushed = key != null && runCatching { push(store.deviceId, key, from, logsFrom, upload) }.getOrElse { x ->
+                    // A key the server no longer knows: a new one comes with the next profile sync.
+                    if (x is RestError && "device key" in (x.message ?: "")) store.deviceKey = null
+                    // An older database without the function: send with the sign-in below.
+                    if (x is RestError && (x.status == 404 || "PGRST202" in (x.message ?: ""))) false
+                    else if (!s.fresh()) throw x else false
+                }
+                if (!pushed) {
+                    if (!s.fresh()) return@withLock null
+                    Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=eq.app&started_at=gte.${Instant.ofEpochMilli(from)}")
+                    Rest.delete(s.access_token, "usage_events", "device_id=eq.${store.deviceId}&source=neq.app&started_at=gte.${Instant.ofEpochMilli(logsFrom)}")
+                    upload.chunked(300).forEach { batch ->
+                        val rows = JsonArray(batch)
+                        try {
+                            Rest.upsert(s.access_token, "usage_events", rows.toString())
+                        } catch (x: RestError) {
+                            if (x.status == 409) store.registered = false // removed on the web
+                            throw x
+                        }
                     }
                 }
                 // Next time, start at the last screen-off: nothing before it can change any more.
@@ -339,6 +357,46 @@ object UsageSync {
                 null
             }
         }
+    }
+
+    /**
+     * Each Reel or post's row id: the phone, the app, the moment and what it was. Two counted in the
+     * same look with nothing to tell them apart (no creator or title on screen) are both real, so
+     * the second gets its own id (`#1`, `#2`…); the first keeps the id it always had.
+     */
+    internal fun seenIds(deviceId: String, marks: List<SeenMark>): List<String> {
+        val times = HashMap<String, Int>()
+        return marks.map { m ->
+            val base = "$deviceId|seen|${m.pkg}|${m.t}|${m.kind.id}|${m.who}|${m.title}"
+            val n = times.merge(base, 1, Int::plus)!! - 1
+            UUID.nameUUIDFromBytes((if (n == 0) base else "$base#$n").toByteArray()).toString()
+        }
+    }
+
+    /** One row per id, in order; of two with the same id (the same app at the same moment) the longer stays. */
+    internal fun distinctById(rows: List<JsonObject>): List<JsonObject> {
+        val at = LinkedHashMap<String, JsonObject>()
+        for (r in rows) {
+            val id = (r["id"] as? JsonPrimitive)?.content ?: continue
+            val had = at[id]
+            if (had == null || dur(r) > dur(had)) at[id] = r
+        }
+        return at.values.toList()
+    }
+
+    private fun dur(r: JsonObject) = (r["duration_s"] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+
+    /** Replaces this phone's rows from [from] (app time) and [logsFrom] (pages, calls, media) in one step. */
+    private fun push(deviceId: String, key: String, from: Long, logsFrom: Long, rows: List<JsonObject>): Boolean {
+        val body = buildJsonObject {
+            put("p_device", deviceId)
+            put("p_key", key)
+            put("p_from", Instant.ofEpochMilli(from).toString())
+            put("p_logs_from", Instant.ofEpochMilli(logsFrom).toString())
+            put("p_rows", JsonArray(rows))
+        }
+        Rest.anon("/rest/v1/rpc/device_usage_push", body.toString())
+        return true
     }
 
     internal fun register(context: Context, store: CloudStore, s: CloudSession) {

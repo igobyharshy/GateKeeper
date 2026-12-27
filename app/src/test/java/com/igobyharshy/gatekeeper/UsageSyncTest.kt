@@ -9,6 +9,12 @@ import com.igobyharshy.gatekeeper.cloud.UsageSync.RESUMED
 import com.igobyharshy.gatekeeper.cloud.UsageSync.SCREEN_OFF
 import com.igobyharshy.gatekeeper.cloud.UsageSync.SCREEN_ON
 import com.igobyharshy.gatekeeper.cloud.UsageSync.STOPPED
+import com.igobyharshy.gatekeeper.count.CountKind
+import com.igobyharshy.gatekeeper.count.SeenMark
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -118,5 +124,29 @@ class UsageSyncTest {
             e(RESUMED, yt, 0L, "Main"), e(PAUSED, yt, 1_000L, "Main"), e(RESUMED, yt, 1_050L, "Main"), e(STOPPED, yt, 4_000L, "Main"),
         ), 100_000L) { it in apps }
         assertEquals(AppSession(yt, 0, 100_000), r.open)
+    }
+
+    // Build 54: Build 53's first upload with Reels and posts failed every time ("ON CONFLICT DO
+    // UPDATE command cannot affect row a second time"): two posts counted in one look, with no
+    // creator or title on screen, had the same id. Nothing reached the dashboard after that.
+    @Test fun two_posts_counted_in_one_look_get_their_own_ids() {
+        val ig = "com.instagram.android"
+        val marks = listOf(
+            SeenMark(ig, 5_000, CountKind.POSTS, "feed", null, null),
+            SeenMark(ig, 5_000, CountKind.POSTS, "feed", null, null),
+            SeenMark(ig, 5_000, CountKind.POSTS, "feed", null, null),
+            SeenMark(ig, 5_000, CountKind.POSTS, "feed", "a_creator", null),
+        )
+        val ids = UsageSync.seenIds("dev", marks)
+        assertEquals(4, ids.toSet().size)
+        // The first keeps the id it always had, so rows already sent are replaced, not doubled.
+        assertEquals(ids, UsageSync.seenIds("dev", marks))
+        assertEquals(ids[0], UsageSync.seenIds("dev", marks.take(1))[0])
+    }
+
+    @Test fun one_row_per_id_and_the_longer_stays() {
+        fun row(id: String, d: Int) = buildJsonObject { put("id", id); put("duration_s", d) }
+        val out = UsageSync.distinctById(listOf(row("a", 10), row("b", 5), row("a", 40), row("a", 20)))
+        assertEquals(listOf("a" to 40L, "b" to 5L), out.map { it["id"]!!.jsonPrimitive.content to it["duration_s"]!!.jsonPrimitive.long })
     }
 }
