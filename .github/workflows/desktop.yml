@@ -79,7 +79,7 @@ jobs:
           if [ -z "$GH_TOKEN" ]; then echo "::warning title=In-app update::UPDATES_TOKEN secret missing: no in-app update published"; exit 0; fi
           R=igobyharshy/gatekeeper-updates
           BUILD=$(node -p "require('./desktop/package.json').version.split('.')[0]")
-          gh release view windows -R "$R" >/dev/null 2>&1 || gh release create windows -R "$R" --title "Gatekeeper for Windows" --notes "The newest Windows build. Gatekeeper updates itself from here."
+          bash .github/scripts/updates-release.sh windows "Gatekeeper for Windows" "The newest Windows build. Gatekeeper updates itself from here."
           gh release upload windows desktop/out/Gatekeeper-Setup.exe -R "$R" --clobber
           gh release upload windows desktop/out/latest.yml -R "$R" --clobber
           gh release edit windows -R "$R" --title "Gatekeeper for Windows (Build $BUILD)"
