@@ -547,6 +547,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, totals, onTotals, seal, pe
         </div>
       </div>
       <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
+        <span className="score-big t-num" aria-hidden>{d.score ? d.score.stars : '–'}</span>
         {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
           <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
             <Stars n={d.score ? d.score.stars : null} size={18} label={false} />
