@@ -47,7 +47,7 @@ if (isYouTube && location.hostname !== 'music.youtube.com') initYouTube()
 const isReddit = /^(www\.|sh\.)?reddit\.com$/.test(location.hostname)
 if (isReddit) initReddit()
 // Reels and posts seen (Build 53): counted on the sites that have them, for the float timer, limits and the dashboard.
-if (/(^|\.)(youtube|reddit|instagram|x|twitter)\.com$/.test(location.hostname) && location.hostname !== 'music.youtube.com') startCounting()
+if (/(^|\.)(youtube|reddit|instagram|x|twitter|threads|facebook)\.com$|(^|\.)threads\.net$/.test(location.hostname) && location.hostname !== 'music.youtube.com') startCounting()
 // Block adult content: while it's on, the page's own signals go with the page info (see shared/adult.ts).
 let adultOn = false
 chrome.storage.local.get('distractions').then((r: any) => {

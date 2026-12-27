@@ -163,7 +163,7 @@ export function pruneCounts(counts: Record<string, number>, now: number): Record
 
 /**
  * What counts as one scroll, from a page's address: a Short, a Reel, an Instagram post, an X post,
- * a Reddit post. Null for anything else (feeds count from the page, see the extension's content script).
+ * a Reddit post, a Threads post, a Facebook post or reel. Null for anything else (feeds count from the page, see the extension's content script).
  */
 export function scrollItemOf(url: string): string | null {
   let u: URL
@@ -175,6 +175,13 @@ export function scrollItemOf(url: string): string | null {
   if (host === 'instagram.com' && (m = p.match(/^\/(?:reels?|p)\/([\w-]+)/))) return `ig:${m[1]}`
   if ((host === 'x.com' || host === 'twitter.com') && (m = p.match(/^\/[\w]+\/status\/(\d+)/))) return `x:${m[1]}`
   if (host === 'reddit.com' && (m = p.match(/\/comments\/([a-z0-9]+)/i))) return `rd:${m[1]}`
+  if ((host === 'threads.com' || host === 'threads.net') && (m = p.match(/^\/@[\w.]+\/post\/([\w-]+)/))) return `th:${m[1]}`
+  if (host === 'facebook.com') {
+    if ((m = p.match(/^\/reel\/(\d+)/))) return `fb:reel:${m[1]}`
+    if ((m = p.match(/^\/[\w.]+\/posts\/([\w-]+)/))) return `fb:${m[1]}`
+    const story = u.searchParams.get('story_fbid')
+    if (p.startsWith('/permalink.php') && story) return `fb:${story}`
+  }
   return null
 }
 
@@ -206,5 +213,6 @@ export function scrollsLeft(sets: BlockSet[], s: Subject, counts: Record<string,
 export function seenKindOf(item: string, url: string): SeenKind {
   if (item.startsWith('yt:')) return 'reel'
   if (item.startsWith('ig:') && /\/reels?\//.test(url)) return 'reel'
+  if (item.startsWith('fb:reel:')) return 'reel'
   return 'post'
 }

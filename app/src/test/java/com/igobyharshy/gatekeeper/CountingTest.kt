@@ -158,6 +158,41 @@ class CountingTest {
         assertNull(CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("messages"), emptyList()))
     }
 
+    /** Build 54: Facebook's and Threads' feeds count their posts, one by one, by author and text. */
+    @Test fun facebook_and_threads_posts() {
+        val fb = listOf(
+            v(null, 0.2f, desc = "More options for Sam Lee’s post"), v("Finally finished the garden fence today", 0.25f),
+            v(null, 0.7f, desc = "More options for Ana’s post"),
+        )
+        val s = CountReader.read(InApp.App.FACEBOOK, InApp.Moment("home"), fb)!!
+        assertEquals(CountKind.POSTS, s.kind)
+        assertEquals(listOf("sam lee|finally finished the garden fence today", "ana|"), s.items)
+        assertNull(CountReader.read(InApp.App.FACEBOOK, InApp.Moment("notifications"), fb))
+        // Facebook's Reels still count as Reels.
+        assertEquals(CountKind.REELS, CountReader.read(InApp.App.FACEBOOK, InApp.Moment("reels", "Sam", "A reel"), emptyList())!!.kind)
+
+        val th = listOf(v("zuck", 0.2f), v("2h", 0.2f), v("Threads now has 400 million people on it", 0.23f), v("someone.else", 0.6f), v("5m", 0.6f))
+        val t = CountReader.read(InApp.App.THREADS, InApp.Moment("home"), th)!!
+        assertEquals(listOf("zuck|threads now has 400 million people on it", "someone.else|"), t.items)
+        assertTrue(CountReader.counts(InApp.App.THREADS))
+    }
+
+    /** Build 54: the Home feed (with the bottom bar's Profile tab) can hold the Reels pill only where Reels are. */
+    @Test fun instagram_home_is_not_a_reels_pager() {
+        val home = listOf(v(null, 0.06f, "main_feed_action_bar"), v("sqintvizion", 0.28f, "row_feed_photo_profile_name"), v("Reels", 0.92f, "clips_tab"), v("Profile", 0.92f, "profile_tab"))
+        assertFalse(CountReader.swipeReels("com.instagram.android", home))
+    }
+
+    /** Build 54, Instagram on a Pixel 9a: captions have no id, so each post is told apart by its header. */
+    @Test fun instagram_posts_by_their_header() {
+        val feed = CountReader.read(InApp.App.INSTAGRAM, InApp.Moment("home"), listOf(
+            v(null, 0.2f, "row_feed_profile_header", desc = "evolving.ai posted a carousel December 6"), v("evolving.ai\u00a0\u00a0", 0.2f, "row_feed_photo_profile_name"),
+            v(null, 0.7f, "row_feed_profile_header", desc = "evolving.ai posted a video December 18"), v("evolving.ai\u00a0\u00a0", 0.7f, "row_feed_photo_profile_name"),
+        ))!!
+        assertEquals(2, feed.items.size)
+        assertEquals("evolving.ai", feed.about[feed.items[0]]!!.who)
+    }
+
     @Test fun youtube_counts_shorts_only() {
         assertEquals(CountKind.REELS, CountReader.read(InApp.App.YOUTUBE, InApp.Moment("shorts", "@chan", "Title"), emptyList())!!.kind)
         assertNull(CountReader.read(InApp.App.YOUTUBE, InApp.Moment("home"), emptyList()))

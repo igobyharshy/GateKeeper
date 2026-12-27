@@ -49,6 +49,76 @@ class InAppTest {
         assertEquals("profile", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", profile))!!.section)
     }
 
+    /** Build 54, from Instagram's Home feed on Android 16 and 17: the bottom bar's Profile tab and a post's header made it a profile. */
+    @Test fun instagram_home_feed_is_home_not_a_profile() {
+        val home = listOf(
+            t(null, 0.06f, "main_feed_action_bar"), t("Instagram Home Feed", 0.07f, "title_logo"),
+            t("Your story", 0.25f, "username"),
+            t("sqintvizion posted a video in Hyderabad November 21", 0.28f, "row_feed_profile_header"),
+            t("sqintvizion", 0.28f, "row_feed_photo_profile_name"),
+            t("Home", 0.92f, "feed_tab", selected = true), t("Reels", 0.92f, "clips_tab"), t("Profile", 0.92f, "profile_tab"),
+        )
+        assertEquals(InApp.Moment("home", "sqintvizion", null), InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", home)))
+        // Android 16 marks no tab as selected: the feed's own ids still say Home.
+        val noTab = home.map { if (it.id == "feed_tab") it.copy(selected = false) else it }
+        assertEquals("home", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", noTab))!!.section)
+        // A real profile page still is one.
+        val profile = listOf(t(null, 0.2f, "profile_header_container"), t(null, 0.5f, "profile_tab_layout"), t("Profile", 0.92f, "profile_tab", selected = true))
+        assertEquals("profile", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", profile))!!.section)
+    }
+
+    /** Build 54, from Facebook 591 on Android 17: the tab bar slides away while the feed scrolls; each post has "More options for Name's post". */
+    @Test fun facebook_feed_posts_by_author_and_text() {
+        val feed = listOf(
+            t(null, 0.06f, desc = "More options for Nature's Canvas’s post"), t("Nature's Canvas", 0.06f),
+            t("A quiet morning by the lake, nothing else needed", 0.1f), t("Rate this translation", 0.12f),
+            t(null, 0.5f, desc = "More options for Broadcast English’s post"), t(null, 0.5f, desc = "Hide post"),
+            t(null, 0.51f, desc = "Broadcast English profile picture"), t("Broadcast English Meta Verified account•Subscribe", 0.51f),
+            t("AI content•6d•Shared with: Public", 0.53f), t("5 important English sentences that are sp… more", 0.56f),
+        )
+        val posts = InApp.facebookPosts(feed)
+        assertEquals(listOf("Nature's Canvas", "Broadcast English"), posts.map { it.who })
+        assertEquals(listOf("A quiet morning by the lake, nothing else needed", "5 important English sentences that are sp"), posts.map { it.text })
+        assertEquals("home", InApp.read(InApp.App.FACEBOOK, ViewsScreen("com.facebook.katana", feed))!!.section)
+        // Another tab with its bar showing stays that tab.
+        val friends = feed + t(null, 0.09f, desc = "Friends, tab 3 of 6", selected = true)
+        assertEquals("friends", InApp.read(InApp.App.FACEBOOK, ViewsScreen("com.facebook.katana", friends))!!.section)
+    }
+
+    @Test fun threads_feed_posts_by_username_and_text() {
+        val feed = listOf(
+            t("zuck", 0.15f), t("2h", 0.15f), t("Threads now has 400 million people on it every month", 0.18f), t("Like", 0.3f),
+            t("someone.else", 0.45f), t("5m", 0.45f), t("Translate", 0.47f), t("Anyone else up this early", 0.48f),
+            t("Home", 0.93f, selected = true),
+        )
+        assertEquals(InApp.App.THREADS, InApp.appOf("com.instagram.barcelona"))
+        val posts = InApp.threadsPosts(feed)
+        assertEquals(listOf("zuck", "someone.else"), posts.map { it.who })
+        assertEquals(listOf("Threads now has 400 million people on it every month", "Anyone else up this early"), posts.map { it.text })
+        // The post nearest the middle is the one in front.
+        assertEquals(InApp.Moment("home", "someone.else", "Anyone else up this early"), InApp.read(InApp.App.THREADS, ViewsScreen("com.instagram.barcelona", feed)))
+    }
+
+    /** Build 54, from the real screens on a Pixel 9a (Facebook, Threads): what is and isn't a post. */
+    @Test fun facebook_and_threads_as_they_really_show() {
+        val fb = listOf(
+            t("Home, tab 1 of 6", 0.11f, selected = true),
+            t(null, 0.3f, desc = "See more options for this post"), t("People you may know", 0.3f),
+            t(null, 0.5f, desc = "More options for Broadcast English’s post"), t(null, 0.5f, desc = "Hide post"),
+            t("Broadcast English", 0.51f), t("Meta Verified account", 0.52f), t("Recommended post•Dec 11", 0.53f),
+            t("5 important English sentences that are sp… more", 0.58f), t("Photo", 0.62f),
+        )
+        assertEquals(listOf(InApp.FacebookPost("Broadcast English", "5 important English sentences that are sp", 0.5f)), InApp.facebookPosts(fb))
+        val th = listOf(
+            t(null, 0.2f, "feed_post_header", desc = "stanleywangg posted"), t("stanleywangg · 20h", 0.2f), t("stanleywangg ", 0.2f), t("20h", 0.2f),
+            t("Shipping a small thing every day this month", 0.24f, "feed_post_text"), t(null, 0.3f, "feed_post_ufi_like_button", desc = "Like 98"),
+            t(null, 0.45f, desc = "salman423152 profile photo"), t("salman423152 ·AI 1d", 0.45f),
+        )
+        assertEquals(listOf(InApp.ThreadsPost("stanleywangg", "Shipping a small thing every day this month", 0.2f)), InApp.threadsPosts(th))
+        // After one swipe the tab bar leaves the screen: still the feed.
+        assertEquals("home", InApp.read(InApp.App.THREADS, ViewsScreen("com.instagram.barcelona", th))!!.section)
+    }
+
     @Test fun instagram_sign_in_pages_are_not_listed() {
         val v = listOf(t("What's your name?", 0.12f, null), t("Next", 0.5f, null))
         assertEquals("other", InApp.read(InApp.App.INSTAGRAM, ViewsScreen("com.instagram.android", v))!!.section)

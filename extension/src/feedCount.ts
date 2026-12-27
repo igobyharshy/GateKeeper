@@ -3,7 +3,7 @@
  * has stayed on screen for 1.5 seconds (at least half of it, or most of the screen for a tall one),
  * so speed-scrolling past it doesn't count.
  *
- * - Feeds (Reddit, X, Instagram): each post in the page, watched with an IntersectionObserver.
+ * - Feeds (Reddit, X, Instagram, Threads, Facebook): each post in the page, watched with an IntersectionObserver.
  * - Shorts, Reels and opened posts: from the page's address (shared/limits.ts scrollItemOf), once the
  *   address has stayed the same for 1.5 s.
  *
@@ -56,6 +56,28 @@ function feedFor(host: string): Feed | null {
       if (!m) return null
       const who = el.querySelector('header a[href^="/"]')?.getAttribute('href')?.match(/^\/([\w.]{1,30})\/?$/)?.[1]
       return { item: `ig:${m[1]}`, whose: who || undefined }
+    },
+  }
+  // Threads: each post's time links to it ("/@name/post/CODE"); the first such link is the post's own, not a quoted one.
+  if (h === 'threads.com' || h === 'threads.net') return {
+    items: 'div[data-pressable-container="true"]',
+    read: (el) => {
+      const m = fromLink(el, /^\/@([\w.]{1,30})\/post\/([\w-]+)/)
+      if (!m) return null
+      return { item: `th:${m[2]}`, whose: `@${m[1]}` }
+    },
+  }
+  // Facebook: feed posts carry their place in the feed (aria-posinset). Their links are often hidden
+  // until hovered, so a post is known by its link when it has one, else by its author and words.
+  if (h === 'facebook.com') return {
+    items: 'div[aria-posinset]',
+    read: (el) => {
+      const who = clean(el.querySelector('h2 a, h3 a, h4 a, strong a')?.textContent, 100)
+      const text = clean(el.querySelector('[data-ad-preview="message"], [data-ad-comet-preview="message"]')?.textContent, 200)
+      const m = fromLink(el, /\/(?:posts|videos)\/([\w-]+)|[?&]story_fbid=([\w-]+)/)
+      const id = m?.[1] ?? m?.[2] ?? (who || text ? `${who}|${text.slice(0, 60)}` : null)
+      if (!id) return null
+      return { item: `fb:${id}`.slice(0, 80), whose: who || undefined, title: text || undefined }
     },
   }
   return null
