@@ -1,4 +1,4 @@
-// Settings → This computer (the Windows app, Build 33+): Gatekeeper kept in this computer's browsers by
+// Settings → This computer (the Windows app, Build 35+): Gatekeeper kept in this computer's browsers by
 // browser policy, so it can't be turned off or removed there (desktop/src/browsers.ts). Windows asks for an
 // administrator's OK each time it changes. Turning it off waits for the pause and is refused in Strict Mode.
 import { useEffect, useState } from 'react'
