@@ -8,6 +8,7 @@ import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { Icon } from '../ui/Icon'
 import { Btn, PageBody, Seg, Switch, TopBar, cx, useBack } from '../ui/kit'
 import { useLock } from '../strict'
+import { useUpdate, versionAction, versionLine } from '../update'
 
 export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[]; time?: 'left' | 'today'; format?: 'clock' | 'words' }
 const DEFAULTS: FlowPrefs = { timer: true, apps: 'limited', check: false, checkMinutes: 30, hidden: [], time: 'left', format: 'clock' }
@@ -67,8 +68,25 @@ export function ThisComputerDesk() {
           </div>
         )}
       </FormRow>
+      <VersionRow />
     </div>
   )
+}
+
+/** This computer's build, and Update when a newer one is ready (update.tsx). */
+function VersionRow() {
+  const u = useUpdate()
+  const version = desktopVersion()
+  const act = versionAction(u)
+  return (
+    <FormRow label="Version">
+      <div className="fm-line"><span>{versionLine(u, version)}</span>{act && <Btn kind={u?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}</div>
+    </FormRow>
+  )
+}
+
+function desktopVersion(): string | null {
+  try { const raw = (window as unknown as { GatekeeperDesktop?: { info?(): string } }).GatekeeperDesktop?.info?.(); return raw ? (JSON.parse(raw) as { version?: string }).version ?? null : null } catch { return null }
 }
 
 /** In a narrow window of the Windows app. */
@@ -139,6 +157,23 @@ function ThisComputer() {
           )}
         </div>
       </div>
+      <VersionCard />
     </>
+  )
+}
+
+function VersionCard() {
+  const u = useUpdate()
+  const act = versionAction(u)
+  return (
+    <div className="set-card">
+      <div className="rows flat">
+        <div className="r">
+          <Icon name="info" className="c-muted" />
+          <span className="text"><span className="t-bl">Version</span><span className="t-bs c-muted">{versionLine(u, desktopVersion())}</span></span>
+          {act && <Btn kind={u?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}
+        </div>
+      </div>
+    </div>
   )
 }

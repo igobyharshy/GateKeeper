@@ -20,6 +20,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Updates from inside the app (update/AppUpdate.kt): Android asks you once to allow it -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: later updates install without asking again -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".GatekeeperApp"
@@ -66,6 +70,11 @@
         <!-- A partner's Allow / Don't allow on an unlock ask (Build 35). -->
         <receiver
             android:name=".cloud.PartnerAskReceiver"
+            android:exported="false" />
+
+        <!-- Android's answer to an in-app update (update/AppUpdate.kt). -->
+        <receiver
+            android:name=".update.InstallResultReceiver"
             android:exported="false" />
 
         <receiver

@@ -24,6 +24,7 @@ import { Btn, Confirm, IBtn, PageBody, Seg, Select, Skeleton, cx, radioKeys, rem
 import { ThisComputerDesk } from './ThisComputer'
 import { FloatTimerDesk } from './FloatTimerDesk'
 import { AutoField, SaveError } from './parts'
+import { useUpdate, versionAction, versionLine } from '../update'
 
 /** How far under the top of the pane a section counts as the one you're reading. */
 const READING_LINE = 96
@@ -108,6 +109,8 @@ export function SettingsDesktop({ section }: { section: string }) {
 /** A tablet in the phone app: what only this device has. Each opens the app's own screen for it. */
 function ThisPhone() {
   const info = usePhoneInfo()
+  const update = useUpdate()
+  const act = versionAction(update)
   const left = info?.permissionsLeft ?? 0
   const row = (label: string, value: string, path?: string) => (
     <FormRow label={label}>
@@ -120,7 +123,9 @@ function ThisPhone() {
       {row('Permissions', left ? `${left} left` : 'All set', '/phone/setup')}
       {row('Block screen', `Closes after ${info?.blockSeconds ?? 10} s`, '/phone/block-screen')}
       {row('Browsers', `${info?.browsers ?? 8} supported`, '/phone/browsers')}
-      {row('Version', info?.version ?? '—')}
+      <FormRow label="Version">
+        <div className="fm-line"><span>{versionLine(update, info?.version)}</span>{act && <Btn kind={update?.latest ? 'filled' : 'outlined'} className="xs" onClick={act.run}>{act.label}</Btn>}</div>
+      </FormRow>
     </div>
   )
 }

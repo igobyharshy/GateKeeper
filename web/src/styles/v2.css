@@ -650,3 +650,10 @@ div.seen-tr { grid-template-columns: minmax(0, 1fr) auto; }
 @media (hover: hover) { button.seen-tr:hover { background: var(--pc-hover, var(--surface-container)); } }
 .apd-seen { display: inline-flex; align-items: center; gap: 6px; font: var(--t-body-m); color: var(--on-surface-variant); }
 .apd-seen .icon { color: inherit; }
+
+/* Updates from inside the app (update.tsx): a snackbar that stays until you choose, with the download's progress along its foot. */
+.update-snack { overflow: hidden; }
+.update-snack .update-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; }
+.update-snack .update-bar > span { display: block; height: 100%; background: var(--md-sys-color-inverse-primary); transition: width var(--md-sys-motion-duration-short4) linear; }
+/* An ordinary snackbar (Undo…) goes over it for its few seconds. */
+body:has(.snack-region .snackbar) .update-snack { visibility: hidden; }

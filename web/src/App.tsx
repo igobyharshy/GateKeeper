@@ -5,6 +5,7 @@ import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { SnackbarHost, TooltipLayer, cx, useNarrow } from './ui/kit'
+import { UpdateOffer } from './update'
 import { DeskLayer, JumpButton } from './ui/Desk'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
@@ -236,6 +237,7 @@ function Shell() {
       {phone && TOP_LEVEL.test(pathname) && <NavBar />}
       {!phone && <DeskLayer />}
       <SnackbarHost snack={snack} onDismiss={dismissToast} />
+      <UpdateOffer />
       <TooltipLayer />
     </div>
   )
