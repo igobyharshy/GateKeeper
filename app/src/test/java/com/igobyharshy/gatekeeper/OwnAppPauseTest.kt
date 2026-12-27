@@ -45,6 +45,13 @@ class OwnAppPauseTest {
         assertEquals(Kind.UNINSTALL, pause.check(S("com.google.android.packageinstaller", visible = listOf("Do you want to uninstall Gatekeeper?"))))
     @Test fun uninstallingSomethingElse() =
         assertNull(pause.check(S("com.google.android.packageinstaller", visible = listOf("Do you want to uninstall YouTube?"))))
+    /** Right after Update in Gatekeeper, Android's "Update Gatekeeper?" gets no pause; uninstalling still does. */
+    @Test fun ownUpdateGetsNoPause() {
+        val updating = OwnAppPause("Gatekeeper", updating = { true })
+        assertNull(updating.check(S("com.google.android.packageinstaller", visible = listOf("Gatekeeper", "Do you want to update this app?"))))
+        assertEquals(Kind.UNINSTALL, updating.check(S("com.google.android.packageinstaller", visible = listOf("Do you want to uninstall Gatekeeper?"))))
+        assertEquals(Kind.UNINSTALL, pause.check(S("com.google.android.packageinstaller", visible = listOf("Gatekeeper", "Do you want to update this app?"))))
+    }
     @Test fun ownAccessibilityPage() = assertEquals(Kind.APP_INFO, pause.check(S(settings, title = "Gatekeeper")))
     @Test fun otherSettings() = assertNull(pause.check(S(settings, title = "Network & internet")))
     @Test fun notSettings() = assertNull(pause.check(S("com.google.android.youtube", header = "Gatekeeper")))

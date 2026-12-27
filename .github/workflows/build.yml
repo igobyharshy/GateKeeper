@@ -134,6 +134,29 @@ jobs:
               --title "Screenshots ($SHORT)" --notes "Every screen rendered in light and dark."
           fi
 
+      # Updates from inside the app (app/…/update/AppUpdate.kt): the APK and a small version file go to
+      # the public repository igobyharshy/gatekeeper-updates, release "android". Only installers live
+      # there: no source, no release notes. Needs the UPDATES_TOKEN secret (a fine-grained token with
+      # Contents: read and write on that repository only). The APK goes up before the version file,
+      # so the file never points at an APK that isn't there yet.
+      - name: Publish in-app update
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && env.GK_KEY_PASS != ''
+        env:
+          GH_TOKEN: ${{ secrets.UPDATES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::warning title=In-app update::UPDATES_TOKEN secret missing: no in-app update published"; exit 0; fi
+          R=igobyharshy/gatekeeper-updates
+          NAME=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp "$APK" dist/Gatekeeper.apk
+          SIZE=$(stat -c %s dist/Gatekeeper.apk)
+          SUM=$(sha256sum dist/Gatekeeper.apk | cut -c1-64)
+          printf '{"versionCode":%s,"versionName":"%s","apk":"Gatekeeper.apk","size":%s,"sha256":"%s"}\n' "$BUILD" "$NAME" "$SIZE" "$SUM" > dist/android.json
+          gh release view android -R "$R" >/dev/null 2>&1 || gh release create android -R "$R" --title "Gatekeeper for Android" --notes "The newest Android build. Gatekeeper updates itself from here."
+          gh release upload android dist/Gatekeeper.apk -R "$R" --clobber
+          gh release upload android dist/android.json -R "$R" --clobber
+          gh release edit android -R "$R" --title "Gatekeeper for Android ($NAME)"
+          echo "::notice title=In-app update::$NAME is offered in the app"
+
       # A pull request's own build (signed with the permanent key, so it installs over the phone's app):
       # a "pr-N" pre-release with the APK and screenshots, since the artifact quota can be full.
       - name: Publish pull request build

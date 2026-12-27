@@ -1,3 +1,10 @@
+## Gatekeeper Build 56 (phone app, web, Windows app Build 32)
+
+**Updates from inside the app**
+- When a newer build is out, Gatekeeper says so ("Build 57 is ready") and Update downloads and installs it: no more APKs or installers to fetch. Settings › This phone or This computer › Version shows your build and checks for a newer one.
+- On the phone, Android asks once to allow installs from Gatekeeper; after an update Gatekeeper reopens by itself and says "Updated to Build N". Strict Mode doesn't block the update screen.
+- This is the last build to install by hand.
+
 ## Gatekeeper Build 55 (phone app, web)
 
 **Float timer**
