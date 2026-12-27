@@ -128,7 +128,18 @@ export function initFlowChip() {
     for (const b of [timer, count]) drag(b)
     root.addEventListener('keydown', (e: Event) => keys(e as KeyboardEvent))
     document.addEventListener('pointerdown', (e) => { if (!menu.hidden && e.composedPath()[0] && !e.composedPath().includes(host!)) open(false) }, true)
-    document.documentElement.appendChild(host)
+    attach()
+  }
+
+  /** On the page, in the top layer: above every page layer and dialog, and placed on the screen even when
+   *  the page sets a transform or containment on <html> (Reddit). Put back if the page removes it. */
+  const attach = () => {
+    if (!host) return
+    if (!host.isConnected) document.documentElement.appendChild(host)
+    try {
+      if (!host.hasAttribute('popover')) host.setAttribute('popover', 'manual')
+      if (!host.matches(':popover-open')) host.showPopover()
+    } catch { /* no top layer here: it still shows, as a fixed element */ }
   }
 
   /** A press opens the menu; a press that moves drags the timer, and it settles in the nearest corner. */
@@ -240,6 +251,7 @@ export function initFlowChip() {
     infoAt = Date.now()
     if (!v || document.fullscreenElement) { if (host) host.style.display = 'none'; if (!v) open(false); return }
     if (!host) build()
+    else attach()
     host!.style.display = ''
     requestAnimationFrame(() => host?.classList.add('ready'))
     if (!had || had.prefs.corner !== v.prefs.corner) place(v.prefs.corner)
@@ -294,8 +306,10 @@ export function initFlowChip() {
   const ask = async () => {
     if (document.visibilityState !== 'visible' || asking) return
     asking = true
-    const v = (await chrome.runtime.sendMessage({ t: 'flow', url: location.href }).catch(() => null)) as Info | null
+    const r = (await chrome.runtime.sendMessage({ t: 'flow', url: location.href }).catch(() => null)) as Info | { error: string } | null
     asking = false
+    // An error in the background shows nothing rather than breaking the timer for good.
+    const v = r && 'view' in r ? r : null
     // An open menu keeps what it was opened for.
     if (host && !menu.hidden && v) { info = { ...v, prefs: info?.prefs ?? v.prefs }; infoAt = Date.now(); return }
     paint(v)
