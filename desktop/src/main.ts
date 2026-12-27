@@ -181,7 +181,7 @@ function stopTracking() {
 async function refreshRules(token: string) {
   const [sets, st] = await Promise.all([
     sb.select<BlockSet>(token, 'block_sets', 'select=id,name,enabled,position,config&order=position'),
-    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string } | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(token, 'settings', 'select=tracking,strict,protection,appearance,quick_blocks,day_start_minute'),
+    sb.select<{ tracking: TrackingSettings | null; strict: StrictSettings | null; protection: ProtectionSettings | null; appearance: { theme?: string; accent?: string; style?: string } | null; quick_blocks: QuickBlock[] | null; day_start_minute: number | null }>(token, 'settings', 'select=tracking,strict,protection,appearance,quick_blocks,day_start_minute'),
   ])
   // This computer's own Strict Mode (strict_computers); none yet reads as off.
   strictPcs = await sb.select<StrictComputerRow>(token, 'strict_computers', 'select=device_id,strict').catch(() => strictPcs)
@@ -282,7 +282,7 @@ const pcLocked = () => computerLocked(strictPcs, config.deviceId, strict)
 let quick: QuickBlock[] = []
 let dayStart = 0
 let protection: ProtectionSettings | null = null
-let appearance: { theme?: string; accent?: string } | null = null
+let appearance: { theme?: string; accent?: string; style?: string } | null = null
 const QUICK_LENGTHS = [5, 15, 60, 120, 240, 480]
 const QUICK_KEY = 'Control+Alt+Shift+L'
 const quickMinutes = () => Math.min(1440, Math.max(1, config.quickMinutes ?? 15))
@@ -357,7 +357,7 @@ function placeSmall(w: number, h: number, corner: boolean) {
 }
 
 function openSmall(page: 'block' | 'pause' | 'check', params: Record<string, string | number | null | undefined>, onDone?: (ok: boolean, minutes?: number) => void, opts: { corner?: boolean } = {}) {
-  const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' }
+  const query: Record<string, string> = { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple', style: appearance?.style ?? 'default' }
   for (const [k, v] of Object.entries(params)) if (v != null) query[k] = String(v)
   smallDone?.(false)
   smallDone = onDone ?? null
@@ -488,7 +488,7 @@ function showChip(view: FlowView | null) {
     })
     chip.setAlwaysOnTop(true, 'screen-saver')
     chip.setVisibleOnAllWorkspaces(true)
-    chip.loadFile(asset('timer.html'), { query: { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple' } })
+    chip.loadFile(asset('timer.html'), { query: { theme: appearance?.theme ?? 'system', accent: appearance?.accent ?? 'purple', style: appearance?.style ?? 'default' } })
     chip.webContents.once('did-finish-load', () => { if (chipView) { chip?.webContents.send('gk:timer', chipView); chip?.showInactive() } })
     chip.on('closed', () => { chip = null })
     return

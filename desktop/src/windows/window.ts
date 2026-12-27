@@ -46,6 +46,8 @@ const clockAt = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'num
   el.dataset.theme = theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'
   const accent = q.get('accent')
   if (accent && accent !== 'purple') el.dataset.accent = accent
+  // Settings › Appearance › Style: Playful draws these windows in the same style as the dashboard.
+  if (q.get('style') === 'playful') el.classList.add('style-playful')
 }
 installRipple()
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') bridge?.done(false) })
