@@ -1,12 +1,20 @@
-## Gatekeeper Build 56 (phone app, web, Windows app Build 32, browser extension Build 32)
+## Gatekeeper Build 57 (phone app, web, Windows app Build 34, browser extension Build 32)
+
+**Update available, where you can find it**
+- On a computer, "Update available" sits in the navigation panel right above Strict Mode until the update is installed. Click it to update, and it shows the download.
+- On the phone, once you put the "Build N is ready" message away, "Update available" waits at the top of the dashboard.
+- Putting the message away now keeps it away until a newer build.
+- The first build that arrives through the app's own Update button.
+
+**Browser extension Build 32**
+- The float timer now shows on Reddit too. Reddit's page styles hid it; now no page can hide it, it sits above everything on the page, and it comes back if a page removes it.
+
+## Gatekeeper Build 56 (phone app, web, Windows app Build 32)
 
 **Updates from inside the app**
 - When a newer build is out, Gatekeeper says so ("Build 57 is ready") and Update downloads and installs it: no more APKs or installers to fetch. Settings › This phone or This computer › Version shows your build and checks for a newer one.
 - On the phone, Android asks once to allow installs from Gatekeeper; after an update Gatekeeper reopens by itself and says "Updated to Build N". Strict Mode doesn't block the update screen.
 - This is the last build to install by hand.
-
-**Browser extension Build 32**
-- The float timer now shows on Reddit too. Reddit's page styles hid it; now no page can hide it, it sits above everything on the page, and it comes back if a page removes it.
 
 ## Gatekeeper Build 55 (phone app, web)
 

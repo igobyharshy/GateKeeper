@@ -3,7 +3,9 @@
 // In a browser, and in apps from before this, there's nothing here.
 //
 // The flow, the same on a phone and a computer:
-//   found        → "Build 57 is ready" where snackbars appear (Update, or × for later) and a dot on Settings
+//   found        → "Build 57 is ready" where snackbars appear (Update, or × for later) and a dot on Settings;
+//                  it stays findable: "Update available" in the computer's navigation panel above Strict
+//                  Mode, and on the phone's dashboard once the snackbar is put away (UpdateEntry)
 //   Update       → (phone, once) a sheet before Android's "Install unknown apps" page
 //                → "Downloading Build 57 · 9 of 21 MB" with Cancel and a bar along the foot
 //                → "Installing…" (phone: Android's own Update window) / "Restarting to update…" (computer)
@@ -106,21 +108,36 @@ export function versionAction(v: UpdateView | null): { label: string; run: () =>
 }
 
 const LATER = 'gk-update-later'
+const LATER_EVENT = 'gatekeeper:update-later'
 const SEEN = 'gk-build-seen'
-/** × on the offer: it comes back in a day, or at once for a newer build. */
-const LATER_MS = 24 * 60 * 60_000
 /** Pages whose Version row already says it all. */
 const HAS_ROW = /^\/settings(\/(phone|computer))?\/?$/
 
-function readLater(): { build: number; at: number } {
-  try { return JSON.parse(localStorage.getItem(LATER) ?? '') } catch { return { build: 0, at: 0 } }
+function readLater(): number {
+  try { return Number(JSON.parse(localStorage.getItem(LATER) ?? '0')?.build ?? localStorage.getItem(LATER)) || 0 } catch { return 0 }
+}
+
+/** × on the offer puts it away for this build (a newer build offers itself again); "Update available" stays. */
+function useLater(): [number, (build: number) => void] {
+  const [later, setLater] = useState(readLater)
+  useEffect(() => {
+    const again = () => setLater(readLater())
+    window.addEventListener(LATER_EVENT, again)
+    return () => window.removeEventListener(LATER_EVENT, again)
+  }, [])
+  const put = (build: number) => {
+    try { localStorage.setItem(LATER, JSON.stringify({ build })) } catch { /* private mode */ }
+    setLater(build)
+    window.dispatchEvent(new Event(LATER_EVENT))
+  }
+  return [later, put]
 }
 
 /** The offer, the download, "Updated to Build N", and the phone's one-time sheet. Mounted once (App.tsx). */
 export function UpdateHost() {
   const v = useUpdate()
   const { pathname } = useLocation()
-  const [later, setLater] = useState(readLater)
+  const [later, putLater] = useLater()
   const [asking, setAsking] = useState(false)
   const [updated, setUpdated] = useState<number | null>(null)
 
@@ -152,16 +169,11 @@ export function UpdateHost() {
   )
 
   const busy = v.state === 'downloading' || v.state === 'installing'
-  const snoozed = !!v.latest && later.build >= v.latest.build && Date.now() - later.at < LATER_MS
+  const snoozed = !!v.latest && later >= v.latest.build
   const offer = !HAS_ROW.test(pathname) && !!v.latest && (busy || (!snoozed && (v.state === 'idle' || v.state === 'failed')))
   const name = v.latest?.name ?? 'The update'
   const pct = Math.round((v.progress ?? 0) * 100)
-  const snooze = () => {
-    if (!v.latest) return
-    const next = { build: v.latest.build, at: Date.now() }
-    try { localStorage.setItem(LATER, JSON.stringify(next)) } catch { /* private mode */ }
-    setLater(next)
-  }
+  const snooze = () => { if (v.latest) putLater(v.latest.build) }
 
   let snack: React.ReactNode = null
   if (offer) {
@@ -194,4 +206,49 @@ export function UpdateHost() {
     )
   }
   return <>{snack && createPortal(snack, document.body)}{sheet}</>
+}
+
+/**
+ * "Update available", where it stays until it's installed. On a computer: in the navigation panel, right
+ * above Strict Mode, always while there's a newer build (it follows the download too). On the phone: at
+ * the top of the dashboard, once the snackbar has been put away (while it shows, it says the same).
+ */
+export function UpdateEntry({ where }: { where: 'side' | 'dashboard' }) {
+  const v = useUpdate()
+  const [later] = useLater()
+  if (!v?.latest) return null
+  const name = v.latest.name
+  const pct = Math.round((v.progress ?? 0) * 100)
+  const busy = v.state === 'downloading' || v.state === 'installing'
+  const failed = v.state === 'failed'
+
+  if (where === 'side') {
+    const sub = v.state === 'downloading' ? `${pct}%` : v.state === 'installing' ? 'Restarting' : failed ? 'Try again' : name
+    const label = v.state === 'downloading' ? 'Downloading' : v.state === 'installing' ? 'Updating' : failed ? 'Update stopped' : 'Update available'
+    const tip = busy ? versionLine(v, null) : failed ? splitError(v.error).join('. ') : `${name} is ready. Gatekeeper restarts to update.`
+    return (
+      <button type="button" className={`strict-chip update-chip state ${v.state}`} onClick={busy ? undefined : startUpdate} aria-disabled={busy || undefined}
+        aria-label={`${label}: ${sub}`} data-tip={tip}>
+        <Icon name={failed ? 'warn' : 'download'} size={18} />
+        <span className="col" style={{ minWidth: 0, padding: '6px 0' }}>
+          <span className="ellipsis">{label}</span>
+          <span className="ellipsis t-bs">{sub}</span>
+        </span>
+        {v.state === 'downloading' && <span className="update-line" aria-hidden><span style={{ transform: `scaleX(${v.progress ?? 0})` }} /></span>}
+      </button>
+    )
+  }
+
+  // The phone's dashboard: only once the snackbar is put away, and not while it shows the download.
+  if (busy || later < v.latest.build) return null
+  return (
+    <section className="update-card" aria-label="Update available">
+      <span className="uc-icon"><Icon name={failed ? 'warn' : 'download'} /></span>
+      <span className="uc-text">
+        <span className="uc-title">{failed ? splitError(v.error)[0] : 'Update available'}</span>
+        <span className="uc-line">{failed ? splitError(v.error)[1] ?? name : `${name}${v.latest.size ? ` · ${mb(v.latest.size)}` : ''}`}</span>
+      </span>
+      <Btn kind="tonal" onClick={startUpdate}>{failed ? 'Try again' : 'Update'}</Btn>
+    </section>
+  )
 }

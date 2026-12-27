@@ -5,7 +5,7 @@ import { host } from './supabase'
 import { useApplyAppearance } from './theme'
 import { Icon, type IconName } from './ui/Icon'
 import { SnackbarHost, TooltipLayer, cx, useNarrow } from './ui/kit'
-import { UpdateHost, updateReady, useUpdate } from './update'
+import { UpdateEntry, UpdateHost, updateReady, useUpdate } from './update'
 import { DeskLayer, JumpButton } from './ui/Desk'
 import { DashboardPage } from './pages/Dashboard'
 import { addKey } from './data'
@@ -67,6 +67,7 @@ function Sidebar() {
       </nav>
       <div className="grow" />
       <PcHealth />
+      <UpdateEntry where="side" />
       <StrictChip />
       <nav className="nav">
         <NavLink to={SETTINGS.to} className={cx('nav-item state', SETTINGS.match.test(pathname) && 'on')} aria-current={SETTINGS.match.test(pathname) ? 'page' : undefined} data-tip-rail="Settings" aria-label={update ? 'Settings, update ready' : undefined}><span className="nav-ico"><Icon name={SETTINGS.match.test(pathname) ? 'settingsFill' : 'settings'} />{update && <i className="nav-dot" />}</span><span className="nav-lab">Settings</span></NavLink>
