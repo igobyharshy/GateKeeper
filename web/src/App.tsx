@@ -162,7 +162,7 @@ function NativeBridge() {
 function Shell() {
   const { session, ready, snack, dismissToast, appearance } = useStore()
   const recovering = useRecovering()
-  useApplyAppearance(appearance)
+  useApplyAppearance(appearance, !session)
   useTellPhonePause()
   const phone = useNarrow()
   const { pathname } = useLocation()

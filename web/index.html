@@ -14,6 +14,7 @@
         var dark = t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
         if (a !== 'purple') document.documentElement.dataset.accent = a
+        if (localStorage.getItem('gk-style') === 'playful') document.documentElement.classList.add('style-playful')
         // The Windows app without its own title bar: the toolbar is what you drag (styles/pc.css, html.win).
         if (window.GatekeeperDesktop && window.GatekeeperDesktop.setTitleBar) document.documentElement.classList.add('win')
       } catch (e) {}

@@ -354,6 +354,7 @@ function View({ span, start, last, today, hours = null }: { span: Span; start: s
             totalWord={span === 'day' ? '' : hours ? 'in these hours' : totalWord(span, start, last, today)} unit={hours && hours.to < hours.from ? 'night' : 'day'}
             periodWord={span === 'day' ? (isNow ? 'yesterday' : 'the day before') : span === 'week' ? 'the 7 days before' : span === 'custom' ? (hours && hours.to < hours.from ? 'the nights before' : 'the days before') : 'the month before'}
             soFar={isNow && span === 'day'} worth={worth} onWorth={(w) => { setWorth(w); }}
+            levelName={level?.name}
             extra={<>
               {level && <span className="level-chip" data-tip="From the average of these days"><Icon name="trophy" size={16} />{level.name}</span>}
               {!phone && counts && <SeenLine s={seen} onOpen={() => { setSeenAsk((x) => x + 1); whereRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }} />}
@@ -576,8 +577,8 @@ function RangeBody({ start, last, today, hours, onApply }: { start: string; last
 }
 
 /** The period in one card: total (or a day's average), change, stars, and how it splits. */
-function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTotals, seal, periodWord, totalWord, extra, worth, onWorth }: {
-  d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode
+function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTotals, seal, periodWord, totalWord, extra, levelName, worth, onWorth }: {
+  d: ActDay; prevTotal?: number; soFar?: boolean; device: string; per?: number; periodWord: string; extra?: ReactNode; levelName?: string
   /** What the average is per: a day, or a night when the hours run past midnight. */
   unit?: 'day' | 'night'
   /** What the total covers, e.g. "this month" or "in October" (F-005: says what it covers). */
@@ -606,7 +607,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
   const barTotal = bar.reduce((a, b) => a + b.s, 0) || 1
   if (!phone) return (
     <section className="hero sum" aria-label="Summary">
-      <div className="sum-num">
+      <div className="sum-num" data-stars={d.score ? d.score.stars : 0}>
         <div className="sum-line">
           <span className="hero-num t-num">{fmtDuration(total)}</span>
           {per > 1 ? <span className="t-bm c-muted">{all ? totalWord : `a ${unit} on average`}</span> : soFar && <span className="t-bm c-muted">so far</span>}
@@ -615,20 +616,24 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
           {!!prevTotal && !all && <span className="row gap-4"><Trend now={total} before={prevTotal} />vs {periodWord}</span>}
           {other && <button type="button" className="sum-swap state" onClick={() => onTotals!(!all)} data-tip={all ? 'Show the time a day' : 'Show the total'} aria-label={`Show ${other}`}><span className="t-num">{all ? other : `${fmtDuration(d.stats.totalS)} in total`}</span><Icon name="reorder" size={14} /></button>}
         </div>
+        {levelName && <span className="num-level"><Icon name="trophy" size={16} />{levelName}</span>}
+        <span className="num-stars" role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
+          <Stars n={d.score ? d.score.stars : null} size={20} label={false} />
+        </span>
       </div>
       <div className="sum-split">
         <div className="hero-bar">
           {bar.filter((b) => b.s > 0).map((b) => <i key={b.key} className={cx(worth && worth !== b.key && 'dim')} style={{ flexGrow: b.s / barTotal, background: b.color }} data-tip={`${b.label} ${fmtDuration(b.s)} · ${Math.round((b.s / barTotal) * 100)}%`} />)}
         </div>
         <div className="hero-legend">
-          {bar.map((b) => {
+          <span className="sum-chips">{bar.map((b) => {
             const w = rated ? (b.key as BandId) : null
             const inner = <><i style={{ background: b.color }} /><span className="c-muted">{b.label}</span><b className="t-num">{fmtDuration(b.s)}</b></>
             return w ? (
               <button key={b.key} type="button" className={cx('cell state', worth === w && 'on')} aria-pressed={worth === w} onClick={() => onWorth(worth === w ? null : w)}
                 data-tip={worth === w ? 'Show everything' : `Show only what’s ${b.label.toLowerCase()}`}>{inner}</button>
             ) : <span key={b.key} className="cell">{inner}</span>
-          })}
+          })}</span>
           {device === 'all' && (rated ? machines.length > 1 : false) && (
             <span className="hero-devs">
               {machines.slice(0, 3).map((m) => <span key={m.d.id} className="t-num" data-tip={shortDevice(m.d)}><Icon name={deviceIcon(m.d.kind)} size={16} />{fmtDuration(m.s)}</span>)}
@@ -639,6 +644,7 @@ function Hero({ d, prevTotal, soFar, device, per = 1, unit = 'day', totals, onTo
         </div>
       </div>
       <div className="hero-score" data-tip={d.score ? `${d.score.score}/100 · the greener your time, the more stars` : 'Rate your categories to earn stars'}>
+        <span className="score-big t-num" aria-hidden>{d.score ? d.score.stars : '–'}</span>
         {sealPlays && seal && d.score ? <SealedStars stars={d.score.stars} wellS={d.stats.goodS} when={seal.when} play /> : (
           <span role="img" aria-label={d.score ? `${d.score.stars} of 5 stars, from how your time was rated` : 'No stars yet: rate your categories to earn them'}>
             <Stars n={d.score ? d.score.stars : null} size={18} label={false} />

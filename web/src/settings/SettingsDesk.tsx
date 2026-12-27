@@ -3,7 +3,7 @@
 // Phones have a list of sections, each its own page (pages/SettingsPhone.tsx).
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import type { BackgroundWhen, Device, NotifyMode, ThemeMode } from '../../../shared/model'
+import type { BackgroundWhen, Device, NotifyMode, ThemeMode, AppStyle } from '../../../shared/model'
 import { ACCENTS } from '../accents'
 import { AppChooser, useBackgroundApps } from '../activity/apps'
 import { FormRow, SwitchLine } from '../blocking/DeskForm'
@@ -335,6 +335,7 @@ function Notifications() {
   )
 }
 
+const STYLES: { value: AppStyle; label: string }[] = [{ value: 'default', label: 'Standard' }, { value: 'playful', label: 'Playful' }]
 const THEMES: { value: ThemeMode; label: string; icon: IconName }[] = [
   { value: 'light', label: 'Light', icon: 'light' }, { value: 'dark', label: 'Dark', icon: 'dark' }, { value: 'system', label: 'System', icon: 'autoTheme' },
 ]
@@ -348,6 +349,7 @@ function Appearance() {
   return (
     <div className="fm">
       <SaveError {...state} />
+      <FormRow label="Style" hint="Playful: colour tiles, big numbers and soft shapes"><Seg label="Style" items={STYLES} value={appearance.style ?? 'default'} onChange={(style) => set({ style })} /></FormRow>
       <FormRow label="Theme"><Seg label="Theme" items={THEMES} value={appearance.theme} onChange={(theme) => set({ theme })} /></FormRow>
       <FormRow label="Colour">
         <div className="accents" role="radiogroup" aria-label="Colour" onKeyDown={radioKeys}>

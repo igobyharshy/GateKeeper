@@ -94,7 +94,10 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 export interface Appearance {
   theme: ThemeMode
   accent: string
+  /** How the app looks on a computer: the standard look, or Playful (flat colour tiles, big numbers, soft shapes). Phones ignore it. */
+  style?: AppStyle
 }
+export type AppStyle = 'default' | 'playful'
 
 /** Who may edit block sets and protection, and how unlocking works. */
 export type ProtectionMethod = 'none' | 'cooldown' | 'pin' | 'typing' | 'timer' | 'window'

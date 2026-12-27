@@ -52,3 +52,41 @@ body.chip-page main { display: block; padding: 4px; }
 .float-pill .word { margin-left: -3px; font: 400 13px/20px Roboto, 'Segoe UI', system-ui, sans-serif; color: #b9b6c2; }
 .float-pill .word:empty { display: none; }
 @media (prefers-reduced-motion: reduce) { .float-pill .dot { transition: none; } }
+
+/* ---------- Playful (Settings › Appearance › Style): the dashboard's colour tiles, big type and soft shapes ---------- */
+@font-face { font-family: 'Bricolage'; font-weight: 200 800; font-stretch: 75% 100%; font-display: block; src: url(fonts/bricolage-grotesque.woff2) format('woff2'); }
+.style-playful { --disp: 'Bricolage', Roboto, 'Segoe UI', system-ui, sans-serif; --pl-tile: var(--surface-container); }
+.style-playful[data-theme='dark'] { --pl-tile: var(--surface-container-high); }
+.style-playful body:not(.chip-page) { background: var(--pc-sheet); }
+.style-playful .body { grid-template-columns: 48px minmax(0, 1fr); gap: 0 14px; padding: 20px 20px 14px; }
+.style-playful .mark { width: 48px; height: 48px; border-radius: 0; background: var(--primary-container);
+  -webkit-mask: url(scallop.svg) center / 100% 100%; mask: url(scallop.svg) center / 100% 100%; }
+.style-playful .mark svg { width: 22px; height: 22px; }
+.style-playful h1 { padding: 2px 0 4px; font: 800 24px/28px var(--disp); font-stretch: 85%; letter-spacing: -0.015em; }
+.style-playful .sub { font: var(--t-body-m); }
+/* The reasons: one tinted tile, rows on space instead of lines */
+.style-playful .why { margin-top: 12px; padding: 4px 14px; border-radius: 14px; background: var(--pl-tile); }
+.style-playful .why > div { border-top: 0; padding: 7px 0; }
+.style-playful .why dt { font: 600 12px/20px var(--disp); letter-spacing: 0.01em; }
+.style-playful .why dd { font-weight: 500; }
+/* The buttons: pills on the same sheet, no strip */
+.style-playful .acts { padding: 4px 20px 20px; border-top: 0; background: transparent; }
+.style-playful[data-theme='dark'] .acts { background: transparent; }
+.style-playful .acts .btn { height: 36px; padding: 0 16px; border-radius: 999px; font: 600 13px/18px var(--disp); }
+.style-playful .acts .btn.has-icon { padding-left: 12px; }
+.style-playful .acts .btn.outlined { border: 0; box-shadow: none; background: var(--pl-tile); }
+.style-playful .acts .btn.tonal { background: var(--secondary-container); }
+.style-playful .acts .split > .btn:first-child { border-radius: 999px 6px 6px 999px; }
+.style-playful .acts .split > .btn:last-child { margin-left: 2px; padding: 0 10px 0 8px; border-radius: 6px 999px 999px 6px; }
+.style-playful .acts kbd { border: 0; background: color-mix(in srgb, currentColor 16%, transparent); border-radius: 6px; }
+.style-playful .locked-note { font: 600 13px/18px var(--disp); }
+.style-playful .go .fill { opacity: 0.22; }
+.style-playful .acts.grid { gap: 8px; }
+/* The float timer keeps its own dark colours over any app; only its number takes the big type. */
+.style-playful .float-pill { border: 0; height: 34px; }
+.style-playful .float-pill .num { font: 700 15px/20px var(--disp); font-stretch: 90%; }
+.style-playful .float-pill .word { font: 500 13px/20px var(--disp); }
+/* Round 2: the reasons tile runs the full width so values stay on one line; the locked note fits beside Go back. */
+.style-playful .why { grid-column: 1 / -1; --why-lab: 104px; margin-top: 14px; }
+.style-playful .locked-note { font-stretch: 88%; white-space: nowrap; }
+.style-playful .why > div { align-items: baseline; }
