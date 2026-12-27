@@ -15,7 +15,7 @@ import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
 import { type BlockSet, type StrictSettings, type TrackingSettings } from '../../shared/model'
-import { activeQuick, addQuick, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+import { activeQuick, addQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 type ProtectionSettings = { pause?: boolean }
 import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
@@ -416,13 +416,11 @@ function showBlock(b: Blocked) {
   const again = lastBlock.app === b.app && now - lastBlock.at < 60_000 && small && !small.isDestroyed()
   lastBlock = { app: b.app, at: now }
   if (again) { small!.show(); small!.focus(); return }
-  // A block you chose (Blocked for now) can be undone from its window, outside Strict Mode.
-  const own = b.setName === 'Blocked for now' && !!session && !pcLocked()
   try {
     openSmall('block', {
       appName: b.appName, set: b.setName, rule: b.rule, until: b.until, allowance: b.allowanceMinutes, used: Math.round(b.usedS),
-      quick: session && !pcLocked() ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(), unblock: own ? 1 : 0,
-    }, (ok, minutes) => { if (ok && minutes === -2) void quickUnblockApp(b.app) })
+      quick: session && !pcLocked() ? 1 : 0, quickUntil: quickUntil(), minutes: quickMinutes(),
+    }, () => {})
   } catch {
     notify(`${b.appName} is blocked`, `${b.setName}: blocked right now.`)
   }
@@ -546,20 +544,6 @@ function showCheck(ask: FlowAsk) {
     flow.answer(a.app, null, Date.now())
     if (ok) for (const w of windowList().filter((w) => w.app === a.app && w.visible)) closeWindow(w)
   }, { corner: true })
-}
-
-/** Ends a quick block early, on every device (the database refuses it while Strict Mode is locked). */
-async function quickUnblockApp(app: string) {
-  const s = session
-  if (!s) return
-  try {
-    const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
-    quick = removeQuick(cur?.quick_blocks, 'app', app)
-    await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
-    poll()
-  } catch {
-    notify('Couldn’t unblock it', 'Check your connection and try again.')
-  }
 }
 
 /** Blocks an app until tomorrow on every device (a quick block), then closes it here at once. */
