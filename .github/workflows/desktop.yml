@@ -22,7 +22,9 @@ jobs:
         run: |
           if [ -z "$GH_TOKEN" ]; then echo "::warning title=Updates repository::UPDATES_TOKEN secret missing"; exit 0; fi
           info=$(gh api repos/igobyharshy/gatekeeper-updates --jq '"\(.visibility) push=\(.permissions.push)"' 2>&1) || { echo "::warning title=Updates repository::Can't read it with UPDATES_TOKEN: $info"; exit 0; }
-          echo "::notice title=Updates repository::$info"
+          commits=$(gh api "repos/igobyharshy/gatekeeper-updates/commits?per_page=1" --jq length 2>&1 | tail -1 || true)
+          releases=$(gh api "repos/igobyharshy/gatekeeper-updates/releases" --jq '[.[] | .tag_name + ": " + ([.assets[].name] | join(" "))] | join("; ")' 2>&1 || true)
+          echo "::notice title=Updates repository::$info · commits: $commits · releases: ${releases:-none}"
       - uses: actions/setup-node@v5
         with:
           node-version: 22
