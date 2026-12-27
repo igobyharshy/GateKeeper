@@ -579,3 +579,21 @@
   .style-playful .auth-body .field { height: 52px; }
   .style-playful .field.err, .style-playful .field.err:focus-within { box-shadow: none; outline: 2px solid var(--error); outline-offset: 0; }
 }
+
+/* Overlays, round 1 fixes */
+@media (min-width: 861px) {
+  /* Shortcuts: rows on space, keys as little caps */
+  .style-playful .keys dl > div { border-top: 0; min-height: 32px; padding: 0 8px; margin: 0 -8px; border-radius: var(--bt-r-in); }
+  .style-playful .keys dl > div:nth-child(odd) { background: color-mix(in srgb, var(--on-surface) 4%, transparent); }
+  .style-playful kbd { min-width: 22px; height: 22px; padding: 0 7px; border: 0; border-radius: 7px; background: var(--bt-chip);
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--on-surface) 12%, transparent); font: 600 11px/1 var(--disp); color: var(--on-surface); }
+  .style-playful .menu-item > kbd { background: transparent; box-shadow: none; color: var(--on-surface-variant); }
+  /* Confirm dialogs: the action that does it is a filled pill */
+  .style-playful .dialog-actions > .btn:last-child:not(.filled):not(.danger) { background: var(--primary); color: var(--on-primary); padding: 0 18px; }
+  /* A name field next to a colour swatch never covers it */
+  .style-playful .pane-head > .sw + .pane-title .title-input { margin-left: 0; }
+}
+@media (min-width: 861px) {
+  .style-playful .confirm-actions:not(.stacked) > .btn:last-child { height: 36px; padding: 0 18px; border-radius: 999px; background: var(--primary); color: var(--on-primary); }
+  .style-playful .confirm-actions:not(.stacked) > .btn.danger:last-child { background: var(--error); color: var(--on-error); }
+}
