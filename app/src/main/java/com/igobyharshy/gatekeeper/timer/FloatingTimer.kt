@@ -387,7 +387,8 @@ class FloatingTimer(
                         opacity = settings.opacityPct / 100f, textScale = settings.textPct / 100f,
                         menuOpen = menuOpen,
                         menu = ChipMenu(app = menuApp, hideMinutes = settings.hideMinutes, canHideInApp = timerShown, strict = strictOffered),
-                        onTap = ::toggleMenu,
+                        onTap = ::closeMenuNow,
+                        onHold = ::toggleMenu,
                         onBlockHour = { quickBlock(60) }, onBlockToday = { quickBlock(0) },
                         onHideForAWhile = ::hideForAWhile, onHideInApp = ::hideInApp, onStrict = ::strictHour,
                         onDrag = ::drag, onDragEnd = ::savePosition,
@@ -437,6 +438,13 @@ class FloatingTimer(
         owner?.stop()
         view = null; owner = null; lp = null
         menuOpen = false
+    }
+
+    /** A tap on the timer only closes an open menu; holding it is what opens one. */
+    private fun closeMenuNow() {
+        if (!menuOpen) return
+        menuOpen = false
+        main.removeCallbacks(closeMenu)
     }
 
     private fun toggleMenu() {

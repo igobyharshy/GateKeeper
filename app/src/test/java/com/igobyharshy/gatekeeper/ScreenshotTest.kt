@@ -121,7 +121,7 @@ class ScreenshotTest {
         Box(Modifier.padding(16.dp)) {
             FloatingTimerChip(timer = timer, count = count, spoken = "8 minutes in this app today", opacity = 0.92f, textScale = scale,
                 menuOpen = menu, menu = ChipMenu(app = "Reddit", hideMinutes = 5, canHideInApp = timer != null, strict = true),
-                onTap = {}, onBlockHour = {}, onBlockToday = {}, onHideForAWhile = {}, onHideInApp = {}, onStrict = {},
+                onTap = {}, onHold = {}, onBlockHour = {}, onBlockToday = {}, onHideForAWhile = {}, onHideInApp = {}, onStrict = {},
                 onDrag = { _, _ -> }, onDragEnd = {})
         }
     }

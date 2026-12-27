@@ -237,7 +237,7 @@ export function FloatingTimerPage({ value: v, onChange, onBack, native, onPrevie
             <input className="ft-range" type="range" min={80} max={160} step={10} value={v.text} onChange={(e) => onChange({ text: Number(e.target.value) })} />
           </label>
           <div className="set-block">
-            <span className="set-block-text"><span className="t-bl">Hide for</span><span className="t-bm">Tap the timer, then Hide. A double tap does the same.</span></span>
+            <span className="set-block-text"><span className="t-bl">Hide for</span><span className="t-bm">Hold the timer, then Hide. A double tap does the same.</span></span>
             <Seg full items={[1, 5, 15, 30].map((n) => ({ value: String(n), label: `${n} min` }))} value={String(v.hide)} onChange={(n) => set({ hide: Number(n) })} />
           </div>
         </div>
