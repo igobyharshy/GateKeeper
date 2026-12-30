@@ -1,3 +1,11 @@
+## Gatekeeper Windows app Build 38
+
+**Renaming an app doesn't get it past a block**
+- Gatekeeper now knows an app by what's inside its .exe, not only by the file's name. A blocked app renamed or copied somewhere else is still blocked, and its time still counts toward its limit.
+- This uses the name Task Manager shows (the app's built-in name and original file name). Games that leave those blank or share an engine's name, such as "Unity", are recognised by the file itself and by their own folder.
+- Blocks you already have work this way too; there's nothing to add again.
+- Something renamed after a program Gatekeeper never closes (File Explorer, Task Manager, a browser) is no longer left alone.
+
 ## Gatekeeper Windows app Build 37 (web)
 
 **Playful fixes**

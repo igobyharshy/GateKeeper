@@ -12,7 +12,7 @@
  */
 import { evaluate } from '../../shared/engine'
 import type { BlockSet } from '../../shared/model'
-import { appSets, protectedApp, type InUse } from './blocker'
+import { appSets, protectedWindow, type InUse } from './blocker'
 import { clockText, FLOAT_RED_S, spokenTime, type TimerFace } from '../../shared/floatTimer'
 
 export interface FlowPrefs {
@@ -75,7 +75,7 @@ export class Flow {
       this.today.apps[fg.app] = (this.today.apps[fg.app] ?? 0) + (t - this.lastLook.at) / 1000
     }
     this.lastLook = fg && !idle ? { app: fg.app, at: t } : null
-    if (!fg || protectedApp(fg.app)) {
+    if (!fg || protectedWindow(fg)) {
       // A browser, the desktop or Gatekeeper: nothing shows, and the run pauses (a glance) or ends.
       if (this.run && t - this.run.last > GLANCE_MS) this.run = null
       return { view: null, ask: null }

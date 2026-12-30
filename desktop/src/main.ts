@@ -10,7 +10,7 @@
  */
 import { app, BrowserWindow, Menu, Notification, Tray, globalShortcut, ipcMain, screen, nativeImage, net, powerMonitor, safeStorage, shell, nativeTheme } from 'electron'
 import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
 import * as sb from '../../shared/sbrest'
@@ -21,11 +21,11 @@ import { PAUSE_SECONDS, pauseOn } from '../../shared/profiles'
 import { forDevice } from '../../shared/profiles'
 import { computerLocked, nextHeld, type Held, type StrictComputerRow } from '../../shared/strictHold'
 import { BackgroundTracker, Tracker, seenApps, type Chosen, type Ev } from './tracker'
-import { Blocker, appSets, type Blocked, type InUse } from './blocker'
+import { Blocker, appSets, trusted, type Blocked, type InUse } from './blocker'
 import { Flow, FLOW_DEFAULTS, type FlowAsk, type FlowPrefs, type FlowView } from './flow'
 import { soundPlaying } from './audio'
 import { cancelUpdate, checkForUpdate, checkIfStale, installUpdate, startUpdates, updateView } from './update'
-import { closeWindow, endProcess, foreground, fullScreen, win32Error, windowList } from './win32'
+import { closeWindow, endProcess, foreground, fullScreen, identities, win32Error, windowList } from './win32'
 
 const POLL_MS = 2000
 const AFK_MS = 3 * 60_000
@@ -102,6 +102,10 @@ let lastSync: { at: number; ok: boolean; message?: string } | null = null
 interface Rules { sets: BlockSet[]; background: Chosen[] }
 let rules: Rules = { sets: [], background: [], ...readJson<Partial<Rules>>('rules.json', {}) }
 const blocker = new Blocker(readJson('allowance.json', {}))
+// Which app each exe really is, so a renamed one is still blocked (identity.ts).
+Object.assign(identities.table, readJson('identities.json', {}))
+trusted.windowsDir = `${(process.env.SystemRoot || 'C:\\Windows').toLowerCase().replace(/\\+$/, '')}\\`
+trusted.selfDir = `${dirname(process.execPath).toLowerCase()}\\`
 let allowanceDirty = false
 
 // ---- tracking --------------------------------------------------------------------------------
@@ -169,6 +173,10 @@ function checkpoint() {
   if (allowanceDirty) {
     writeJson('allowance.json', blocker.usage)
     allowanceDirty = false
+  }
+  if (identities.dirty) {
+    writeJson('identities.json', identities.table)
+    identities.dirty = false
   }
 }
 

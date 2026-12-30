@@ -4,8 +4,11 @@
  * blocking), and closing a window or ending a process. Everything is wrapped so a failure means
  * "unknown" or "didn't work", never a crash.
  */
-import { exeName, fileDescription, type Sample } from './tracker'
+import { createHash } from 'node:crypto'
+import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { exeName, type Sample } from './tracker'
 import type { AppWindow } from './blocker'
+import { Identities, versionStrings, type VersionInfo } from './identity'
 
 let api: ReturnType<typeof load> | null = null
 let loadError: string | null = null
@@ -64,7 +67,6 @@ export function win32Error(): string | null {
 
 const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 const PROCESS_TERMINATE = 0x0001
-const names = new Map<string, string>()
 
 function processPath(a: NonNullable<typeof api>, pid: number): string | null {
   const h = a.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid)
@@ -79,26 +81,81 @@ function processPath(a: NonNullable<typeof api>, pid: number): string | null {
   }
 }
 
-/** "Visual Studio Code" for C:\…\Code.exe, from the exe's version info; cached. */
-function friendlyName(a: NonNullable<typeof api>, path: string): string {
-  const hit = names.get(path)
-  if (hit != null) return hit
-  let name = ''
+/** The exe's version info, or null; never throws. */
+function versionInfo(a: NonNullable<typeof api>, path: string): VersionInfo | null {
   try {
     const size = a.GetFileVersionInfoSizeW(path, [0])
     if (size > 0 && size < 1 << 20) {
       const block = Buffer.alloc(size)
-      if (a.GetFileVersionInfoW(path, 0, size, block)) name = fileDescription(block) ?? ''
+      if (a.GetFileVersionInfoW(path, 0, size, block)) return versionStrings(block)
     }
   } catch {
-    name = ''
+    /* no version info */
   }
-  if (!name || /^(application|launcher|program|app)$/i.test(name)) {
-    const base = exeName(path).replace(/\.exe$/, '')
-    name = base.charAt(0).toUpperCase() + base.slice(1)
+  return null
+}
+
+/** Size plus a hash of the first and last MiB: the same for a renamed or copied exe, cheap for a big game. */
+export function fingerprint(path: string, size: number): string | null {
+  let fd = -1
+  try {
+    fd = openSync(path, 'r')
+    const h = createHash('sha256')
+    const chunk = 1 << 20
+    const head = Buffer.alloc(Math.min(chunk, size))
+    readSync(fd, head, 0, head.length, 0)
+    h.update(head)
+    if (size > chunk) {
+      const tail = Buffer.alloc(Math.min(chunk, size - chunk))
+      readSync(fd, tail, 0, tail.length, size - tail.length)
+      h.update(tail)
+    }
+    return `${size}:${h.digest('hex').slice(0, 32)}`
+  } catch {
+    return null
+  } finally {
+    if (fd >= 0) try { closeSync(fd) } catch { /* closed */ }
   }
-  names.set(path, name)
-  return name
+}
+
+/** Which app each exe really is, whatever its file is called (see identity.ts); saved by main. */
+export const identities = new Identities()
+
+interface Known { app: string; aka: string[]; appName: string; stamp: string; checked: number }
+const known = new Map<string, Known>()
+
+/**
+ * The app an exe is (its first-seen name, so a renamed copy is still that app), the other names it
+ * answers to, and its friendly name ("Visual Studio Code", from the version info). Cached by path,
+ * and looked at again when the file changes (checked at most once a minute).
+ */
+function identify(a: NonNullable<typeof api>, path: string, now = Date.now()): Known {
+  const hit = known.get(path)
+  if (hit && now - hit.checked < 60_000) return hit
+  let size = 0
+  let stamp = ''
+  try {
+    const st = statSync(path)
+    size = st.size
+    stamp = `${st.size}:${st.mtimeMs}`
+  } catch {
+    stamp = 'unreadable'
+  }
+  if (hit && hit.stamp === stamp) {
+    hit.checked = now
+    return hit
+  }
+  const ver = versionInfo(a, path)
+  const { app, aka } = identities.resolve({ path, size, ver, fingerprint: () => (size > 0 ? fingerprint(path, size) : null) })
+  let appName = ver?.fileDescription ?? ''
+  if (!appName || /^(application|launcher|program|app)$/i.test(appName)) {
+    const base = app.replace(/\.exe$/, '')
+    appName = base.charAt(0).toUpperCase() + base.slice(1)
+  }
+  const out = { app, aka, appName, stamp, checked: now }
+  known.set(path, out)
+  if (known.size > 2000) for (const [k, v] of known) if (now - v.checked > 600_000) known.delete(k)
+  return out
 }
 
 /** What's in front, or null (nothing, the lock screen, or not on Windows). */
@@ -122,7 +179,8 @@ export function foreground(): Sample | null {
       return { app: `uwp:${name.toLowerCase()}`, appName: name, title }
     }
     if (app === 'unknown') return { app: 'unknown', appName: title || 'Unknown app', title }
-    return { app, appName: friendlyName(a, path!), title }
+    const id = identify(a, path!)
+    return { app: id.app, appName: id.appName, title, path: path!, ...(id.aka.length ? { aka: id.aka } : {}) }
   } catch {
     return null
   }
@@ -194,11 +252,13 @@ export function windowList(): AppWindow[] {
             const shown = !!a.IsWindowVisible(h) && !a.IsIconic(h) && !isCloaked && title.length > 0
             const exe = exeName(path)
             const uwp = exe === 'applicationframehost.exe'
+            const id = uwp ? null : identify(a, path, now)
             out.push({
-              handle: h, pid, title, visible: shown,
-              app: uwp ? `uwp:${(title || 'windows app').toLowerCase()}` : exe,
-              appName: uwp ? title || 'Windows app' : friendlyName(a, path),
+              handle: h, pid, title, visible: shown, path,
+              app: id ? id.app : `uwp:${(title || 'windows app').toLowerCase()}`,
+              appName: id ? id.appName : title || 'Windows app',
               host: uwp,
+              ...(id?.aka.length ? { aka: id.aka } : {}),
             })
           }
         }
