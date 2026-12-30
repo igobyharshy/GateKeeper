@@ -17,7 +17,7 @@ import { adultOn, adultPart, adultVerdict, safeSearchUrl } from '../../shared/ad
 import { DEFAULT_BLOCK_CONFIG, normalizeBlockConfig } from '../../shared/model'
 import { computerLocked, nextHeld, type Held, type StrictComputerRow } from '../../shared/strictHold'
 import { forDevice } from '../../shared/profiles'
-import { addQuick, quickMatch, removeQuick, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
+import { addQuick, quickMatch, untilTomorrow, type QuickBlock } from '../../shared/quickBlocks'
 import { allowOnlyBlocked, countLeft, countWords, pruneCounts, registerOpen, registerScroll, scrollsBlocked, stillIn, type CountHit, type SeenKind } from '../../shared/limits'
 import { floatPrefs, floatView, type FloatPrefs, type LimitLeft } from '../../shared/floatTimer'
 import { seenPartOf } from '../../shared/seen'
@@ -914,23 +914,6 @@ chrome.runtime.onMessage.addListener((msg: any, sender: any, reply: (r: any) => 
           return { until }
         } catch (e: any) {
           return { error: 'Couldn’t block it. Check your connection and try again.' }
-        }
-      }
-      case 'quickUnblock': {
-        // Undo a block-for-now early (from its block page). The database refuses it while Strict Mode is locked.
-        const st = await load()
-        const s = await session(st)
-        if (!s) return { error: 'Sign in first.' }
-        if (isLocked(st)) return { error: 'Strict Mode keeps it blocked.' }
-        try {
-          const [cur] = await sb.select<{ quick_blocks: QuickBlock[] | null }>(s.access_token, 'settings', 'select=quick_blocks')
-          const quick = removeQuick(cur?.quick_blocks, 'site', String(msg.site))
-          await sb.patch(s.access_token, 'settings', `user_id=eq.${s.user.id}`, { quick_blocks: quick })
-          st.quick = quick
-          await save({ quick })
-          return { ok: true }
-        } catch {
-          return { error: 'Couldn’t unblock it. Check your connection and try again.' }
         }
       }
       case 'frontTab': {

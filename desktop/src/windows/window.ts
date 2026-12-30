@@ -83,12 +83,9 @@ function block() {
         <button type="button" class="btn outlined has-icon state" id="qs-lock">${icon('lock')}Lock for ${lengthWords(minutes)}</button>
         <button type="button" class="btn outlined state" id="qs-more" aria-label="Lock for another length" aria-haspopup="menu">${icon('chev')}</button>
       </div>` : ''}
-      ${q.get('unblock') === '1' ? '<button type="button" class="btn text state" id="unblock">Unblock it</button>' : ''}
       <button type="button" class="btn filled has-icon state" id="back">${icon('back')}Go back<kbd>Esc</kbd></button>
     </div>`
   document.title = `${name} is blocked · Gatekeeper`
-  const un = document.getElementById('unblock')
-  if (un) un.onclick = () => bridge?.done(true, -2)
   const back = document.getElementById('back')!
   back.onclick = () => bridge?.done(false)
   back.focus()
