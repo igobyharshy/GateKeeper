@@ -1,3 +1,10 @@
+## Gatekeeper Windows app Build 39 (web)
+
+**Gatekeeper stays in your browsers**
+- Settings › This computer › Browsers: **Keep Gatekeeper in your browsers**. Windows asks for your OK once, and then Chrome, Edge, Brave and Firefox won't let Gatekeeper be turned off or removed.
+- Firefox gets the copy inside the Windows app, updates with the app and runs in private windows. Chrome, Edge and Brave install it from their stores and update from there; their private windows open once you allow Gatekeeper in them.
+- Turning it off waits for the short pause and isn't possible while Strict Mode is locked. Removing the Windows app takes it out of the browsers too.
+
 ## Gatekeeper Windows app Build 38
 
 **Renaming an app doesn't get it past a block**

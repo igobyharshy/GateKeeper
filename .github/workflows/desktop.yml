@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     paths: ["desktop/**", "shared/sbrest.ts", "shared/engine.ts", "shared/model.ts", "shared/rules.ts", "shared/stats.ts", "shared/breakdown.ts", "shared/quickBlocks.ts", ".github/workflows/desktop.yml"]
+  # A pull request runs the tests and builds the installer, but publishes nothing.
+  pull_request:
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:
@@ -36,6 +39,14 @@ jobs:
         run: |
           npm test
           node dist/smoke.cjs
+      # Firefox installs the copy that ships inside the app (src/browsers.ts); release Firefox needs it signed by Mozilla.
+      - name: Add the Firefox extension
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download extension-latest -p gatekeeper-firefox.xpi -D desktop/extensions --clobber
+          if grep -qa 'META-INF/mozilla.rsa' desktop/extensions/gatekeeper-firefox.xpi; then echo "signed by Mozilla"; else echo "::warning::The Firefox extension isn't signed yet, so release Firefox won't install it. Add the AMO secrets (extension.yml)."; fi
       - name: Build installer
         working-directory: desktop
         env:

@@ -8,6 +8,7 @@ import { FormRow, SwitchLine } from '../blocking/DeskForm'
 import { Icon } from '../ui/Icon'
 import { Btn, PageBody, Seg, Switch, TopBar, cx, useBack } from '../ui/kit'
 import { useLock } from '../strict'
+import { BrowserLockCard, BrowserLockDesk, hasBrowserLock } from './BrowserLock'
 import { useUpdate, versionAction, versionLine } from '../update'
 
 export interface FlowPrefs { timer: boolean; apps: 'all' | 'limited'; check: boolean; checkMinutes: number; hidden: string[]; time?: 'left' | 'today'; format?: 'clock' | 'words' }
@@ -68,6 +69,7 @@ export function ThisComputerDesk() {
           </div>
         )}
       </FormRow>
+      {hasBrowserLock() && <BrowserLockDesk />}
       <VersionRow />
     </div>
   )
@@ -157,6 +159,7 @@ function ThisComputer() {
           )}
         </div>
       </div>
+      {hasBrowserLock() && <BrowserLockCard />}
       <VersionCard />
     </>
   )
