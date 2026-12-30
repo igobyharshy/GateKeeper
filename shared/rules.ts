@@ -39,6 +39,8 @@ export interface Rule extends Cond {
 export interface Subject {
   app?: string | null
   appName?: string | null
+  /** Other names the app answers to: a renamed Windows exe's original file name (App rules match these too). */
+  aka?: string[] | null
   title?: string | null
   domain?: string | null
   url?: string | null
@@ -91,7 +93,7 @@ export function isValidRegex(source: string): boolean {
 function values(s: Subject, field: Field): string[] {
   const pick = (...v: (string | null | undefined)[]) => v.filter((x): x is string => !!x)
   switch (field) {
-    case 'app': return pick(s.app, s.appName)
+    case 'app': return pick(s.app, s.appName, ...(s.aka ?? []))
     case 'title': return pick(s.title)
     case 'domain': return pick(s.domain)
     case 'url': return pick(s.url)
@@ -104,7 +106,7 @@ function values(s: Subject, field: Field): string[] {
     }
     case 'ytCategory': return pick(s.ytCategory)
     case 'reddit': return redditValues(s)
-    case 'any': return pick(s.app, s.appName, s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory, ...redditValues(s))
+    case 'any': return pick(s.app, s.appName, ...(s.aka ?? []), s.title, s.domain, s.url, s.page, s.ytChannel, s.ytCategory, ...redditValues(s))
     default: return [] // 'adult' is decided by adultHit; an unknown kind matches nothing
   }
 }

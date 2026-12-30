@@ -4,6 +4,7 @@
  * lock screen end it. Pure logic so it can be tested anywhere.
  */
 import { randomUUID } from 'node:crypto'
+import { versionString } from './identity'
 
 export interface Sample {
   /** exe name in lower case, e.g. "code.exe" */
@@ -11,9 +12,13 @@ export interface Sample {
   /** Friendly name, e.g. "Visual Studio Code" */
   appName: string
   title: string
+  /** Other names this exe answers to (its original file name when it was renamed); for blocking only. */
+  aka?: string[]
+  /** The exe's full path; for blocking only. */
+  path?: string
 }
 
-export interface Ev extends Sample {
+export interface Ev extends Omit<Sample, 'aka' | 'path'> {
   id: string
   start: number
   end: number
@@ -62,7 +67,7 @@ export class Tracker {
         this.cur = null
       }
     }
-    if (sample && !away) this.cur = { ...sample, title: sample.title.slice(0, 300), id: randomUUID(), start: now, end: now }
+    if (sample && !away) this.cur = { app: sample.app, appName: sample.appName, title: sample.title.slice(0, 300), id: randomUUID(), start: now, end: now }
     return done.filter((e) => e.end - e.start >= 1000)
   }
 
@@ -160,21 +165,7 @@ export function exeName(path: string): string {
   return (path.split(/[\\/]/).pop() ?? path).toLowerCase()
 }
 
-/**
- * Pulls FileDescription out of a raw version resource (as GetFileVersionInfoW returns it).
- * Parsing it here avoids pointer juggling with VerQueryValueW.
- */
+/** Pulls FileDescription out of a raw version resource (as GetFileVersionInfoW returns it). */
 export function fileDescription(block: Buffer): string | null {
-  const key = Buffer.from('FileDescription\0', 'utf16le')
-  const at = block.indexOf(key)
-  if (at < 6) return null
-  const words = block.readUInt16LE(at - 4) // wValueLength, in characters
-  let v = at + key.length
-  v = (v + 3) & ~3 // values are 32-bit aligned
-  if (words <= 1 || v >= block.length) return null
-  const s = block
-    .toString('utf16le', v, Math.min(block.length, v + (words - 1) * 2))
-    .replace(/\0.*$/s, '')
-    .trim()
-  return s || null
+  return versionString(block, 'FileDescription')
 }

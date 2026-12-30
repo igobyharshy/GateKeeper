@@ -1,9 +1,17 @@
-## Gatekeeper Windows app Build 38 (web)
+## Gatekeeper Windows app Build 39 (web)
 
 **Gatekeeper stays in your browsers**
 - Settings › This computer › Browsers: **Keep Gatekeeper in your browsers**. Windows asks for your OK once, and then Chrome, Edge, Brave and Firefox won't let Gatekeeper be turned off or removed.
 - Firefox gets the copy inside the Windows app, updates with the app and runs in private windows. Chrome, Edge and Brave install it from their stores and update from there; their private windows open once you allow Gatekeeper in them.
 - Turning it off waits for the short pause and isn't possible while Strict Mode is locked. Removing the Windows app takes it out of the browsers too.
+
+## Gatekeeper Windows app Build 38
+
+**Renaming an app doesn't get it past a block**
+- Gatekeeper now knows an app by what's inside its .exe, not only by the file's name. A blocked app renamed or copied somewhere else is still blocked, and its time still counts toward its limit.
+- This uses the name Task Manager shows (the app's built-in name and original file name). Games that leave those blank or share an engine's name, such as "Unity", are recognised by the file itself and by their own folder.
+- Blocks you already have work this way too; there's nothing to add again.
+- Something renamed after a program Gatekeeper never closes (File Explorer, Task Manager, a browser) is no longer left alone.
 
 ## Gatekeeper Windows app Build 37 (web)
 

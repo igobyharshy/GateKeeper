@@ -34,14 +34,14 @@ export function addQuick(list: QuickBlock[] | null | undefined, q: QuickBlock, n
 export const removeQuick = (list: QuickBlock[] | null | undefined, kind: QuickBlock['kind'], id: string, now = Date.now()) =>
   activeQuick(list, now).filter((x) => !(x.kind === kind && x.id === id))
 
-/** The quick block that covers this subject: a site and its subdomains, or an app by its file or package. */
+/** The quick block that covers this subject: a site and its subdomains, or an app by its file (or the names a renamed exe answers to) or package. */
 export function quickMatch(list: QuickBlock[] | null | undefined, s: Subject, now = Date.now()): QuickBlock | null {
   const dom = (s.domain || (s.url ? domainOf(s.url) : '') || '').toLowerCase()
-  const app = (s.app ?? '').toLowerCase()
+  const apps = [s.app, ...(s.aka ?? [])].filter(Boolean).map((x) => x!.toLowerCase())
   for (const q of activeQuick(list, now)) {
     const id = q.id.toLowerCase()
     if (q.kind === 'site' && dom && (dom === id || dom.endsWith('.' + id))) return q
-    if (q.kind === 'app' && app && app === id) return q
+    if (q.kind === 'app' && apps.includes(id)) return q
   }
   return null
 }

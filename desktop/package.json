@@ -2,13 +2,13 @@
   "name": "gatekeeper-desktop",
   "productName": "Gatekeeper",
   "private": true,
-  "version": "38.0.0",
+  "version": "39.0.0",
   "description": "Gatekeeper for Windows: tracks app and window time and shows your dashboard.",
   "author": "Gatekeeper",
   "main": "dist/main.cjs",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs --test && node dist/tracker.test.cjs && node dist/browsers.test.mjs",
+    "test": "node build.mjs --test && node dist/tracker.test.cjs && node dist/identity.test.cjs && node dist/browsers.test.mjs",
     "start": "npm run build && electron .",
     "dist": "npm run build && electron-builder --win nsis --publish never"
   },
