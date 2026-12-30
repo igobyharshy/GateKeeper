@@ -27,9 +27,13 @@ export interface AppWindow {
   visible: boolean
   /** A Store app's frame (ApplicationFrameHost): close the window, never end the shared process. */
   host?: boolean
+  /** The exe's full path (to tell a real Windows program from one renamed after it). */
+  path?: string
+  /** Other names the exe answers to, e.g. "photoshop.exe" for Photoshop renamed to notes.exe (see identity.ts). */
+  aka?: string[]
 }
 
-export interface InUse { app: string; appName: string; title: string }
+export interface InUse { app: string; appName: string; title: string; aka?: string[] }
 
 /** What the block window says about an app it just closed: the profile, the rule that matched, and when. */
 export interface Blocked {
@@ -60,6 +64,26 @@ export function protectedApp(app: string): boolean {
   return KEEP.has(app) || !!browserOfWindow(app)
 }
 
+/** Where Windows' own programs live, and Gatekeeper's own folder (set by main). */
+export const trusted = { windowsDir: 'c:\\windows\\', selfDir: '' }
+
+/**
+ * Never closed: a protected app that really is one. Something renamed after one (a game called
+ * explorer.exe or chrome.exe) answers to its own name too, or sits outside Windows' folder, so it
+ * isn't protected.
+ */
+export function protectedWindow(w: { app: string; aka?: string[]; path?: string }): boolean {
+  if (!protectedApp(w.app)) return false
+  if (w.aka?.some((n) => !protectedApp(n))) return false
+  if (w.path && KEEP.has(w.app)) {
+    const p = w.path.toLowerCase()
+    const inWindows = p.startsWith(trusted.windowsDir)
+    const self = w.app === 'gatekeeper.exe' && !!trusted.selfDir && p.startsWith(trusted.selfDir)
+    if (!inWindows && !self) return false
+  }
+  return true
+}
+
 /** The profiles as the Windows app sees them: on, and with at least one App rule (others dropped). */
 export function appSets(sets: BlockSet[]): BlockSet[] {
   return sets
@@ -71,7 +95,7 @@ export function appSets(sets: BlockSet[]): BlockSet[] {
     .filter((s) => s.config.block.length > 0)
 }
 
-const subject = (w: InUse) => ({ app: w.app, appName: w.appName, title: w.title })
+const subject = (w: InUse) => ({ app: w.app, appName: w.appName, title: w.title, aka: w.aka })
 
 export class Blocker {
   /** Seconds used per profile and allowance period ("id@periodStart"), like the extension's. */
@@ -91,7 +115,7 @@ export class Blocker {
   count(sets: BlockSet[], inUse: InUse[], seconds: number, now: Date): boolean {
     let changed = false
     for (const set of appSets(sets)) {
-      if (!inUse.some((w) => !protectedApp(w.app) && evaluate([set], subject(w), {}, now).length)) continue
+      if (!inUse.some((w) => !protectedWindow(w) && evaluate([set], subject(w), {}, now).length)) continue
       const key = usageKey(set.id, set.config.resetMinute, now)
       this.usage[key] = (this.usage[key] ?? 0) + seconds
       changed = true
@@ -106,7 +130,7 @@ export class Blocker {
    * window says why). Counts live in [usage] as "id#opens@start". True when something was counted.
    */
   opened(sets: BlockSet[], fg: InUse | null, now: Date): boolean {
-    if (!fg || protectedApp(fg.app)) return false
+    if (!fg || protectedWindow(fg)) return false
     const live = appSets(sets).filter((s) => (s.config.phone?.opens ?? 0) > 0)
     if (!live.length) return false
     const before = JSON.stringify(this.usage)
@@ -124,9 +148,9 @@ export class Blocker {
     const blockedApps = new Map<string, string>()
     for (const [app, r] of [...this.refused]) if (t - r.at > 15_000) this.refused.delete(app)
     for (const w of wins) {
-      if (protectedApp(w.app)) continue
+      if (protectedWindow(w)) continue
       // Blocked for now (a quick block from any device).
-      const qb = quickMatch(quick, { app: w.app }, t)
+      const qb = quickMatch(quick, { app: w.app, aka: w.aka }, t)
       if (qb) {
         blockedApps.set(w.app, 'Blocked for now')
         if (w.visible && !act.blocked.some((b) => b.app === w.app)) {

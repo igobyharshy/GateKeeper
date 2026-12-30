@@ -3,7 +3,7 @@ name: Windows app
 on:
   push:
     branches: [main]
-    paths: ["desktop/**", "shared/sbrest.ts", "shared/engine.ts", "shared/model.ts", "shared/rules.ts", "shared/stats.ts", "shared/breakdown.ts", ".github/workflows/desktop.yml"]
+    paths: ["desktop/**", "shared/sbrest.ts", "shared/engine.ts", "shared/model.ts", "shared/rules.ts", "shared/stats.ts", "shared/breakdown.ts", "shared/quickBlocks.ts", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,14 @@ jobs:
       - name: Show update files
         shell: bash
         run: cat desktop/out/latest.yml
+      # A branch build (run by hand): the installer to try, kept for a week, published nowhere.
+      - name: Keep the installer to try
+        if: github.ref != 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Gatekeeper-Setup
+          path: desktop/out/Gatekeeper-Setup.exe
+          retention-days: 7
       - name: Publish
         if: github.ref == 'refs/heads/main'
         shell: bash
